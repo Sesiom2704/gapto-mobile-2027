@@ -19,6 +19,8 @@
 // Versión: 0.4.0 (F06 T3-F06 bloque 2 F06-01H; firma e446b4c3…, N-40): la constante real de exposición del pago vale true; el caso «no expuesto» se prueba con el valor simulado false.
 // Versión: 0.5.0 (F06 T3-F06 bloque 2 F06-01H, paso 12, relevo 6; MC-H-04): la compra con hipoteca envía `row_version_esperada` = versión de la propiedad mostrada (vista con row_version 7, distinta de 0 y del fixture).
 // Versión: 0.6.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-08): el banco se busca escribiendo; sin escribir no se lista ninguno.
+// Versión: 0.8.0 (F06 T6 · ajustes visuales A3): «Confirmar hipoteca» deja la hipoteca en una línea de resumen con
+//   «Editar» y «Eliminar», como un pago; el bloque `hipoteca` enviado no cambia.
 // Versión: 0.7.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 5): «Banco» de la hipoteca se elige con el selector común de terceros (el de Registrar gasto) a pantalla completa; el pago sigue enviando `financiador.tercero_id` = el identificador elegido.
 // ============================================================
 
@@ -553,3 +555,55 @@ test('ficha: fila «Hipoteca» solo con hipoteca, sin swipe, y abre el cuadro', 
   montarFicha(null);
   expect(screen.queryByTestId('prop-accion-hipoteca')).toBeNull();
 });
+
+test('ajustes visuales A3: «Confirmar hipoteca» la deja en una línea (banco · importe · % · tipo · plazo) con Editar y Eliminar; el envío no cambia', async () => {
+  const cli = clienteCompra();
+  const pat = patrimonio();
+  montarCompra(cli, pat.api);
+  await rellenarHipoteca(cli);
+  await pulsar('compra-hip-confirmar');
+  expect(screen.queryByTestId('compra-hip')).toBeNull();
+  expect(screen.getByTestId('compra-hip-linea-titulo').props.children).toBe('Hipoteca · Banco Ejemplo · 160.000,00 € · 80 % del precio');
+  expect(screen.getByTestId('compra-hip-linea-detalle').props.children).toBe('Fijo 2,5 % · 30 años');
+  // «Editar» reabre el recuadro con sus datos; se vuelve a confirmar.
+  await pulsar('compra-hip-editar');
+  expect(screen.getByTestId('compra-hip-importe').props.value).toBe('160.000,00');
+  expect(screen.getByTestId('compra-hip-banco-valor').props.children).toBe('Banco Ejemplo');
+  await pulsar('compra-hip-confirmar');
+  expect(screen.getByTestId('compra-hip-linea')).toBeTruthy();
+  await hastaGuardar();
+  expect(pat.enviados[0].hipoteca).toStrictEqual(BLOQUE_ESPERADO);                   // el payload no cambia
+});
+
+test('ajustes visuales A3: «Eliminar» quita la hipoteca y la compra sigue sin ella; sin datos, «Confirmar hipoteca» dice qué falta', async () => {
+  const cli = clienteCompra();
+  const pat = patrimonio();
+  montarCompra(cli, pat.api);
+  await escribir('compra-precio', '200000,00');
+  await escribir('compra-escritura', '20/03/2026');
+  await pulsar('compra-continuar');
+  await pulsar('compra-hip-anadir');
+  expect(screen.getByTestId('compra-hip-confirmar').props.accessibilityState).toMatchObject({ disabled: true });
+  await rellenarDesdeAnadido();
+  await pulsar('compra-hip-confirmar');
+  await pulsar('compra-hip-eliminar');
+  expect(screen.queryByTestId('compra-hip-linea')).toBeNull();
+  expect(screen.getByTestId('compra-hip-anadir')).toBeTruthy();
+  expect(screen.getByTestId('compra-sin-hipoteca')).toBeTruthy();
+});
+
+async function rellenarDesdeAnadido() {
+  await pulsar('compra-hip-banco');
+  await waitFor(() => screen.getByTestId(`tercero-${BANCO}`));
+  await pulsar(`tercero-${BANCO}`);
+  await escribir('compra-hip-importe', '160.000,00');
+  await waitFor(() => screen.getByTestId(`compra-hip-desembolso-${CTA}`));
+  await pulsar(`compra-hip-desembolso-${CTA}`);
+  await pulsar('compra-hip-tipo-FIJO');
+  await escribir('compra-hip-tasa', '2,5');
+  await escribir('compra-hip-plazo', '30');
+  await escribir('compra-hip-primera', '20/04/2026');
+  await waitFor(() => screen.getByTestId(`compra-hip-cargo-${CTA2}`));
+  await pulsar(`compra-hip-cargo-${CTA2}`);
+  await waitFor(() => expect(screen.getByTestId('compra-hip-titularidad-propuesta').props.accessibilityState).toMatchObject({ checked: true }));
+}

@@ -9,6 +9,11 @@
 // Versión: 0.4.0 (F06 T3-F06 · MANT N1 R-B2-06 (AJ-01), firma b88a3662…): guardar la compra usa `enviarCompraComprobando`: ante un timeout no dice que ha fallado, muestra «Comprobando…» y reenvía el MISMO cuerpo (misma intención; replay idempotente sin duplicar); si sigue sin confirmarse, `TEXTO_COMPRA_SIN_CONFIRMAR` (nunca «fallo» ni «repítela»). El gasto posterior (C-COMPRA-03) no cambia.
 // Versión: 0.5.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`). D-C7-08 (OBS-02): el banco de la hipoteca se elige con un buscador de terceros (`bancosVisibles`): sin escribir no se lista ninguno; el elegido se ve siempre.
 // Versión: 0.6.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 puntos 5 y 9): «Banco» de la hipoteca usa el mismo selector común de terceros que Registrar gasto (`CampoSelector` + `SelectorTercero` a pantalla completa, título «Banco»; sustituye al buscador con chips de D-C7-08 y a `bancosVisibles`); se envía el identificador del tercero elegido como `financiador.tercero_id`, igual que antes. Los campos de porcentaje, plazo y tipo abren el teclado decimal (`CampoTexto decimal`).
+// Versión: 0.8.0 (F06 T6 · ajustes visuales tras la prueba en iPhone, N3; mandato AJUSTES_VISUALES v1.0 A3): la hipoteca
+//   se confirma igual que un pago: «Confirmar hipoteca» (con lo que le falte, `faltasHipoteca`) la deja en una línea de
+//   resumen (banco · importe del préstamo · % del precio y, si existen, tipo y plazo) con «Editar» (reabre el recuadro
+//   con sus datos) y «Eliminar» (quita la hipoteca del borrador: compra sin hipoteca). Solo presentación: el borrador,
+//   `faltas` y el payload no cambian.
 // Versión: 0.7.0 (F06 T6 · S3 compra; F09 0.55 §12.107.2 y lámina REG-AGIL v0.8 C1–C4): en «¿Cómo se pagó?», primero la hipoteca y después los pagos desde tus cuentas: cada pago se edita en su tarjeta («Confirmar pago» / «Cancelar») y queda en una línea con Editar y Eliminar; totales de presentación (Precio, Pagado desde tus cuentas, · de la hipoteca, · resto, sin hipoteca, Falta por cuadrar; DT-02, no se persisten); importe del préstamo con 80 % · 90 % · Otro % · Otro importe (DP-14, AJ-UX2-07: céntimos enteros con round_half_up; el importe se ve y se edita; el % no viaja) y ayuda «préstamo ≤ precio» (DT-03, solo pantalla). `faltasPagos`, «Lo deja en» y el payload no cambian.
 // ============================================================
 
@@ -148,6 +153,8 @@ export function CompraScreen(p: {
   const intencion = useRef(p.nuevoId());
   // F06-01H: hipoteca de la compra (null = sin hipoteca: la compra no cambia).
   const [hip, setHip] = useState<BorradorHipoteca | null>(null);
+  // Ajustes visuales A3: la hipoteca confirmada se ve como una línea (solo presentación; no cambia el borrador).
+  const [hipConfirmada, setHipConfirmada] = useState(false);
   const [propuestaHip, setPropuestaHip] = useState<ParteEnFecha[] | null>(null);
   const [previo, setPrevio] = useState<CuadroPrevio | null>(null);
   const [selectorBanco, setSelectorBanco] = useState(false);
@@ -303,10 +310,22 @@ export function CompraScreen(p: {
           <>
             <Text style={[tipo.footnote, { color: c.textSecondary }]}>2 de 3 · ¿Cómo se pagó el precio?</Text>
             {/* F06 T6 · S3 (lámina C1–C4): primero la hipoteca; después los pagos desde tus cuentas, cada uno en su línea. */}
-            {hip ? (
+            {hip && hipConfirmada ? (
+              <View testID="compra-hip-linea" style={[s.lineaPago, { borderBottomColor: c.borderDefault }]}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text testID="compra-hip-linea-titulo" style={[tipo.body, { color: c.textPrimary }]}>{tituloLineaHipoteca(hip, bancoNombre, b.precio)}</Text>
+                  {detalleLineaHipoteca(hip) ? (
+                    <Text testID="compra-hip-linea-detalle" style={[tipo.caption, { color: c.textSecondary }]}>{detalleLineaHipoteca(hip)}</Text>
+                  ) : null}
+                </View>
+                <BotonTexto testID="compra-hip-editar" titulo="Editar" onPress={() => setHipConfirmada(false)} />
+                <BotonTexto testID="compra-hip-eliminar" titulo="Eliminar" critico onPress={() => { setHip(null); setHipConfirmada(false); }} />
+              </View>
+            ) : hip ? (
               <BloqueHipoteca cliente={p.cliente} hip={hip} escrituraIso={b.fechaEscritura} hoyIso={hoyIso} propuesta={propuestaHip}
-                onCambiar={(x) => setHip({ ...hip, ...x })} onQuitar={() => setHip(null)} onAviso={setAviso} onCuadro={setPrevio} precio={b.precio}
-                bancoNombre={bancoNombre} onElegirBanco={() => setSelectorBanco(true)} />
+                onCambiar={(x) => setHip({ ...hip, ...x })} onQuitar={() => { setHip(null); setHipConfirmada(false); }} onAviso={setAviso} onCuadro={setPrevio} precio={b.precio}
+                bancoNombre={bancoNombre} onElegirBanco={() => setSelectorBanco(true)}
+                faltas={faltasHipoteca(hip, b.fechaEscritura, propuestaHip)} onConfirmar={() => setHipConfirmada(true)} />
             ) : (
               <>
                 <Text testID="compra-sin-hipoteca" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_SIN_HIPOTECA}</Text>
@@ -499,6 +518,10 @@ function BloqueHipoteca(p: {
   onElegirBanco: () => void;
   /** F06 T6 · S3: precio de compra para el importe por porcentaje y la ayuda «préstamo ≤ precio». */
   precio: string;
+  /** Ajustes visuales A3: lo que falta para confirmar la hipoteca (mismas reglas que `faltas` de la pantalla). */
+  faltas: string[];
+  /** Ajustes visuales A3: deja la hipoteca en su línea de resumen. */
+  onConfirmar: () => void;
 }) {
   const { c } = useTema();
   const h = p.hip;
@@ -604,9 +627,33 @@ function BloqueHipoteca(p: {
       {p.cliente.cuadroHipoteca ? (
         <BotonTexto testID="compra-hip-ver-cuadro" titulo={pidiendo ? 'Calculando el cuadro…' : 'Ver el cuadro'} onPress={() => void verCuadro()} />
       ) : null}
+      <BotonPrimario testID="compra-hip-confirmar" titulo="Confirmar hipoteca" deshabilitado={p.faltas.length > 0}
+        ayuda={p.faltas.length > 0 ? `Falta: ${p.faltas.join(', ')}.` : undefined} onPress={p.onConfirmar} />
       <BotonTexto testID="compra-hip-quitar" titulo="Quitar la hipoteca" critico onPress={p.onQuitar} />
     </View>
   );
+}
+
+/** Ajustes visuales A3: «Hipoteca · <banco> · <importe> · <%> del precio» (el % es solo de presentación, no viaja). */
+export function tituloLineaHipoteca(h: BorradorHipoteca, banco: string | null, precio: string): string {
+  const imp = parsearImporte(h.importe);
+  const pre = parsearImporte(precio);
+  const partes = ['Hipoteca', banco ?? 'Banco sin elegir', imp.ok ? formatearEur(imp.valor) : '—'];
+  if (imp.ok && pre.ok && Number(pre.valor) > 0) {
+    const pct = Math.round((Number(imp.valor) / Number(pre.valor)) * 10000) / 100;
+    partes.push(`${pct.toLocaleString('es-ES', { maximumFractionDigits: 2 })} % del precio`);
+  }
+  return partes.join(' · ');
+}
+
+/** Ajustes visuales A3: «Fijo 2,5 % · 30 años», solo con lo que exista. */
+export function detalleLineaHipoteca(h: BorradorHipoteca): string | null {
+  const partes: string[] = [];
+  const tipoTxt = h.tipoInteres ? NOMBRE_TIPO[h.tipoInteres] : null;
+  const tasa = h.tasa.trim() ? `${h.tasa.trim()} %` : null;
+  if (tipoTxt || tasa) partes.push([tipoTxt, tasa].filter(Boolean).join(' '));
+  if (h.plazo.trim()) partes.push(`${h.plazo.trim()} ${h.unidadPlazo === 'ANIOS' ? 'años' : 'meses'}`);
+  return partes.length ? partes.join(' · ') : null;
 }
 
 /** C-COMPRA-03 · Añadir un gasto de la compra después (desde el detalle). La propuesta se lee en la fecha del gasto. */

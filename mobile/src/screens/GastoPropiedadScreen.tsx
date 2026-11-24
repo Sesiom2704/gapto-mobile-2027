@@ -40,6 +40,9 @@
 //   F06-00_Decisiones_Moises_2026-11-15_KO1_reclasificacion_N3_v1.0.md, 022b115a…): la relectura de la propuesta al cambiar fecha o
 //   cuenta es silenciosa (sin «cargando», descarta respuestas atrasadas) y los importes de «Otra combinación» llevan su etiqueta visible.
 // Versión: 0.5.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9): los campos de porcentaje, plazo y tipo abren el teclado decimal (`CampoTexto decimal`); sin otros cambios.
+// Versión: 0.7.0 (F06 T6 · ajustes visuales tras la prueba en iPhone, N3; mandato AJUSTES_VISUALES v1.0 A4): los
+//   cuatro bloques del exprés de la reforma (datos, «¿Quién pagó?», reparto y fecha) van dentro de una tarjeta
+//   (`Tarjeta`, el recuadro de los demás formularios). Mismos testID, campos y reglas; «Revisar» no cambia.
 // Versión: 0.6.0 (F06 T6 · S3 reforma; F09 0.55 §12.107.2 DP-05 y lámina REG-AGIL v0.8 R1/R2; dictamen 1 Q5/A6): el alta de la reforma deja los cuatro pasos y pasa a exprés + «Revisar»: en una pantalla, Propiedad, Importe, «Qué se hizo», «¿Quién pagó?» con la cuenta, reparto con lo pendiente y Fecha (los bloques de antes, mismos testID y reglas: `gprop-paso-datos`, `gprop-paso-pago` y `gprop-paso-reparto` son ahora sus contenedores); «Revisar» (gprop-revisar) muestra lo que se guardará y vincula esa versión: si al confirmar ya no coincide, se recalcula y hay que reconfirmar; «‹ Volver» invalida la revisión. `posiciones_confirmadas` = lo mostrado. La mejora antigua ya era una sola pantalla. Payload sin cambios.
 // ============================================================
 
@@ -325,117 +328,125 @@ export function GastoPropiedadScreen(p: {
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
         {aviso ? <Caja testID="gprop-aviso" aviso={aviso} /> : null}
         {paso === 'EXPRES' ? (
-          <View testID="gprop-paso-datos" style={{ gap: espacio.l }}>
-            <Linea testID="gprop-propiedad" etiqueta="Propiedad" valor={p.vista.nombre} />
-            <CampoTexto importe testID="gprop-importe" etiqueta="Importe" marcador="0,00" valor={b.importe} onCambiar={(t) => setB({ ...b, importe: t })} />
-            <CampoTexto testID="gprop-nota" etiqueta="Qué se hizo" marcador="Opcional (p. ej., cambio de ventanas)" valor={b.nota} onCambiar={(t) => setB({ ...b, nota: t })} />
-            <View testID="gprop-clase" style={{ gap: 2 }}>
-              <Text style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{TEXTO_CLASE_ALTA}</Text>
-              <Text style={[tipo.caption, { color: c.textSecondary }]}>{AYUDA_CLASE.MEJORA}</Text>
+          <Tarjeta>
+            <View testID="gprop-paso-datos" style={{ gap: espacio.l, padding: espacio.m }}>
+              <Linea testID="gprop-propiedad" etiqueta="Propiedad" valor={p.vista.nombre} />
+              <CampoTexto importe testID="gprop-importe" etiqueta="Importe" marcador="0,00" valor={b.importe} onCambiar={(t) => setB({ ...b, importe: t })} />
+              <CampoTexto testID="gprop-nota" etiqueta="Qué se hizo" marcador="Opcional (p. ej., cambio de ventanas)" valor={b.nota} onCambiar={(t) => setB({ ...b, nota: t })} />
+              <View testID="gprop-clase" style={{ gap: 2 }}>
+                <Text style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{TEXTO_CLASE_ALTA}</Text>
+                <Text style={[tipo.caption, { color: c.textSecondary }]}>{AYUDA_CLASE.MEJORA}</Text>
+              </View>
+              <Text testID="gprop-nota-registrar-gasto" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_GASTOS_EN_REGISTRAR}</Text>
             </View>
-            <Text testID="gprop-nota-registrar-gasto" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_GASTOS_EN_REGISTRAR}</Text>
-          </View>
+          </Tarjeta>
         ) : null}
         {paso === 'EXPRES' ? (
-          <View testID="gprop-paso-pago" style={{ gap: espacio.l }}>
-            <RotuloGrupo texto={TEXTO_QUIEN_PAGO} />
-            <View testID="gprop-quien-pago" style={ef.chips}>
-              {opcionesPago(cotitulares).map((o) => (
-                <Chip key={o.clave} testID={`gprop-pago-${o.clave}`} etiqueta={o.etiqueta}
-                  seleccionado={pago.modo === o.modo && (o.modo !== 'COTITULAR_TODO' || pago.pagadorId === o.pagadorId)}
-                  onPress={() => elegirPago(o.modo, o.pagadorId)} />
-              ))}
-            </View>
-            {pago.modo === 'MIXTO' ? (
-              <>
-                <Campo etiqueta="Lo que pusiste tú (desde tu cuenta)">
-                  <CampoTexto importe testID="gprop-pago-mio" etiqueta="Lo que pusiste tú (desde tu cuenta)" marcador="0,00" valor={pago.mio} onCambiar={(t) => setPago({ ...pago, mio: t })} />
-                </Campo>
-                <Campo etiqueta={`Lo que puso ${cotitulares[0]?.nombre ?? 'el otro titular'} (por su cuenta)`}>
-                  <CampoTexto importe testID="gprop-pago-suyo" etiqueta={`Lo que puso ${cotitulares[0]?.nombre ?? 'el otro titular'} (por su cuenta)`} marcador="0,00" valor={pago.suyo}
-                    onCambiar={(t) => setPago({ ...pago, suyo: t })} />
-                </Campo>
-              </>
-            ) : null}
-            {pago.modo === 'COTITULAR_TODO' ? <Text testID="gprop-pago-sin-movimiento" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_SIN_MOVIMIENTO}</Text> : null}
-            {necesitaCuenta(pago) ? (
-              <Campo etiqueta={compartida ? 'Cuenta compartida' : 'Tu cuenta'}>
-                {cuentas.length === 0 ? <EstadoDato testID="gprop-cuenta-sin" estado="NO_DISPONIBLE" detalle="Sin cuentas para pagar" /> : (
-                  <View style={ef.chips}>
-                    {cuentas.map((x) => <Chip key={x.cuenta_id} testID={`gprop-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={b.cuentaId === x.cuenta_id} onPress={() => setB({ ...b, cuentaId: x.cuenta_id })} />)}
-                  </View>
-                )}
-              </Campo>
-            ) : null}
-          </View>
-        ) : null}
-        {paso === 'EXPRES' ? (
-          <View testID="gprop-paso-reparto" style={{ gap: espacio.l }}>
-            <RotuloGrupo texto="¿De quién es el gasto?" />
-            <Reparto testID="gprop-rep" propiedad={p.vista.nombre} prop={prop} eleccion={b.reparto} actores={actores} onCambiar={cambiarReparto} aviso={avisoRep} />
-            {partes.some((x) => !x.yo) || noLoSe ? <RotuloGrupo texto="¿Queda algo pendiente?" /> : null}
-            {noLoSe && !compartida ? <Text testID="gprop-deuda-no-lo-se" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_NO_LO_SE}</Text> : null}
-            {!compartida ? (
-              <>
-                {props.map((x) => (
-                  <Tarjeta key={x.actor_id} testID={`gprop-deuda-${x.actor_id}`}>
-                    <View style={{ padding: espacio.m, gap: espacio.s }}>
-                      <Text testID={`gprop-deuda-${x.actor_id}-texto`} style={[tipo.body, { color: c.textPrimary }]}>{textoPosicion(x.sentido, x.nombre, deudas[x.actor_id]?.marcada ? importeDeTexto(deudas[x.actor_id].importe) : x.maximo)}</Text>
-                      <View style={ef.chips}>
-                        <Chip testID={`gprop-deuda-${x.actor_id}-si`} etiqueta={x.sentido === 'ME_DEBE' ? 'Sí, me lo debe' : 'Sí, se lo debo'} seleccionado={deudas[x.actor_id]?.marcada === true} onPress={() => cambiarDeudaPag(x.actor_id, true)} />
-                        <Chip testID={`gprop-deuda-${x.actor_id}-no`} etiqueta={TEXTO_NADA_PENDIENTE} seleccionado={deudas[x.actor_id]?.marcada === false} onPress={() => cambiarDeudaPag(x.actor_id, false)} />
-                      </View>
-                      {deudas[x.actor_id]?.marcada ? (
-                        <CampoTexto importe testID={`gprop-deuda-${x.actor_id}-importe`} etiqueta={`Importe (como mucho ${formatearEur(x.maximo)}; menos si le invitas a una parte)`} marcador={x.maximo}
-                          valor={deudas[x.actor_id]?.importe ?? ''} onCambiar={(t) => importeDeudaPag(x.actor_id, t)} />
-                      ) : null}
-                      <Text style={[tipo.caption, { color: c.textSecondary }]}>{x.sentido === 'ME_DEBE' ? TEXTO_DESMARCAR : TEXTO_DESMARCAR_LE}</Text>
+          <Tarjeta>
+            <View testID="gprop-paso-pago" style={{ gap: espacio.l, padding: espacio.m }}>
+              <RotuloGrupo texto={TEXTO_QUIEN_PAGO} />
+              <View testID="gprop-quien-pago" style={ef.chips}>
+                {opcionesPago(cotitulares).map((o) => (
+                  <Chip key={o.clave} testID={`gprop-pago-${o.clave}`} etiqueta={o.etiqueta}
+                    seleccionado={pago.modo === o.modo && (o.modo !== 'COTITULAR_TODO' || pago.pagadorId === o.pagadorId)}
+                    onPress={() => elegirPago(o.modo, o.pagadorId)} />
+                ))}
+              </View>
+              {pago.modo === 'MIXTO' ? (
+                <>
+                  <Campo etiqueta="Lo que pusiste tú (desde tu cuenta)">
+                    <CampoTexto importe testID="gprop-pago-mio" etiqueta="Lo que pusiste tú (desde tu cuenta)" marcador="0,00" valor={pago.mio} onCambiar={(t) => setPago({ ...pago, mio: t })} />
+                  </Campo>
+                  <Campo etiqueta={`Lo que puso ${cotitulares[0]?.nombre ?? 'el otro titular'} (por su cuenta)`}>
+                    <CampoTexto importe testID="gprop-pago-suyo" etiqueta={`Lo que puso ${cotitulares[0]?.nombre ?? 'el otro titular'} (por su cuenta)`} marcador="0,00" valor={pago.suyo}
+                      onCambiar={(t) => setPago({ ...pago, suyo: t })} />
+                  </Campo>
+                </>
+              ) : null}
+              {pago.modo === 'COTITULAR_TODO' ? <Text testID="gprop-pago-sin-movimiento" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_SIN_MOVIMIENTO}</Text> : null}
+              {necesitaCuenta(pago) ? (
+                <Campo etiqueta={compartida ? 'Cuenta compartida' : 'Tu cuenta'}>
+                  {cuentas.length === 0 ? <EstadoDato testID="gprop-cuenta-sin" estado="NO_DISPONIBLE" detalle="Sin cuentas para pagar" /> : (
+                    <View style={ef.chips}>
+                      {cuentas.map((x) => <Chip key={x.cuenta_id} testID={`gprop-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={b.cuentaId === x.cuenta_id} onPress={() => setB({ ...b, cuentaId: x.cuenta_id })} />)}
                     </View>
-                  </Tarjeta>
-                ))}
-                {partes.filter((x) => !x.yo && x.naturaleza !== 'PERSONA').map((x) => (
-                  <Text key={x.actor_id} testID={`gprop-no-debe-${x.actor_id}`} style={[tipo.footnote, { color: c.textSecondary }]}>{`${x.nombre ?? 'Otra persona'}: ${TEXTO_EMPRESA}`}</Text>
-                ))}
-                {partes.some((x) => !x.yo) && props.length === 0 && !noLoSe ? (
-                  <Text testID="gprop-deuda-nada" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_NADA_PENDIENTE}</Text>
-                ) : null}
-              </>
-            ) : (
-              <>
-                {partes.some((x) => ofreceDeuda(x, imp[x.actor_id], prop, false)) ? (
-                  <Text testID="gprop-compartida" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_CUENTA_COMPARTIDA}</Text>
-                ) : null}
-                {partes.filter((x) => !x.yo).map((x) => (
-                  ofreceDeuda(x, imp[x.actor_id], prop, false) ? (
-                    <Tarjeta key={x.actor_id} testID={`gprop-debe-${x.actor_id}`}>
+                  )}
+                </Campo>
+              ) : null}
+            </View>
+          </Tarjeta>
+        ) : null}
+        {paso === 'EXPRES' ? (
+          <Tarjeta>
+            <View testID="gprop-paso-reparto" style={{ gap: espacio.l, padding: espacio.m }}>
+              <RotuloGrupo texto="¿De quién es el gasto?" />
+              <Reparto testID="gprop-rep" propiedad={p.vista.nombre} prop={prop} eleccion={b.reparto} actores={actores} onCambiar={cambiarReparto} aviso={avisoRep} />
+              {partes.some((x) => !x.yo) || noLoSe ? <RotuloGrupo texto="¿Queda algo pendiente?" /> : null}
+              {noLoSe && !compartida ? <Text testID="gprop-deuda-no-lo-se" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_NO_LO_SE}</Text> : null}
+              {!compartida ? (
+                <>
+                  {props.map((x) => (
+                    <Tarjeta key={x.actor_id} testID={`gprop-deuda-${x.actor_id}`}>
                       <View style={{ padding: espacio.m, gap: espacio.s }}>
-                        <Text style={[tipo.body, { color: c.textPrimary }]}>{`¿${x.nombre ?? 'Otra persona'} te debe algo? (su parte: ${formatearEur(imp[x.actor_id] ?? '0')})`}</Text>
+                        <Text testID={`gprop-deuda-${x.actor_id}-texto`} style={[tipo.body, { color: c.textPrimary }]}>{textoPosicion(x.sentido, x.nombre, deudas[x.actor_id]?.marcada ? importeDeTexto(deudas[x.actor_id].importe) : x.maximo)}</Text>
                         <View style={ef.chips}>
-                          <Chip testID={`gprop-debe-${x.actor_id}-si`} etiqueta="Sí" seleccionado={b.deuda[x.actor_id]?.me_debe === 'SI'} onPress={() => cambiarDeuda(x.actor_id, 'SI')} />
-                          <Chip testID={`gprop-debe-${x.actor_id}-no`} etiqueta={TEXTO_NADA_PENDIENTE} seleccionado={b.deuda[x.actor_id]?.me_debe === 'NO'} onPress={() => cambiarDeuda(x.actor_id, 'NO')} />
+                          <Chip testID={`gprop-deuda-${x.actor_id}-si`} etiqueta={x.sentido === 'ME_DEBE' ? 'Sí, me lo debe' : 'Sí, se lo debo'} seleccionado={deudas[x.actor_id]?.marcada === true} onPress={() => cambiarDeudaPag(x.actor_id, true)} />
+                          <Chip testID={`gprop-deuda-${x.actor_id}-no`} etiqueta={TEXTO_NADA_PENDIENTE} seleccionado={deudas[x.actor_id]?.marcada === false} onPress={() => cambiarDeudaPag(x.actor_id, false)} />
                         </View>
-                        {b.deuda[x.actor_id]?.me_debe === 'SI' ? (
-                          <CampoTexto importe testID={`gprop-debe-${x.actor_id}-importe`} etiqueta={`¿Cuánto te debe ${x.nombre ?? 'esa persona'}?`} marcador="Indícalo tú"
-                            valor={b.deuda[x.actor_id]?.importe ?? ''} onCambiar={(t) => importeDeuda(x.actor_id, t)} />
+                        {deudas[x.actor_id]?.marcada ? (
+                          <CampoTexto importe testID={`gprop-deuda-${x.actor_id}-importe`} etiqueta={`Importe (como mucho ${formatearEur(x.maximo)}; menos si le invitas a una parte)`} marcador={x.maximo}
+                            valor={deudas[x.actor_id]?.importe ?? ''} onCambiar={(t) => importeDeudaPag(x.actor_id, t)} />
                         ) : null}
+                        <Text style={[tipo.caption, { color: c.textSecondary }]}>{x.sentido === 'ME_DEBE' ? TEXTO_DESMARCAR : TEXTO_DESMARCAR_LE}</Text>
                       </View>
                     </Tarjeta>
-                  ) : (
-                    <Text key={x.actor_id} testID={`gprop-no-debe-${x.actor_id}`} style={[tipo.footnote, { color: c.textSecondary }]}>
-                      {`${x.nombre ?? 'Otra persona'}: ${x.naturaleza === 'EMPRESA' ? TEXTO_EMPRESA : 'sin deuda'}`}
-                    </Text>
-                  )
-                ))}
-              </>
-            )}
-          </View>
+                  ))}
+                  {partes.filter((x) => !x.yo && x.naturaleza !== 'PERSONA').map((x) => (
+                    <Text key={x.actor_id} testID={`gprop-no-debe-${x.actor_id}`} style={[tipo.footnote, { color: c.textSecondary }]}>{`${x.nombre ?? 'Otra persona'}: ${TEXTO_EMPRESA}`}</Text>
+                  ))}
+                  {partes.some((x) => !x.yo) && props.length === 0 && !noLoSe ? (
+                    <Text testID="gprop-deuda-nada" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_NADA_PENDIENTE}</Text>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  {partes.some((x) => ofreceDeuda(x, imp[x.actor_id], prop, false)) ? (
+                    <Text testID="gprop-compartida" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_CUENTA_COMPARTIDA}</Text>
+                  ) : null}
+                  {partes.filter((x) => !x.yo).map((x) => (
+                    ofreceDeuda(x, imp[x.actor_id], prop, false) ? (
+                      <Tarjeta key={x.actor_id} testID={`gprop-debe-${x.actor_id}`}>
+                        <View style={{ padding: espacio.m, gap: espacio.s }}>
+                          <Text style={[tipo.body, { color: c.textPrimary }]}>{`¿${x.nombre ?? 'Otra persona'} te debe algo? (su parte: ${formatearEur(imp[x.actor_id] ?? '0')})`}</Text>
+                          <View style={ef.chips}>
+                            <Chip testID={`gprop-debe-${x.actor_id}-si`} etiqueta="Sí" seleccionado={b.deuda[x.actor_id]?.me_debe === 'SI'} onPress={() => cambiarDeuda(x.actor_id, 'SI')} />
+                            <Chip testID={`gprop-debe-${x.actor_id}-no`} etiqueta={TEXTO_NADA_PENDIENTE} seleccionado={b.deuda[x.actor_id]?.me_debe === 'NO'} onPress={() => cambiarDeuda(x.actor_id, 'NO')} />
+                          </View>
+                          {b.deuda[x.actor_id]?.me_debe === 'SI' ? (
+                            <CampoTexto importe testID={`gprop-debe-${x.actor_id}-importe`} etiqueta={`¿Cuánto te debe ${x.nombre ?? 'esa persona'}?`} marcador="Indícalo tú"
+                              valor={b.deuda[x.actor_id]?.importe ?? ''} onCambiar={(t) => importeDeuda(x.actor_id, t)} />
+                          ) : null}
+                        </View>
+                      </Tarjeta>
+                    ) : (
+                      <Text key={x.actor_id} testID={`gprop-no-debe-${x.actor_id}`} style={[tipo.footnote, { color: c.textSecondary }]}>
+                        {`${x.nombre ?? 'Otra persona'}: ${x.naturaleza === 'EMPRESA' ? TEXTO_EMPRESA : 'sin deuda'}`}
+                      </Text>
+                    )
+                  ))}
+                </>
+              )}
+            </View>
+          </Tarjeta>
         ) : null}
         {paso === 'EXPRES' ? (
-          <View testID="gprop-bloque-fecha" style={{ gap: espacio.l }}>
-            <Campo etiqueta="Fecha del gasto y del pago">
-              <Fecha testID="gprop-fecha" etiqueta="Fecha del gasto" iso={b.fecha} hoyIso={hoyIso} ayerIso={ayerIso} onCambiar={(iso) => setB({ ...b, fecha: iso })} />
-            </Campo>
-          </View>
+          <Tarjeta>
+            <View testID="gprop-bloque-fecha" style={{ gap: espacio.l, padding: espacio.m }}>
+              <Campo etiqueta="Fecha del gasto y del pago">
+                <Fecha testID="gprop-fecha" etiqueta="Fecha del gasto" iso={b.fecha} hoyIso={hoyIso} ayerIso={ayerIso} onCambiar={(iso) => setB({ ...b, fecha: iso })} />
+              </Campo>
+            </View>
+          </Tarjeta>
         ) : null}
         {paso === 'REVISAR' ? (
           <>

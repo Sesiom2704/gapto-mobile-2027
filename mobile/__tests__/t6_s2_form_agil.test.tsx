@@ -11,11 +11,13 @@
 //   - presupuesto obligatorio sin valor por defecto (S4 no entra) y «¿Qué tipo de gasto es?» se mantiene (S6 no entra);
 //   - vivienda: «Revisar» por persona (parte, aportación real y posición), presupuesto y lo que sale de tus cuentas;
 //     la huella cambia si cambian fecha, titularidad, reparto, quién pagó, deudas o cuenta (A6).
+// Versión: 0.2.0 (F06 T6 · ajustes visuales A1/A2): sin números de anotación de la lámina en líneas y bloques (la
+//   numeración «N · Etiqueta» se queda) y sin «Continuar» en los bloques de «Más opciones».
 // Versión: 0.1.0 (F06 T6 · S2)
 // ============================================================
 
 import './tiempos_rn';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
 import { Keyboard } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -140,17 +142,16 @@ test('una línea tocada abre «Más opciones» en su bloque y cierra el teclado 
   expect(screen.queryByTestId('campo-importe')).toBeNull();
   expect(texto('resumen-expres-importe')).toBe('23,40 €');
   expect(texto('resumen-expres-categoria')).toBe('Ocio');
-  // Bloques numerados en el orden de la lámina, con «Continuar» salvo el último.
+  // Bloques numerados en el orden de la lámina. Ajustes visuales A2: sin «Continuar» en ninguno (se navega desplazándose).
   const bloques = ['presupuesto', 'quien', 'cuenta', 'fecha', 'detalles'];
-  for (const [i, b] of bloques.entries()) {
+  for (const b of bloques) {
     expect(screen.getByTestId(`bloque-${b}`)).toBeTruthy();
-    if (i < bloques.length - 1) expect(screen.getByTestId(`bloque-${b}-continuar`)).toBeTruthy();
-    else expect(screen.queryByTestId(`bloque-${b}-continuar`)).toBeNull();
+    expect(screen.queryByTestId(`bloque-${b}-continuar`)).toBeNull();
   }
+  expect(screen.queryByText('Continuar')).toBeNull();
   for (const id of ['presupuestable-true', 'solo-mio', 'repartir', 'reembolsable', `cuenta-${C1}`, 'fecha-ayer', 'abrir-mas-detalles', 'registrar']) {
     expect(screen.getByTestId(id)).toBeTruthy();
   }
-  await pulsar('bloque-presupuesto-continuar');
   await pulsar('fecha-ayer');
   await pulsar('resumen-expres');
   expect(screen.getByTestId('campo-importe')).toBeTruthy();
@@ -220,4 +221,20 @@ test('A6: la huella de la revisión cambia con la fecha, la titularidad, el repa
   expect(h({ ...base, reparto: { modo: 'NO_LO_SE' } as never })).not.toBe(ref);
   expect(h({ ...base, pago: { modo: 'CADA_UNO', pagadorId: null, mio: '', suyo: '' } })).not.toBe(ref);
   expect(h({ ...base, deudas: { [LUCIA]: { marcada: false, importe: '90.00' } }, deudasTocadas: true })).not.toBe(ref);
+});
+
+test('ajustes visuales A1: sin números de anotación de la lámina; la numeración funcional «N · Etiqueta» se queda', async () => {
+  montar(cliente());
+  await screen.findByTestId(`cuenta-${C1}`);
+  // Las líneas del exprés ya no llevan el número (4–7) junto a la etiqueta.
+  for (const [id, n] of [['linea-presupuesto', '4'], ['linea-quien', '5'], ['linea-cuenta', '6'], ['linea-fecha', '7']] as const) {
+    const linea = screen.queryByTestId(id);
+    if (linea) expect(within(linea).queryByText(n)).toBeNull();
+  }
+  fireEvent.changeText(screen.getByTestId('campo-importe'), '23,40');
+  await pulsar('linea-fecha');
+  // En «Más opciones» la cabecera es «N · Etiqueta» sin el número de la lámina al lado.
+  const bloque = screen.getByTestId('bloque-fecha');
+  expect(within(bloque).getByText(/^\d+ · Fecha$/)).toBeTruthy();
+  expect(within(bloque).queryAllByText(/^\d+$/)).toEqual([]);
 });

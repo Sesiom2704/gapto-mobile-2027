@@ -7,6 +7,7 @@
 //   - totales de presentación «de la hipoteca» y «resto, sin hipoteca» (DT-02) y ayuda «préstamo ≤ precio» (DT-03);
 //   - pagos que se confirman y quedan en una línea con Editar y Eliminar; «Cancelar» deshace; `faltasPagos` no cambia;
 //   - reforma: exprés + «Revisar»; editar → invalidar → recalcular → reconfirmar; cancelar; `posiciones_confirmadas` = lo mostrado.
+// Versión: 0.2.0 (F06 T6 · ajustes visuales A4): los bloques del exprés de la reforma van dentro de una tarjeta.
 // Versión: 0.1.0 (F06 T6 · S3)
 // ============================================================
 
@@ -272,4 +273,15 @@ test('cancelar: desde «Revisar», «‹ Volver» no envía; «Cancelar» cierra
   await pulsar('gprop-cancelar');
   expect(onCerrar).toHaveBeenCalledWith(false);
   expect(registrar).not.toHaveBeenCalled();
+});
+
+test('ajustes visuales A4: los cuatro bloques del exprés de la reforma van dentro de una tarjeta (recuadro de los formularios)', async () => {
+  const { Tarjeta } = jest.requireActual('../src/components/Formulario');
+  montarReforma(jest.fn(async (_id: string, fecha: string) => ok(prop('50.0000', '50.0000', fecha))));
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  const tarjetas = screen.UNSAFE_getAllByType(Tarjeta);
+  for (const id of ['gprop-paso-datos', 'gprop-paso-pago', 'gprop-paso-reparto', 'gprop-bloque-fecha']) {
+    expect(tarjetas.filter((t: any) => t.findAll((n: any) => n.props?.testID === id).length > 0)).toHaveLength(1);
+  }
+  expect(screen.getByTestId('gprop-revisar')).toBeTruthy();                       // «Revisar» no cambia
 });
