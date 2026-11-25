@@ -5,6 +5,7 @@
 // Descripción: Pieza Q3-C5 de la reapertura de F05 Q3-Hd (literal LITERAL_REAPERTURA_F05_Q3_HD_v1.1 enmendado por ENMIENDA_LITERAL_F05_Q3_HD_v1.1_Y_CONTRATO_v0.4_L-HIP_v1.0, firma de Moisés 0f3e5633…, STOP_F06-T3-2_3 opción A), versionada por D-C7-10 (Q3-Hd v1.2 candidato; opción A de Moisés: con dudas no hay gesto; F09 §12.106 punto 1). `lados()` de SwipePrevision.tsx sobre una fila marcada `codigo = PREVISION_DE_CUOTA`: sin bloque o con dudas, ningún gesto (y el gesto completo no registra, ni omite, ni paga); con `swipe_disponible` y `sin_dudas`, SOLO el lado principal (izquierda) «Pagado», nunca «No hubo». El «Pagado» va a la cola COLA-AR por W-HIP-02: nada antes de 5 s, «Deshacer» no envía, y al vencer una sola llamada con el payload exacto del bloque; nunca gasto-pagado ni omitir. Control: la fila sin marca conserva los dos lados. Mata MQ3-C5 y los mutantes del lado y la ruta de D-C7-10.
 // Versión: 0.1.0 (F06 T3-F06 bloque 2 F06-01H, pieza Q3-C5)
 // Versión: 0.2.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato)
+// Versión: 0.3.0 (F06 T6 · tandas 2-3, PEND B1): `montar` elige «Todo» en el periodo (el defecto son los últimos 30 días y la cuota vence antes); mismas aserciones del gesto.
 // ============================================================
 
 import './tiempos_rn';
@@ -118,6 +119,10 @@ async function montar(c: ClienteApi) {
       </ProveedorTema>
     </SafeAreaProvider>,
   );
+  await asentar();
+  // Tandas 2-3 (PEND B1): el periodo por defecto son los últimos 30 días y la cuota vence el 20 may; estos tests son del
+  // gesto, no del periodo: se ve «Todo».
+  fireEvent.press(screen.getByTestId('pend-bp-atajo-TODO'));
   await asentar();
 }
 

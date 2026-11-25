@@ -8,6 +8,7 @@
 // Versión: 0.4.0 (F05-06 K-7; F05 §51.8, F09 §12.104 B1/B4): icono de la categoría en la fila y en la cabecera del detalle (`categoria.icon_key` → `IconoCategoriaVista`); transferencia con el icono de intercambio; «Varias» y sin categoría con el de reserva.
 // Versión: 0.2.0 (F05-05 K4-C; acta K4-A2 P12, caso 16 / DAY-Q08): «Cancelar» la búsqueda restaura el desplazamiento SOLO cuando la lista posterior ya está cargada (nunca durante «CARGANDO»); sin búsqueda previa no se desplaza.
 // Versión: 0.5.0 (MANT-M5-ARNESES, AJ-M5-CIERRE-06): importa `tiempos_rn` (30 s por test y 5 s de `waitFor`/`findBy`) contra la intermitencia en frío de las suites de pantalla; sin cambios de aserciones.
+// Versión: 0.6.0 (F06 T6 · tandas 2-3, DAY-MES v0.2 + BUS-PER v0.4): el periodo se elige con los chips comunes (`actividad-bp-*`): «Mes anterior» y «Todo» (tercero) son atajos, «Mes ▾» abre SEL-MES (sin recuentos) y «Fechas ▾» la hoja de fechas con calendario; la búsqueda se abre desde la línea 1. Mismas consultas (desde/hasta, «hasta» inclusivo como día siguiente).
 // ============================================================
 
 import './tiempos_rn';
@@ -129,7 +130,7 @@ test('caso 12 / B1: Día a día monta la Actividad; grupos por día, título, si
   const c = fake();
   await irADia(c);
   expect(screen.getByTestId('pestana-estadisticas').props.accessibilityState).toEqual({ disabled: true, selected: false });
-  expect(screen.getByTestId('actividad-periodo').props.accessibilityLabel).toBe('Periodo: Este mes');
+  expect(screen.getByTestId('actividad-bp-atajo-ESTE_MES').props.accessibilityState.checked).toBe(true); // tandas 2-3: chips BUS-PER
   expect(c.actividad).toHaveBeenCalledWith(expect.objectContaining({ desde: '2026-10-01', hasta: '2026-11-01' }));
   expect(within(screen.getByTestId('grupo-2026-10-10')).getByText('Hoy · 10 oct 2026')).toBeTruthy();
   expect(within(screen.getByTestId('grupo-2026-10-09')).getByText('Ayer · 9 oct 2026')).toBeTruthy();
@@ -200,10 +201,9 @@ test('B6: mes vacío «No hay registros en octubre» con «Registrar»', async (
 test('caso 16 / 24: búsqueda en todo el historial con alcance; importe exacto; «Cancelar» restaura periodo y filtros', async () => {
   const c = fake({ actividad: (q: any) => ({ tipo: 'OK', datos: { filas: q.importe || q.q ? [FILAS[0]] : FILAS, siguiente: null, total: q.importe || q.q ? 1 : 6 } }) });
   await irADia(c);
-  await pulsar('actividad-periodo');
-  await pulsar('periodo-MES_ANTERIOR');
+  await pulsar('actividad-bp-atajo-MES_ANTERIOR'); // tandas 2-3: chip «Mes anterior»
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ desde: '2026-09-01' })));
-  await pulsar('actividad-buscar');
+  await pulsar('actividad-bp-buscar'); // tandas 2-3: la línea 1 de BUS-PER abre la búsqueda de siempre
   fireEvent.changeText(screen.getByTestId('actividad-busqueda'), '48,72');
   await esperar(400);
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ importe: '48.72', desde: null, q: null })));
@@ -214,7 +214,7 @@ test('caso 16 / 24: búsqueda en todo el historial con alcance; importe exacto; 
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'aldi', importe: null, desde: null })));
   await pulsar('actividad-cancelar-busqueda');
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ desde: '2026-09-01', hasta: '2026-10-01', q: null })));
-  expect(screen.getByTestId('actividad-periodo').props.accessibilityLabel).toBe('Periodo: Mes anterior');
+  expect(screen.getByTestId('actividad-bp-atajo-MES_ANTERIOR').props.accessibilityState.checked).toBe(true);
 });
 
 // ------------------------------------------------------------------ filtros (B5/B8)
@@ -285,7 +285,7 @@ test('caso 22 / C4: «Ver sus registros» abre la Actividad del tercero con todo
   await pulsar('ajter-ver-registros');
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ terceroId: 'ter-aldi', desde: null, hasta: null })));
   expect(screen.getByText('Registros de ALDI')).toBeTruthy();
-  expect(screen.getByTestId('actividad-periodo').props.accessibilityLabel).toBe('Periodo: Todo el historial');
+  expect(screen.getByTestId('actividad-bp-atajo-TODO').props.accessibilityState.checked).toBe(true); // tandas 2-3: chip «Todo» (tercero)
   await pulsar('actividad-limpiar');
   await waitFor(() => expect(screen.getByTestId('pestana-actividad')).toBeTruthy());
   expect(screen.getByTestId('tab-DIA').props.accessibilityState.selected).toBe(true);
@@ -334,7 +334,7 @@ test('caso 16 / P12: «Cancelar» restaura el desplazamiento cuando la lista ya 
   ((ScrollView.prototype as any).scrollTo as jest.Mock).mockClear();
   const lista = screen.getByTestId('actividad-lista');
   fireEvent.scroll(lista, { nativeEvent: { contentOffset: { x: 0, y: 629 }, contentSize: { width: 393, height: 2000 }, layoutMeasurement: { width: 393, height: 700 } } });
-  await pulsar('actividad-buscar');
+  await pulsar('actividad-bp-buscar'); // tandas 2-3: la línea 1 de BUS-PER abre la búsqueda de siempre
   fireEvent.changeText(screen.getByTestId('actividad-busqueda'), 'aldi');
   await esperar(400);
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'aldi' })));
@@ -359,35 +359,29 @@ test('P12 (negativo): sin búsqueda previa, un cambio de tamaño de la lista no 
 });
 
 // ------------------------------------------------------------------ K4-E: periodo «Otro mes» / «Entre fechas» y filtros (A7)
-test('A7 periodo: «Otro mes» consulta el mes elegido y «Entre fechas» envía «hasta» inclusivo como día siguiente', async () => {
+test('A7 periodo (tandas 2-3: SEL-MES y «Fechas ▾»): el mes elegido se consulta y «Fechas» envía «hasta» inclusivo como día siguiente', async () => {
   const c = fake();
   await irADia(c);
-  await pulsar('actividad-periodo');
-  await pulsar('periodo-OTRO_MES');
-  expect(screen.getByTestId('otro-mes-valor').props.children).toMatch(/septiembre/i); // por defecto, el mes anterior
-  await pulsar('otro-mes-anterior');
-  expect(screen.getByTestId('otro-mes-valor').props.children).toMatch(/agosto/i);
-  await pulsar('otro-mes-siguiente');
-  await pulsar('otro-mes-siguiente');
-  await pulsar('otro-mes-siguiente'); // no pasa del mes en curso
-  expect(screen.getByTestId('otro-mes-valor').props.children).toMatch(/octubre/i);
-  await pulsar('otro-mes-anterior');
-  await pulsar('otro-mes-anterior');
-  await pulsar('otro-mes-usar');
+  await pulsar('actividad-bp-mes');                                                // «Mes ▾» abre SEL-MES (sin recuentos)
+  expect(screen.getByTestId('actividad-sel-mes')).toBeTruthy();
+  expect(screen.getByTestId('actividad-sel-mes-2026-11').props.accessibilityState.disabled).toBe(true);   // futuro
+  expect(screen.getByTestId('actividad-sel-mes-2026-10').props.accessibilityLabel).toMatch(/mes en curso/);
+  await pulsar('actividad-sel-mes-2026-08');
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ desde: '2026-08-01', hasta: '2026-09-01' })));
-  expect(screen.getByTestId('actividad-periodo').props.accessibilityLabel).toMatch(/agosto/i);
+  expect(screen.getByTestId('actividad-bp-mes').props.accessibilityLabel).toBe('Ago 2026. Quitar el mes');
+  expect(screen.getByTestId('actividad-bp-resumen').props.children).toMatch(/^Agosto 2026 · /);
 
-  await pulsar('actividad-periodo');
-  await pulsar('periodo-ENTRE_FECHAS');
-  fireEvent.changeText(screen.getByTestId('entre-desde'), '30/09/2026');
-  fireEvent.changeText(screen.getByTestId('entre-hasta'), '05/09/2026');
-  expect(screen.getByTestId('entre-error')).toBeTruthy(); // desde posterior a hasta
-  expect(screen.getByTestId('entre-usar').props.accessibilityState.disabled).toBe(true);
-  fireEvent.changeText(screen.getByTestId('entre-desde'), '05/09/2026');
-  fireEvent.changeText(screen.getByTestId('entre-hasta'), '30/09/2026');
-  expect(screen.queryByTestId('entre-error')).toBeNull();
-  await pulsar('entre-usar');
+  await pulsar('actividad-bp-fechas');                                             // «Fechas ▾»: elegir uno quita el otro
+  await pulsar('actividad-fechas-mes-anterior');                                   // de octubre a septiembre
+  await pulsar('actividad-fechas-dia-2026-09-30');                                 // primer toque: desde
+  await pulsar('actividad-fechas-dia-2026-09-05');                                 // segundo toque anterior: se ordenan
+  expect(screen.getByTestId('actividad-fechas-tramo').props.children).toBe('5–30 sep 2026 · 26 días');
+  await pulsar('actividad-fechas-aplicar');
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ desde: '2026-09-05', hasta: '2026-10-01' })));
+  expect(screen.getByTestId('actividad-bp-fechas').props.accessibilityLabel).toBe('5–30 sep 2026. Quitar las fechas');
+  expect(screen.getByTestId('actividad-bp-mes').props.accessibilityLabel).toBe('Mes ▾');
+  await pulsar('actividad-bp-fechas');                                             // la ✕ vuelve a «Este mes»
+  await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ desde: '2026-10-01', hasta: '2026-11-01' })));
 });
 
 test('A7 filtros: categoría padre (con subcategorías), tercero y contexto llegan a la consulta', async () => {
