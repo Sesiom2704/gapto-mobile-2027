@@ -44,6 +44,7 @@
 //   cuatro bloques del exprés de la reforma (datos, «¿Quién pagó?», reparto y fecha) van dentro de una tarjeta
 //   (`Tarjeta`, el recuadro de los demás formularios). Mismos testID, campos y reglas; «Revisar» no cambia.
 // Versión: 0.6.0 (F06 T6 · S3 reforma; F09 0.55 §12.107.2 DP-05 y lámina REG-AGIL v0.8 R1/R2; dictamen 1 Q5/A6): el alta de la reforma deja los cuatro pasos y pasa a exprés + «Revisar»: en una pantalla, Propiedad, Importe, «Qué se hizo», «¿Quién pagó?» con la cuenta, reparto con lo pendiente y Fecha (los bloques de antes, mismos testID y reglas: `gprop-paso-datos`, `gprop-paso-pago` y `gprop-paso-reparto` son ahora sus contenedores); «Revisar» (gprop-revisar) muestra lo que se guardará y vincula esa versión: si al confirmar ya no coincide, se recalcula y hay que reconfirmar; «‹ Volver» invalida la revisión. `posiciones_confirmadas` = lo mostrado. La mejora antigua ya era una sola pantalla. Payload sin cambios.
+// Versión: 0.8.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 A6/A7): la reforma pasa de exprés + «Revisar» a TRES pasos con la barra común: Datos (bloques de datos, «¿Quién pagó?» con la cuenta y la fecha) → «¿De quién es?» (reparto y lo pendiente) → Revisar. Mismos campos, orden, testID, reglas y payload (test de wire t6_s3_wire_compra_reforma intacto); las faltas de S3 se reparten por el bloque de cada campo y «Continuar: Revisar» exige la unión. Botones `BotonesPaso`: «Continuar: ¿De quién es?», «‹ Atrás» / «Continuar: Revisar» y, en Revisar, «‹ Atrás» / «Registrar» (antes «Confirmar y guardar» y «‹ Volver»). Volver a un paso (barra o «‹ Atrás») desde Revisar invalida la revisión, como antes.
 // ============================================================
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -57,6 +58,7 @@ import type {
 import type { VistaPropiedad } from '../api/propiedades';
 import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
 import { CampoFecha } from '../components/CampoFecha';
+import { BarraPasos, BotonesPaso, estadosPasos, tituloAvance } from '../components/FormAgil';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { ancestros, CategoriaNodo, construirArbol, elegibleParaGasto } from '../domain/categoria';
 import { ayer, ddmmaaaaAIso, diaMesAnioIso, isoADdmmaaaa, isoLocal } from '../domain/fechas';
@@ -191,9 +193,12 @@ export function GastoPropiedadScreen(p: {
   const inset = useSafeAreaInsets();
   const hoyIso = isoLocal(p.ahora());
   const ayerIso = isoLocal(ayer(p.ahora()));
-  // F06 T6 · S3 (F09 0.55 §12.107.2, DP-05; lámina R1/R2): exprés (datos, quién pagó, reparto y fecha en una pantalla) → «Revisar» → hecho.
-  type Paso = 'EXPRES' | 'REVISAR' | 'HECHO';
-  const [paso, setPaso] = useState<Paso>('EXPRES');
+  // Tandas 2-3 (REG-PASOS v0.5 A6/A7): tres pasos con barra: Datos (datos, «¿Quién pagó?» con la cuenta y la fecha) →
+  // «¿De quién es?» (reparto y lo que queda pendiente) → Revisar → hecho. Mismos campos, orden, reglas y payload que el
+  // exprés de S3; solo se reparten en pasos.
+  type Paso = 'DATOS' | 'QUIEN' | 'REVISAR' | 'HECHO';
+  const [paso, setPaso] = useState<Paso>('DATOS');
+  const [alcanzado, setAlcanzado] = useState(0);
   // A6: «Revisar» vincula la versión del cálculo mostrada; si cambia algo, se invalida y se recalcula antes de reconfirmar.
   const revisada = useRef<string | null>(null);
   const [avisoRevision, setAvisoRevision] = useState<string | null>(null);
@@ -244,11 +249,17 @@ export function GastoPropiedadScreen(p: {
   // Vía de B3 (cuenta compartida, 8ter): sin preselección y con el importe a mano.
   const mostrados: Derecho[] = compartida ? derechos(b, prop, actores, `${concepto} · ${p.vista.nombre}`) : [];
   const cuentaEsCompartida = cuentaCompartida(prop);
-  // En el exprés falta lo de los tres bloques de antes (datos, quién pagó y reparto), con las mismas reglas.
-  const faltas = paso === 'EXPRES'
-    ? [...new Set([...faltasDatosAlta(b), ...faltasPago(pago, b.importe, partes, noLoSe, b.cuentaId, cuentaEsCompartida, deudas, numTitulares),
-      ...faltasReparto(b, prop, actores, !compartida)])]
-    : [];
+  // Las MISMAS reglas del exprés de S3, repartidas por el bloque en el que vive cada campo: lo que depende del reparto o de
+  // lo pendiente (faltasReparto y los mensajes de faltasPago sobre el reparto o las deudas) va en «¿De quién es?»; el resto,
+  // en Datos. «Continuar: Revisar» exige la unión completa, como el «Revisar» de S3.
+  const faltasDePago = faltasPago(pago, b.importe, partes, noLoSe, b.cuentaId, cuentaEsCompartida, deudas, numTitulares);
+  const esDeQuien = (m: string) => /reparto|cuánto se debe/.test(m);
+  const faltasDatos = [...new Set([...faltasDatosAlta(b), ...faltasDePago.filter((m) => !esDeQuien(m))])];
+  const faltasQuien = [...new Set([...faltasReparto(b, prop, actores, !compartida), ...faltasDePago.filter(esDeQuien)])];
+  const faltasTodas = [...new Set([...faltasDatos, ...faltasQuien])];
+  const faltas = paso === 'DATOS' ? faltasDatos : paso === 'QUIEN' ? faltasTodas : [];
+  const indicePaso = PASOS_REFORMA.indexOf(paso as (typeof PASOS_REFORMA)[number]);
+  useEffect(() => { if (indicePaso >= 0) setAlcanzado((a) => Math.max(a, indicePaso)); }, [indicePaso]);
   /** Huella de lo que «Revisar» muestra y se envía: fecha, importe, cuenta, titularidad leída, reparto, quién pagó y deudas. */
   const huella = JSON.stringify([b.fecha, b.importe, b.cuentaId, b.nota, prop, b.reparto, pago, deudas, b.deuda, saldosEnvio, posiciones, mostrados]);
   const abrirRevision = () => {
@@ -259,7 +270,12 @@ export function GastoPropiedadScreen(p: {
   const volverAlExpres = () => {
     revisada.current = null;
     setAvisoRevision(null);
-    setPaso('EXPRES');
+    setPaso('QUIEN');
+  };
+  /** Volver a un paso desde la barra: salir de «Revisar» invalida la revisión, igual que «‹ Atrás». */
+  const irAPaso = (j: number) => {
+    if (paso === 'REVISAR') { revisada.current = null; setAvisoRevision(null); }
+    setPaso(PASOS_REFORMA[j]);
   };
 
   const cambiarReparto = (e: EleccionReparto) => {
@@ -302,7 +318,7 @@ export function GastoPropiedadScreen(p: {
       setDeudasTocadas(false);
       setAvisoRep(TEXTO_DESFASADA);
       revisada.current = null;
-      setPaso('EXPRES');
+      setPaso('QUIEN');
       return void leerPropuesta();
     }
     setAviso({ tipo: 'AVISO', texto: textoError(r.codigo, r.mensaje) });
@@ -323,11 +339,13 @@ export function GastoPropiedadScreen(p: {
   const titulo = paso === 'REVISAR' ? 'Revisar' : 'Reforma o mejora';
   const confirmar = compartida ? [] : confirmacion(pago, b.importe, partes, saldosEnvio);
   return (
-    <View testID={paso === 'REVISAR' ? 'gprop-paso-confirmar' : 'gprop-expres'} style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
+    <View testID={paso === 'REVISAR' ? 'gprop-paso-confirmar' : paso === 'QUIEN' ? 'gprop-paso-quien' : 'gprop-expres'} style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
       <CabeceraTarea titulo={titulo} testIDCancelar="gprop-cancelar" onCancelar={() => p.onCerrar(false)} />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+        <BarraPasos testID="gprop-pasos" nombres={[...NOMBRES_PASOS_REFORMA]}
+          estados={estadosPasos(3, indicePaso, alcanzado, [faltasDatos.length === 0, faltasQuien.length === 0, null])} onIrA={irAPaso} />
         {aviso ? <Caja testID="gprop-aviso" aviso={aviso} /> : null}
-        {paso === 'EXPRES' ? (
+        {paso === 'DATOS' ? (
           <Tarjeta>
             <View testID="gprop-paso-datos" style={{ gap: espacio.l, padding: espacio.m }}>
               <Linea testID="gprop-propiedad" etiqueta="Propiedad" valor={p.vista.nombre} />
@@ -341,7 +359,7 @@ export function GastoPropiedadScreen(p: {
             </View>
           </Tarjeta>
         ) : null}
-        {paso === 'EXPRES' ? (
+        {paso === 'DATOS' ? (
           <Tarjeta>
             <View testID="gprop-paso-pago" style={{ gap: espacio.l, padding: espacio.m }}>
               <RotuloGrupo texto={TEXTO_QUIEN_PAGO} />
@@ -376,7 +394,7 @@ export function GastoPropiedadScreen(p: {
             </View>
           </Tarjeta>
         ) : null}
-        {paso === 'EXPRES' ? (
+        {paso === 'QUIEN' ? (
           <Tarjeta>
             <View testID="gprop-paso-reparto" style={{ gap: espacio.l, padding: espacio.m }}>
               <RotuloGrupo texto="¿De quién es el gasto?" />
@@ -439,7 +457,7 @@ export function GastoPropiedadScreen(p: {
             </View>
           </Tarjeta>
         ) : null}
-        {paso === 'EXPRES' ? (
+        {paso === 'DATOS' ? (
           <Tarjeta>
             <View testID="gprop-bloque-fecha" style={{ gap: espacio.l, padding: espacio.m }}>
               <Campo etiqueta="Fecha del gasto y del pago">
@@ -500,21 +518,27 @@ export function GastoPropiedadScreen(p: {
             )}
           </>
         ) : null}
-        {faltas.length > 0 ? <Text testID="gprop-faltas" style={[tipo.footnote, { color: c.textSecondary }]}>{`Falta: ${faltas.join(', ')}.`}</Text> : null}
         {paso === 'REVISAR' ? (
           <>
             <Text testID="gprop-revisar-pie" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_PIE_REVISAR_REFORMA}</Text>
-            <BotonPrimario testID="gprop-guardar" titulo="Confirmar y guardar" cargando={ocupado} onPress={() => void guardar()} />
-            <BotonTexto testID="gprop-atras" titulo="‹ Volver" onPress={volverAlExpres} />
+            <BotonesPaso testIDAvance="gprop-guardar" titulo={tituloAvance(null, 'Registrar')} cargando={ocupado} onAvance={() => void guardar()}
+              testIDAtras="gprop-atras" onAtras={volverAlExpres} />
           </>
+        ) : paso === 'QUIEN' ? (
+          <BotonesPaso testIDAvance="gprop-revisar" titulo={tituloAvance(NOMBRES_PASOS_REFORMA[2], 'Registrar')} deshabilitado={faltas.length > 0}
+            onAvance={abrirRevision} testIDAtras="gprop-paso-atras" onAtras={() => setPaso('DATOS')} faltas={faltas} testIDFaltas="gprop-faltas" />
         ) : (
-          <BotonPrimario testID="gprop-revisar" titulo="Revisar" deshabilitado={faltas.length > 0}
-            ayuda={faltas.length > 0 ? `Falta: ${faltas.join(', ')}.` : undefined} onPress={abrirRevision} />
+          <BotonesPaso testIDAvance="gprop-continuar" titulo={tituloAvance('¿De quién es?', 'Registrar')} deshabilitado={faltas.length > 0}
+            onAvance={() => setPaso('QUIEN')} faltas={faltas} testIDFaltas="gprop-faltas" />
         )}
       </ScrollView>
     </View>
   );
 }
+
+/** Tandas 2-3 (REG-PASOS A6): los tres pasos de la reforma en la barra. */
+export const PASOS_REFORMA = ['DATOS', 'QUIEN', 'REVISAR'] as const;
+export const NOMBRES_PASOS_REFORMA = ['Datos', '¿De quién?', 'Revisar'] as const;
 
 /** F06 T6 · S3 (A6): textos de «Revisar» de la reforma. */
 export const TEXTO_PIE_REVISAR_REFORMA = 'Lo que ves aquí es exactamente lo que se guarda. Si cambias la fecha, el reparto, quién pagó o la cuenta, la revisión se invalida y se recalcula.';

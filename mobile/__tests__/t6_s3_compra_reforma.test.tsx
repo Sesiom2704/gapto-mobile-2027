@@ -8,6 +8,7 @@
 //   - pagos que se confirman y quedan en una línea con Editar y Eliminar; «Cancelar» deshace; `faltasPagos` no cambia;
 //   - reforma: exprés + «Revisar»; editar → invalidar → recalcular → reconfirmar; cancelar; `posiciones_confirmadas` = lo mostrado.
 // Versión: 0.2.0 (F06 T6 · ajustes visuales A4): los bloques del exprés de la reforma van dentro de una tarjeta.
+// Versión: 0.3.0 (F06 T6 · tandas 2-3, REG-PASOS A6/A7): la reforma pasa a tres pasos (Datos → «¿De quién es?» → Revisar). Los tests de la reforma recorren los pasos (`gprop-continuar`, `gprop-paso-atras`) y conservan lo que comprueban: invalidación al volver, recálculo, reconfirmación, cancelar sin enviar y bloques en tarjeta.
 // Versión: 0.1.0 (F06 T6 · S3)
 // ============================================================
 
@@ -205,19 +206,25 @@ function montarReforma(propuestaGasto: jest.Mock) {
 test('R1/R2: exprés en una pantalla; «Revisar»; «‹ Volver» y cambiar quién pagó invalida; se recalcula, se reconfirma y viaja lo mostrado', async () => {
   const { registrar } = montarReforma(jest.fn(async (_id: string, fecha: string) => ok(prop('50.0000', '50.0000', fecha))));
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-  for (const id of ['gprop-importe', 'gprop-nota', 'gprop-quien-pago', 'gprop-bloque-fecha', 'gprop-fecha-hoy', 'gprop-revisar']) expect(screen.getByTestId(id)).toBeTruthy();
-  expect(screen.queryByTestId('gprop-continuar')).toBeNull();
+  // Tandas 2-3 (REG-PASOS A6): paso 1 = datos, «¿Quién pagó?» y fecha; «Continuar: ¿De quién es?»; el reparto, en el paso 2.
+  for (const id of ['gprop-importe', 'gprop-nota', 'gprop-quien-pago', 'gprop-bloque-fecha', 'gprop-fecha-hoy', 'gprop-continuar']) expect(screen.getByTestId(id)).toBeTruthy();
+  expect(screen.queryByTestId('gprop-revisar')).toBeNull();
+  expect(screen.queryByTestId('gprop-paso-reparto')).toBeNull();
   await escribir('gprop-importe', '8400');
   await pulsar('gprop-pago-yo');
   await pulsar(`gprop-cuenta-${CTA}`);
+  await pulsar('gprop-continuar');
   await waitFor(() => expect(screen.getByTestId('gprop-rep-titularidad').props.accessibilityState?.checked).toBe(true));
   await pulsar('gprop-revisar');
   expect(screen.getByTestId('gprop-paso-confirmar')).toBeTruthy();
   expect(texto(`gprop-conf-${ANA}-posicion`)).toBe('Ana te debe 4.200,00 €');
-  // Editar: «‹ Volver» invalida la revisión; cambiar quién pagó y volver a revisar recalcula.
+  // Editar: «‹ Atrás» invalida la revisión; cambiar quién pagó (paso 1) y volver a revisar recalcula.
   await pulsar('gprop-atras');
+  expect(screen.getByTestId('gprop-paso-quien')).toBeTruthy();
+  await pulsar('gprop-paso-atras');
   expect(screen.getByTestId('gprop-expres')).toBeTruthy();
   await pulsar('gprop-pago-cada-uno');
+  await pulsar('gprop-continuar');
   await pulsar('gprop-revisar');
   expect(texto(`gprop-conf-${ANA}-posicion`)).toBe('No queda nada pendiente');
   expect(texto(`gprop-conf-${ANA}-puso`)).toBe('Puso: 4.200,00 €');
@@ -243,8 +250,11 @@ test('A6: si la propuesta cambia mientras se revisa, «Confirmar» no envía: se
   await escribir('gprop-importe', '1000');
   await pulsar('gprop-pago-yo');
   await pulsar(`gprop-cuenta-${CTA}`);
+  await pulsar('gprop-continuar');                                                // tandas 2-3: al paso 2
   await waitFor(() => expect(screen.getByTestId('gprop-rep-titularidad').props.accessibilityState?.checked).toBe(true));
+  await pulsar('gprop-paso-atras');                                               // la cuenta está en el paso 1
   await pulsar(`gprop-cuenta-${CTA2}`);                                           // relectura en vuelo
+  await pulsar('gprop-continuar');
   await pulsar('gprop-revisar');
   expect(texto(`gprop-conf-${ANA}-posicion`)).toBe('Ana te debe 500,00 €');
   await act(async () => { soltar?.(); await new Promise((r) => setTimeout(r, 0)); });
@@ -266,6 +276,7 @@ test('cancelar: desde «Revisar», «‹ Volver» no envía; «Cancelar» cierra
   await escribir('gprop-importe', '300');
   await pulsar('gprop-pago-yo');
   await pulsar(`gprop-cuenta-${CTA}`);
+  await pulsar('gprop-continuar');                                                // tandas 2-3: al paso 2
   await waitFor(() => expect(screen.getByTestId('gprop-rep-titularidad').props.accessibilityState?.checked).toBe(true));
   await pulsar('gprop-revisar');
   await pulsar('gprop-atras');
@@ -279,9 +290,13 @@ test('ajustes visuales A4: los cuatro bloques del exprés de la reforma van dent
   const { Tarjeta } = jest.requireActual('../src/components/Formulario');
   montarReforma(jest.fn(async (_id: string, fecha: string) => ok(prop('50.0000', '50.0000', fecha))));
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-  const tarjetas = screen.UNSAFE_getAllByType(Tarjeta);
-  for (const id of ['gprop-paso-datos', 'gprop-paso-pago', 'gprop-paso-reparto', 'gprop-bloque-fecha']) {
-    expect(tarjetas.filter((t: any) => t.findAll((n: any) => n.props?.testID === id).length > 0)).toHaveLength(1);
-  }
-  expect(screen.getByTestId('gprop-revisar')).toBeTruthy();                       // «Revisar» no cambia
+  // Tandas 2-3: los bloques siguen en su tarjeta, ahora repartidos en dos pasos (datos, pago y fecha; luego el reparto).
+  const enTarjeta = (id: string) => screen.UNSAFE_getAllByType(Tarjeta).filter((t: any) => t.findAll((n: any) => n.props?.testID === id).length > 0);
+  for (const id of ['gprop-paso-datos', 'gprop-paso-pago', 'gprop-bloque-fecha']) expect(enTarjeta(id)).toHaveLength(1);
+  await escribir('gprop-importe', '300');
+  await pulsar('gprop-pago-yo');
+  await pulsar(`gprop-cuenta-${CTA}`);
+  await pulsar('gprop-continuar');
+  expect(enTarjeta('gprop-paso-reparto')).toHaveLength(1);
+  expect(screen.getByTestId('gprop-revisar')).toBeTruthy();                       // «Continuar: Revisar» conserva el testID
 });

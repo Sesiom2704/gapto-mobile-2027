@@ -15,6 +15,7 @@
 //   con sus datos) y «Eliminar» (quita la hipoteca del borrador: compra sin hipoteca). Solo presentación: el borrador,
 //   `faltas` y el payload no cambian.
 // Versión: 0.7.0 (F06 T6 · S3 compra; F09 0.55 §12.107.2 y lámina REG-AGIL v0.8 C1–C4): en «¿Cómo se pagó?», primero la hipoteca y después los pagos desde tus cuentas: cada pago se edita en su tarjeta («Confirmar pago» / «Cancelar») y queda en una línea con Editar y Eliminar; totales de presentación (Precio, Pagado desde tus cuentas, · de la hipoteca, · resto, sin hipoteca, Falta por cuadrar; DT-02, no se persisten); importe del préstamo con 80 % · 90 % · Otro % · Otro importe (DP-14, AJ-UX2-07: céntimos enteros con round_half_up; el importe se ve y se edita; el % no viaja) y ayuda «préstamo ≤ precio» (DT-03, solo pantalla). `faltasPagos`, «Lo deja en» y el payload no cambian.
+// Versión: 0.9.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 A5): barra de pasos común (Precio, Pagos, Gastos, Reparto, Resumen; completado con la misma regla de «Continuar», `faltasDe`; un paso completado se puede tocar para volver) en lugar de «1 de 3 · …»; botones `BotonesPaso` («Continuar: <siguiente>», «‹ Atrás» y, en el resumen, «Registrar»), con «Falta: …» en ámbar. Mismos testID (`compra-continuar`, `compra-guardar`, `compra-atras`, `compra-faltas`); sin cambio de payload.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -26,6 +27,7 @@ import type { CuadroPrevio } from '../api/hipoteca';
 import type { ClientePatrimonio, ParteEnFecha } from '../api/patrimonio';
 import type { VistaPropiedad } from '../api/propiedades';
 import { BotonPrimario, BotonSecundario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { BarraPasos, BotonesPaso, estadosPasos, tituloAvance } from '../components/FormAgil';
 import { CampoFecha } from '../components/CampoFecha';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { CampoSelector } from '../components/PantallaSelector';
@@ -52,6 +54,8 @@ import { ConflictoPropiedad } from './PropiedadEditarScreen';
 
 type Paso = 'PRECIO' | 'PAGOS' | 'GASTOS' | 'ATRIBUCION' | 'RESUMEN' | 'HECHO';
 const PASOS: Paso[] = ['PRECIO', 'PAGOS', 'GASTOS', 'ATRIBUCION', 'RESUMEN'];
+/** Tandas 2-3 (REG-PASOS A5): nombres de la barra; «Reparto» es el nombre corto de «¿De quién es el coste?». */
+export const NOMBRE_PASO_COMPRA: Record<string, string> = { PRECIO: 'Precio', PAGOS: 'Pagos', GASTOS: 'Gastos', ATRIBUCION: 'Reparto', RESUMEN: 'Resumen' };
 
 /** Fecha con el CampoFecha único de UX-1: campo dd/mm/aaaa con máscara y calendario. */
 function Fecha(p: { testID: string; etiqueta: string; iso: string; hoyIso: string; onCambiar: (iso: string) => void }) {
@@ -188,9 +192,15 @@ export function CompraScreen(p: {
     if (paso === 'ATRIBUCION') void cargarPropuesta();
   }, [paso]);
 
-  const faltas = paso === 'PRECIO' ? faltasPrecio(b) : paso === 'PAGOS' ? [...faltasPagos(b), ...(hip ? faltasHipoteca(hip, b.fechaEscritura, propuestaHip) : []),
-      ...(hip && prestamoSuperaPrecio(b.precio, hip.importe) ? [TEXTO_FALTA_PRESTAMO_PRECIO] : [])] : paso === 'GASTOS' ? faltasGastos(b)
-    : paso === 'ATRIBUCION' ? faltasAtribucion(b.atribucion, propuesta) : [];
+  const faltasDe = (x: Paso): string[] => (x === 'PRECIO' ? faltasPrecio(b) : x === 'PAGOS' ? [...faltasPagos(b), ...(hip ? faltasHipoteca(hip, b.fechaEscritura, propuestaHip) : []),
+      ...(hip && prestamoSuperaPrecio(b.precio, hip.importe) ? [TEXTO_FALTA_PRESTAMO_PRECIO] : [])] : x === 'GASTOS' ? faltasGastos(b)
+    : x === 'ATRIBUCION' ? faltasAtribucion(b.atribucion, propuesta) : []);
+  const faltas = faltasDe(paso);
+  // Tandas 2-3 (REG-PASOS A5): un paso está completado con la MISMA regla que habilita «Continuar» (`faltasDe`); el
+  // resumen no tiene regla propia (null: visitado). `alcanzado` = el paso más avanzado al que se ha llegado.
+  const [alcanzado, setAlcanzado] = useState(0);
+  useEffect(() => { const i = PASOS.indexOf(paso); if (i >= 0) setAlcanzado((a) => Math.max(a, i)); }, [paso]);
+  const completo = PASOS.map((x) => (x === 'RESUMEN' ? null : faltasDe(x).length === 0));
   const nombreCuenta = (id: string | null) => cuentas.find((x) => x.cuenta_id === id)?.nombre ?? 'Cuenta';
   const r = resumen(b);
   const indice = PASOS.indexOf(paso);
@@ -289,10 +299,11 @@ export function CompraScreen(p: {
     <View testID={`compra-paso-${paso.toLowerCase()}`} style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
       <CabeceraTarea titulo={titulo} testIDCancelar="compra-cancelar" onCancelar={() => p.onCerrar(null)} />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+        <BarraPasos testID="compra-pasos" nombres={PASOS.map((x) => NOMBRE_PASO_COMPRA[x])}
+          estados={estadosPasos(PASOS.length, indice, alcanzado, completo)} onIrA={(j) => { setPagoAbierto(null); setCopiaPago(null); setPaso(PASOS[j]); }} />
         {aviso ? <Caja testID="compra-aviso" aviso={aviso} /> : null}
         {paso === 'PRECIO' ? (
           <>
-            <Text style={[tipo.footnote, { color: c.textSecondary }]}>1 de 3 · Precio</Text>
             <Campo etiqueta="Precio de compra (escritura)">
               <CampoTexto importe testID="compra-precio" etiqueta="Precio de compra" marcador="Ej.: 200.000,00" valor={b.precio} onCambiar={(t) => setB({ ...b, precio: t })} />
             </Campo>
@@ -308,7 +319,7 @@ export function CompraScreen(p: {
         ) : null}
         {paso === 'PAGOS' ? (
           <>
-            <Text style={[tipo.footnote, { color: c.textSecondary }]}>2 de 3 · ¿Cómo se pagó el precio?</Text>
+            <Text style={[tipo.footnote, { color: c.textSecondary }]}>¿Cómo se pagó el precio?</Text>
             {/* F06 T6 · S3 (lámina C1–C4): primero la hipoteca; después los pagos desde tus cuentas, cada uno en su línea. */}
             {hip && hipConfirmada ? (
               <View testID="compra-hip-linea" style={[s.lineaPago, { borderBottomColor: c.borderDefault }]}>
@@ -377,7 +388,7 @@ export function CompraScreen(p: {
         ) : null}
         {paso === 'GASTOS' ? (
           <>
-            <Text style={[tipo.footnote, { color: c.textSecondary }]}>3 de 3 · Gastos de la compra</Text>
+            <Text style={[tipo.footnote, { color: c.textSecondary }]}>Gastos de la compra</Text>
             {b.gastos.map((g, i) => (
               <Tarjeta key={g.id} testID={`compra-gasto-${i}`}>
                 <EditorGasto prefijo={`compra-gasto-${i}`} g={g} cuentas={cuentas} hoyIso={hoyIso} onCambiar={(x) => setGasto(i, x)}
@@ -427,14 +438,14 @@ export function CompraScreen(p: {
             </Text>
           </>
         ) : null}
-        {faltas.length > 0 ? <Text testID="compra-faltas" style={[tipo.footnote, { color: c.textSecondary }]}>{`Falta: ${faltas.join(', ')}.`}</Text> : null}
         {paso === 'RESUMEN' ? (
-          <BotonPrimario testID="compra-guardar" titulo="Guardar la compra" cargando={ocupado} onPress={() => void guardar()} />
+          <BotonesPaso testIDAvance="compra-guardar" titulo={tituloAvance(null, 'Registrar')} cargando={ocupado} onAvance={() => void guardar()}
+            testIDAtras="compra-atras" onAtras={atras} />
         ) : (
-          <BotonPrimario testID="compra-continuar" titulo="Continuar" deshabilitado={faltas.length > 0}
-            onPress={() => { if (paso === 'PAGOS') { setPagoAbierto(null); setCopiaPago(null); } setPaso(PASOS[indice + 1]); }} />
+          <BotonesPaso testIDAvance="compra-continuar" titulo={tituloAvance(NOMBRE_PASO_COMPRA[PASOS[indice + 1]], 'Registrar')} deshabilitado={faltas.length > 0}
+            onAvance={() => { if (paso === 'PAGOS') { setPagoAbierto(null); setCopiaPago(null); } setPaso(PASOS[indice + 1]); }}
+            testIDAtras="compra-atras" onAtras={indice > 0 ? atras : undefined} faltas={faltas} testIDFaltas="compra-faltas" />
         )}
-        {indice > 0 ? <BotonTexto testID="compra-atras" titulo="‹ Atrás" onPress={atras} /> : null}
       </ScrollView>
       {selectorBanco && hip ? (
         <SelectorTercero

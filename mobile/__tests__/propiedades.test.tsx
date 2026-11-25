@@ -5,6 +5,7 @@
 // Descripción: Pantallas de B1 · Propiedad (F06-01; láminas F06-01 v0.9 A1–A3, D1–D3 y v0.1 B2–B3, C1–C2, D3–D4; contrato HTTP de B1 v1.0) contra un servidor simulado en memoria con las reglas que el cliente necesita ver: alta con los cuatro modos y la petición exacta (porcentajes como texto de 4 decimales, DESCONOCIDA sin `desde` ni partes), suma exacta y bloqueo del envío, cotitulares solo PERSONA/EMPRESA, A3 con la compra no disponible, misma `intencion_id` al reintentar tras un indeterminado, textos de los códigos ★, ficha con valor estimado, referencia fiscal aparte y cuota etiquetada como vista estructural, valoración nueva sin «Compra», histórico y corrección con motivo (solo campos cambiados), nuevo reparto con fecha ≥ hoy y `titularidad_vista` completa, conflicto de versión con «Recargar», edición que envía solo lo cambiado, y la pestaña Patrimonio en la raíz con la barra oculta durante una tarea.
 // Versión: 0.1.0 (F06 Lote 12 · B1 Propiedad, N1)
 // Versión: 0.1.1 (F06 LOTE30 punto 1 a, N3 de cliente): A3 ofrece «Registrar la compra» pulsable (abre B2); la que sigue no disponible es «La compré hace tiempo».
+// Versión: 0.1.2 (F06 T6 · tandas 2-3, REG-PASOS A4): el «Paso 2 de 2» se lee en la barra común (`prop-alta-paso-actual`, nombre corto «¿De quién?»).
 // ============================================================
 
 import './tiempos_rn';
@@ -159,7 +160,7 @@ test('alta compartida: A1 → A2 con suma exacta y cotitular PERSONA → petici�
   await escribir('prop-alta-adquisicion', '15/10/2023');
   await pulsar('prop-alta-continuar');
   // A2: ningún modo marcado; «Desde» propuesta con la adquisición
-  expect(screen.getByTestId('prop-alta-paso').props.children).toBe('Paso 2 de 2 · ¿De quién es?');
+  expect(screen.getByTestId('prop-alta-paso-actual').props.children).toBe('Paso 2 de 2 · ¿De quién?'); // tandas 2-3: barra común (A4)
   expect(screen.getByTestId('tit-modo-COMPARTIDA').props.accessibilityState.checked).toBe(false);
   await pulsar('tit-modo-COMPARTIDA');
   expect(screen.getByTestId('tit-desde').props.value).toBe('15/10/2023');

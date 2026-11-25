@@ -19,11 +19,12 @@ import type {
 import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoSelector, CampoTexto, estilosFormulario as ef, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { CampoFechaIso, FilaInfo, IndicadorPasos, OpcionFila, PASOS_INDICADOR_CONTRATO, SolapeInfo } from '../components/OpcionesContrato';
+import { BotonesPaso, tituloAvance } from '../components/FormAgil';
 import { Hoja } from '../components/HojasCategoria';
 import { BotonSecundario } from '../components/SelectorCategorias';
 import { SelectorParticipante } from '../components/SelectorParticipante';
 import {
-  BorradorContrato, borradorContrato, calcularSolapes, faltasContrato, faltasPaso, NOMBRE_ROL_PARTICIPANTE, NOMBRE_TIPO, OPCIONES_CLAUSULA,
+  BorradorContrato, borradorContrato, calcularSolapes, faltasContrato, faltasPaso, NOMBRE_PASO, NOMBRE_ROL_PARTICIPANTE, NOMBRE_TIPO, OPCIONES_CLAUSULA,
   OPCIONES_TRATAMIENTO, PASOS_CONTRATO, PasoContrato, payloadAltaContrato, PersonaBorrador, proponeRol, rolPropuesto, ROLES_CON_PRINCIPAL, textoClausulaResumen,
   textoCoincide, textoErrorContrato, textoOcupacionHabitacion, textoPersonasResumen, textoProponerRol, textoSinRol, textoSolape, textoSolapeDetalle,
   textoTratamiento, TEXTO_AGENCIA_AYUDA, TEXTO_BORRADOR_AYUDA, TEXTO_PERSONAS_AYUDA, TEXTO_QUE_ALQUILAS, TEXTO_RESUMEN_SIN_RENTA, TEXTO_REVISION_AYUDA,
@@ -387,7 +388,7 @@ export function ContratoAltaScreen(p: {
     <View testID={`contrato-paso-${paso.toLowerCase()}`} style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
       <CabeceraTarea titulo={titulo} testIDCancelar={indice === 0 ? 'contrato-cancelar' : 'contrato-atras'} onCancelar={atras} />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
-        {indice < 5 && !p.sucesor ? <IndicadorPasos paso={paso} alcanzado={alcanzado} completo={completo} /> : null}
+        {indice < 5 && !p.sucesor ? <IndicadorPasos paso={paso} alcanzado={alcanzado} completo={completo} onIrA={(j) => { setAviso(null); setPaso(PASOS_INDICADOR_CONTRATO[j]); }} /> : null}
         {aviso ? <Caja testID="contrato-aviso" aviso={aviso} /> : null}
 
         {paso === 'QUE' ? (
@@ -534,11 +535,15 @@ export function ContratoAltaScreen(p: {
           </>
         ) : null}
 
-        {faltas.length > 0 && paso !== 'QUE' ? <Text testID="contrato-faltas" style={[tipo.footnote, { color: c.warningText }]}>{faltas[0]}</Text> : null}
         {paso === 'RESUMEN' ? (
-          <BotonPrimario testID="contrato-guardar" titulo="Guardar contrato" cargando={ocupado} onPress={() => void guardar()} />
+          <BotonesPaso testIDAvance="contrato-guardar" titulo="Guardar" cargando={ocupado} onAvance={() => void guardar()}
+            testIDAtras="contrato-paso-atras" onAtras={atras} />
         ) : (
-          <BotonPrimario testID="contrato-continuar" titulo="Continuar" deshabilitado={faltas.length > 0} ayuda={faltas[0]} onPress={() => void continuar()} />
+          // Tandas 2-3: «Continuar: <siguiente>» (en Servicios, «Continuar: Resumen»: el resumen no es un paso de la barra,
+          // pero es donde se guarda); «Falta: …» en ámbar con la misma regla (`faltasPaso`) y su primer mensaje, como hoy.
+          <BotonesPaso testIDAvance="contrato-continuar" titulo={tituloAvance(NOMBRE_PASO[PASOS_CONTRATO[indice + 1]] ?? null, 'Guardar')}
+            deshabilitado={faltas.length > 0} onAvance={() => void continuar()} testIDFaltas="contrato-faltas" textoFalta={faltas[0] ?? null}
+            testIDAtras="contrato-paso-atras" onAtras={indice > 0 && !(p.sucesor && paso === 'PERSONAS') ? atras : undefined} />
         )}
       </ScrollView>
       {selectorPersona}

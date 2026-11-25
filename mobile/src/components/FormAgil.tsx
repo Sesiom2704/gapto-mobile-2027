@@ -19,11 +19,17 @@
 // Versión: 0.3.0 (F06 T6 · Retoques 2 R12, «Mejoras» punto 12): `IndicadorPasosDinamico` y `estadosPasos`: el paso
 //   actual resaltado, los completados con ✓ (regla que ya habilita el botón o escribe «Falta: …»), los visitados sin
 //   regla por paso con ✓ gris y los pendientes neutros; se recalcula al avanzar y al retroceder. Solo presentación.
+// Versión: 0.4.0 (F06 T6 · tandas 2-3, lámina REG-PASOS v0.5 A1–A7; decisión R-RT2-01 de Moisés del 25-11): `BarraPasos`
+//   (círculos numerados unidos por una línea; completado relleno `accent` con ✓ en `onAccent` y unión en `accent`; actual con
+//   anillo `accent`; pendiente gris y no tocable; «Paso N de M · Nombre» y «X de M completados»; un paso completado se puede
+//   tocar para volver) y `BotonesPaso` («Continuar: <siguiente>» a todo el ancho en el primer paso; «‹ Atrás» y avance,
+//   mitad y mitad, después; acción final con una palabra en el último; altura fija y una línea con la letra que se reduce;
+//   «Falta: …» en ámbar). `IndicadorPasosDinamico` pasa a pintar `BarraPasos`. Solo presentación.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 
 import { useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
@@ -123,38 +129,118 @@ export function estadosPasos(n: number, actual: number, alcanzado: number, compl
   });
 }
 
-/** R12: «1 Qué · 2 Fechas · …» dinámico: actual resaltado, completados con ✓, visitados sin regla con ✓ gris, pendientes neutros. */
-export function IndicadorPasosDinamico(p: { testID: string; nombres: string[]; estados: EstadoPaso[]; titulo?: string }) {
+/**
+ * Tandas 2-3 · barra de pasos (lámina REG-PASOS v0.5 A1–A7; decisión R-RT2-01 de Moisés del 25-11): arriba, todos los pasos
+ * con número y nombre. Completado: círculo relleno `accent` con ✓ en `onAccent` (el par del botón principal, que ya cumple
+ * contraste ≥ 4,5 en los dos temas; `positiveText` no se usa: PT-04) y la línea hasta el siguiente en `accent`. Actual:
+ * anillo `accent` y nombre en `accentText`. Pendiente: gris, no se puede tocar. Sin estado ámbar. Debajo, «Paso N de M ·
+ * Nombre» y «X de M completados». Tocar un paso completado (o visitado) lleva a él (`onIrA`). La pantalla final no es paso.
+ */
+export function BarraPasos(p: { testID: string; nombres: string[]; estados: EstadoPaso[]; onIrA?: (j: number) => void }) {
   const { c } = useTema();
   const actual = p.estados.indexOf('ACTUAL');
+  const hechos = p.estados.filter((e) => e === 'COMPLETADO').length;
+  const n = p.nombres.length;
   return (
-    <View testID={p.testID} accessible
-      accessibilityLabel={`${p.titulo ? `${p.titulo}. ` : ''}Paso ${actual + 1} de ${p.nombres.length}, ${p.nombres[actual] ?? ''}. `
-        + `${p.estados.filter((e) => e === 'COMPLETADO').length} completados`}
-      style={{ gap: 2 }}>
-      {p.titulo ? <Text style={[tipo.footnote, { color: c.textSecondary }]}>{p.titulo}</Text> : null}
-      <View style={s.pasos}>
+    <View testID={p.testID} style={{ gap: espacio.xs }}>
+      <View style={s.pasos} accessibilityRole="list"
+        accessibilityLabel={`Paso ${actual + 1} de ${n}, ${p.nombres[actual] ?? ''}. ${hechos} de ${n} completados`}>
         {p.nombres.map((nombre, j) => {
           const e = p.estados[j];
-          // positiveText está restringido por PT-04 (lista cerrada de usos): el completado va en textPrimary con ✓.
-          const color = e === 'ACTUAL' ? c.accentText : e === 'COMPLETADO' ? c.textPrimary : c.textSecondary;
+          const tocable = !!p.onIrA && (e === 'COMPLETADO' || e === 'VISITADO');
+          const unidoIzq = j > 0 && p.estados[j - 1] === 'COMPLETADO';
+          const unidoDer = j < n - 1 && e === 'COMPLETADO';
+          const circulo = e === 'COMPLETADO'
+            ? { backgroundColor: c.accent, borderColor: c.accent }
+            : e === 'ACTUAL' ? { backgroundColor: c.surfacePrimary, borderColor: c.accent, borderWidth: 2 }
+              : { backgroundColor: c.surfacePrimary, borderColor: e === 'VISITADO' ? c.textSecondary : c.borderStandard };
+          const colorMarca = e === 'COMPLETADO' ? c.onAccent : e === 'ACTUAL' ? c.accentText : c.textSecondary;
           const marca = e === 'COMPLETADO' || e === 'VISITADO' ? '✓' : String(j + 1);
           return (
-            <View key={nombre} testID={`${p.testID}-${j}`} accessibilityValue={{ text: e }}
-              style={[s.paso, e === 'ACTUAL' && { borderColor: c.accent, backgroundColor: c.accentSurface }]}>
-              <Text testID={`${p.testID}-${j}-marca`} style={[tipo.footnote, { color, fontWeight: e === 'ACTUAL' ? '700' : '600' }]}>{marca}</Text>
-              <Text style={[tipo.footnote, { color, fontWeight: e === 'ACTUAL' ? '600' : '400' }]}>{nombre}</Text>
-            </View>
+            <Pressable key={`${j}-${nombre}`} testID={`${p.testID}-${j}`} accessibilityValue={{ text: e }}
+              accessibilityRole={tocable ? 'button' : undefined} accessibilityState={{ disabled: !tocable, selected: e === 'ACTUAL' }}
+              accessibilityLabel={`${nombre}: ${e === 'COMPLETADO' ? 'completado' : e === 'ACTUAL' ? 'paso actual' : e === 'VISITADO' ? 'visitado' : 'pendiente'}`}
+              disabled={!tocable} onPress={tocable ? () => p.onIrA?.(j) : undefined} style={s.paso}>
+              <View style={s.filaCirculo}>
+                <View testID={`${p.testID}-${j}-union-izq`} style={[s.union, { backgroundColor: j === 0 ? 'transparent' : unidoIzq ? c.accent : c.borderStandard }]} />
+                <View testID={`${p.testID}-${j}-circulo`} style={[s.circulo, circulo]}>
+                  <Text testID={`${p.testID}-${j}-marca`} style={[tipo.caption, { color: colorMarca, fontWeight: '700' }]}>{marca}</Text>
+                </View>
+                <View testID={`${p.testID}-${j}-union-der`} style={[s.union, { backgroundColor: j === n - 1 ? 'transparent' : unidoDer ? c.accent : c.borderStandard }]} />
+              </View>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
+                style={[tipo.caption, { color: e === 'ACTUAL' ? c.accentText : e === 'COMPLETADO' ? c.textPrimary : c.textSecondary, fontWeight: e === 'ACTUAL' ? '700' : '400', textAlign: 'center' }]}>
+                {nombre}
+              </Text>
+            </Pressable>
           );
         })}
+      </View>
+      <View style={s.pieBarra}>
+        <Text testID={`${p.testID}-actual`} numberOfLines={1} style={[tipo.footnote, { color: c.textPrimary, flexShrink: 1 }]}>{`Paso ${actual + 1} de ${n} · ${p.nombres[actual] ?? ''}`}</Text>
+        <Text testID={`${p.testID}-completados`} style={[tipo.footnote, { color: c.textSecondary }]}>{`${hechos} de ${n} completados`}</Text>
       </View>
     </View>
   );
 }
 
+/** R12 (retoques 2): nombre anterior de la barra; se conserva para los llamadores y los tests de R12. */
+export function IndicadorPasosDinamico(p: { testID: string; nombres: string[]; estados: EstadoPaso[]; titulo?: string; onIrA?: (j: number) => void }) {
+  return <BarraPasos testID={p.testID} nombres={p.nombres} estados={p.estados} onIrA={p.onIrA} />;
+}
+
+/** Texto del botón de avance de un paso: «Continuar: <siguiente>» o, en el último, la acción final con una palabra. */
+export const tituloAvance = (siguiente: string | null, accionFinal: string) => (siguiente ? `Continuar: ${siguiente}` : accionFinal);
+
+/**
+ * Tandas 2-3 · botones de un formulario por pasos (REG-PASOS v0.5): en el primer paso, un solo botón a todo el ancho; del
+ * paso 2 en adelante, «‹ Atrás» y el de avance, mitad y mitad. Altura fija y UNA línea: si el texto no cabe, la letra se
+ * reduce (`adjustsFontSizeToFit`); el botón nunca crece. Si falta algo, el botón se atenúa y debajo pone «Falta: …» en
+ * ámbar (`warningText`), con la regla que ya tenía el formulario.
+ */
+export function BotonesPaso(p: {
+  testIDAvance: string; titulo: string; onAvance: () => void; deshabilitado?: boolean; cargando?: boolean;
+  testIDAtras?: string; onAtras?: () => void; faltas?: string[]; testIDFaltas?: string;
+  /** Texto ya redactado por el formulario (p. ej. «Elige la habitación.»); si se da, sustituye a «Falta: …». */
+  textoFalta?: string | null;
+}) {
+  const { c } = useTema();
+  const off = !!p.deshabilitado || !!p.cargando;
+  const faltas = p.faltas ?? [];
+  const falta = p.textoFalta !== undefined ? p.textoFalta : faltas.length > 0 ? `Falta: ${faltas.join(', ')}.` : null;
+  return (
+    <View style={{ gap: espacio.s }}>
+      <View style={s.botones}>
+        {p.onAtras ? (
+          <Pressable testID={p.testIDAtras} accessibilityRole="button" accessibilityLabel="Atrás" onPress={p.onAtras}
+            style={({ pressed }) => [s.boton, { borderWidth: 1, borderColor: c.borderStandard, backgroundColor: c.surfacePrimary, opacity: pressed ? 0.8 : 1 }]}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>‹ Atrás</Text>
+          </Pressable>
+        ) : null}
+        <Pressable testID={p.testIDAvance} accessibilityRole="button" accessibilityLabel={p.titulo}
+          accessibilityState={{ disabled: off, busy: !!p.cargando }} accessibilityHint={falta ?? undefined}
+          disabled={off} onPress={p.onAvance}
+          style={({ pressed }) => [s.boton, { backgroundColor: off ? c.surfaceSecondary : c.accent, opacity: pressed ? 0.85 : 1 }]}>
+          {p.cargando ? <ActivityIndicator color={c.textSecondary} /> : (
+            <Text testID={`${p.testIDAvance}-texto`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}
+              style={[tipo.bodyEmphasis, { color: off ? c.textSecondary : c.onAccent }]}>{p.titulo}</Text>
+          )}
+        </Pressable>
+      </View>
+      {falta ? <Text testID={p.testIDFaltas} style={[tipo.footnote, { color: c.warningText }]}>{falta}</Text> : null}
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
-  pasos: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.xs },
-  paso: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radio.pill, borderWidth: 1, borderColor: 'transparent', paddingHorizontal: espacio.s, paddingVertical: 2 },
+  pasos: { flexDirection: 'row', alignItems: 'flex-start' },
+  paso: { flex: 1, alignItems: 'center', gap: 2, minHeight: TACTIL_MIN },
+  filaCirculo: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' },
+  union: { flex: 1, height: 2 },
+  circulo: { width: 26, height: 26, borderRadius: 13, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  pieBarra: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: espacio.s },
+  botones: { flexDirection: 'row', gap: espacio.s },
+  boton: { flex: 1, height: 52, borderRadius: radio.m, alignItems: 'center', justifyContent: 'center', paddingHorizontal: espacio.m },
   linea: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, minHeight: TACTIL_MIN + 8, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: espacio.s },
   cabBloque: { flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   resumen: { borderRadius: radio.m, padding: espacio.m, gap: 2 },
