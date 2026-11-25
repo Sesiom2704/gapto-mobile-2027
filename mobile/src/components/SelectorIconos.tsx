@@ -6,17 +6,18 @@
 // Versión: 0.1.0 (F05-01 S6-WIRE+UI (este mandato))
 // Versión: 0.1.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.2.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 6, FA-04): el selector cierra el teclado al abrirse (`useCerrarTecladoAlAbrir`); sin otros cambios.
+// Versión: 0.3.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 C, decisión de Moisés «toque y listo»): tocar un icono lo elige y llama a la acción del llamador (`onAccion`, por la ruta de hoy: guardar en el detalle, usar en el alta); tocar el actual solo cierra; sin botón de aceptar (la prop `accion` se acepta y ya no se pinta). Buscador por nombre y palabras clave (lupa, ✕); la rejilla sigue agrupada y el icono actual va marcado. Mientras se guarda no se puede tocar otro.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { categoriaIconoFallback, iconoDe, iconosActivosPorGrupo } from '../theme/iconosCategoria';
 import { useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
-import { BotonPrimario, BotonTexto } from './Basicos';
+import { BotonTexto } from './Basicos';
 import { IconoCategoriaVista } from './SelectorCategorias';
 import { useCerrarTecladoAlAbrir } from './PantallaSelector';
 
@@ -33,8 +34,16 @@ export function SelectorIconos(p: {
   useCerrarTecladoAlAbrir();
   const inset = useSafeAreaInsets();
   // Una clave inicial desconocida (legacy) se muestra como reserva y no se preselecciona.
-  const [elegida, setElegida] = useState<string | null>(iconoDe(p.inicial) ? p.inicial : null);
-  const cambiado = elegida !== p.inicial;
+  const actual = iconoDe(p.inicial) ? p.inicial : null;
+  const [busqueda, setBusqueda] = useState('');
+  // Tandas 2-3 («toque y listo», REG-PASOS C): tocar un icono lo elige y devuelve a la categoría por la acción del
+  // llamador (guardado por la ruta de hoy o «usar» en el alta); tocar el actual solo cierra. Sin botón de aceptar.
+  const elegir = (clave: string | null) => {
+    if (p.guardando) return;
+    if (clave === p.inicial) return p.onCerrar();
+    p.onAccion(clave);
+  };
+  const grupos = iconosActivosPorGrupo(busqueda);
 
   return (
     <View testID="selector-iconos" style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
@@ -43,42 +52,47 @@ export function SelectorIconos(p: {
         <Text accessibilityRole="header" numberOfLines={1} style={[tipo.titleSmall, { color: c.textPrimary, flexShrink: 1 }]}>Icono de {p.nombreCategoria}</Text>
         <BotonTexto testID="iconos-cerrar" titulo="Cerrar" onPress={p.onCerrar} />
       </View>
-      <ScrollView contentContainerStyle={[s.cuerpo, { paddingBottom: inset.bottom + espacio.xl }]}>
+      <View style={[s.buscador, { borderColor: c.borderStandard, backgroundColor: c.surfacePrimary }]}>
+        <Ionicons name="search-outline" size={17} color={c.textSecondary} />
+        <TextInput testID="iconos-buscar" value={busqueda} onChangeText={setBusqueda} placeholder="Buscar icono (p. ej., luz, coche)"
+          placeholderTextColor={c.textSecondary} autoCorrect={false} autoCapitalize="none" accessibilityLabel="Buscar icono"
+          style={[tipo.body, { flex: 1, color: c.textPrimary, paddingVertical: 0 }]} />
+        {busqueda ? <BotonTexto testID="iconos-buscar-borrar" titulo="✕" onPress={() => setBusqueda('')} /> : null}
+      </View>
+      <ScrollView contentContainerStyle={[s.cuerpo, { paddingBottom: inset.bottom + espacio.xl }]} keyboardShouldPersistTaps="handled">
         <View testID="iconos-vista-previa" style={s.vista}>
-          <IconoCategoriaVista iconKey={elegida} tamano={20} />
+          <IconoCategoriaVista iconKey={actual} tamano={20} />
           <View style={{ flex: 1 }}>
             <Text style={[tipo.body, { color: c.textPrimary }]}>{p.nombreCategoria}</Text>
-            <Text style={[tipo.caption, { color: c.textSecondary }]}>Vista previa con el icono elegido</Text>
+            <Text style={[tipo.caption, { color: c.textSecondary }]}>{p.guardando ? 'Guardando…' : 'Toca un icono para elegirlo'}</Text>
           </View>
         </View>
+        {p.aviso ? (
+          <Text testID="iconos-aviso" accessibilityRole="alert" style={[tipo.footnote, { color: c.criticalText }]}>{p.aviso}</Text>
+        ) : null}
 
-        <Text style={[tipo.footnote, { color: c.textSecondary }]}>Sin icono</Text>
-        <View style={s.rejilla}>
-          <CeldaIcono testID="icono-ninguno" glifo={categoriaIconoFallback} etiqueta="Sin icono" elegida={elegida === null} onPress={() => setElegida(null)} />
-        </View>
+        {busqueda ? null : (
+          <>
+            <Text style={[tipo.footnote, { color: c.textSecondary }]}>Sin icono</Text>
+            <View style={s.rejilla}>
+              <CeldaIcono testID="icono-ninguno" glifo={categoriaIconoFallback} etiqueta="Sin icono" elegida={actual === null} onPress={() => elegir(null)} />
+            </View>
+          </>
+        )}
 
-        {iconosActivosPorGrupo().map(({ grupo, iconos }) => (
+        {grupos.map(({ grupo, iconos }) => (
           <View key={grupo} style={{ gap: espacio.s }}>
-            <Text style={[tipo.footnote, { color: c.textSecondary }]}>{grupo}</Text>
+            <Text style={[tipo.footnote, { color: c.textSecondary }]}>{busqueda ? `${grupo} · ${iconos.length} ${iconos.length === 1 ? 'coincide' : 'coinciden'}` : grupo}</Text>
             <View style={s.rejilla}>
               {iconos.map((i) => (
-                <CeldaIcono key={i.clave} testID={`icono-${i.clave}`} glifo={i.glifo} etiqueta={i.etiqueta} elegida={elegida === i.clave} onPress={() => setElegida(i.clave)} />
+                <CeldaIcono key={i.clave} testID={`icono-${i.clave}`} glifo={i.glifo} etiqueta={i.etiqueta} elegida={actual === i.clave} onPress={() => elegir(i.clave)} />
               ))}
             </View>
           </View>
         ))}
-
-        {p.aviso ? (
-          <Text testID="iconos-aviso" accessibilityRole="alert" style={[tipo.footnote, { color: c.criticalText }]}>{p.aviso}</Text>
+        {busqueda && grupos.length === 0 ? (
+          <Text testID="iconos-sin-resultados" style={[tipo.body, { color: c.textSecondary }]}>{`Ningún icono coincide con «${busqueda.trim()}».`}</Text>
         ) : null}
-        <BotonPrimario
-          testID="iconos-accion"
-          titulo={p.guardando ? 'Guardando…' : p.accion}
-          cargando={p.guardando}
-          deshabilitado={!cambiado}
-          ayuda={cambiado ? undefined : 'Elige un icono distinto del actual.'}
-          onPress={() => p.onAccion(elegida)}
-        />
       </ScrollView>
     </View>
   );
@@ -111,4 +125,5 @@ const s = StyleSheet.create({
   rejilla: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.s },
   celda: { width: 76, minHeight: TACTIL_MIN + 32, alignItems: 'center', gap: espacio.xs, borderWidth: 1.5, borderRadius: radio.m, paddingVertical: espacio.s },
   glifo: { width: 40, height: 40, borderRadius: radio.s, alignItems: 'center', justifyContent: 'center' },
+  buscador: { flexDirection: 'row', alignItems: 'center', gap: espacio.s, marginHorizontal: espacio.l, marginTop: espacio.m, borderWidth: 1, borderRadius: radio.m, paddingHorizontal: espacio.m, minHeight: TACTIL_MIN },
 });
