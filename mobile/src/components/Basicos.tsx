@@ -9,7 +9,8 @@
 // v0.4.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // v0.5.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9, AJ-UX2-10): `BotonCritico` (antes en HojasCategoria.tsx, que lo reexporta) vive aquí con Principal y Texto; misma forma (alto 52, radio 12), sin cambio visual ni de comportamiento. `BotonSecundario` sigue en SelectorCategorias.tsx hasta S2: moverlo cambia los imports del camino categorial (test_154 I13-A), que solo se pueden ampliar en S2 (ver DESVIACIONES T6-D-03).
 // v0.6.0 (F06 T6 · S2; F09 0.55 §12.107.1 punto 9): `BotonSecundario` (antes en SelectorCategorias.tsx, que lo reexporta) vive aquí; los cuatro botones (Principal, Secundario, Crítico y Texto) quedan juntos, sin cambio visual.
-// Versión: 0.6.0
+// v0.7.0 (F06 T6 · Retoques 2 R5, «Mejoras» punto 5): `Segmentado` con 4 o más opciones pasa a rejilla de 2 columnas de igual tamaño; el texto de cada segmento va en una línea y reduce la letra si no cabe (sin cortes ni particiones irregulares). Con 2 o 3 opciones, igual que antes salvo esa línea única. (R14) `Chip` admite `deshabilitado` (atenuado, no se puede tocar, `accessibilityState.disabled`).
+// Versión: 0.7.0
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -149,16 +150,17 @@ export function EstadoDato({ estado, detalle, testID }: { estado: EstadoConocimi
   );
 }
 
-export function Chip(p: { etiqueta: string; seleccionado: boolean; onPress: () => void; testID?: string; accesibilidad?: string }) {
+export function Chip(p: { etiqueta: string; seleccionado: boolean; onPress: () => void; testID?: string; accesibilidad?: string; deshabilitado?: boolean }) {
   const { c } = useTema();
   return (
     <Pressable
       testID={p.testID}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: p.seleccionado }}
+      accessibilityState={{ checked: p.seleccionado, disabled: !!p.deshabilitado }}
       accessibilityLabel={p.accesibilidad ?? p.etiqueta}
+      disabled={p.deshabilitado}
       onPress={p.onPress}
-      style={[s.chip, { borderColor: p.seleccionado ? c.accent : c.borderStandard, backgroundColor: p.seleccionado ? c.accentSurface : c.surfacePrimary }]}
+      style={[s.chip, { borderColor: p.seleccionado ? c.accent : c.borderStandard, backgroundColor: p.seleccionado ? c.accentSurface : c.surfacePrimary, opacity: p.deshabilitado ? 0.5 : 1 }]}
     >
       <Text style={[tipo.subheadline, { color: p.seleccionado ? c.accentText : c.textPrimary, fontWeight: p.seleccionado ? '600' : '400' }]}>
         {p.seleccionado ? '✓ ' : ''}
@@ -193,8 +195,11 @@ export function Segmentado<T extends string | boolean>(p: {
   etiquetaGrupo: string;
 }) {
   const { c } = useTema();
+  // Retoques 2 R5: con 4 o más opciones, rejilla de 2 columnas; todos los segmentos del mismo tamaño y el texto en
+  // una sola línea (se reduce la letra si no cabe; nunca se parte ni se corta de forma irregular).
+  const rejilla = p.opciones.length >= 4;
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={p.etiquetaGrupo} style={[s.segmentado, { backgroundColor: c.surfaceSecondary }]}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={p.etiquetaGrupo} style={[s.segmentado, rejilla && s.segmentadoRejilla, { backgroundColor: c.surfaceSecondary }]}>
       {p.opciones.map((o) => {
         const sel = p.valor === o.valor;
         return (
@@ -205,9 +210,10 @@ export function Segmentado<T extends string | boolean>(p: {
             accessibilityState={{ selected: sel, checked: sel }}
             accessibilityLabel={o.etiqueta}
             onPress={() => p.onCambiar(o.valor)}
-            style={[s.segmento, sel && { backgroundColor: c.surfacePrimary, borderColor: c.accent, borderWidth: 1.5 }]}
+            style={[s.segmento, rejilla && s.segmentoRejilla, sel && { backgroundColor: c.surfacePrimary, borderColor: c.accent, borderWidth: 1.5 }]}
           >
-            <Text style={[tipo.body, { color: sel ? c.accentText : c.textPrimary, fontWeight: sel ? '600' : '400' }]}>{o.etiqueta}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}
+              style={[tipo.body, { color: sel ? c.accentText : c.textPrimary, fontWeight: sel ? '600' : '400', textAlign: 'center' }]}>{o.etiqueta}</Text>
           </Pressable>
         );
       })}
@@ -230,5 +236,7 @@ const s = StyleSheet.create({
   chipEstado: { borderRadius: radio.pill, paddingHorizontal: espacio.s, paddingVertical: 2 },
   chip: { minHeight: TACTIL_MIN, borderRadius: radio.pill, borderWidth: 1, paddingHorizontal: espacio.l, justifyContent: 'center', alignSelf: 'flex-start' },
   segmentado: { flexDirection: 'row', borderRadius: radio.m, padding: espacio.xs, gap: espacio.xs },
-  segmento: { flex: 1, minHeight: TACTIL_MIN, borderRadius: radio.s, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
+  segmento: { flex: 1, minHeight: TACTIL_MIN, borderRadius: radio.s, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', paddingHorizontal: espacio.xs },
+  segmentadoRejilla: { flexWrap: 'wrap' },
+  segmentoRejilla: { flexGrow: 0, flexShrink: 0, flexBasis: '48%', width: '48%' },
 });

@@ -5,6 +5,7 @@
 // Descripción: Asistente «Nuevo contrato» de F06-02/03 (lámina CON v0.8 validada; contrato N1 v1.1 C-CON-01; SIN renta ni fianza: 5 pasos). B1 Qué se alquila (+ B1b selector de propiedad), B2 Fechas y estado, B2b «Ya está alquilada en esas fechas» (decisiones 3 y 6: si coincide con un contrato FIRMADO —en los dos sentidos habitación ↔ vivienda completa; el fin previsto no libera— solo se puede guardar como borrador; un borrador no cuenta), B3 Personas (arrendadores o gestores, inquilinos, avalistas, agencia o administrador; «Tú» no es inquilino, agencia ni administrador; principal solo en arrendadores, gestores e inquilinos), B3b agencia o administrador (sin propuesta de rol), B3c elegir persona con homónimos distinguidos (V-bis), B3d posible duplicado (V-ter, la hoja existente de F05), B4 Cláusula de revisión, B5 Servicios (M-9) y B6 Resumen. Se guarda TODO en una sola operación (POST /v1/intenciones/contrato-alquiler) con la misma intención en el reintento (replay). Después de guardar, E3: propuesta de rol de tercero como escritura INDEPENDIENTE y opcional (ninguna opción marcada; no hay propuesta para agencia ni administrador); si falla, el contrato ya está guardado. Ninguna pantalla pide ni muestra renta, fianza, cobro ni IPC aplicado.
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
 // Versión: 0.2.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9): los campos de porcentaje, plazo y tipo abren el teclado decimal (`CampoTexto decimal`); sin otros cambios.
+// Versión: 0.3.0 (F06 T6 · Retoques 2 R12 y R14, «Mejoras» puntos 12 y 14): (R12) indicador de pasos dinámico (actual resaltado, completados con ✓ según `faltasPaso`, la regla de «Continuar»; pendientes neutros; se recalcula al avanzar y al retroceder). (R14) con una propiedad que no es Vivienda (`tipo_propiedad` que ya trae el cliente: vista de la ficha o fila de la lista), «Habitación» aparece deshabilitada con «Solo para viviendas»; si estaba elegida y se cambia a una propiedad que no es vivienda, se desmarca y se avisa. Sin cambio de payload ni de servidor.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -17,7 +18,7 @@ import type {
 } from '../api/contratos';
 import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoSelector, CampoTexto, estilosFormulario as ef, RotuloGrupo, Tarjeta } from '../components/Formulario';
-import { CampoFechaIso, FilaInfo, IndicadorPasos, OpcionFila, SolapeInfo } from '../components/OpcionesContrato';
+import { CampoFechaIso, FilaInfo, IndicadorPasos, OpcionFila, PASOS_INDICADOR_CONTRATO, SolapeInfo } from '../components/OpcionesContrato';
 import { Hoja } from '../components/HojasCategoria';
 import { BotonSecundario } from '../components/SelectorCategorias';
 import { SelectorParticipante } from '../components/SelectorParticipante';
@@ -31,6 +32,7 @@ import {
 } from '../domain/contratos';
 import { diaMesAnioIso, isoLocal } from '../domain/fechas';
 import { esFechaIso } from '../domain/intencion';
+import type { TipoPropiedad } from '../domain/propiedad';
 import { useTema } from '../theme/tema';
 import { espacio, tipo } from '../theme/tokens';
 
@@ -60,7 +62,12 @@ const TEXTO_PROPIEDADES_AYUDA = 'Solo propiedades en tu patrimonio. Las vendidas
 const Fecha = CampoFechaIso;
 
 /** Lo mínimo de una propiedad para elegirla en B1b (sirve la vista completa o una fila de la lista). */
-export interface PropiedadElegible { id: string; nombre: string; enabled: boolean; habitaciones?: number | null }
+export interface PropiedadElegible { id: string; nombre: string; enabled: boolean; habitaciones?: number | null; tipo_propiedad?: TipoPropiedad | null }
+
+/** R14: «Habitación» solo para viviendas. Tipo desconocido (null) = no se restringe: el cliente no lo sabe y el servidor decide. */
+export const TEXTO_SOLO_VIVIENDAS = 'Solo para viviendas';
+export const TEXTO_HABITACION_DESMARCADA = '«Habitación» se ha quitado: solo se alquilan habitaciones en una vivienda. Elige otro tipo.';
+export const habitacionNoAplica = (t: TipoPropiedad | null | undefined): boolean => t != null && t !== 'VIVIENDA';
 
 export function ContratoAltaScreen(p: {
   cliente: ClienteApi;
@@ -117,6 +124,10 @@ export function ContratoAltaScreen(p: {
   const set = (x: Partial<BorradorContrato>) => setB((v) => ({ ...v, ...x }));
   const indice = PASOS_CONTRATO.indexOf(paso === 'HECHO' ? 'RESUMEN' : paso);
   const faltas = paso === 'HECHO' ? [] : faltasPaso(paso, b, habitacionesFicha);
+  // R12: paso más avanzado al que se ha llegado; con él y `faltasPaso` (la misma regla de «Continuar») se marca cada paso.
+  const [alcanzado, setAlcanzado] = useState(0);
+  useEffect(() => { setAlcanzado((a) => Math.max(a, indice)); }, [indice]);
+  const completo = PASOS_INDICADOR_CONTRATO.map((x) => faltasPaso(x, b, habitacionesFicha).length === 0);
 
   const irAPaso = async (destino: PasoContrato) => {
     setAviso(null);
@@ -288,7 +299,12 @@ export function ContratoAltaScreen(p: {
         <ScrollView style={{ maxHeight: 360 }}>
           {lista.map((x) => (
             <OpcionFila key={x.id} testID={`contrato-propiedad-${x.id}`} titulo={x.nombre} detalle={x.habitaciones ? `${x.habitaciones} habitaciones` : undefined} seleccionada={b.propiedadId === x.id}
-              onPress={() => { setVistaProp(x); setB({ ...borradorContrato(x.id, x.nombre) }); setPrerrellenado(false); setElegirPropiedad(false); }} />
+              onPress={() => {
+                // R14: si «Habitación» estaba elegida y la nueva propiedad no es vivienda, se desmarca (el borrador nuevo
+                // nace sin tipo) y se avisa.
+                if (b.tipo === 'HABITACION' && habitacionNoAplica(x.tipo_propiedad)) setAviso({ tipo: 'AVISO', texto: TEXTO_HABITACION_DESMARCADA });
+                setVistaProp(x); setB({ ...borradorContrato(x.id, x.nombre) }); setPrerrellenado(false); setElegirPropiedad(false);
+              }} />
           ))}
         </ScrollView>
         <Text testID="contrato-propiedad-ayuda" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_PROPIEDADES_AYUDA}</Text>
@@ -371,7 +387,7 @@ export function ContratoAltaScreen(p: {
     <View testID={`contrato-paso-${paso.toLowerCase()}`} style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
       <CabeceraTarea titulo={titulo} testIDCancelar={indice === 0 ? 'contrato-cancelar' : 'contrato-atras'} onCancelar={atras} />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
-        {indice < 5 && !p.sucesor ? <IndicadorPasos paso={paso} /> : null}
+        {indice < 5 && !p.sucesor ? <IndicadorPasos paso={paso} alcanzado={alcanzado} completo={completo} /> : null}
         {aviso ? <Caja testID="contrato-aviso" aviso={aviso} /> : null}
 
         {paso === 'QUE' ? (
@@ -382,9 +398,15 @@ export function ContratoAltaScreen(p: {
             <Campo etiqueta="Tipo">
               <View style={ef.chips}>
                 {(['VIVIENDA_COMPLETA', 'HABITACION', 'OTRO'] as const).map((t) => (
-                  <Chip key={t} testID={`contrato-tipo-${t}`} etiqueta={NOMBRE_TIPO[t]} seleccionado={b.tipo === t} onPress={() => set({ tipo: t, habitacion: t === 'HABITACION' ? b.habitacion : null })} />
+                  <Chip key={t} testID={`contrato-tipo-${t}`} etiqueta={NOMBRE_TIPO[t]} seleccionado={b.tipo === t}
+                    deshabilitado={t === 'HABITACION' && habitacionNoAplica(vistaProp?.tipo_propiedad)}
+                    accesibilidad={t === 'HABITACION' && habitacionNoAplica(vistaProp?.tipo_propiedad) ? `${NOMBRE_TIPO[t]}. ${TEXTO_SOLO_VIVIENDAS}` : undefined}
+                    onPress={() => set({ tipo: t, habitacion: t === 'HABITACION' ? b.habitacion : null })} />
                 ))}
               </View>
+              {habitacionNoAplica(vistaProp?.tipo_propiedad) ? (
+                <Text testID="contrato-tipo-HABITACION-nota" style={[tipo.footnote, { color: c.textSecondary }]}>{`Habitación: ${TEXTO_SOLO_VIVIENDAS.toLowerCase()}`}</Text>
+              ) : null}
             </Campo>
             {b.tipo === 'HABITACION' ? (
               <Campo etiqueta="Habitación">

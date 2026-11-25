@@ -4,6 +4,7 @@
 // Ruta: mobile/src/components/OpcionesContrato.tsx
 // Descripción: Piezas comunes de las pantallas de F06-02/03 (lámina CON v0.8): fila de opción con título y detalle (tipo, habitación, firmado o no, cláusula, tratamiento de servicio; ninguna viene marcada de antemano), indicador de paso del asistente («El contrato» · «Las condiciones», 5 pasos) y fila informativa. Solo tokens semánticos (DS-RULE-12).
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
+// Versión: 0.2.0 (F06 T6 · Retoques 2 R12, «Mejoras» punto 12): `IndicadorPasos` dinámico sobre `IndicadorPasosDinamico` (actual resaltado, completados con ✓ según `faltasPaso`, pendientes neutros; se recalcula al avanzar y al retroceder).
 // ============================================================
 
 import React, { useState } from 'react';
@@ -13,6 +14,7 @@ import { NOMBRE_PASO, PASOS_CONTRATO, PasoContrato } from '../domain/contratos';
 import { ddmmaaaaAIso, isoADdmmaaaa } from '../domain/fechas';
 import { esFechaIso } from '../domain/intencion';
 import { CampoFecha } from './CampoFecha';
+import { estadosPasos, IndicadorPasosDinamico } from './FormAgil';
 import { useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
 
@@ -37,26 +39,25 @@ export function OpcionFila(p: { testID: string; titulo: string; detalle?: string
     >
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[tipo.body, { color: p.seleccionada ? c.accentText : c.textPrimary, fontWeight: p.seleccionada ? '600' : '400' }]}>{p.titulo}</Text>
-        {p.detalle ? <Text style={[tipo.caption, { color: c.textSecondary }]}>{p.detalle}</Text> : null}
-      </View>
+        {p.detalle ? <Text style={[tipo.caption, { color: c.textSecondary }]}>{p.detalle}</Text> : null}      </View>
       {p.seleccionada ? <Text accessibilityElementsHidden style={[tipo.body, { color: c.accentText }]}>✓</Text> : null}
     </Pressable>
   );
 }
 
-/** «El contrato · Qué, Fechas, Personas» y «Las condiciones · Revisión, Servicios». Un resumen no es un paso. */
-export function IndicadorPasos(p: { paso: PasoContrato; testID?: string }) {
-  const { c } = useTema();
-  const pasos: PasoContrato[] = PASOS_CONTRATO.filter((x) => x !== 'RESUMEN');
-  const i = pasos.indexOf(p.paso);
+/** Los 5 pasos del asistente; un resumen no es un paso. */
+export const PASOS_INDICADOR_CONTRATO: PasoContrato[] = PASOS_CONTRATO.filter((x) => x !== 'RESUMEN');
+
+/**
+ * «El contrato · Qué, Fechas, Personas» y «Las condiciones · Revisión, Servicios». Retoques 2 R12: dinámico; `completo[j]`
+ * es `faltasPaso(paso j).length === 0` (la misma regla que habilita «Continuar») y `alcanzado` el paso más avanzado visto.
+ */
+export function IndicadorPasos(p: { paso: PasoContrato; alcanzado: number; completo: boolean[]; testID?: string }) {
+  const i = PASOS_INDICADOR_CONTRATO.indexOf(p.paso);
   const grupo = i < 0 ? 'Revisar' : i < 3 ? 'El contrato' : 'Las condiciones';
   return (
-    <View testID={p.testID ?? 'contrato-pasos'} accessible accessibilityLabel={i < 0 ? 'Revisar contrato' : `Paso ${i + 1} de 5, ${NOMBRE_PASO[p.paso]}`} style={{ gap: 2 }}>
-      <Text style={[tipo.footnote, { color: c.textSecondary }]}>{grupo}</Text>
-      <Text style={[tipo.footnote, { color: c.textSecondary }]}>
-        {pasos.map((x, j) => `${j < i ? '✓' : j + 1} ${NOMBRE_PASO[x]}`).join('   ')}
-      </Text>
-    </View>
+    <IndicadorPasosDinamico testID={p.testID ?? 'contrato-pasos'} titulo={grupo} nombres={PASOS_INDICADOR_CONTRATO.map((x) => NOMBRE_PASO[x])}
+      estados={estadosPasos(PASOS_INDICADOR_CONTRATO.length, i, p.alcanzado, p.completo)} />
   );
 }
 

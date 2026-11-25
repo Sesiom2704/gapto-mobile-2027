@@ -26,6 +26,7 @@
 // Versión: 0.18.0 (F06 T2-F06 CAT-VIV N1 (L-04, lámina SET-CAT/REG-CAT v1.0) R07; OBL-VIV-01.6, D-CV-01): el detalle de un gasto con `aviso_vivienda_sin_propiedad` muestra el aviso «Categoría asociada a vivienda, sin propiedad» con su explicación, SIN acción (no ofrece asociar una propiedad). Nada más cambia.
 // Versión: 0.19.0 (F06 T3-F06 bloque 2 F06-01H; literal F05 Q3-Hd v1.1): HD-C4: el detalle rápido dice «Recibido en» para el rol `PRESTAMO_RECIBIDO`.
 // Versión: 0.20.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-09 / OBS-03): la «Nota» del detalle presenta el concepto del desembolso como «Préstamo recibido» (`conceptoPresentado`).
+// Versión: 0.21.0 (F06 T6 · Retoques 2 R8, «Mejoras» punto 8): el valor de cada magnitud del detalle se presenta con `textoValorMagnitud` («12.000000 €» → «12,00 €»); solo presentación.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -74,6 +75,7 @@ import { construirArbol, elegible, motivoNoSeleccionable, visibleEnRegistro } fr
 import { nombreCorto, ofreceRegistrarAbono, ofreceRegistrarDevolucion, TEXTO_NETO, textoDevolucionDe } from '../domain/devolucion';
 import { ayer, ddmmaaaaAIso, diaMesAnioIso, diaMesIso, isoLocal, mesAnioIso, mesDesplazadoIso } from '../domain/fechas';
 import { formatearEur } from '../domain/importe';
+import { textoValorMagnitud } from '../domain/magnitud';
 import { iconoPatrimonial } from '../domain/compra';
 import { esFechaIso } from '../domain/intencion';
 import { categoriaLista, componerAnulacion, componerCorreccionCategoria, TEXTO_ANULADO, TEXTO_CATEGORIA_CORREGIDA } from '../domain/edicion';
@@ -853,7 +855,7 @@ function DetalleVista({ d, onAbrir }: { d: DetalleActividad; onAbrir: (id: strin
     kv.push(['Categoría', d.varias ? 'Varias' : d.categoria ? `${d.categoria.ruta}${d.categoria.enabled ? '' : ' (desactivada)'}` : 'Sin categoría']);
     if (d.tercero) kv.push([d.tipo === 'INGRESO' ? 'De' : 'Tercero', `${d.tercero.nombre}${d.tercero.enabled ? '' : ' (desactivado)'}`]);
     if (d.contexto) kv.push(['Contexto', `${d.contexto.nombre}${d.contexto.enabled ? '' : ' (desactivado)'}`]);
-    for (const m of d.magnitudes) kv.push([m.nombre, `${m.valor}${m.unidad ? ` ${m.unidad}` : ''}`]);
+    for (const m of d.magnitudes) kv.push([m.nombre, textoValorMagnitud(m.valor, m.unidad)]);
     kv.push(['Presupuesto', d.presupuestable ? 'Sí' : 'No']);
   }
   kv.push(['Nota', (conceptoPresentado(d.nota, d.cuentas[0]?.rol ?? null) ?? '').trim() || '—']); // D-C7-09

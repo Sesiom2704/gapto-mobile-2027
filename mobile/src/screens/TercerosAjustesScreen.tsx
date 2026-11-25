@@ -11,6 +11,7 @@
 // Versión: 0.5.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.6.0 (F06 T1 UX-1 · M-03, Q-UX-06: publica la señal «hay cambios sin guardar» de su formulario (`usarCambiosSinGuardar`; prop opcional `onCambiosSinGuardar`); sin cambios de escritura).
 // Versión: 0.7.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): salir del formulario con cambios por «Cancelar» pregunta «¿Descartar cambios?» (Descartar / Seguir editando, `salir` de `usarCambiosSinGuardar`); sin cambios sale sin preguntar.
+// Versión: 0.8.0 (F06 T6 · Retoques 2 R7, «Mejoras» punto 7): las filas de «Categorías habituales» y de «Según tu historial» usan la fila de lista de las demás fichas (`ef.filaTarjeta`: altura, márgenes) y la acción («Quitar», «Guardar») alineada a la derecha (`ef.accionFila`); sin cambios de lectura ni de escritura.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -328,19 +329,21 @@ export function TercerosAjustesScreen(p: {
                   {afinidades.d.guardadas.length > 0 ? (
                     <Tarjeta>
                       {afinidades.d.guardadas.map((g, i) => (
-                        <View key={g.id} testID={`habitual-${g.categoria_id}`} style={[ef.chips, { alignItems: 'center', justifyContent: 'space-between', paddingVertical: espacio.s,
+                        <View key={g.id} testID={`habitual-${g.categoria_id}`} style={[ef.filaTarjeta, {
                           borderBottomWidth: i === afinidades.d.guardadas.length - 1 ? 0 : 1, borderBottomColor: c.separator }]}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={[tipo.body, { color: g.disponible ? c.textPrimary : c.textSecondary }]}>{g.nombre}</Text>
-                            <Text style={[tipo.caption, { color: c.textSecondary }]}>{g.ruta}</Text>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text numberOfLines={1} style={[tipo.body, { color: g.disponible ? c.textPrimary : c.textSecondary }]}>{g.nombre}</Text>
+                            <Text numberOfLines={1} style={[tipo.caption, { color: c.textSecondary }]}>{g.ruta}</Text>
                           </View>
                           {g.disponible ? (
                             <Pressable testID={`habitual-quitar-${g.categoria_id}`} accessibilityRole="button" accessibilityLabel={`Quitar ${g.nombre}`}
-                              onPress={() => setQuitar({ id: g.id, nombre: g.nombre })} style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
+                              onPress={() => setQuitar({ id: g.id, nombre: g.nombre })} style={ef.accionFila}>
                               <Text style={[tipo.subheadline, { color: c.criticalText }]}>Quitar</Text>
                             </Pressable>
                           ) : (
-                            <Text testID={`habitual-no-disponible-${g.categoria_id}`} style={[tipo.caption, { color: c.warningText }]}>No disponible</Text>
+                            <View style={ef.accionFila}>
+                              <Text testID={`habitual-no-disponible-${g.categoria_id}`} style={[tipo.caption, { color: c.warningText }]}>No disponible</Text>
+                            </View>
                           )}
                         </View>
                       ))}
@@ -352,20 +355,23 @@ export function TercerosAjustesScreen(p: {
                   {afinidades.d.segun_historial.length > 0 ? (
                     <View testID="ajter-historial" style={{ gap: espacio.xs }}>
                       <Text style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Según tu historial</Text>
-                      {afinidades.d.segun_historial.map((h) => (
-                        <View key={h.categoria_id} testID={`historial-${h.categoria_id}`} style={[ef.chips, { alignItems: 'center', justifyContent: 'space-between' }]}>
-                          <View style={{ flex: 1 }}>
+                      <Tarjeta>
+                      {afinidades.d.segun_historial.map((h, i) => (
+                        <View key={h.categoria_id} testID={`historial-${h.categoria_id}`} style={[ef.filaTarjeta, {
+                          borderBottomWidth: i === afinidades.d.segun_historial.length - 1 ? 0 : 1, borderBottomColor: c.separator }]}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
                             <Text style={[tipo.body, { color: c.textPrimary }]}>{h.nombre}</Text>
                             <Text style={[tipo.caption, { color: c.textSecondary }]}>
                               {`${h.usos} de tus ${afinidades.d.total_registros} ${afinidades.d.tipo === 'INGRESO' ? 'ingresos' : 'gastos'} en ${actual.nombre}`}
                             </Text>
                           </View>
                           <Pressable testID={`historial-guardar-${h.categoria_id}`} accessibilityRole="button" accessibilityLabel={`Guardar ${h.nombre}`}
-                            onPress={() => void guardarAfinidad(h.categoria_id)} style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
+                            onPress={() => void guardarAfinidad(h.categoria_id)} style={ef.accionFila}>
                             <Text style={[tipo.subheadline, { color: c.accentText }]}>Guardar</Text>
                           </Pressable>
                         </View>
                       ))}
+                      </Tarjeta>
                     </View>
                   ) : null}
                   <Text style={[tipo.caption, { color: c.textSecondary }]}>{TEXTO_HABITUALES(actual.nombre)}</Text>

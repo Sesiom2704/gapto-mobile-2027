@@ -16,6 +16,9 @@
 //   un valor no cambia de bloque y se navega desplazándose. Las props `numero` y `onContinuar` se aceptan y se ignoran
 //   (sin cambio de llamadores). Solo presentación.
 // Versión: 0.1.0 (F06 T6 · S2)
+// Versión: 0.3.0 (F06 T6 · Retoques 2 R12, «Mejoras» punto 12): `IndicadorPasosDinamico` y `estadosPasos`: el paso
+//   actual resaltado, los completados con ✓ (regla que ya habilita el botón o escribe «Falta: …»), los visitados sin
+//   regla por paso con ✓ gris y los pendientes neutros; se recalcula al avanzar y al retroceder. Solo presentación.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -103,7 +106,55 @@ export function ResumenExpres(p: { importe: string; tercero: string | null; cate
   );
 }
 
+export type EstadoPaso = 'ACTUAL' | 'COMPLETADO' | 'VISITADO' | 'PENDIENTE';
+
+/**
+ * Retoques 2 R12: estado de cada paso de un indicador. `completo[j]` es la regla que YA usa el formulario para habilitar
+ * su botón o escribir «Falta: …» (null = el formulario no tiene regla por paso: se marca VISITADO, ✓ gris). Un paso
+ * solo cuenta como completado o visitado si ya se ha llegado a él (`alcanzado`); el actual siempre es ACTUAL.
+ */
+export function estadosPasos(n: number, actual: number, alcanzado: number, completo: (boolean | null)[]): EstadoPaso[] {
+  return Array.from({ length: n }, (_, j) => {
+    if (j === actual) return 'ACTUAL';
+    if (j > Math.max(alcanzado, actual)) return 'PENDIENTE';
+    const regla = completo[j];
+    if (regla === null || regla === undefined) return 'VISITADO';
+    return regla ? 'COMPLETADO' : 'PENDIENTE';
+  });
+}
+
+/** R12: «1 Qué · 2 Fechas · …» dinámico: actual resaltado, completados con ✓, visitados sin regla con ✓ gris, pendientes neutros. */
+export function IndicadorPasosDinamico(p: { testID: string; nombres: string[]; estados: EstadoPaso[]; titulo?: string }) {
+  const { c } = useTema();
+  const actual = p.estados.indexOf('ACTUAL');
+  return (
+    <View testID={p.testID} accessible
+      accessibilityLabel={`${p.titulo ? `${p.titulo}. ` : ''}Paso ${actual + 1} de ${p.nombres.length}, ${p.nombres[actual] ?? ''}. `
+        + `${p.estados.filter((e) => e === 'COMPLETADO').length} completados`}
+      style={{ gap: 2 }}>
+      {p.titulo ? <Text style={[tipo.footnote, { color: c.textSecondary }]}>{p.titulo}</Text> : null}
+      <View style={s.pasos}>
+        {p.nombres.map((nombre, j) => {
+          const e = p.estados[j];
+          // positiveText está restringido por PT-04 (lista cerrada de usos): el completado va en textPrimary con ✓.
+          const color = e === 'ACTUAL' ? c.accentText : e === 'COMPLETADO' ? c.textPrimary : c.textSecondary;
+          const marca = e === 'COMPLETADO' || e === 'VISITADO' ? '✓' : String(j + 1);
+          return (
+            <View key={nombre} testID={`${p.testID}-${j}`} accessibilityValue={{ text: e }}
+              style={[s.paso, e === 'ACTUAL' && { borderColor: c.accent, backgroundColor: c.accentSurface }]}>
+              <Text testID={`${p.testID}-${j}-marca`} style={[tipo.footnote, { color, fontWeight: e === 'ACTUAL' ? '700' : '600' }]}>{marca}</Text>
+              <Text style={[tipo.footnote, { color, fontWeight: e === 'ACTUAL' ? '600' : '400' }]}>{nombre}</Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  pasos: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.xs },
+  paso: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radio.pill, borderWidth: 1, borderColor: 'transparent', paddingHorizontal: espacio.s, paddingVertical: 2 },
   linea: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, minHeight: TACTIL_MIN + 8, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: espacio.s },
   cabBloque: { flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   resumen: { borderRadius: radio.m, padding: espacio.m, gap: 2 },
