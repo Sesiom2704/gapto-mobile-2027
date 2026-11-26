@@ -11,6 +11,8 @@
 //   - presupuesto obligatorio sin valor por defecto (S4 no entra) y «¿Qué tipo de gasto es?» se mantiene (S6 no entra);
 //   - vivienda: «Revisar» por persona (parte, aportación real y posición), presupuesto y lo que sale de tus cuentas;
 //     la huella cambia si cambian fecha, titularidad, reparto, quién pagó, deudas o cuenta (A6).
+// Versión: 0.3.0 (F06 T6 · cola larga 7g, decisión A11 de Moisés del 2026-11-26): la cabecera de los bloques de «Más
+//   opciones» ya no lleva «N · »: solo la etiqueta. Sustituye la aserción «N · Etiqueta se queda» de 0.2.0.
 // Versión: 0.2.0 (F06 T6 · ajustes visuales A1/A2): sin números de anotación de la lámina en líneas y bloques (la
 //   numeración «N · Etiqueta» se queda) y sin «Continuar» en los bloques de «Más opciones».
 // Versión: 0.1.0 (F06 T6 · S2)
@@ -223,7 +225,7 @@ test('A6: la huella de la revisión cambia con la fecha, la titularidad, el repa
   expect(h({ ...base, deudas: { [LUCIA]: { marcada: false, importe: '90.00' } }, deudasTocadas: true })).not.toBe(ref);
 });
 
-test('ajustes visuales A1: sin números de anotación de la lámina; la numeración funcional «N · Etiqueta» se queda', async () => {
+test('ajustes visuales A1 y 7g A11: sin números de anotación de la lámina ni «N · » en las cabeceras de los bloques', async () => {
   montar(cliente());
   await screen.findByTestId(`cuenta-${C1}`);
   // Las líneas del exprés ya no llevan el número (4–7) junto a la etiqueta.
@@ -233,8 +235,9 @@ test('ajustes visuales A1: sin números de anotación de la lámina; la numeraci
   }
   fireEvent.changeText(screen.getByTestId('campo-importe'), '23,40');
   await pulsar('linea-fecha');
-  // En «Más opciones» la cabecera es «N · Etiqueta» sin el número de la lámina al lado.
+  // En «Más opciones» la cabecera es solo «Fecha» (7g A11), sin «N · » y sin el número de la lámina al lado.
   const bloque = screen.getByTestId('bloque-fecha');
-  expect(within(bloque).getByText(/^\d+ · Fecha$/)).toBeTruthy();
+  expect(within(bloque).getByTestId('bloque-fecha-titulo')).toHaveTextContent(/^Fecha$/);
+  expect(within(bloque).queryAllByText(/^\d+ · /)).toEqual([]);
   expect(within(bloque).queryAllByText(/^\d+$/)).toEqual([]);
 });

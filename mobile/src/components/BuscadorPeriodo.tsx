@@ -16,11 +16,12 @@
 //   Las letras E1, B1, D1… son de las láminas y no se pintan. Solo presentación (tokens semánticos).
 // Versión: 0.1.0 (F06 T6 · tandas 2-3)
 // Versión: 0.2.0 (F06 T6/T4 · inserción en la cola larga, punto 7a; acta del iPhone del 2026-11-26, puntos 14 y 19): la línea 2 (atajos, «Mes ▾» y «Fechas ▾») va en `FilaChips`: una sola línea siempre, sin salto ni scroll; si no cabe, encoge el texto y, al mínimo, el relleno.
+// Versión: 0.3.0 (F06 T6 · cola larga 7g, decisión A10 de Moisés del 2026-11-26): «Fechas ▾» va siempre junto a «Mes ▾» en la misma `FilaChips`, y la fila mide EXACTAMENTE el ancho del buscador (mismos bordes izquierdo y derecho; no pasa por debajo de «Filtros»): el buscador mide su ancho (`onLayout`) y los chips crecen hasta llenarlo. Si no cabe, sigue la regla de 7a (letra hasta 0,6 y después relleno). Sin buscador (Día a día de un tercero), la fila usa el ancho del contenedor, como antes.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 
 import {
   calendarioMes, claveMes, claveMesIso, desplazarMes, diasTramo, etiquetaChipFechas, etiquetaChipMes, mesElegible, MESES_CHIP,
@@ -63,6 +64,8 @@ export function BuscadorPeriodo(p: {
   buscandoEn?: string | null;
 }) {
   const { c } = useTema();
+  const [anchoBuscador, setAnchoBuscador] = useState<number | null>(null);
+  const medirBuscador = (e: LayoutChangeEvent) => setAnchoBuscador(e.nativeEvent.layout.width);
   const buscando = !!(p.busqueda && p.busqueda.length > 0);
   const sel = p.seleccion;
   // Textos tal como se pintan (con «✓ » en el seleccionado), para que la fila calcule si cabe.
@@ -77,12 +80,12 @@ export function BuscadorPeriodo(p: {
       <View style={s.linea1}>
         {p.conBuscador === false ? <View style={{ flex: 1 }} /> : p.onAbrirBusqueda ? (
           <Pressable testID={`${p.testID}-buscar`} accessibilityRole="search" accessibilityLabel={p.placeholder ?? TEXTO_BUSCAR} onPress={p.onAbrirBusqueda}
-            style={[s.campo, { backgroundColor: c.surfaceSecondary }]}>
+            onLayout={medirBuscador} style={[s.campo, { backgroundColor: c.surfaceSecondary }]}>
             {lupa}
             <Text numberOfLines={1} style={[tipo.body, { color: c.textSecondary, flex: 1 }]}>{p.placeholder ?? TEXTO_BUSCAR}</Text>
           </Pressable>
         ) : (
-          <View style={[s.campo, { backgroundColor: c.surfaceSecondary }]}>
+          <View testID={`${p.testID}-campo`} onLayout={medirBuscador} style={[s.campo, { backgroundColor: c.surfaceSecondary }]}>
             {lupa}
             <TextInput testID={`${p.testID}-buscar`} value={p.busqueda ?? ''} onChangeText={p.onBusqueda} placeholder={p.placeholder ?? TEXTO_BUSCAR}
               placeholderTextColor={c.textSecondary} autoCorrect={false} accessibilityLabel={p.placeholder ?? TEXTO_BUSCAR}
@@ -104,22 +107,22 @@ export function BuscadorPeriodo(p: {
         p.buscandoEn ? <Text testID={`${p.testID}-buscando-en`} style={[tipo.footnote, { color: c.textSecondary }]}>{p.buscandoEn}</Text> : null
       ) : (
         <>
-          <FilaChips testID={`${p.testID}-fila-periodo`} etiquetas={etiquetasFila}>
+          <FilaChips testID={`${p.testID}-fila-periodo`} etiquetas={etiquetasFila} ancho={p.conBuscador === false ? null : anchoBuscador}>
             {(relleno) => (
               <>
                 {p.atajos.map((a) => (
-                  <Chip key={a.clave} relleno={relleno} testID={`${p.testID}-atajo-${a.clave}`} etiqueta={a.etiqueta} seleccionado={sel.tipo === 'ATAJO' && sel.clave === a.clave}
+                  <Chip key={a.clave} relleno={relleno} crecer testID={`${p.testID}-atajo-${a.clave}`} etiqueta={a.etiqueta} seleccionado={sel.tipo === 'ATAJO' && sel.clave === a.clave}
                     onPress={() => p.onAtajo(a.clave)} />
                 ))}
                 {sel.tipo === 'MES' ? (
-                  <Chip relleno={relleno} testID={`${p.testID}-mes`} etiqueta={`${etiquetaChipMes(sel.anio, sel.mes)} ✕`} seleccionado accesibilidad={`${etiquetaChipMes(sel.anio, sel.mes)}. Quitar el mes`} onPress={p.onQuitar} />
+                  <Chip relleno={relleno} crecer testID={`${p.testID}-mes`} etiqueta={`${etiquetaChipMes(sel.anio, sel.mes)} ✕`} seleccionado accesibilidad={`${etiquetaChipMes(sel.anio, sel.mes)}. Quitar el mes`} onPress={p.onQuitar} />
                 ) : (
-                  <Chip relleno={relleno} testID={`${p.testID}-mes`} etiqueta="Mes ▾" seleccionado={false} onPress={p.onAbrirMes} />
+                  <Chip relleno={relleno} crecer testID={`${p.testID}-mes`} etiqueta="Mes ▾" seleccionado={false} onPress={p.onAbrirMes} />
                 )}
                 {p.onAbrirFechas ? (sel.tipo === 'FECHAS' ? (
-                  <Chip relleno={relleno} testID={`${p.testID}-fechas`} etiqueta={`${etiquetaChipFechas(sel.desde, sel.hasta)} ✕`} seleccionado accesibilidad={`${textoTramo(sel.desde, sel.hasta)}. Quitar las fechas`} onPress={p.onQuitar} />
+                  <Chip relleno={relleno} crecer testID={`${p.testID}-fechas`} etiqueta={`${etiquetaChipFechas(sel.desde, sel.hasta)} ✕`} seleccionado accesibilidad={`${textoTramo(sel.desde, sel.hasta)}. Quitar las fechas`} onPress={p.onQuitar} />
                 ) : (
-                  <Chip relleno={relleno} testID={`${p.testID}-fechas`} etiqueta="Fechas ▾" seleccionado={false} onPress={p.onAbrirFechas} />
+                  <Chip relleno={relleno} crecer testID={`${p.testID}-fechas`} etiqueta="Fechas ▾" seleccionado={false} onPress={p.onAbrirFechas} />
                 )) : null}
               </>
             )}

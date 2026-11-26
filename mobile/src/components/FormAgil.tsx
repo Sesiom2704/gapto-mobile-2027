@@ -7,7 +7,8 @@
 //   - `RotuloSeRegistrara`: «SE REGISTRARÁ ASÍ · TOCA PARA CAMBIAR»;
 //   - `LineaResumen`: línea tocable del exprés con la etiqueta, el valor y una nota (p. ej. «Por defecto»,
 //     «Propuesta: …»); al tocarla se reabre su bloque;
-//   - `BloqueNumerado`: bloque de «Más opciones» con «N · Etiqueta» (sin botón de avance: se navega desplazándose);
+//   - `BloqueNumerado`: bloque de «Más opciones» con su etiqueta (sin número desde 0.5.0; sin botón de avance: se navega
+//     desplazándose);
 //   - `ResumenExpres`: tarjeta de «Más opciones» con importe · tercero y categoría; se toca para volver al exprés.
 //   Solo presentación: no conocen el borrador ni el wire.
 // Versión: 0.2.0 (F06 T6 · ajustes visuales tras la prueba en iPhone, N3; mandato AJUSTES_VISUALES v1.0 A1/A2): fuera
@@ -25,6 +26,9 @@
 //   tocar para volver) y `BotonesPaso` («Continuar: <siguiente>» a todo el ancho en el primer paso; «‹ Atrás» y avance,
 //   mitad y mitad, después; acción final con una palabra en el último; altura fija y una línea con la letra que se reduce;
 //   «Falta: …» en ámbar). `IndicadorPasosDinamico` pasa a pintar `BarraPasos`. Solo presentación.
+// Versión: 0.5.0 (F06 T6 · cola larga 7g, decisión A11 de Moisés del 2026-11-26): fuera la numeración visible «N · » de las
+//   cabeceras de los bloques de «Más opciones»: queda solo la etiqueta. `orden` se acepta y se ignora (sin cambio de
+//   llamadores). `BarraPasos` y sus círculos numerados no cambian. Solo presentación.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -81,7 +85,8 @@ export function BloqueNumerado(p: {
   testID: string;
   /** Ajustes visuales A1: número de anotación de la lámina, ya no se pinta (se acepta por compatibilidad). */
   numero?: number;
-  orden: number;
+  /** 7g (A11): orden del bloque; ya no se pinta (se acepta por compatibilidad). */
+  orden?: number;
   etiqueta: string;
   children: React.ReactNode;
   /** Ajustes visuales A2: «Continuar» ya no se pinta; se acepta por compatibilidad y se ignora. */
@@ -92,7 +97,7 @@ export function BloqueNumerado(p: {
   return (
     <View testID={p.testID} onLayout={p.onLayout} style={{ gap: espacio.m }}>
       <View style={s.cabBloque}>
-        <Text accessibilityRole="header" style={[tipo.subheadline, { color: c.textPrimary, fontWeight: '600' }]}>{`${p.orden} · ${p.etiqueta}`}</Text>
+        <Text testID={`${p.testID}-titulo`} accessibilityRole="header" style={[tipo.subheadline, { color: c.textPrimary, fontWeight: '600' }]}>{p.etiqueta}</Text>
       </View>
       {p.children}
     </View>
