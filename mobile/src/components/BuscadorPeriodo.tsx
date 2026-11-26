@@ -15,6 +15,7 @@
 //     puede cruzar meses y años; «Aplicar» cierra la hoja.
 //   Las letras E1, B1, D1… son de las láminas y no se pintan. Solo presentación (tokens semánticos).
 // Versión: 0.1.0 (F06 T6 · tandas 2-3)
+// Versión: 0.2.0 (F06 T6/T4 · inserción en la cola larga, punto 7a; acta del iPhone del 2026-11-26, puntos 14 y 19): la línea 2 (atajos, «Mes ▾» y «Fechas ▾») va en `FilaChips`: una sola línea siempre, sin salto ni scroll; si no cabe, encoge el texto y, al mínimo, el relleno.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -27,7 +28,7 @@ import {
 } from '../domain/periodo_comun';
 import { useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
-import { BotonPrimario, BotonTexto, Chip } from './Basicos';
+import { BotonPrimario, BotonTexto, Chip, FilaChips } from './Basicos';
 import { Hoja } from './HojasCategoria';
 
 export type SeleccionPeriodo =
@@ -64,6 +65,12 @@ export function BuscadorPeriodo(p: {
   const { c } = useTema();
   const buscando = !!(p.busqueda && p.busqueda.length > 0);
   const sel = p.seleccion;
+  // Textos tal como se pintan (con «✓ » en el seleccionado), para que la fila calcule si cabe.
+  const etiquetasFila = [
+    ...p.atajos.map((a) => (sel.tipo === 'ATAJO' && sel.clave === a.clave ? `✓ ${a.etiqueta}` : a.etiqueta)),
+    sel.tipo === 'MES' ? `✓ ${etiquetaChipMes(sel.anio, sel.mes)} ✕` : 'Mes ▾',
+    ...(p.onAbrirFechas ? [sel.tipo === 'FECHAS' ? `✓ ${etiquetaChipFechas(sel.desde, sel.hasta)} ✕` : 'Fechas ▾'] : []),
+  ];
   const lupa = <Ionicons name="search-outline" size={TAMANO_TEXTO} color={c.textSecondary} />;
   return (
     <View testID={p.testID} style={{ gap: espacio.s }}>
@@ -97,22 +104,26 @@ export function BuscadorPeriodo(p: {
         p.buscandoEn ? <Text testID={`${p.testID}-buscando-en`} style={[tipo.footnote, { color: c.textSecondary }]}>{p.buscandoEn}</Text> : null
       ) : (
         <>
-          <View style={s.chips}>
-            {p.atajos.map((a) => (
-              <Chip key={a.clave} testID={`${p.testID}-atajo-${a.clave}`} etiqueta={a.etiqueta} seleccionado={sel.tipo === 'ATAJO' && sel.clave === a.clave}
-                onPress={() => p.onAtajo(a.clave)} />
-            ))}
-            {sel.tipo === 'MES' ? (
-              <Chip testID={`${p.testID}-mes`} etiqueta={`${etiquetaChipMes(sel.anio, sel.mes)} ✕`} seleccionado accesibilidad={`${etiquetaChipMes(sel.anio, sel.mes)}. Quitar el mes`} onPress={p.onQuitar} />
-            ) : (
-              <Chip testID={`${p.testID}-mes`} etiqueta="Mes ▾" seleccionado={false} onPress={p.onAbrirMes} />
+          <FilaChips testID={`${p.testID}-fila-periodo`} etiquetas={etiquetasFila}>
+            {(relleno) => (
+              <>
+                {p.atajos.map((a) => (
+                  <Chip key={a.clave} relleno={relleno} testID={`${p.testID}-atajo-${a.clave}`} etiqueta={a.etiqueta} seleccionado={sel.tipo === 'ATAJO' && sel.clave === a.clave}
+                    onPress={() => p.onAtajo(a.clave)} />
+                ))}
+                {sel.tipo === 'MES' ? (
+                  <Chip relleno={relleno} testID={`${p.testID}-mes`} etiqueta={`${etiquetaChipMes(sel.anio, sel.mes)} ✕`} seleccionado accesibilidad={`${etiquetaChipMes(sel.anio, sel.mes)}. Quitar el mes`} onPress={p.onQuitar} />
+                ) : (
+                  <Chip relleno={relleno} testID={`${p.testID}-mes`} etiqueta="Mes ▾" seleccionado={false} onPress={p.onAbrirMes} />
+                )}
+                {p.onAbrirFechas ? (sel.tipo === 'FECHAS' ? (
+                  <Chip relleno={relleno} testID={`${p.testID}-fechas`} etiqueta={`${etiquetaChipFechas(sel.desde, sel.hasta)} ✕`} seleccionado accesibilidad={`${textoTramo(sel.desde, sel.hasta)}. Quitar las fechas`} onPress={p.onQuitar} />
+                ) : (
+                  <Chip relleno={relleno} testID={`${p.testID}-fechas`} etiqueta="Fechas ▾" seleccionado={false} onPress={p.onAbrirFechas} />
+                )) : null}
+              </>
             )}
-            {p.onAbrirFechas ? (sel.tipo === 'FECHAS' ? (
-              <Chip testID={`${p.testID}-fechas`} etiqueta={`${etiquetaChipFechas(sel.desde, sel.hasta)} ✕`} seleccionado accesibilidad={`${textoTramo(sel.desde, sel.hasta)}. Quitar las fechas`} onPress={p.onQuitar} />
-            ) : (
-              <Chip testID={`${p.testID}-fechas`} etiqueta="Fechas ▾" seleccionado={false} onPress={p.onAbrirFechas} />
-            )) : null}
-          </View>
+          </FilaChips>
           {p.resumen ? (
             <View style={s.resumen}>
               <Text testID={`${p.testID}-resumen`} numberOfLines={2} style={[tipo.footnote, { color: c.textSecondary, flex: 1 }]}>{p.resumen}</Text>
@@ -253,7 +264,6 @@ const s = StyleSheet.create({
   linea1: { flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   campo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: espacio.s, borderRadius: radio.m, paddingHorizontal: espacio.m, minHeight: TACTIL_MIN },
   filtros: { minHeight: TACTIL_MIN, justifyContent: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.s },
   resumen: { flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   meses: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.xs },
   mes: { width: '23%', minHeight: TACTIL_MIN, borderRadius: radio.s, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 2 },

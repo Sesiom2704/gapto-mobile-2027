@@ -28,6 +28,7 @@
 // Versión: 0.20.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-09 / OBS-03): la «Nota» del detalle presenta el concepto del desembolso como «Préstamo recibido» (`conceptoPresentado`).
 // Versión: 0.21.0 (F06 T6 · Retoques 2 R8, «Mejoras» punto 8): el valor de cada magnitud del detalle se presenta con `textoValorMagnitud` («12.000000 €» → «12,00 €»); solo presentación.
 // Versión: 0.22.0 (F06 T6 · tandas 2-3, DAY-MES v0.2 + BUS-PER v0.4): el desplegable de periodo («Este mes», «Mes anterior», «Otro mes», «Entre fechas») pasa a la fila común `BuscadorPeriodo`: buscador (abre la búsqueda de siempre, en todo el historial, con «Cancelar») y «Filtros» a la derecha; chips «Este mes» (por defecto), «Mes anterior», «Mes ▾» (SEL-MES por fecha del registro, SIN recuentos: no hay lectura que los dé sin backend nuevo; meses hasta el actual) y «Fechas ▾» (desde/hasta con calendario); resumen «<periodo> · N registros». Se conservan las cuatro opciones; lista, filas, filtros, búsqueda y «Cancelar» no cambian.
+// Versión: 0.22.1 (F06 T6/T4 · inserción en la cola larga, punto 7a; acta del iPhone del 2026-11-26, punto 19): la fila de periodo (vía `BuscadorPeriodo`) y la fila de filtro «Tipo» de la hoja de filtros van en `FilaChips`: una sola línea siempre, sin salto ni scroll horizontal.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -41,7 +42,7 @@ import { HojaAnularDuplicado, HojaCorregirCategoria, HojaMasHecho } from '../com
 import { usarIntencion } from '../components/Prevision';
 import { accesibilidadLados, FilaDeslizable, propsScrollSwipe, propsZonaSwipe, type LadoSwipe } from '../components/AccionRapida';
 import { useAccionFinanciera } from '../components/ColaAccionRapida';
-import { BotonPrimario, BotonTexto, Chip } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, Chip, FilaChips } from '../components/Basicos';
 import { BuscadorPeriodo, HojaFechas, SelectorMes, type SeleccionPeriodo } from '../components/BuscadorPeriodo';
 import { CampoFecha } from '../components/CampoFecha';
 import { Hoja } from '../components/HojasCategoria';
@@ -601,12 +602,13 @@ export function ActividadScreen(p: {
       {hoja?.h === 'FILTROS' ? (
         <Hoja titulo="Filtros" testID="hoja-filtros">
           <Text style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Tipo</Text>
-          <View style={s.chips}>
-            {(['GASTO', 'INGRESO', 'TRANSFERENCIA'] as TipoActividad[]).map((t) => (
-              <Chip key={t} testID={`filtro-tipo-${t}`} etiqueta={NOMBRE_FILTRO_TIPO[t]} seleccionado={borrador.tipos.includes(t)}
+          <FilaChips testID="filtro-tipo-fila"
+            etiquetas={TIPOS_FILTRO.map((t) => (borrador.tipos.includes(t) ? `✓ ${NOMBRE_FILTRO_TIPO[t]}` : NOMBRE_FILTRO_TIPO[t]))}>
+            {(relleno) => TIPOS_FILTRO.map((t) => (
+              <Chip key={t} relleno={relleno} testID={`filtro-tipo-${t}`} etiqueta={NOMBRE_FILTRO_TIPO[t]} seleccionado={borrador.tipos.includes(t)}
                 onPress={() => setBorrador({ ...borrador, tipos: borrador.tipos.includes(t) ? borrador.tipos.filter((x) => x !== t) : [...borrador.tipos, t] })} />
             ))}
-          </View>
+          </FilaChips>
           <CampoFiltro testID="filtro-categoria" etiqueta="Categoría" valor={borrador.categoria ? `${borrador.categoria.nombre} (con subcategorías)` : 'Todas'}
             onPress={() => void abrirCategoria()} />
           <CampoFiltro testID="filtro-cuenta" etiqueta="Cuenta" valor={borrador.cuenta?.nombre ?? 'Todas'} onPress={() => setHoja({ h: 'F_LISTA', campo: 'cuenta' })} />
@@ -941,6 +943,8 @@ function HojaLista(p: { titulo: string; todas: string; opciones: Opcion[] | null
   );
 }
 
+const TIPOS_FILTRO: TipoActividad[] = ['GASTO', 'INGRESO', 'TRANSFERENCIA'];
+
 const s = StyleSheet.create({
   avisoVivienda: { borderRadius: radio.m, padding: espacio.m, gap: espacio.xs },
   filaCabecera: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: espacio.s, minHeight: TACTIL_MIN },
@@ -956,7 +960,6 @@ const s = StyleSheet.create({
   tarjeta: { borderRadius: radio.m, overflow: 'hidden' },
   fila: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, paddingHorizontal: espacio.m, paddingVertical: espacio.s, minHeight: TACTIL_MIN + 12 },
   icono: { width: 32, height: 32, borderRadius: radio.s, alignItems: 'center', justifyContent: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.s },
   opcion: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, minHeight: TACTIL_MIN + 4, borderBottomWidth: StyleSheet.hairlineWidth },
   kv: { flexDirection: 'row', justifyContent: 'space-between', gap: espacio.m },
 });

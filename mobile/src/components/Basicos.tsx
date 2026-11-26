@@ -10,14 +10,16 @@
 // v0.5.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9, AJ-UX2-10): `BotonCritico` (antes en HojasCategoria.tsx, que lo reexporta) vive aquí con Principal y Texto; misma forma (alto 52, radio 12), sin cambio visual ni de comportamiento. `BotonSecundario` sigue en SelectorCategorias.tsx hasta S2: moverlo cambia los imports del camino categorial (test_154 I13-A), que solo se pueden ampliar en S2 (ver DESVIACIONES T6-D-03).
 // v0.6.0 (F06 T6 · S2; F09 0.55 §12.107.1 punto 9): `BotonSecundario` (antes en SelectorCategorias.tsx, que lo reexporta) vive aquí; los cuatro botones (Principal, Secundario, Crítico y Texto) quedan juntos, sin cambio visual.
 // v0.7.0 (F06 T6 · Retoques 2 R5, «Mejoras» punto 5): `Segmentado` con 4 o más opciones pasa a rejilla de 2 columnas de igual tamaño; el texto de cada segmento va en una línea y reduce la letra si no cabe (sin cortes ni particiones irregulares). Con 2 o 3 opciones, igual que antes salvo esa línea única. (R14) `Chip` admite `deshabilitado` (atenuado, no se puede tocar, `accessibilityState.disabled`).
-// Versión: 0.7.0
+// v0.8.0 (F06 T6/T4 · inserción en la cola larga, punto 7a; acta del iPhone del 2026-11-26, puntos 14 y 19): `FilaChips`, fila de chips de periodo o filtro en UNA sola línea (sin salto ni scroll horizontal); mide su ancho y pasa a cada `Chip` el relleno de `rellenoFilaChips` (domain/fila_chips.ts). `Chip` admite `relleno`: dentro de la fila encoge (texto en una línea que reduce la letra hasta `ESCALA_MINIMA_CHIP`) y usa ese relleno horizontal.
+// Versión: 0.8.0
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ESCALA_MINIMA_CHIP, rellenoFilaChips } from '../domain/fila_chips';
 import { useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
 
@@ -150,8 +152,9 @@ export function EstadoDato({ estado, detalle, testID }: { estado: EstadoConocimi
   );
 }
 
-export function Chip(p: { etiqueta: string; seleccionado: boolean; onPress: () => void; testID?: string; accesibilidad?: string; deshabilitado?: boolean }) {
+export function Chip(p: { etiqueta: string; seleccionado: boolean; onPress: () => void; testID?: string; accesibilidad?: string; deshabilitado?: boolean; relleno?: number }) {
   const { c } = useTema();
+  const enFila = p.relleno !== undefined;
   return (
     <Pressable
       testID={p.testID}
@@ -160,13 +163,28 @@ export function Chip(p: { etiqueta: string; seleccionado: boolean; onPress: () =
       accessibilityLabel={p.accesibilidad ?? p.etiqueta}
       disabled={p.deshabilitado}
       onPress={p.onPress}
-      style={[s.chip, { borderColor: p.seleccionado ? c.accent : c.borderStandard, backgroundColor: p.seleccionado ? c.accentSurface : c.surfacePrimary, opacity: p.deshabilitado ? 0.5 : 1 }]}
+      style={[s.chip, enFila && [s.chipEnFila, { paddingHorizontal: p.relleno }], { borderColor: p.seleccionado ? c.accent : c.borderStandard, backgroundColor: p.seleccionado ? c.accentSurface : c.surfacePrimary, opacity: p.deshabilitado ? 0.5 : 1 }]}
     >
-      <Text style={[tipo.subheadline, { color: p.seleccionado ? c.accentText : c.textPrimary, fontWeight: p.seleccionado ? '600' : '400' }]}>
+      <Text numberOfLines={enFila ? 1 : undefined} adjustsFontSizeToFit={enFila} minimumFontScale={enFila ? ESCALA_MINIMA_CHIP : undefined}
+        style={[tipo.subheadline, { color: p.seleccionado ? c.accentText : c.textPrimary, fontWeight: p.seleccionado ? '600' : '400' }]}>
         {p.seleccionado ? '✓ ' : ''}
         {p.etiqueta}
       </Text>
     </Pressable>
+  );
+}
+
+/** Fila de chips de periodo o filtro: SIEMPRE una sola línea, sin salto ni scroll horizontal (acta del iPhone del
+ *  2026-11-26, «para toda la app»). `etiquetas` son los textos que se pintan (con «✓ » en los seleccionados); la fila
+ *  mide su ancho y da a los chips el relleno con el que caben (`rellenoFilaChips`); `children` recibe ese relleno. */
+export function FilaChips(p: { etiquetas: readonly string[]; testID?: string; children: (relleno: number) => React.ReactNode }) {
+  const ventana = useWindowDimensions();
+  const [ancho, setAncho] = useState<number | null>(null);
+  const relleno = rellenoFilaChips(p.etiquetas, ancho ?? ventana.width - 2 * espacio.l);
+  return (
+    <View testID={p.testID} style={s.filaChips} onLayout={(e) => setAncho(e.nativeEvent.layout.width)}>
+      {p.children(relleno)}
+    </View>
   );
 }
 
@@ -235,6 +253,8 @@ const s = StyleSheet.create({
   estadoFila: { flexDirection: 'row', alignItems: 'center', gap: espacio.s, flexWrap: 'wrap' },
   chipEstado: { borderRadius: radio.pill, paddingHorizontal: espacio.s, paddingVertical: 2 },
   chip: { minHeight: TACTIL_MIN, borderRadius: radio.pill, borderWidth: 1, paddingHorizontal: espacio.l, justifyContent: 'center', alignSelf: 'flex-start' },
+  chipEnFila: { flexShrink: 1, minWidth: 0, alignSelf: 'auto', alignItems: 'center' },
+  filaChips: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', gap: espacio.s },
   segmentado: { flexDirection: 'row', borderRadius: radio.m, padding: espacio.xs, gap: espacio.xs },
   segmento: { flex: 1, minHeight: TACTIL_MIN, borderRadius: radio.s, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', paddingHorizontal: espacio.xs },
   segmentadoRejilla: { flexWrap: 'wrap' },
