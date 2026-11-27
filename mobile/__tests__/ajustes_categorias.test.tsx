@@ -11,6 +11,7 @@
 // Versión: 0.6.0 (F05-05 K4-E, hueco A13 de la matriz A/R): espía de console.error en cada test; el test falla si React avisa de una actualización «not wrapped in act». Los tests y sus aserciones no cambian.
 // Versión: 0.7.0 (MANT-M5-ARNESES, AJ-M5-CIERRE-06): importa `tiempos_rn` (30 s por test y 5 s de `waitFor`/`findBy`) contra la intermitencia en frío de las suites de pantalla; sin cambios de aserciones.
 // Versión: 0.8.0 (F06 T6 · tandas 2-3, REG-PASOS C «toque y listo»): el selector de iconos ya no tiene botón de aceptar (`iconos-accion`): el toque guarda (detalle) o usa el icono (alta). Mismos payloads y avisos.
+// Versión: 0.9.0 (F06 T6 · Apariencia SET-APA v0.2 A1; rama t6-apariencia, sin integrar): «Apariencia y personalización» también navega (`ajustes-apariencia`); las cinco restantes siguen «No disponible» y no pulsables (antes seis).
 // ============================================================
 
 import './tiempos_rn';
@@ -98,16 +99,17 @@ test('Más → Ajustes: 10 secciones de F09 §12.91.1 en orden; solo Categorías
     'Apariencia y personalización', 'Preferencias de uso', 'Datos y mantenimiento', 'Cuenta y sistema']);
   // F05-02 B3: «Preferencias financieras» también es operativa (cubierta en ajustes_preferencias.test.tsx).
   // F05-03/F05-04 J2 §2.5: «Terceros» y «Contextos» operativas; «Plantillas» junto a Preferencias (fuera del árbol cerrado).
-  const operativas = ['Categorías', 'Preferencias financieras', 'Terceros', 'Contextos'];
+  const operativas = ['Categorías', 'Preferencias financieras', 'Terceros', 'Contextos', 'Apariencia y personalización'];
   expect(screen.getByTestId('ajustes-terceros')).toBeTruthy();
   expect(screen.getByTestId('ajustes-contextos')).toBeTruthy();
   expect(screen.getByTestId('ajustes-plantillas')).toBeTruthy();
+  expect(screen.getByTestId('ajustes-apariencia')).toBeTruthy();
   for (const sec of SECCIONES_AJUSTES.filter((x) => !operativas.includes(x))) {
     const fila = screen.getByTestId(`ajustes-seccion-${sec}`);
     expect(fila.props.accessibilityLabel).toBe(`${sec}. No disponible`);
     expect(fila.props.onPress).toBeUndefined(); // no pulsable
   }
-  expect(screen.getAllByText('No disponible')).toHaveLength(6);
+  expect(screen.getAllByText('No disponible')).toHaveLength(5);
   fireEvent.press(screen.getByTestId('ajustes-atras'));
   expect(screen.getByTestId('pantalla-mas')).toBeTruthy(); // «Atrás» al nivel anterior real
 });

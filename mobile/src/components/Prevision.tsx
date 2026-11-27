@@ -10,6 +10,7 @@
 // Versión: 0.5.0 (F05-06 M5-B; F04-D065, F05-D047; contrato M5-B §5): HojaDarPorCubierta (Esperado / Registrado / Queda sin cubrir ±X €, motivo con sugerencias y texto, confirmación explícita), HojaMas («Reabrir», atenuada con su motivo) y HojaReabrir (motivo obligatorio; avisa de que se retira el sucesor sin realidad). Ninguna tiene swipe. AvisoEstadoActual ya no dice que deshacer una omisión no exista: remite a «Reabrir» en «Más».
 // Versión: 0.5.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.6.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
+// Versión: 0.7.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): el importe de la fila escala con `escalarTexto` (tamaño y altura de línea).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -34,7 +35,7 @@ import {
   TEXTO_REABRIR,
 } from '../domain/prevision';
 import { useTema } from '../theme/tema';
-import { espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { escalarTexto, espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
 import { accesibilidadLados, FilaDeslizable, type LadoSwipe } from './AccionRapida';
 import { BotonPrimario, BotonTexto, Chip, Velo } from './Basicos';
 
@@ -72,7 +73,7 @@ export function FilaPrevisionVista(p: {
         <Text testID={`${p.testID}-concepto`} numberOfLines={1} style={[tipo.body, { color: c.textPrimary, fontWeight: '600' }]}>{f.concepto}</Text>
         <Text testID={`${p.testID}-linea`} style={[tipo.caption, { color: f.vencida ? c.warningText : c.textSecondary }]}>{lineaFila(f, p.enProximos)}</Text>
       </View>
-      <Text testID={`${p.testID}-importe`} style={[estiloImporte.secondary, s.importeFila, { color: c.textPrimary, fontVariant: ['tabular-nums'] }]}>
+      <Text testID={`${p.testID}-importe`} style={[estiloImporte.secondary, s.importeFila, { fontSize: escalarTexto(17), lineHeight: escalarTexto(22), color: c.textPrimary, fontVariant: ['tabular-nums'] }]}>
         {importeFila(f, p.usarQueda)}
       </Text>
     </Pressable>

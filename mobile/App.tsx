@@ -22,6 +22,8 @@
 // v0.18.0 (F06 LOTE30 punto 1 b, observación de Moisés en ENV-DEV e1d2386; N3 de cliente): Patrimonio › Propiedades avisa con `onCambios` cuando guarda hechos (compra, gasto de la compra, obras y gastos) y la raíz sube `refresco`: Día a día (Actividad, montada de forma persistente) e Inicio vuelven a leer y la reforma aparece sin cambiar de periodo. Nada más cambia.
 // v0.19.0 (F06 T4 · token BETA_LOCAL, mandato 4f0e40af… §2.1–§2.3; dictamen AJ-TOK-01/02/06): la app por defecto lee primero la credencial del llavero (`proveedorCredencial.iniciar()`) y solo monta `Raiz` con la credencial CONECTADA; en cualquier otro estado muestra «Conectar con tu PC». Un 401 en uso o «Desconectar este iPhone» (Ajustes, `onDesconectar`, opcional en `Raiz`) vuelven a esa pantalla; el cliente y la cola de la app no cambian (misma instancia al reconectar: lo pendiente se conserva con su intención). `Raiz` y su uso en las pruebas no cambian.
 // Versión: 0.19.0
+// v0.20.0 (F06 T6 · Apariencia, lámina SET-APA v0.2; rama t6-apariencia, sin integrar): Ajustes › Apariencia y personalización (menú y subpantallas Tema, Acento y Tamaño de texto) en la pila de Más; el proveedor de tema aplica las preferencias guardadas en el dispositivo.
+// Versión: 0.20.0
 // ============================================================
 
 import * as Crypto from 'expo-crypto';
@@ -50,6 +52,7 @@ import { TercerosAjustesScreen } from './src/screens/TercerosAjustesScreen';
 import { PreferenciasAjustesScreen } from './src/screens/PreferenciasAjustesScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { AjustesScreen, MasScreen } from './src/screens/MasScreen';
+import { AparienciaOpcionScreen, AparienciaScreen } from './src/screens/AparienciaScreen';
 import { ActividadScreen } from './src/screens/ActividadScreen';
 import { CorregirHechoScreen } from './src/screens/CorregirHechoScreen';
 import { CorregirRepartoScreen } from './src/screens/CorregirRepartoScreen';
@@ -66,7 +69,7 @@ import { ProveedorTema, useTema } from './src/theme/tema';
 
 const TITULOS: Record<Exclude<Destino, 'INICIO' | 'MAS' | 'DIA' | 'PATRIMONIO'>, string> = { MES: 'Mes' };
 
-type PantallaMas = 'MAS' | 'AJUSTES' | 'CATEGORIAS' | 'PREFERENCIAS' | 'TERCEROS' | 'CONTEXTOS' | 'PLANTILLAS' | 'CUENTAS' | 'REGISTROS_TERCERO';
+type PantallaMas = 'MAS' | 'AJUSTES' | 'CATEGORIAS' | 'PREFERENCIAS' | 'TERCEROS' | 'CONTEXTOS' | 'PLANTILLAS' | 'CUENTAS' | 'REGISTROS_TERCERO' | 'APARIENCIA' | 'APARIENCIA_TEMA' | 'APARIENCIA_ACENTO' | 'APARIENCIA_TAMANO';
 
 /** Tarea inmersiva de registro (F05-04): tipo, plantilla del acceso y lo conservado de otro tipo. */
 type TareaRegistro = {
@@ -187,8 +190,15 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
               onContextos={() => setPantallaMas('CONTEXTOS')}
               onPlantillas={() => setPantallaMas('PLANTILLAS')}
               onCuentas={() => setPantallaMas('CUENTAS')}
+              onApariencia={() => setPantallaMas('APARIENCIA')}
               onDesconectar={p.onDesconectar}
             />
+          ) : null}
+          {pantallaMas === 'APARIENCIA' ? (
+            <AparienciaScreen onAtras={() => setPantallaMas('AJUSTES')} onAbrir={(que) => setPantallaMas(`APARIENCIA_${que}`)} />
+          ) : null}
+          {pantallaMas === 'APARIENCIA_TEMA' || pantallaMas === 'APARIENCIA_ACENTO' || pantallaMas === 'APARIENCIA_TAMANO' ? (
+            <AparienciaOpcionScreen que={pantallaMas === 'APARIENCIA_TEMA' ? 'TEMA' : pantallaMas === 'APARIENCIA_ACENTO' ? 'ACENTO' : 'TAMANO'} onAtras={() => setPantallaMas('APARIENCIA')} />
           ) : null}
           {pantallaMas === 'CATEGORIAS' ? (
             <CategoriasAjustesScreen

@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F05-06 M5-B; F04-D065, F05-D047; contrato M5-B §5): «Dar por cubierta» en una PARCIAL (hoja con Esperado / Registrado / Queda sin cubrir ±X €, motivo con sugerencias y confirmación explícita) y «Más» › «Reabrir» en REALIZADA, REALIZADA_SIN_REALIDAD_ACTIVA y OMITIDA (motivo obligatorio; envía la versión del sucesor cuando la lectura lo trae). Sin swipe. PREVISION_SIN_REALIDAD_ACTIVA y TRAMO_RODANTE_REQUIERE_REVISION se explican en la hoja con el texto del servidor (el primero informa de «No hubo este mes» sin ejecutarlo) y se relee el detalle; 409 de estado o versión y el reintento incierto acaban en el estado actual, como «No hubo». Un reintento tras un fallo de conexión usa la MISMA identidad.
 // Versión: 0.3.0 (F05-06 M1, ajuste de M5-B para las pruebas del iPhone): tras «No hubo este mes», «Dar por cubierta» o «Reabrir» el detalle NO se cierra: relee y enseña el estado nuevo con su confirmación, de modo que «Más › Reabrir» es alcanzable (las terminales no están en ninguna lista, DEU-M5-PREV-REVISION). «Atrás» cierra con cambios y las listas vuelven a leer.
 // Versión: 0.3.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
+// Versión: 0.4.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): el importe del vínculo escala con `escalarTexto`.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -44,7 +45,7 @@ import {
   textoSeVinculara,
 } from '../domain/prevision';
 import { useTema } from '../theme/tema';
-import { espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { escalarTexto, espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
 import { PrevisionRegistroScreen } from './PrevisionRegistroScreen';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'OK'; d: DetallePrevision } | { fase: 'ERROR' };
@@ -358,7 +359,7 @@ function YaLoRegistre(p: { cliente: ClienteApi; nuevoId: () => string; detalle: 
                     <Text style={[tipo.body, { color: c.textPrimary, fontWeight: '600' }]}>{[x.tercero, x.categoria].filter(Boolean).join(' · ') || x.concepto || 'Registro'}</Text>
                     <Text style={[tipo.caption, { color: c.textSecondary }]}>{[diaMesIso(x.fecha_hecho), x.cuenta, `libre ${formatearEur(x.porcion_disponible).replace(' €', '')}`].filter(Boolean).join(' · ')}</Text>
                   </View>
-                  <Text style={[estiloImporte.secondary, { color: c.textPrimary, fontSize: 17 }]}>{`${d.tipo === 'INGRESO' ? '+' : d.tipo === 'TRANSFERENCIA' ? '' : '−'}${formatearEur(x.importe_total)}`}</Text>
+                  <Text style={[estiloImporte.secondary, { color: c.textPrimary, fontSize: escalarTexto(17) }]}>{`${d.tipo === 'INGRESO' ? '+' : d.tipo === 'TRANSFERENCIA' ? '' : '−'}${formatearEur(x.importe_total)}`}</Text>
                 </Pressable>
               );
             })}

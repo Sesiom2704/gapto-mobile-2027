@@ -13,6 +13,7 @@
 // v0.8.0 (F06 T6/T4 · inserción en la cola larga, punto 7a; acta del iPhone del 2026-11-26, puntos 14 y 19): `FilaChips`, fila de chips de periodo o filtro en UNA sola línea (sin salto ni scroll horizontal); mide su ancho y pasa a cada `Chip` el relleno de `rellenoFilaChips` (domain/fila_chips.ts). `Chip` admite `relleno`: dentro de la fila encoge (texto en una línea que reduce la letra hasta `ESCALA_MINIMA_CHIP`) y usa ese relleno horizontal.
 // v0.9.0 (F06 T6 · cola larga 7g, decisión A10 de Moisés del 2026-11-26): `FilaChips` admite `ancho` (la fila mide exactamente ese ancho, p. ej. el del buscador) y `Chip` admite `crecer` (dentro de la fila reparte el ancho sobrante, para que el conjunto llegue a los dos bordes). Sin `ancho` ni `crecer`, igual que en 0.8.0.
 // Versión: 0.9.0
+// Versión: 0.10.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): los botones (primario, secundario, crítico y de texto) y ChipAccion no crecen con el tamaño de texto: una línea y `adjustsFontSizeToFit` (ESCALA_MINIMA_BOTON); el título de Sección escala con `escalarTexto`.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -22,7 +23,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ESCALA_MINIMA_CHIP, rellenoFilaChips } from '../domain/fila_chips';
 import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { escalarTexto, espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+
+/** SET-APA (texto grande): el texto de un botón nunca salta de línea ni hace crecer el botón; si no cabe, se reduce. */
+export const ESCALA_MINIMA_BOTON = 0.7;
 
 export function BotonPrimario(p: { titulo: string; onPress: () => void; cargando?: boolean; deshabilitado?: boolean; ayuda?: string; testID?: string }) {
   const { c } = useTema();
@@ -39,7 +43,7 @@ export function BotonPrimario(p: { titulo: string; onPress: () => void; cargando
       style={({ pressed }) => [s.primario, { backgroundColor: off ? c.surfaceSecondary : c.accent, opacity: pressed ? 0.85 : 1 }]}
     >
       {p.cargando ? <ActivityIndicator color={c.textSecondary} style={{ marginRight: espacio.s }} /> : null}
-      <Text style={[tipo.bodyEmphasis, { color: off ? c.textSecondary : c.onAccent }]}>{p.titulo}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={ESCALA_MINIMA_BOTON} style={[tipo.bodyEmphasis, { color: off ? c.textSecondary : c.onAccent }]}>{p.titulo}</Text>
     </Pressable>
   );
 }
@@ -79,7 +83,7 @@ export function BotonTexto(p: { titulo: string; onPress: () => void; testID?: st
   const { c } = useTema();
   return (
     <Pressable testID={p.testID} accessibilityRole="button" onPress={p.onPress} hitSlop={8} style={s.texto}>
-      <Text style={[tipo.body, { color: p.critico ? c.criticalText : c.accentText, fontWeight: '600' }]}>{p.titulo}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={ESCALA_MINIMA_BOTON} style={[tipo.body, { color: p.critico ? c.criticalText : c.accentText, fontWeight: '600' }]}>{p.titulo}</Text>
     </Pressable>
   );
 }
@@ -94,7 +98,7 @@ export function BotonSecundario(p: { titulo: string; onPress: () => void; testID
       onPress={p.onPress}
       style={({ pressed }) => [s.secundario, { borderColor: c.borderStandard, backgroundColor: c.surfacePrimary, opacity: pressed ? 0.85 : 1 }]}
     >
-      <Text style={[tipo.bodyEmphasis, { color: p.critico ? c.criticalText : c.accentText }]}>{p.titulo}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={ESCALA_MINIMA_BOTON} style={[tipo.bodyEmphasis, { color: p.critico ? c.criticalText : c.accentText }]}>{p.titulo}</Text>
     </Pressable>
   );
 }
@@ -112,7 +116,7 @@ export function BotonCritico(p: { titulo: string; onPress: () => void; testID: s
       onPress={p.onPress}
       style={({ pressed }) => [s.critico, { backgroundColor: c.critical, opacity: p.deshabilitado ? 0.5 : pressed ? 0.85 : 1 }]}
     >
-      <Text style={[tipo.bodyEmphasis, { color: c.onAccent }]}>{p.titulo}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={ESCALA_MINIMA_BOTON} style={[tipo.bodyEmphasis, { color: c.onAccent }]}>{p.titulo}</Text>
     </Pressable>
   );
 }
@@ -128,7 +132,7 @@ export function Seccion(p: { titulo: string; derecha?: React.ReactNode; children
   return (
     <View testID={p.testID} style={[s.seccion, separada && [s.seccionSeparada, { borderTopColor: c.separator }], p.estilo]}>
       <View style={s.cabSeccion}>
-        <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary, fontSize: 19 }]}>{p.titulo}</Text>
+        <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary, fontSize: escalarTexto(19) }]}>{p.titulo}</Text>
         {p.derecha}
       </View>
       {p.children}
@@ -207,7 +211,7 @@ export function ChipAccion(p: { etiqueta: string; onPress: () => void; testID?: 
       onPress={p.onPress}
       style={({ pressed }) => [s.chip, { borderColor: c.borderStandard, backgroundColor: c.surfacePrimary, opacity: pressed ? 0.7 : 1 }]}
     >
-      <Text style={[tipo.subheadline, { color: c.textPrimary }]}>{p.etiqueta}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={ESCALA_MINIMA_BOTON} style={[tipo.subheadline, { color: c.textPrimary }]}>{p.etiqueta}</Text>
     </Pressable>
   );
 }

@@ -8,6 +8,7 @@
 // Versión: 0.3.0 (F05-03/F05-04 J2 §2.5; láminas REG-DYN / SET-TH / SET-CTX v0.1 S01/S03 y SET-PLT v0.2 S01): «Terceros» y «Contextos» pasan a navegables; «Plantillas» se añade JUNTO a «Preferencias financieras» (mandato §2.5) como fila propia, sin alterar el árbol cerrado de diez secciones. Las otras seis siguen «No disponible».
 // Versión: 0.4.0 (F05-06 M4 §3; F09 §12.105 CAP, P-CAP-01): «Cuentas» se añade JUNTO a «Preferencias financieras», tras «Plantillas», como entrada provisional de las capacidades de cuenta (destino final PAT-07-D › Más, §12.72; divergencia provisional de navegación registrada en F09). El árbol cerrado de diez secciones no cambia.
 // Versión: 0.5.0 (F06 T4 · token BETA_LOCAL, mandato 4f0e40af… §2.3; dictamen AJ-TOK-02): fila técnica «Desconectar este iPhone» DEBAJO del árbol cerrado (no es una de sus diez secciones), solo si llega `onDesconectar`; pide confirmación en la propia pantalla antes de borrar la credencial del llavero y de la memoria. El árbol y las demás filas no cambian.
+// Versión: 0.6.0 (F06 T6 · Apariencia, lámina SET-APA v0.2 A1; rama t6-apariencia, sin integrar): «Apariencia y personalización» pasa de «No disponible» a navegable si llega `onApariencia`; el resto del árbol no cambia.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -52,6 +53,8 @@ export function AjustesScreen(p: {
   onContextos?: () => void;
   onPlantillas?: () => void;
   onCuentas?: () => void;
+  /** SET-APA A1: Ajustes › Apariencia y personalización. */
+  onApariencia?: () => void;
   /** Token BETA_LOCAL: borra la credencial de este iPhone (llavero y memoria). */
   onDesconectar?: () => void;
 }) {
@@ -72,6 +75,8 @@ export function AjustesScreen(p: {
             </React.Fragment>
           ) : sec === 'Terceros' && p.onTerceros ? (
             <FilaNavegable key={sec} testID="ajustes-terceros" titulo={sec} onPress={p.onTerceros} />
+          ) : sec === 'Apariencia y personalización' && p.onApariencia ? (
+            <FilaNavegable key={sec} testID="ajustes-apariencia" titulo={sec} onPress={p.onApariencia} />
           ) : sec === 'Contextos' && p.onContextos ? (
             <FilaNavegable key={sec} testID="ajustes-contextos" titulo={sec} onPress={p.onContextos} />
           ) : (
