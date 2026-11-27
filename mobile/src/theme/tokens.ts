@@ -13,6 +13,10 @@
 //   oscuras y los factores de tamaño son PROPUESTA de la lámina (C3a; DS-RULE-14/17/18; deuda #156) y requieren decisión F09,
 //   revisión independiente y DS-01 v1.2 antes de integrarse. Rama t6-apariencia, sin integrar.
 // Versión: 0.3.0
+// v0.3.1 (fallo en el iPhone del 27-11 12:56, «You attempted to set the key `fontSize` … frozen»): la escala de texto ya NO
+//   muta objetos: por cada factor se construye una escala nueva, congelada y memorizada (`escalaDe`); `tipo` e `importe`
+//   son vistas de solo lectura (getters) sobre la escala vigente. React Native congela en desarrollo los estilos que recibe.
+// Versión: 0.3.1
 // ============================================================
 
 import { TextStyle } from 'react-native';
@@ -161,9 +165,43 @@ const IMPORTE_BASE: Record<string, TextStyle> = {
   compact: { fontSize: 15, fontWeight: '400', fontVariant: ['tabular-nums'] },
 };
 
-const copia = (o: Record<string, TextStyle>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { ...v }]));
-export const tipo: Record<string, TextStyle> = copia(TIPO_BASE);
-export const importe: Record<string, TextStyle> = copia(IMPORTE_BASE);
+Object.values(TIPO_BASE).forEach((x) => Object.freeze(x));
+Object.values(IMPORTE_BASE).forEach((x) => Object.freeze(x));
+Object.freeze(TIPO_BASE);
+Object.freeze(IMPORTE_BASE);
+
+interface Escala {
+  tipo: Readonly<Record<string, TextStyle>>;
+  importe: Readonly<Record<string, TextStyle>>;
+}
+
+/** Estilo NUEVO (nunca se toca el base) con fontSize = base × factor, a dos decimales; congelado. */
+const estiloEscalado = (b: TextStyle, f: number): TextStyle => Object.freeze({ ...b, fontSize: Math.round((b.fontSize as number) * f * 100) / 100 });
+const escalar = (base: Record<string, TextStyle>, f: number) =>
+  Object.freeze(Object.fromEntries(Object.entries(base).map(([k, v]) => [k, estiloEscalado(v, f)])));
+const cacheEscalas = new Map<number, Escala>();
+
+/** Escala inmutable y memorizada por factor (el tamaño no depende del tema). */
+export function escalaDe(factor: number): Escala {
+  const f = Number.isFinite(factor) && factor > 0 ? Math.round(factor * 10000) / 10000 : 1;
+  let e = cacheEscalas.get(f);
+  if (!e) {
+    e = Object.freeze({ tipo: escalar(TIPO_BASE, f), importe: escalar(IMPORTE_BASE, f) });
+    cacheEscalas.set(f, e);
+  }
+  return e;
+}
+
+let escalaActual: Escala = escalaDe(1);
+
+/** Vista de solo lectura: `tipo.body` devuelve el estilo de la escala vigente; no se puede asignar ni mutar. */
+function vista(sel: () => Readonly<Record<string, TextStyle>>, claves: string[]): Record<string, TextStyle> {
+  const o: Record<string, TextStyle> = {};
+  for (const k of claves) Object.defineProperty(o, k, { enumerable: true, get: () => sel()[k] });
+  return Object.freeze(o);
+}
+export const tipo: Record<string, TextStyle> = vista(() => escalaActual.tipo, Object.keys(TIPO_BASE));
+export const importe: Record<string, TextStyle> = vista(() => escalaActual.importe, Object.keys(IMPORTE_BASE));
 
 /** Tamaño de texto (SET-APA A5; PENDIENTE DE DICTAMEN F09 los factores): «Como el iPhone» deja que Dynamic Type escale los
  *  tamaños base; las otras tres opciones fijan el tamaño en la app (base × factor), con independencia del ajuste del iPhone. */
@@ -182,15 +220,11 @@ export function factorEfectivo(tamano: TamanoTexto, fontScale: number): number {
   return FACTOR_TAMANO[tamano] / fs;
 }
 
-/** Reescribe `tipo` e `importe` en su sitio con base × factor (dos decimales). Idempotente para el mismo factor. */
+/** Selecciona la escala del factor (nueva o memorizada). No muta ningún estilo: los anteriores siguen intactos. */
 export function aplicarFactorTexto(factor: number): void {
   const f = Number.isFinite(factor) && factor > 0 ? factor : 1;
   factorActual = f;
-  for (const [destino, base] of [[tipo, TIPO_BASE], [importe, IMPORTE_BASE]] as const) {
-    for (const k of Object.keys(base)) {
-      (destino[k] as { fontSize?: number }).fontSize = Math.round((base[k].fontSize as number) * f * 100) / 100;
-    }
-  }
+  escalaActual = escalaDe(f);
 }
 
 /** Para los pocos `fontSize` literales fuera de la escala DS-02: el mismo factor que `tipo`. */
