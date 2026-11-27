@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9): los campos de porcentaje, plazo y tipo abren el teclado decimal (`CampoTexto decimal`); sin otros cambios.
 // Versión: 0.3.0 (F06 T6 · Retoques 2 R12 y R14, «Mejoras» puntos 12 y 14): (R12) indicador de pasos dinámico (actual resaltado, completados con ✓ según `faltasPaso`, la regla de «Continuar»; pendientes neutros; se recalcula al avanzar y al retroceder). (R14) con una propiedad que no es Vivienda (`tipo_propiedad` que ya trae el cliente: vista de la ficha o fila de la lista), «Habitación» aparece deshabilitada con «Solo para viviendas»; si estaba elegida y se cambia a una propiedad que no es vivienda, se desmarca y se avisa. Sin cambio de payload ni de servidor.
 // Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En el alta de contrato cuenta el borrador (también el del contrato sucesor, que parte del anterior).
+// Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este contrato?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -105,7 +106,7 @@ export function ContratoAltaScreen(p: {
   const [prerrellenado, setPrerrellenado] = useState(!!p.sucesor);
   const [abierto, setAbierto] = useState<string | null>(null);
   // 8b: el borrador del contrato para «¿Descartar cambios?».
-  const salida = usarCambiosSinGuardar(paso !== 'HECHO', b);
+  const salida = usarCambiosSinGuardar(paso !== 'HECHO', b, undefined, 'este contrato');
   const ultimo = useRef<{ id: string; huella: string } | null>(null);
   const idRol = useRef<Record<string, string>>({});
 

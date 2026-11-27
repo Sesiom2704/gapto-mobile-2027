@@ -18,6 +18,7 @@
 // Versión: 0.2.0 (F06 T6/T4 · inserción en la cola larga, punto 7a; acta del iPhone del 2026-11-26, puntos 14 y 19): la línea 2 (atajos, «Mes ▾» y «Fechas ▾») va en `FilaChips`: una sola línea siempre, sin salto ni scroll; si no cabe, encoge el texto y, al mínimo, el relleno.
 // Versión: 0.3.0 (F06 T6 · cola larga 7g, decisión A10 de Moisés del 2026-11-26): «Fechas ▾» va siempre junto a «Mes ▾» en la misma `FilaChips`, y la fila mide EXACTAMENTE el ancho del buscador (mismos bordes izquierdo y derecho; no pasa por debajo de «Filtros»): el buscador mide su ancho (`onLayout`) y los chips crecen hasta llenarlo. Si no cabe, sigue la regla de 7a (letra hasta 0,6 y después relleno). Sin buscador (Día a día de un tercero), la fila usa el ancho del contenedor, como antes.
 // Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b; prueba 9 del iPhone del 27-11): «Filtros» sale de la línea 1 y pasa a un icono DENTRO del buscador, a la derecha (con el número de filtros si los hay), para que el buscador y la fila de periodo de Día a día midan exactamente lo mismo que en Pendientes (todo el ancho). La fila de periodo no cambia. Sin buscador (Día a día de un tercero), «Filtros» sigue a la derecha, como antes.
+// Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «Fechas exactas» se cierra con «✕» y tocando fuera, sin aplicar.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -238,7 +239,7 @@ export function HojaFechas(p: {
     setT({ desde, hasta, editando: desde && !hasta ? 'HASTA' : 'DESDE' });
   };
   return (
-    <Hoja titulo="Fechas exactas" testID={p.testID}>
+    <Hoja titulo="Fechas exactas" testID={p.testID} onCerrar={p.onCerrar}>
       <View style={{ flexDirection: 'row', gap: espacio.s }}>
         {campo('DESDE', 'Desde', t.desde)}
         {campo('HASTA', 'Hasta', t.hasta)}

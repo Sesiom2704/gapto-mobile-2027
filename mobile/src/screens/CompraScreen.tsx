@@ -17,6 +17,7 @@
 // Versión: 0.7.0 (F06 T6 · S3 compra; F09 0.55 §12.107.2 y lámina REG-AGIL v0.8 C1–C4): en «¿Cómo se pagó?», primero la hipoteca y después los pagos desde tus cuentas: cada pago se edita en su tarjeta («Confirmar pago» / «Cancelar») y queda en una línea con Editar y Eliminar; totales de presentación (Precio, Pagado desde tus cuentas, · de la hipoteca, · resto, sin hipoteca, Falta por cuadrar; DT-02, no se persisten); importe del préstamo con 80 % · 90 % · Otro % · Otro importe (DP-14, AJ-UX2-07: céntimos enteros con round_half_up; el importe se ve y se edita; el % no viaja) y ayuda «préstamo ≤ precio» (DT-03, solo pantalla). `faltasPagos`, «Lo deja en» y el payload no cambian.
 // Versión: 0.9.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 A5): barra de pasos común (Precio, Pagos, Gastos, Reparto, Resumen; completado con la misma regla de «Continuar», `faltasDe`; un paso completado se puede tocar para volver) en lugar de «1 de 3 · …»; botones `BotonesPaso` («Continuar: <siguiente>», «‹ Atrás» y, en el resumen, «Registrar»), con «Falta: …» en ámbar. Mismos testID (`compra-continuar`, `compra-guardar`, `compra-atras`, `compra-faltas`); sin cambio de payload.
 // Versión: 0.10.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En la compra cuentan el borrador y la hipoteca; en «Gasto de la compra», el gasto y su reparto.
+// Versión: 0.11.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta compra / este gasto de la compra?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -171,7 +172,7 @@ export function CompraScreen(p: {
   const [pagoAbierto, setPagoAbierto] = useState<string | null>(() => b.pagos[0]?.id ?? null);
   const [copiaPago, setCopiaPago] = useState<PagoBorrador | null>(null);
   // 8b: «¿Descartar cambios?» con el borrador y la hipoteca (no los pasos ni los avisos).
-  const salida = usarCambiosSinGuardar(paso !== 'HECHO' && !conflicto, { b, hip });
+  const salida = usarCambiosSinGuardar(paso !== 'HECHO' && !conflicto, { b, hip }, undefined, 'esta compra');
 
   useEffect(() => {
     void p.cliente.cuentasElegibles('GASTO', hoyIso).then((r) => { if (r.tipo === 'OK') setCuentas(r.datos.cuentas); });
@@ -693,7 +694,7 @@ export function GastoCompraScreen(p: {
   const [conflicto, setConflicto] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   // 8b: el gasto y su reparto, para «¿Descartar cambios?».
-  const salidaGasto = usarCambiosSinGuardar(!conflicto, { g, eleccion });
+  const salidaGasto = usarCambiosSinGuardar(!conflicto, { g, eleccion }, undefined, 'este gasto de la compra');
   const intencion = useRef(p.nuevoId());
   useEffect(() => {
     void p.cliente.cuentasElegibles('GASTO', hoyIso).then((r) => { if (r.tipo === 'OK') setCuentas(r.datos.cuentas); });

@@ -5,10 +5,11 @@
 // Descripción: M-03 con Q-UX-06 (T1-F06 UX-1): «Más» desde la barra inferior estando ya en «Más» vuelve al menú «Más»; si un formulario de la pila de «Más» tiene cambios sin guardar, antes pregunta «¿Descartar cambios?» con «Descartar» (vuelve al menú y se pierden) y «Seguir editando» (no cambia nada). Contiene: la decisión pura de la barra (`accionBarra`), la señal «hay cambios» que publica cada formulario (`usarCambiosSinGuardar`: compara el formulario con el que había al abrirlo; estado del cliente, nada se guarda) y la hoja de confirmación. Cambiar a otra pestaña y volver no cambia: la pila se conserva.
 // Versión: 0.1.0 (F06 T1 UX-1 · M-03, Q-UX-06)
 // Versión: 0.2.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): `usarCambiosSinGuardar` devuelve además `salir` y `hojaDescartar`: salir de un formulario con cambios por «Cancelar»/«Atrás»/cerrar pregunta «¿Descartar cambios?» (Descartar / Seguir editando); sin cambios sale sin preguntar. La app no tiene gesto de deslizar atrás (sin librería de navegación hasta F11): no hay nada más que interceptar.
+// Versión: 0.3.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B12): con `objeto`, la salida con cambios muestra el panel de gasto e ingreso (`PanelDescartarSuperior`: «¿Descartar <objeto>? Los datos introducidos se perderán.», «Seguir aquí» / «Salir»), arriba y con el teclado cerrado, en lugar de la hoja inferior. Sin `objeto` (Ajustes anteriores a 8b) no cambia nada.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Keyboard, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTema } from '../theme/tema';
@@ -16,6 +17,7 @@ import { espacio, radio, tipo } from '../theme/tokens';
 import { BotonPrimario, Velo } from './Basicos';
 import type { Destino } from './BarraInferior';
 import { BotonSecundario } from './SelectorCategorias';
+import { PanelDescartarSuperior, textoDescartar } from './PanelDescartar';
 
 export type AccionBarra = { tipo: 'IR'; destino: Destino } | { tipo: 'MENU_MAS' } | { tipo: 'PREGUNTAR' };
 
@@ -43,7 +45,7 @@ export interface SalidaFormulario {
  * la misma hoja guarda la salida del formulario por «Cancelar»/«Atrás»/cerrar (`salir`): Descartar ejecuta la salida,
  * Seguir editando no cambia nada.
  */
-export function usarCambiosSinGuardar(abierto: boolean, form: unknown, publicar?: (hay: boolean) => void): SalidaFormulario {
+export function usarCambiosSinGuardar(abierto: boolean, form: unknown, publicar?: (hay: boolean) => void, objeto?: string): SalidaFormulario {
   const inicial = useRef<string | null>(null);
   const [pendiente, setPendiente] = useState<(() => void) | null>(null);
   const actual = JSON.stringify(form);
@@ -55,10 +57,19 @@ export function usarCambiosSinGuardar(abierto: boolean, form: unknown, publicar?
   }, [hay]);
   useEffect(() => () => publicar?.(false), []);
   const salir = (accion: () => void) => {
-    if (hay) setPendiente(() => accion);
-    else accion();
+    if (hay) {
+      if (objeto) Keyboard.dismiss();
+      setPendiente(() => accion);
+    } else accion();
   };
-  const hojaDescartar = pendiente ? (
+  const descartar = () => {
+    const a = pendiente;
+    setPendiente(null);
+    a?.();
+  };
+  const hojaDescartar = pendiente && objeto ? (
+    <PanelDescartarSuperior texto={textoDescartar(objeto)} onSalir={descartar} onSeguir={() => setPendiente(null)} />
+  ) : pendiente ? (
     <HojaDescartarCambios
       onDescartar={() => {
         const a = pendiente;

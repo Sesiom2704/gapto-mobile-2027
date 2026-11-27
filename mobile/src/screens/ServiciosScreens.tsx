@@ -6,6 +6,8 @@
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
 // Versión: 0.2.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9): los campos de porcentaje, plazo y tipo abren el teclado decimal (`CampoTexto decimal`); sin otros cambios.
 // Versión: 0.3.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En el alta de servicio («Descartar» además vacía el formulario).
+// Versión: 0.4.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este servicio?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
+// Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): el selector de categoría del servicio se cierra con «✕» y tocando fuera, sin elegir.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -40,7 +42,7 @@ function HojaCategoriaServicio(p: { cliente: ClienteApi; onElegir: (c: { id: str
   const arbol = lista ? construirArbol(lista) : null;
   const elegibles = lista && arbol ? lista.filter((n) => n.enabled && elegibleParaGasto(n)) : [];
   return (
-    <Hoja titulo="Categoría" testID="servicio-categorias">
+    <Hoja titulo="Categoría" testID="servicio-categorias" onCerrar={p.onCerrar}>
       {lista === null ? <EstadoDato estado="CARGANDO" /> : null}
       <ScrollView style={{ maxHeight: 340 }}>
         <OpcionFila testID="servicio-categoria-ninguna" titulo="Sin categoría" seleccionada={false} onPress={() => p.onElegir(null)} />
@@ -96,7 +98,7 @@ export function ServiciosFlujo(p: {
 
   const volver = () => { setAviso(null); setBajando(false); setDestino({ t: 'LISTA' }); };
   // 8b: el alta de servicio pregunta «¿Descartar cambios?»; al descartar se vacía el formulario.
-  const salida = usarCambiosSinGuardar(destino.t === 'ALTA', { tipoSrv, nombre, categoria, desde });
+  const salida = usarCambiosSinGuardar(destino.t === 'ALTA', { tipoSrv, nombre, categoria, desde }, undefined, 'este servicio');
   const descartarAlta = () => { setTipoSrv(null); setNombre(''); setCategoria(null); setDesde(''); volver(); };
 
   // ---------------- D2 · alta

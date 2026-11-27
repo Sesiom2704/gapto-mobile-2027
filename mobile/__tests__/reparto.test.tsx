@@ -13,6 +13,7 @@
 // Versión: 0.6.0 (F05-D052 paso 2 · R6, F05 §66.A.10): bloque «R6»: igualdad con alguna parte sin indicar (aviso propio y «Revisar» bloqueado), exceso (su error) y suma incompleta (admitida) distinguidos; rechazo del servidor con el código estable explicado con el texto propio.
 // Versión: 0.7.0 (F06 T1 UX-1 · M-08, Q-UX-04): en «Revisar» del gasto compartido, «Nueva obligación» → «Se lo tienes que devolver» y «Nuevo derecho de cobro» → «Te lo tiene que devolver»; aserción del título «Reparto» del bloque `revision-tu-parte` y de la maquetación de la fila de deuda (encoge: flexShrink 1, minWidth 0).
 // Versión: 0.8.0 (F06 T6 · S2 FORM-AGIL; F09 0.55 §12.107.1 puntos 1 y 2): los controles se buscan con `ver`/`verPronto` (form_agil.ts), que tocan antes la línea de «Se registrará así», «Más opciones» o «‹ Exprés» como haría el usuario. Mismas aserciones; las de ausencia siguen con queryByTestId.
+// Versión: 0.9.0 (F06 T6 · 8b, W1′ de ADENDA_06; D-8b-02): «Cancelar» del cobro de «Pendiente con…» solo pregunta si se ha cambiado algo, con el panel de gasto e ingreso.
 // ============================================================
 
 import './tiempos_rn';
@@ -518,6 +519,28 @@ describe('C · Pendiente con', () => {
     // muestra su origen, no ese texto (antes se derivaba de `saldo === null`).
     expect(screen.queryByText('Saldo inicial desconocido')).toBeNull();
     expect(screen.getByText('Préstamo viaje')).toBeTruthy();
+  });
+
+  test('D-8b-02 (W1′): «Cancelar» del cobro sale sin preguntar si no se ha cambiado nada; con un importe escrito, panel de gasto e ingreso', async () => {
+    const c = cliente({ pendienteCon: jest.fn(async () => ({ tipo: 'OK', datos: PEND }) as any) });
+    montarPendiente(c);
+    fireEvent.press(await verPronto('posicion-d1'));
+    fireEvent.press(ver('posicion-cobrar'));
+    await verPronto('accion-cobro');
+    fireEvent.press(ver('accion-cancelar'));
+    expect(screen.queryByTestId('descartar-cambios')).toBeNull();
+    expect(screen.queryByTestId('accion-cobro')).toBeNull();
+    fireEvent.press(await verPronto('posicion-d1'));
+    fireEvent.press(ver('posicion-cobrar'));
+    await verPronto('accion-cobro');
+    fireEvent.changeText(ver('accion-importe'), '7');
+    fireEvent.press(ver('accion-cancelar'));
+    expect(screen.getByText('¿Descartar este cobro? Los datos introducidos se perderán.')).toBeTruthy();
+    fireEvent.press(ver('descartar-cambios-seguir'));
+    expect(ver('accion-cobro')).toBeTruthy();
+    fireEvent.press(ver('accion-cancelar'));
+    fireEvent.press(ver('descartar-cambios-descartar'));
+    expect(screen.queryByTestId('accion-cobro')).toBeNull();
   });
 
   test('C2/C3: cobro con cuenta obligatoria (las que reciben dinero), parcial permitido, sin superar lo pendiente', async () => {

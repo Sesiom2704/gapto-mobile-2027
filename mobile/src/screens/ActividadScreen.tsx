@@ -30,6 +30,7 @@
 // Versión: 0.22.0 (F06 T6 · tandas 2-3, DAY-MES v0.2 + BUS-PER v0.4): el desplegable de periodo («Este mes», «Mes anterior», «Otro mes», «Entre fechas») pasa a la fila común `BuscadorPeriodo`: buscador (abre la búsqueda de siempre, en todo el historial, con «Cancelar») y «Filtros» a la derecha; chips «Este mes» (por defecto), «Mes anterior», «Mes ▾» (SEL-MES por fecha del registro, SIN recuentos: no hay lectura que los dé sin backend nuevo; meses hasta el actual) y «Fechas ▾» (desde/hasta con calendario); resumen «<periodo> · N registros». Se conservan las cuatro opciones; lista, filas, filtros, búsqueda y «Cancelar» no cambian.
 // Versión: 0.22.1 (F06 T6/T4 · inserción en la cola larga, punto 7a; acta del iPhone del 2026-11-26, punto 19): la fila de periodo (vía `BuscadorPeriodo`) y la fila de filtro «Tipo» de la hoja de filtros van en `FilaChips`: una sola línea siempre, sin salto ni scroll horizontal.
 // Versión: 0.23.0 (F06 T6 · cola del 27-11, 8b; pruebas 9 y 11 del iPhone del 27-11): «Filtros» pasa a un icono dentro del buscador (con el número de filtros), así que el buscador y la fila de periodo miden lo mismo que en Pendientes; la hoja «Filtros» se cierra SIN aplicar con «✕» o tocando fuera: el borrador se descarta y los filtros quedan como estaban al abrirla.
+// Versión: 0.24.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): las listas del filtro (tipo, categoría, cuenta…) se cierran con «✕» y tocando fuera, sin aplicar.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -933,7 +934,7 @@ function HojaLista(p: { titulo: string; todas: string; opciones: Opcion[] | null
   const [f, setF] = useState('');
   const lista = p.opciones ? filtrar(p.opciones, f) : [];
   return (
-    <Hoja titulo={p.titulo} testID="hoja-lista-filtro">
+    <Hoja titulo={p.titulo} testID="hoja-lista-filtro" onCerrar={p.onCerrar}>
       <TextInput testID="lista-filtro" accessibilityLabel="Filtrar por nombre" value={f} onChangeText={setF} placeholder="Filtrar por nombre"
         placeholderTextColor={c.textSecondary} style={[tipo.body, s.campo, { color: c.textPrimary, backgroundColor: c.surfaceSecondary }]} />
       <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">

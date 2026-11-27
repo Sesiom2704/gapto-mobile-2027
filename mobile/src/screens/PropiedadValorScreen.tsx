@@ -8,6 +8,7 @@
 // Versión: 0.3.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; sin mínimo ni máximo, C-PROP-04; con D-M2-04 acepta años 0001–0099, p. ej. 0050-06-15).
 // Versión: 0.4.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.5.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En «Revisar valor» (nueva valoración).
+// Versión: 0.6.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta revisión del valor?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // ============================================================
 
 import React, { useRef, useState } from 'react';
@@ -73,7 +74,7 @@ export function ValoracionFormScreen(p: {
   const [aviso, setAviso] = useState<AvisoCaja>(null);
   const [conflicto, setConflicto] = useState(false);
   const [ocupado, setOcupado] = useState(false);
-  const salida = usarCambiosSinGuardar(!conflicto, f);
+  const salida = usarCambiosSinGuardar(!conflicto, f, undefined, 'esta revisión del valor');
   const id = useRef(p.nuevoId());
   const faltas = faltaValor(f);
   const ultimo = p.vista.valor_estimado;

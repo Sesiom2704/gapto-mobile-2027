@@ -8,6 +8,7 @@
 // Versión: 0.2.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.3.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9, AJ-UX2-10): `BotonCritico` se mueve a `Basicos.tsx` y se reexporta desde aquí; sin cambio visual ni de comportamiento.
 // Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b; prueba 11 del iPhone del 27-11): `Hoja` admite `onCerrar` opcional: con él, la cabecera lleva «✕» (cerrar sin aplicar) y tocar fuera de la hoja también la cierra. Sin `onCerrar`, la hoja es la de siempre (sin ✕ y sin cierre al tocar fuera). No hay gesto de arrastrar: la hoja no usa librería de gestos.
+// Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «Cambiar ámbito» se cierra con «✕» y tocando fuera, sin cambiar.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -138,7 +139,7 @@ export function HojaAmbito(p: {
     ? [...new Set(['GASTO', 'INGRESO', ...Object.keys(efectos)])]
     : [];
   return (
-    <Hoja titulo={`Cambiar ámbito de ${p.nodo.nombre}`} testID="hoja-ambito">
+    <Hoja titulo={`Cambiar ámbito de ${p.nodo.nombre}`} testID="hoja-ambito" onCerrar={p.onCancelar}>
       <Text style={[tipo.footnote, { color: c.textSecondary }]}>Nuevo ámbito</Text>
       <Segmentado<Ambito>
         testIDBase="ambito-nuevo"

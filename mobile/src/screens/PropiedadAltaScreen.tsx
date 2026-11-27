@@ -9,6 +9,7 @@
 // Versión: 0.3.0 (F06 LOTE30 punto 1 a, observación de Moisés en ENV-DEV e1d2386; N3 de cliente): A3 dejaba «Registrar la compra» como no disponible («Llega con la compra»), resto de B1 cuando B2 aún no existía. Con `onRegistrarCompra` la fila es pulsable y abre la compra de B2 (CompraScreen) sobre la propiedad recién creada. «La compré hace tiempo» sigue sin estar en la app: queda como no disponible y un texto explica por qué y qué hacer. Nada más cambia.
 // Versión: 0.5.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 A4): barra de pasos común («Datos», «¿De quién?»; la pantalla «Propiedad guardada» no es paso) en lugar del texto «Paso N de 2»; botones `BotonesPaso` («Continuar: ¿De quién es?» a todo el ancho; luego «‹ Atrás» y «Guardar»), con «Falta: …» en ámbar y la misma regla. Mismos testID del avance y del guardado; sin cambio de payload.
 // Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar.
+// Versión: 0.7.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta propiedad?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -74,7 +75,7 @@ export function PropiedadAltaScreen(p: {
   const claves = useRef(0);
   const nuevaClave = () => `p${++claves.current}`;
   // 8b: datos del alta (no el paso ni los avisos) para «¿Descartar cambios?».
-  const salida = usarCambiosSinGuardar(paso !== 'GUARDADA', { datos, tit });
+  const salida = usarCambiosSinGuardar(paso !== 'GUARDADA', { datos, tit }, undefined, 'esta propiedad');
 
   const faltasDatos = faltaDatos(datos);
   const adquisicion = datos.adquisicion.trim() ? ddmmaaaaAIso(datos.adquisicion) : null;

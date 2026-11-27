@@ -23,6 +23,7 @@
 // Versión: 0.16.0
 // Versión: 0.17.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.18.0 (F06 T6 · S2 FORM-AGIL en Registrar gasto e ingreso; F09 0.55 §12.107.1 y lámina REG-AGIL v0.8 «Gasto», «Vivienda» e «Ingreso»): exprés con Importe, Tercero y Categoría (y Propiedad con vivienda); «Se registrará así» con líneas tocables (presupuesto, de quién, cuenta y fecha); lo obligatorio sin valor (presupuesto, cuenta) se abre en el exprés y no se cierra al elegirlo; «Más opciones» con «‹ Exprés», resumen tocable y bloques numerados con «Continuar»; «Registrar» siempre visible con «Falta: …» (A7). Vivienda: «Revisar» antes de registrar (dictamen 1 Q5/A6; RevisarVivienda) con la versión mostrada; si cambian fecha, titularidad, reparto, cuenta o aportaciones se invalida y se recalcula. Mismos bloques, testID, validación y envío: el payload no cambia (t6_s2_wire_registro). Presupuesto sin valor por defecto (S4), «Recordar» de uno (S5) y «¿Qué tipo de gasto es?» (S6) sin cambios.
+// Versión: 0.19.0 (F06 T6 · 8b, W1′ de ADENDA_06): el panel «¿Descartar este gasto?» («Seguir aquí» / «Salir») se extrae a `PanelDescartar` (componente común) SIN cambios de aspecto, texto, testIDs ni comportamiento.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -36,6 +37,7 @@ import { ClientePatrimonioB3, crearClientePatrimonioB3, PropuestaGasto } from '.
 import { ClientePropiedades, crearClientePropiedades } from '../api/propiedades';
 import { BloquePropiedad } from '../components/BloquePropiedad';
 import { BotonPrimario, BotonTexto, Chip, ChipAccion, EstadoDato, Segmentado, Velo } from '../components/Basicos';
+import { PanelDescartar, textoDescartar } from '../components/PanelDescartar';
 import { FormularioContexto, SelectorContexto } from '../components/Contextos';
 import { BloqueNumerado, LineaResumen, ResumenExpres, RotuloSeRegistrara } from '../components/FormAgil';
 import { AvisoFaltaCuenta, PanelCuentas, useSinConfigurar } from '../components/FaltaCuenta';
@@ -1156,17 +1158,13 @@ export function RegistroGastoScreen(p: {
         onScrollEndDrag={p.traza ? () => p.traza?.('scroll_fin') : undefined}
         contentContainerStyle={[s.form, { paddingBottom: inset.bottom + espacio.xxl }]}>
         {confirmarSalida ? (
-          <View testID="confirmar-salida" style={[s.aviso, { backgroundColor: c.partialSurface }]}>
-            <Text style={[tipo.subheadline, { color: c.textPrimary }]}>
-              {estado.fase === 'INDETERMINADO'
-                ? 'Este gasto puede haberse registrado. Si sales, revisa Inicio antes de volver a registrarlo.'
-                : '¿Descartar este gasto? Los datos introducidos se perderán.'}
-            </Text>
-            <View style={s.filaBotones}>
-              <BotonTexto testID="seguir" titulo="Seguir aquí" onPress={() => setConfirmarSalida(false)} />
-              <BotonTexto testID="descartar" titulo="Salir" critico onPress={() => p.onCerrar(false)} />
-            </View>
-          </View>
+          <PanelDescartar
+            texto={estado.fase === 'INDETERMINADO'
+              ? 'Este gasto puede haberse registrado. Si sales, revisa Inicio antes de volver a registrarlo.'
+              : textoDescartar('este gasto')}
+            onSeguir={() => setConfirmarSalida(false)}
+            onSalir={() => p.onCerrar(false)}
+          />
         ) : null}
 
         {avisos.length > 0 ? (

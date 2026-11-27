@@ -8,6 +8,7 @@
 // Versión: 0.3.0 (F06 T2-F06 CAT-VIV N1 (L-04, lámina SET-CAT/REG-CAT v1.0) R06; OBL-VIV-01.4): registrar el pago de una previsión de GASTO cuya categoría está «Asociada a vivienda» (según el árbol GET /v1/categorias) crea el gasto real y exige la propiedad igual que un registro directo, aunque la previsión fuera anterior a la marca: bloque «Propiedad» (BloquePropiedad: reparto por titularidad, clase y «¿Quién pagó?») con el texto de R06, «Pagado con» solo con cuentas solo tuyas y, sin propiedad, «Para revisar falta: la propiedad.». El envío lleva el bloque `propiedad` de VS-01 (atribución SIN_INDICAR, financiación NO_DETERMINADA). «Sin categoría» o una categoría sin marca: nada cambia.
 // Versión: 0.4.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.5.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. Solo mientras se edita; las cuentas que la previsión propone sola no cuentan como cambio.
+// Versión: 0.6.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este registro?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // ============================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -89,7 +90,7 @@ export function PrevisionRegistroScreen(p: {
   /** CAT-VIV: marca «Asociada a vivienda» de la categoría de la previsión y propiedad elegida. */
   const [marcaVivienda, setMarcaVivienda] = useState(false);
   const [selProp, setSelProp] = useState<SeleccionPropiedad | null>(null);
-  const salida = usarCambiosSinGuardar(fase === 'EDITANDO', { importeTexto, fechaOtra, fechaOtraTexto, presupuestable, conCategoria, marcar, selProp });
+  const salida = usarCambiosSinGuardar(fase === 'EDITANDO', { importeTexto, fechaOtra, fechaOtraTexto, presupuestable, conCategoria, marcar, selProp }, undefined, 'este registro');
   useEffect(() => {
     if (tipoReg !== 'GASTO' || !d.categoria || typeof p.cliente.arbolCategorias !== 'function') return;
     let vivo = true;
