@@ -4,6 +4,7 @@
 // Ruta: mobile/src/screens/PropiedadInicioScreen.tsx
 // Descripción: B1-R · «Corregir desde cuándo» (C-PROP-03bis, POST /v1/propiedades/{id}/titularidad/inicio; mandato §4.6). Tarea inmersiva desde la ficha: muestra el inicio vigente de la titularidad (primera versión) y su reparto; pide la fecha real con el CampoFecha de UX-1 (chips «Hoy · Ayer · Otra fecha» y, si se conoce, «Desde la adquisición»); explica que solo corrige un error (las partes no cambian y lo registrado no se recalcula); con la adquisición «No la sé» avisa de que la fecha no se puede comprobar (no se presenta como verificada); lista los gastos ya registrados del periodo (GET …/afectados, solo lectura) y exige una CONFIRMACIÓN visible antes de enviar (de <inicio> a <nuevo>, mismas partes, N gastos no cambian). Envía `inicio_visto` y `primera_version_vista` tal como los dio el servidor. La `intencion_id` se sella al abrir: un resultado indeterminado se reintenta con la MISMA (replay) y un rechazo de dominio la renueva y muestra el texto del servidor.
 // Versión: 0.1.0 (F06 T2-F06 · B1-R (L-01/L-01b); reescrita sobre la del laboratorio lab-t2 45736ad: ruta y payload del §4.3.1, oferta decidida por el servidor, confirmación visible, aviso de adquisición desconocida y gastos afectados)
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -25,8 +26,8 @@ import {
 } from '../domain/inicio_titularidad';
 import { esFechaIso } from '../domain/intencion';
 import { formatearPorcentaje } from '../domain/propiedad';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 
 type Lectura = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; a: Afectados };
 
@@ -39,6 +40,7 @@ export function PropiedadInicioScreen(p: {
   ahora: () => Date;
   onCerrar: (actualizada: VistaPropiedad | null) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const v = p.vista;

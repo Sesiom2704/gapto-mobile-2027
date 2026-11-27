@@ -4,6 +4,7 @@
 // Ruta: mobile/src/screens/TerritorioPendiente.tsx
 // Descripción: Raíz provisional de los territorios Día a día, Mes, Patrimonio y Más (F09 BLOQUE A), no implementados en VS-01. Cabecera raíz y estado explícito; sin datos ficticios.
 // Versión: 0.1.0
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React from 'react';
@@ -11,10 +12,11 @@ import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EstadoDato } from '../components/Basicos';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 
 export function TerritorioPendiente({ titulo }: { titulo: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   return (

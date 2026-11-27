@@ -10,6 +10,7 @@
 // v0.3.0 (F06 T1 UX-1 · M-08 y M-09; Q-UX-04): en «Revisar», el bloque se titula «Reparto» y las etiquetas son «Te lo tiene que devolver» / «Se lo tienes que devolver» (mismos testID); en «Gasto registrado», el ✓ con el token `textPrimary` (contraste máximo en claro y oscuro; `positiveText` está acotado por PT-04) y, por persona, el resumen compacto «Pendiente con X» (lectura OP-20) con el enlace de siempre mientras no está (mismo testID `compartido-ver-pendiente-<tid>`).
 // Versión: 0.3.0
 // Versión: 0.4.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
+// Versión: 0.4.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -48,8 +49,8 @@ import {
   textoDe,
   textoFalta,
 } from '../domain/reparto';
-import { useTema } from '../theme/tema';
-import { espacio, importe, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 
 type Paso = 'FORM' | 'REPARTO' | 'TE_DEBEN' | 'REVISION';
 type Envio =
@@ -73,6 +74,7 @@ export function GastoCompartidoScreen(p: {
   /** registrado: hubo escritura; ver: persona cuyo «Pendiente con» abrir. */
   onCerrar: (registrado: boolean, ver?: { terceroId: string; nombre: string }) => void;
 }) {
+  const { tipo, importe } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const total = p.base.importe;

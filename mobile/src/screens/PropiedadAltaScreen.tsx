@@ -10,6 +10,7 @@
 // Versión: 0.5.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 A4): barra de pasos común («Datos», «¿De quién?»; la pantalla «Propiedad guardada» no es paso) en lugar del texto «Paso N de 2»; botones `BotonesPaso` («Continuar: ¿De quién es?» a todo el ancho; luego «‹ Atrás» y «Guardar»), con «Falta: …» en ámbar y la misma regla. Mismos testID del avance y del guardado; sin cambio de payload.
 // Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar.
 // Versión: 0.7.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta propiedad?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
+// Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -40,8 +41,8 @@ import {
   titularidadWire,
   TriEstado,
 } from '../domain/propiedad';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 type Paso = 'DATOS' | 'TITULARIDAD' | 'GUARDADA';
 /** Tandas 2-3: los dos pasos de la barra (la pantalla «Propiedad guardada» no cuenta). */
@@ -61,6 +62,7 @@ export function PropiedadAltaScreen(p: {
   /** B1-R (L-01b): reloj para la cota «Desde» ≤ hoy (por defecto, el del dispositivo). */
   ahora?: () => Date;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [paso, setPaso] = useState<Paso>('DATOS');
@@ -197,6 +199,7 @@ export function PropiedadAltaScreen(p: {
 
 /** Cabecera de un paso posterior de una tarea: «‹ Atrás» · título. */
 export function CabeceraAtras(p: { titulo: string; onAtras: () => void; etiqueta?: string; testID?: string; derecha?: React.ReactNode }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   return (
@@ -213,6 +216,7 @@ export function CabeceraAtras(p: { titulo: string; onAtras: () => void; etiqueta
 
 /** Campos de datos de la propiedad (A1 y edición D3). «Más datos» pliega superficies, habitaciones, baños, garaje y trastero. */
 export function CamposDatos(p: { f: FormDatos; onCambiar: (f: FormDatos) => void; masDatos: boolean; onMasDatos: () => void; prefijo: string; edicion?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const f = p.f;
   const set = (x: Partial<FormDatos>) => p.onCambiar({ ...f, ...x });

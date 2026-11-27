@@ -8,6 +8,7 @@
 // Versión: 0.3.0 (F06 T6 · Retoques 2 R12 y R14, «Mejoras» puntos 12 y 14): (R12) indicador de pasos dinámico (actual resaltado, completados con ✓ según `faltasPaso`, la regla de «Continuar»; pendientes neutros; se recalcula al avanzar y al retroceder). (R14) con una propiedad que no es Vivienda (`tipo_propiedad` que ya trae el cliente: vista de la ficha o fila de la lista), «Habitación» aparece deshabilitada con «Solo para viviendas»; si estaba elegida y se cambia a una propiedad que no es vivienda, se desmarca y se avisa. Sin cambio de payload ni de servidor.
 // Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En el alta de contrato cuenta el borrador (también el del contrato sucesor, que parte del anterior).
 // Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este contrato?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
+// Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -37,8 +38,8 @@ import {
 import { diaMesAnioIso, isoLocal } from '../domain/fechas';
 import { esFechaIso } from '../domain/intencion';
 import type { TipoPropiedad } from '../domain/propiedad';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 
 type Grupo = 'ARRENDADOR' | 'INQUILINO' | 'AVALISTA' | 'INTERMEDIARIO';
 const TEXTO_INDETERMINADO = 'No se ha podido confirmar si el contrato se guardó. Pulsa de nuevo «Guardar contrato»: no se duplicará.';
@@ -86,6 +87,7 @@ export function ContratoAltaScreen(p: {
   /** C-CON-05 / lámina C1: cambio de inquilino en una habitación. Hereda propiedad, tipo y habitación; empieza en Personas; guarda con POST …/sucesor. */
   sucesor?: { actual: ContratoDetalle; fechaFinReal: string; nuevoInicio: string; copiar: { clausula: boolean; servicios: boolean } };
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoyIso = isoLocal(p.ahora());

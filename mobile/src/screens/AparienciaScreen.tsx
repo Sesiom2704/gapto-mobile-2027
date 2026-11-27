@@ -11,6 +11,7 @@
 // Versión: 0.1.0 (F06 T6 · Apariencia, rama t6-apariencia; sin integrar)
 // Versión: 0.2.0 (ADENDA_10 Z2; AJ-SET-APA-06): si el guardado en el dispositivo falla, A2–A5 lo dicen (`AvisoGuardado`,
 //   con «Reintentar»): no se promete un guardado que no ha ocurrido. Texto nuevo, fuera de la lámina: lo valida Moisés.
+// Versión: 0.2.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -19,10 +20,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CabeceraNavegacion } from '../components/Basicos';
 import { NOMBRE_TEMA, PreferenciaTema, TEMAS } from '../state/apariencia';
-import { useApariencia, useTema } from '../theme/tema';
-import {
-  Acento, ACENTOS, coloresDe, espacio, importe, NOMBRE_ACENTO, NOMBRE_TAMANO, radio, TACTIL_MIN, TamanoTexto, TAMANOS_TEXTO, tipo,
-} from '../theme/tokens';
+import { useApariencia, useEscala, useTema } from '../theme/tema';
+import { Acento, ACENTOS, coloresDe, espacio, NOMBRE_ACENTO, NOMBRE_TAMANO, radio, TACTIL_MIN, TamanoTexto, TAMANOS_TEXTO } from '../theme/tokens';
 
 export type SubpantallaApariencia = 'TEMA' | 'ACENTO' | 'TAMANO';
 
@@ -33,6 +32,7 @@ export const TEXTO_PIE_TAMANO = '«Como el iPhone» usa el tamaño de Ajustes de
 
 /** A2 · Apariencia: qué quieres cambiar. */
 export function AparienciaScreen(p: { onAtras: () => void; onAbrir: (que: SubpantallaApariencia) => void }) {
+  const { tipo } = useEscala();
   const { c, esquema } = useTema();
   const { apariencia } = useApariencia();
   return (
@@ -55,6 +55,7 @@ const TITULO: Record<SubpantallaApariencia, string> = { TEMA: 'Tema', ACENTO: 'A
 
 /** A3–A8 · Tema, Acento o Tamaño de texto: vista previa y opciones; se aplica al tocar. */
 export function AparienciaOpcionScreen(p: { que: SubpantallaApariencia; onAtras: () => void }) {
+  const { tipo } = useEscala();
   const { c, esquema } = useTema();
   const { apariencia, esquemaSistema, cambiar } = useApariencia();
   return (
@@ -111,6 +112,7 @@ export function AparienciaOpcionScreen(p: { que: SubpantallaApariencia; onAtras:
 /** Vista previa (A3–A8): una fila de movimiento con su importe y los dos botones, con el tema, el acento y el tamaño actuales.
  *  Si el importe no cabe junto al concepto, baja debajo (nunca se corta ni se oculta un importe; DS-RULE-23). */
 function VistaPrevia(p: { etiquetaTamano: string }) {
+  const { tipo, importe } = useEscala();
   const { c } = useTema();
   return (
     <View testID="apariencia-vista-previa" style={[s.previa, { backgroundColor: c.surfacePrimary, borderColor: c.borderDefault }]}>
@@ -139,6 +141,7 @@ function VistaPrevia(p: { etiquetaTamano: string }) {
 
 /** Solo si el último guardado falló: texto de aviso (con icono y palabra, no solo color) y «Reintentar». */
 function AvisoGuardado() {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const { estadoGuardado, reintentar } = useApariencia();
   if (estadoGuardado !== 'ERROR') return null;
@@ -155,6 +158,7 @@ function AvisoGuardado() {
 }
 
 function FilaValor(p: { testID: string; titulo: string; valor: string; punto?: string; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable testID={p.testID} accessibilityRole="button" accessibilityLabel={`${p.titulo}: ${p.valor}`} onPress={p.onPress}
@@ -168,6 +172,7 @@ function FilaValor(p: { testID: string; titulo: string; valor: string; punto?: s
 }
 
 function OpcionRadio(p: { testID: string; titulo: string; detalle?: string; seleccionada: boolean; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable testID={p.testID} accessibilityRole="radio" accessibilityState={{ checked: p.seleccionada }} accessibilityLabel={p.titulo}

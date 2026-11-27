@@ -29,19 +29,21 @@
 // Versión: 0.5.0 (F06 T6 · cola larga 7g, decisión A11 de Moisés del 2026-11-26): fuera la numeración visible «N · » de las
 //   cabeceras de los bloques de «Más opciones»: queda solo la etiqueta. `orden` se acepta y se ignora (sin cambio de
 //   llamadores). `BarraPasos` y sus círculos numerados no cambian. Solo presentación.
+// Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 export const TEXTO_SE_REGISTRARA = 'SE REGISTRARÁ ASÍ · TOCA PARA CAMBIAR';
 export const TEXTO_TOCA_EDITAR = 'Toca para editar importe, tercero o categoría';
 
 export function RotuloSeRegistrara() {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Text testID="se-registrara" accessibilityRole="header" style={[tipo.caption, { color: c.textSecondary, letterSpacing: 0.6 }]}>{TEXTO_SE_REGISTRARA}</Text>
@@ -59,6 +61,7 @@ export function LineaResumen(p: {
   onPress: () => void;
   onLayout?: (e: LayoutChangeEvent) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable
@@ -93,6 +96,7 @@ export function BloqueNumerado(p: {
   onContinuar?: () => void;
   onLayout?: (e: LayoutChangeEvent) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} onLayout={p.onLayout} style={{ gap: espacio.m }}>
@@ -105,6 +109,7 @@ export function BloqueNumerado(p: {
 }
 
 export function ResumenExpres(p: { importe: string; tercero: string | null; categoria: string | null; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const linea1 = [p.importe, p.tercero].filter(Boolean).join(' · ');
   return (
@@ -142,6 +147,7 @@ export function estadosPasos(n: number, actual: number, alcanzado: number, compl
  * Nombre» y «X de M completados». Tocar un paso completado (o visitado) lleva a él (`onIrA`). La pantalla final no es paso.
  */
 export function BarraPasos(p: { testID: string; nombres: string[]; estados: EstadoPaso[]; onIrA?: (j: number) => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const actual = p.estados.indexOf('ACTUAL');
   const hechos = p.estados.filter((e) => e === 'COMPLETADO').length;
@@ -209,6 +215,7 @@ export function BotonesPaso(p: {
   /** Texto ya redactado por el formulario (p. ej. «Elige la habitación.»); si se da, sustituye a «Falta: …». */
   textoFalta?: string | null;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const off = !!p.deshabilitado || !!p.cargando;
   const faltas = p.faltas ?? [];

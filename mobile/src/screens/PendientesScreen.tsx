@@ -9,6 +9,7 @@
 // Versión: 0.4.0 (swipe (F05-06 M5 SWIPE3; lámina SWIPE-01 v0.3): lados `principal` / `alternativa` del componente común (principal a la izquierda); la raíz y el scroll cierran la fila abierta a medias (`propsZonaSwipe`, `propsScrollSwipe`).)
 // Versión: 0.5.0 (F05-06 M5-B v1.1; HANDOFF_M5BM1 §6): al final, «Resueltas este mes» con su recuento, plegado por defecto. Cada fila dice cómo se resolvió («Pagada», «Cobrada», «Cubierta», «No hubo») y cuándo, y al tocarla abre el detalle (desde ahí, «Más › Reabrir»). Sin swipe en estas filas. No suma a «Por pagar» ni a «Por cobrar».
 // Versión: 0.6.0 (F06 T6 · tandas 2-3, PEND v0.4 B1–B7 con el formato común BUS-PER v0.4): cabecera en dos tarjetas («Por pagar», «Por cobrar») con el total SIEMPRE (importe en una línea que reduce la letra; «aprox. · N previsiones» y «y N sin importe» en ámbar); tocar una tarjeta filtra la lista por ese tipo («filtrando ✕», la otra atenuada). Buscador y periodo comunes (`BuscadorPeriodo`): «Últimos 30 días» por defecto, «Todo», «Mes ▾» (SEL-MES con recuentos por mes de vencimiento) y «Fechas ▾»; al buscar, el periodo pasa a «Todo» y se oculta la cabecera. Aviso fijo de vencidas anteriores al periodo con «Ver». Las cuotas de una misma financiación se agrupan en una fila desplegable con su recuento. Todo sale de la misma lectura; el swipe no cambia.
+// Versión: 0.6.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -28,8 +29,8 @@ import { propsScrollSwipe, propsZonaSwipe } from '../components/AccionRapida';
 import { useSwipePrevision } from '../components/SwipePrevision';
 import { admiteSwipe, lineaResuelta, textoNaturaleza } from '../domain/prevision';
 import { formatearEur } from '../domain/importe';
-import { useTema } from '../theme/tema';
-import { espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'OK'; datos: PendientesPrevisiones } | { fase: 'ERROR' };
 
@@ -43,6 +44,7 @@ export function PendientesScreen(p: {
   onFormularioCompleto: (fila: FilaPrevision, importe: string | null) => void;
   onCambios: () => void;
 }) {
+  const { tipo, importe: estiloImporte } = useEscala();
   const { c } = useTema();
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });
   const [resueltasAbiertas, setResueltasAbiertas] = useState(false);

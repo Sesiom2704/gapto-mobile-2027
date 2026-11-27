@@ -4,6 +4,7 @@
 // Ruta: mobile/src/components/GuardarPlantilla.tsx
 // Descripción: «Guardar como plantilla…» desde la pantalla de éxito del registro (F05-03 J2 §2.4; F05 §45.3; lámina SET-PLT / REG-PLT v0.2 R05/R06). Hoja «Nueva plantilla»: Nombre OBLIGATORIO y nunca autocompletado (marcador «Ej.: Compra semanal»); «Qué guardar» con una casilla por valor del registro (tercero, categoría, contexto, cuenta y presupuesto), marcadas por defecto; «Mostrar en Inicio» con los huecos libres; «Guardar plantilla» desactivado con «Falta: nombre» o si no se guarda nada. Escritura INDEPENDIENTE y posterior al hecho: el registro nunca se ve afectado. UUID de la plantilla y del acceso sellados al abrir la hoja (el reintento usa los MISMOS). Nombre repetido → S04; límite de Inicio → S03 (la plantilla queda guardada); fallo → aviso con «Reintentar».
 // Versión: 0.1.0 (F05-03/F05-04 J2 §2.4)
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -12,8 +13,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { AccionRapida, ClienteApi, TiposRegistro } from '../api/cliente';
 import { huecosLibres, textoHuecos } from '../domain/maestros';
 import { LONGITUD_NOMBRE_PLANTILLA, nombreAcceso, TEXTO_LIMITE, textoNombreRepetido } from '../domain/plantillas';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonPrimario, Segmentado } from './Basicos';
 import { AvisoCaja, Caja, CampoTexto } from './Formulario';
 import { Hoja } from './HojasCategoria';
@@ -38,6 +39,7 @@ export const TEXTO_PLANTILLA_GUARDADA = 'Plantilla guardada';
 export const TEXTO_PLANTILLA_ERROR = 'No se pudo guardar la plantilla. El registro sí está guardado. Puedes reintentarlo o crearla en Ajustes › Plantillas.';
 
 export function GuardarPlantilla(p: { cliente: ClienteApi; nuevoId: () => string; tipo: 'GASTO' | 'INGRESO'; valores: ValoresRegistro; onCerrar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const v = p.valores;
   const ids = useRef({ plantilla: p.nuevoId(), accion: p.nuevoId() });

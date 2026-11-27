@@ -11,6 +11,7 @@
 // Versión: 0.5.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.6.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.7.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): el importe de la fila escala con `escalarTexto` (tamaño y altura de línea).
+// Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -34,8 +35,8 @@ import {
   TEXTO_NO_SABEMOS,
   TEXTO_REABRIR,
 } from '../domain/prevision';
-import { useTema } from '../theme/tema';
-import { escalarTexto, espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { accesibilidadLados, FilaDeslizable, type LadoSwipe } from './AccionRapida';
 import { BotonPrimario, BotonTexto, Chip, Velo } from './Basicos';
 
@@ -51,6 +52,7 @@ export function FilaPrevisionVista(p: {
   usarQueda?: boolean;
   ultima?: boolean;
 }) {
+  const { tipo, escalarTexto, importe: estiloImporte } = useEscala();
   const { c } = useTema();
   const f = p.fila;
   const a11y = accesibilidadLados(p.principal, p.alternativa, p.principal || p.alternativa ? [{ name: 'activate' }] : []);
@@ -88,6 +90,7 @@ export function FilaPrevisionVista(p: {
 
 /** Campana de Inicio junto al perfil (HOME-01 I01/I05). Sin pendientes no se pinta. */
 export function CampanaPendientes(p: { contador: string | null; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   if (p.contador === null) return null;
   const error = p.contador === '!';
@@ -122,6 +125,7 @@ function HojaBase(p: { testID: string; children: React.ReactNode; onCerrar: () =
 }
 
 function Dato({ etiqueta, valor, testID }: { etiqueta: string; valor: string; testID?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={s.dato}>
@@ -145,6 +149,7 @@ export function HojaSwipe(p: {
   onFormularioCompleto: () => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const f = p.fila;
   const verbo = f.tipo === 'INGRESO' ? 'cobraste' : 'pagaste';
@@ -184,6 +189,7 @@ export function HojaOmitir(p: {
   onConfirmar: () => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const tipoTexto = p.fila.tipo === 'INGRESO' ? 'ingreso' : p.fila.tipo === 'TRANSFERENCIA' ? 'movimiento' : 'gasto';
   return (
@@ -219,6 +225,7 @@ export function AvisoEstadoActual(p: {
   mensaje: string;
   onEntendido: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <HojaBase testID="aviso-estado-actual" onCerrar={p.onEntendido}>
@@ -233,6 +240,7 @@ export function AvisoEstadoActual(p: {
 
 /** Motivo obligatorio con sugerencias rápidas: tocar una la copia al texto, que sigue siendo editable. */
 function MotivoConSugerencias(p: { testIDBase: string; sugerencias: readonly string[]; motivo: string; onMotivo: (t: string) => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={{ gap: espacio.s }}>
@@ -266,6 +274,7 @@ export function HojaDarPorCubierta(p: {
   onConfirmar: () => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const d = p.detalle;
   return (
@@ -285,6 +294,7 @@ export function HojaDarPorCubierta(p: {
 
 /** M5-B · «Más» del detalle de una terminal: «Reabrir» (atenuada con su motivo si no se puede). */
 export function HojaMas(p: { reabrir: AccionPrevisionWire; onReabrir: () => void; onCerrar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <HojaBase testID="hoja-mas" onCerrar={p.onCerrar}>
@@ -305,6 +315,7 @@ export function HojaReabrir(p: {
   onConfirmar: () => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const d = p.detalle;
   return (
@@ -325,6 +336,7 @@ export function HojaReabrir(p: {
 
 /** «¿Queda cubierta la previsión?»: dos opciones, NINGUNA marcada al entrar (P-PREV-02). */
 export function QuedaCubierta(p: { valor: boolean | null; onCambiar: (v: boolean) => void; testIDBase?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const base = p.testIDBase ?? 'cubierta';
   return (
@@ -342,6 +354,7 @@ export function QuedaCubierta(p: { valor: boolean | null; onCambiar: (v: boolean
 
 /** Acción del detalle con su motivo atenuado si no está disponible. */
 export function AccionPrevision(p: { testID: string; titulo: string; disponible: boolean; motivo: string | null; onPress: () => void; primaria?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={{ gap: espacio.xs }}>

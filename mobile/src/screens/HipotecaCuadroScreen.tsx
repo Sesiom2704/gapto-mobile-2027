@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 T3-F06 bloque 2 F06-01H, paso 10)
 // Versión: 0.2.0 (F06 T3-F06 bloque 2 F06-01H; N-31, firma 0f3e5633…): «Revisar el tipo» solo con la constante propia `REVISION_TIPO_EXPUESTA` (`ofreceRevisionTipo`), mismo mecanismo que el pago.
 // Versión: 0.3.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9): los campos de porcentaje, plazo y tipo abren el teclado decimal (`CampoTexto decimal`); sin otros cambios.
+// Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -24,8 +25,8 @@ import {
   TEXTO_AVISO_REPARTO, TEXTO_CONVENCION, TEXTO_RECARGADA, textoTasa,
 } from '../domain/hipoteca';
 import { formatearEur } from '../domain/importe';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 import { PagarCuotaScreen } from './PagarCuotaScreen';
 import { RevisarTipoScreen } from './RevisarTipoScreen';
 
@@ -36,6 +37,7 @@ export function CabeceraCerrar(p: { titulo: string; testID: string; onCerrar: ()
 
 /** Fila del cuadro en DOS líneas (VP-3): «n/N · vencimiento · estado · cuota» y «Intereses · Capital · Queda». Cifras tabulares. Sin swipe. */
 export function FilaCuota(p: { n: number; total: number; vencimiento: string | null; cuota: string; interes: string; capital: string; pendiente: string | null; estado?: string; ultima?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const pagada = p.estado === 'PAGADA';
   return (
@@ -55,6 +57,7 @@ export function FilaCuota(p: { n: number; total: number; vencimiento: string | n
 }
 
 export function Linea(p: { testID: string; etiqueta: string; valor: string | null; fuerte?: boolean; ultima?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} style={[s.linea, !p.ultima && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>
@@ -77,6 +80,7 @@ export function EleccionRepartoVista(p: {
   onCambiar: (e: EleccionReparto) => void;
   textoSinPropuesta: string;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const sin = p.propuesta !== null && p.propuesta.length === 0;
   const manual = p.eleccion?.modo === 'MANUAL' ? p.eleccion.partes : null;
@@ -103,6 +107,7 @@ export function EleccionRepartoVista(p: {
 
 /** (1) Vista previa de W-HIP-00 (sin escritura) desde el bloque «Hipoteca» de la compra. */
 export function CuadroPrevioScreen(p: { cuadro: CuadroPrevio; onCerrar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [todas, setTodas] = useState(false);
@@ -147,6 +152,7 @@ export function HipotecaCuadroScreen(p: {
   leerPropuesta?: (fecha: string) => Promise<ParteEnFecha[] | null>;
   onCerrar: (cambios: boolean) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoyIso = isoLocal(p.ahora());

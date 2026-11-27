@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 T3-F06 bloque 2 F06-01H, paso 10)
 // Versión: 0.2.0 (F06 T3 · MANT N1 de revisión del tipo, A3; dictamen MANT R-B2-06 punto 3 y AJ-03; decisión 14): revisar usa `enviarRevisionComprobando`: el cuerpo se construye UNA vez; ante un timeout no dice que ha fallado, muestra «Comprobando…» y reenvía el MISMO cuerpo (misma intención; replay idempotente sin duplicar); si sigue sin confirmarse, `TEXTO_REVISION_SIN_CONFIRMAR` (nunca «fallo» ni «repítela»). La hipoteca revisada solo se pinta con la confirmación del servidor.
 // Versión: 0.3.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9): los campos de porcentaje, plazo y tipo abren el teclado decimal (`CampoTexto decimal`); sin otros cambios.
+// Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useRef, useState } from 'react';
@@ -23,8 +24,8 @@ import {
   TEXTO_REVISION, TEXTO_REVISION_SIN_CONFIRMAR, textoAlcance, textoErrorHipoteca, textoSeguro, textoTasa, TIPOS_INTERES,
 } from '../domain/hipoteca';
 import { formatearEur } from '../domain/importe';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 
 export function RevisarTipoScreen(p: {
   cliente: ClienteApi;
@@ -35,6 +36,7 @@ export function RevisarTipoScreen(p: {
   onRevisada: (h: Hipoteca) => void;
   onRecargar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [r, setR] = useState<BorradorRevision>(borradorRevision());

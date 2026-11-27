@@ -7,6 +7,7 @@
 // Versión: 0.1.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.2.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 6, FA-04): el selector cierra el teclado al abrirse (`useCerrarTecladoAlAbrir`); sin otros cambios.
 // Versión: 0.3.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 C, decisión de Moisés «toque y listo»): tocar un icono lo elige y llama a la acción del llamador (`onAccion`, por la ruta de hoy: guardar en el detalle, usar en el alta); tocar el actual solo cierra; sin botón de aceptar (la prop `accion` se acepta y ya no se pinta). Buscador por nombre y palabras clave (lupa, ✕); la rejilla sigue agrupada y el icono actual va marcado. Mientras se guarda no se puede tocar otro.
+// Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -15,8 +16,8 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { categoriaIconoFallback, iconoDe, iconosActivosPorGrupo } from '../theme/iconosCategoria';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonTexto } from './Basicos';
 import { IconoCategoriaVista } from './SelectorCategorias';
 import { useCerrarTecladoAlAbrir } from './PantallaSelector';
@@ -30,6 +31,7 @@ export function SelectorIconos(p: {
   onAccion: (iconKey: string | null) => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   useCerrarTecladoAlAbrir();
   const inset = useSafeAreaInsets();
@@ -99,6 +101,7 @@ export function SelectorIconos(p: {
 }
 
 function CeldaIcono(p: { testID: string; glifo: React.ComponentProps<typeof Ionicons>['name']; etiqueta: string; elegida: boolean; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable

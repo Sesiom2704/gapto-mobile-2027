@@ -8,6 +8,7 @@
 // Versión: 0.4.0 (F05-D056 paso 2, COLA-AR v1.0, F05 §70.A.1): las acciones rápidas FINANCIERAS (F1–F5) pasan a la cola de la app (`ColaAccionRapida.tsx`, `useAccionFinanciera`). `useAccionRapida` queda solo para las no financieras de Ajustes (N1–N3: desactivar categoría, plantilla y tercero), que conservan su comportamiento. El gesto (`FilaDeslizable`) y los lados no cambian. Sin cambios de código en este fichero.
 // Versión: 0.3.0 (F05-06 M5 SWIPE3; lámina SWIPE-01 v0.3; pasada de Moisés en el iPhone): lados INVERTIDOS. La acción principal (verde) se descubre deslizando a la IZQUIERDA (pulgar derecho) y la alternativa a la DERECHA; lo decide solo `PRINCIPAL_SE_DESLIZA` y las pantallas dan `principal` / `alternativa`. El círculo aparece en el lado que se descubre; las acciones accesibles se llaman por su dirección. Fila abierta a medias: tocarla abre su detalle; se cierra sola al abrir otra, al hacer scroll (`propsScrollSwipe`) o al tocar fuera de su botón (`propsZonaSwipe` en la raíz de la pantalla). Vibración (KO en el iPhone): se disparaba dentro del actualizador de estado, con el impacto más ligero y con los errores tragados; ahora `vibrarUmbral` vibra una vez al cruzar el umbral, con impacto medio, avisa en consola si falla y usa `Vibration` de reserva.
 // Versión: 0.5.0 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): `coloresTono` lleva el rol en su origen: la etiqueta usa `accentText` / `warningText` (el círculo conserva el relleno); el ✓ del aviso flotante lleva un anillo de 2 px `onAccent` (opción C).
+// Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -16,9 +17,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Animated, AppState, PanResponder, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 
 import type { Respuesta } from '../api/cliente';
-import { useTema } from '../theme/tema';
+import { useEscala, useTema } from '../theme/tema';
 import type { Colores } from '../theme/tokens';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 /** Espera antes de enviar: el tiempo de «Deshacer». */
 export const ESPERA_DESHACER_MS = 5000;
@@ -146,6 +147,7 @@ export function FilaDeslizable(p: {
   sinTarjeta?: boolean;
   children: React.ReactNode;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const lados = useRef({ principal: p.principal, alternativa: p.alternativa });
   lados.current = { principal: p.principal, alternativa: p.alternativa };
@@ -409,6 +411,7 @@ function AvisosAccionRapida(p: {
   onReintentar: (f: Fallo) => void;
   onCerrar: (clave: string) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   // Lámina: píldora translúcida con los colores invertidos de la pantalla (tokens del DS, sin colores físicos).
   const texto = [tipo.subheadline, { color: c.background, flexShrink: 1 }];
@@ -448,6 +451,7 @@ function AvisosAccionRapida(p: {
 }
 
 function BotonAviso(p: { testID: string; titulo: string; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable testID={p.testID} accessibilityRole="button" accessibilityLabel={p.titulo} onPress={p.onPress} hitSlop={8} style={s.botonAviso}>

@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F05-03/F05-04 J2 §2.5)
 // Versión: 0.1.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.2.0 (F06 T1 UX-1 · M-03, Q-UX-06: publica la señal «hay cambios sin guardar» de su formulario (`usarCambiosSinGuardar`; prop opcional `onCambiosSinGuardar`); sin cambios de escritura; la pasa al formulario de contexto).
+// Versión: 0.2.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -19,8 +20,8 @@ import { FormularioContexto, TEXTO_CONTEXTO, TEXTO_INDETERMINADO_CTX, TEXTO_VERS
 import { AvisoCaja, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { BotonSecundario } from '../components/SelectorCategorias';
 import { detalleContexto } from '../domain/maestros';
-import { useTema } from '../theme/tema';
-import { espacio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, TACTIL_MIN } from '../theme/tokens';
 
 /** DERIVADO. */
 export const TEXTO_DESACTIVADO_CTX = 'Desactivado: deja de ofrecerse al registrar. Lo ya registrado no cambia.';
@@ -38,6 +39,7 @@ export function ContextosAjustesScreen(p: {
   /** UX-1 M-03: publica si su formulario tiene cambios sin guardar (Q-UX-06). */
   onCambiosSinGuardar?: (hay: boolean) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });

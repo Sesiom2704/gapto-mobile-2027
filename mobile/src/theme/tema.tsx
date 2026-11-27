@@ -18,13 +18,18 @@
 //   (tokens.ts v0.3.1). Sigue siendo una selección GLOBAL de módulo (AJ-SET-APA-04 en STOP de la Adenda 10: aislarla por
 //   proveedor exige cambiar la API de `tipo`/`importe` en 82 ficheros).
 // Versión: 0.3.0
+// v0.4.0 (ADENDA_13 C; AJ-SET-APA-04, «Z1 a» de Moisés del 27-11 18:13): la escala de texto se entrega por CONTEXTO.
+//   Cada proveedor publica `escalaDe(factor)` (inmutable y memorizada por factor) en su propio contexto y los consumidores
+//   la leen con `useEscala()`. Ya no hay selección global (`aplicarFactorTexto` retirado): dos proveedores con factores
+//   distintos no se pisan, y un consumidor memoizado repinta porque el valor del contexto cambia de identidad.
+// Versión: 0.4.0
 // ============================================================
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useColorScheme, useWindowDimensions } from 'react-native';
 
 import { Apariencia, APARIENCIA_INICIAL, cargarApariencia, crearGuardador, EstadoGuardado, Guardador } from '../state/apariencia';
-import { aplicarFactorTexto, Colores, coloresDe, Esquema, factorEfectivo } from './tokens';
+import { Colores, coloresDe, Escala, escalaDe, Esquema, factorEfectivo } from './tokens';
 
 interface Tema {
   esquema: Esquema;
@@ -44,6 +49,8 @@ interface ContextoApariencia {
 }
 
 const Ctx = createContext<Tema>({ esquema: 'light', c: coloresDe('light'), factorTexto: 1 });
+/** Escala del proveedor más cercano; sin proveedor, la de factor 1 (tamaños DS-02). */
+const CtxEscala = createContext<Escala>(escalaDe(1));
 const CtxApariencia = createContext<ContextoApariencia>({
   apariencia: APARIENCIA_INICIAL, esquemaSistema: 'light', cambiar: () => undefined, estadoGuardado: 'GUARDADO', reintentar: () => undefined,
 });
@@ -87,9 +94,8 @@ export function ProveedorTema({ children, forzar, inicial }: { children: React.R
   const esquemaSistema: Esquema = sistema === 'dark' ? 'dark' : 'light';
   const esquema: Esquema = forzar ?? (apariencia.tema === 'CLARO' ? 'light' : apariencia.tema === 'OSCURO' ? 'dark' : esquemaSistema);
   const factorTexto = factorEfectivo(apariencia.tamano, fontScale);
-  // Antes de pintar a los hijos se SELECCIONA la escala inmutable del factor vigente (no se muta ningún estilo).
-  // Selección global de módulo: AJ-SET-APA-04 sigue abierto (STOP de la Adenda 10, ver handoff).
-  aplicarFactorTexto(factorTexto);
+  // La escala del factor vigente se publica en el contexto de ESTE proveedor (nada global; nada se muta).
+  const escala = escalaDe(factorTexto);
   const tema = useMemo<Tema>(() => ({ esquema, c: coloresDe(esquema, apariencia.acento), factorTexto }), [esquema, apariencia.acento, factorTexto]);
   const ctxApariencia = useMemo<ContextoApariencia>(
     () => ({ apariencia, esquemaSistema, cambiar, estadoGuardado, reintentar }),
@@ -97,13 +103,20 @@ export function ProveedorTema({ children, forzar, inicial }: { children: React.R
   );
   return (
     <CtxApariencia.Provider value={ctxApariencia}>
-      <Ctx.Provider value={tema}>{children}</Ctx.Provider>
+      <Ctx.Provider value={tema}>
+        <CtxEscala.Provider value={escala}>{children}</CtxEscala.Provider>
+      </Ctx.Provider>
     </CtxApariencia.Provider>
   );
 }
 
 export function useTema(): Tema {
   return useContext(Ctx);
+}
+
+/** Escala de texto del proveedor más cercano: `const { tipo, importe, escalarTexto } = useEscala();` (AJ-SET-APA-04). */
+export function useEscala(): Escala {
+  return useContext(CtxEscala);
 }
 
 export function useApariencia(): ContextoApariencia {

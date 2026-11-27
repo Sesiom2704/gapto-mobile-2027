@@ -18,6 +18,7 @@
 // Versión: 0.9.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 A5): barra de pasos común (Precio, Pagos, Gastos, Reparto, Resumen; completado con la misma regla de «Continuar», `faltasDe`; un paso completado se puede tocar para volver) en lugar de «1 de 3 · …»; botones `BotonesPaso` («Continuar: <siguiente>», «‹ Atrás» y, en el resumen, «Registrar»), con «Falta: …» en ámbar. Mismos testID (`compra-continuar`, `compra-guardar`, `compra-atras`, `compra-faltas`); sin cambio de payload.
 // Versión: 0.10.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En la compra cuentan el borrador y la hipoteca; en «Gasto de la compra», el gasto y su reparto.
 // Versión: 0.11.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta compra / este gasto de la compra?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
+// Versión: 0.11.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -50,8 +51,8 @@ import {
   TEXTO_SIN_TITULARIDAD_PRESTAMO, TEXTO_TITULARIDAD_PRESTAMO, textoErrorHipoteca, textoSeguro, TIPOS_INTERES,
 } from '../domain/hipoteca';
 import { esFechaIso } from '../domain/intencion';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 import { CuadroPrevioScreen, EleccionRepartoVista } from './HipotecaCuadroScreen';
 import { ConflictoPropiedad } from './PropiedadEditarScreen';
 
@@ -90,6 +91,7 @@ export function EleccionCoste(p: {
   onCambiar: (e: EleccionAtribucion) => void;
   aviso?: string | null;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const sinTitularidad = p.propuesta !== null && p.propuesta.length === 0;
   const manual = p.eleccion?.modo === 'MANUAL' ? p.eleccion.partes : null;
@@ -121,6 +123,7 @@ const actoresDe = (v: VistaPropiedad, propuesta: ParteEnFecha[] | null) => {
 };
 
 function Linea(p: { testID: string; etiqueta: string; valor: string; fuerte?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} style={s.linea}>
@@ -139,6 +142,7 @@ export function CompraScreen(p: {
   onCerrar: (actualizada: VistaPropiedad | null) => void;
   onRecargar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoyIso = isoLocal(p.ahora());
@@ -540,6 +544,7 @@ function BloqueHipoteca(p: {
   /** Ajustes visuales A3: deja la hipoteca en su línea de resumen. */
   onConfirmar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const h = p.hip;
   // Solo presentación: el porcentaje sirve para calcular el importe y no se guarda ni viaja (AJ-UX2-07).
@@ -683,6 +688,7 @@ export function GastoCompraScreen(p: {
   onCerrar: (actualizada: VistaPropiedad | null) => void;
   onRecargar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoyIso = isoLocal(p.ahora());

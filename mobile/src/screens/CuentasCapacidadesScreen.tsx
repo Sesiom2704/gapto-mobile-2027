@@ -4,6 +4,7 @@
 // Ruta: mobile/src/screens/CuentasCapacidadesScreen.tsx
 // Descripción: Ajustes › Preferencias financieras › Cuentas: lo que puede hacer cada cuenta en el registro (F05-06 M4 §3; F09 §12.105 CAP, lámina CAP v0.1; entrada provisional, destino final PAT-07-D › Más, §12.72). A1 lista con «Sin configurar» arriba y «Tus cuentas», con el resumen de cada una. A2 detalle: cuatro interruptores con su efecto, «Otras» (Compras con tarjeta, Domiciliar recibos) en solo lectura e «Historial de cambios ›». B1: cuenta sin configurar, todo apagado, «Gapto no lo deduce del tipo de cuenta», sin ninguna sugerencia. A3/A4: un cambio = una hoja de confirmación con «Lo ya registrado no cambia»; en A4 se listan antes de confirmar las plantillas y preferencias que quedarán «No disponible» (las da el servidor; no se reasignan). Sin cambios en bloque. Conflicto de versión (VERSION_DESFASADA): aviso sin pisar y recarga del estado. Cuenta cerrada o desactivada: interruptores en solo lectura (PD-2). B4 historial desde la auditoría, sin presentarlo como versionado temporal completo. El interruptor no cambia hasta que el servidor confirma. Sin alta, cierre ni edición de datos generales de cuentas (P-CAP-05).
 // Versión: 0.1.0 (F05-06 M4 F2)
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -36,8 +37,8 @@ import {
   TEXTO_YA_REGISTRADO,
   textosHoja,
 } from '../domain/capacidades';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 type Carga<T> = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; datos: T };
 type Vista = { v: 'LISTA' } | { v: 'DETALLE'; id: string } | { v: 'HISTORIAL'; id: string };
@@ -50,6 +51,7 @@ export function CuentasCapacidadesScreen(p: {
   etiquetaAtras: string;
   onInmersiva?: (x: boolean) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [lista, setLista] = useState<Carga<CuentaCapacidades[]>>({ fase: 'CARGANDO' });

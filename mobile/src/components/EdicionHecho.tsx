@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F05-06 M1 v1.1; Q9 opción (a)): en un registro de V3, «Más» ofrece además «Corregir categoría» (solo si el servidor trae la acción; atenuada con su motivo si no se admite). HojaCorregirCategoria: lo que NO cambia (importe, fecha, cuenta y descripción), la categoría actual → la nueva (se elige con el selector del registro), motivo con opciones fijas más «Otro…» y «Guardar categoría», que solo se habilita con una categoría distinta y el motivo.
 // Versión: 0.2.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.3.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «Corregir categoría» se cierra con «✕» y tocando fuera, sin guardar.
+// Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React from 'react';
@@ -14,13 +15,14 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { AccionEdicionWire } from '../api/cliente';
 import { DECLARACION_DUPLICADO, MOTIVOS_ANULAR, MOTIVOS_CATEGORIA, TEXTO_ANULAR, TEXTO_ANULAR_DEVOLUCION, TEXTO_SOLO_CATEGORIA } from '../domain/edicion';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonPrimario, BotonTexto, Chip } from './Basicos';
 import { Hoja } from './HojasCategoria';
 
 /** Acción de «Más»: atenuada con su motivo cuando el servidor no la admite. */
 function AccionMas(p: { testID: string; titulo: string; accion: AccionEdicionWire; critico?: boolean; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const ok = p.accion.disponible;
   return (
@@ -67,6 +69,7 @@ export function HojaAnularDuplicado(p: {
   onConfirmar: () => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const listo = p.declarado && !!p.motivo.trim() && !p.enviando;
   return (
@@ -117,6 +120,7 @@ export function HojaCorregirCategoria(p: {
   onGuardar: () => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const puede = p.listo && !p.enviando;
   return (

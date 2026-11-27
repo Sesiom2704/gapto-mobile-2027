@@ -16,6 +16,7 @@
 // v0.11.0 (F06 T2-F06 PAG, §1.5 del mandato; lista cerrada de F05 autorizada por el párrafo 3 del literal de PAG (decisión 3 del lote 35, bfbba1e6…); Q-VP-02, decisión literal del paquete n.º 3): fila «Invertido en viviendas este mes» (mi parte de las reformas y mejoras del mes, sin compras), en un bloque APARTE de «Este mes» y fuera del Resultado (GET /v1/patrimonio/invertido-mes con la fecha del dispositivo). Solo se pinta si el cliente trae la lectura y responde; Ingresos, Gastos y Resultado no cambian.
 // Versión: 0.11.0
 // Versión: 0.12.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): «Liquidez actual» escala con `escalarTexto`.
+// Versión: 0.12.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -33,8 +34,8 @@ import { formatearEur } from '../domain/importe';
 import { accesosDeInicio, resultadoDelMes, TEXTO_SIN_ACCESOS, textoSinIndicar } from '../domain/inicio';
 import { admiteSwipe, contadorCampana, TEXTO_FALLO_PENDIENTES, TEXTO_FALLO_PENDIENTES_DETALLE } from '../domain/prevision';
 import { glifoDe } from '../theme/iconosCategoria';
-import { useTema } from '../theme/tema';
-import { escalarTexto, espacio, importe, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 // Assets de marca (entrega F09-MARCA-AJ04_R0; @2x/@3x los resuelve la plataforma, sin reescalar).
 const MARCA = {
@@ -73,6 +74,7 @@ export function HomeScreen(p: {
   onFormularioCompleto?: (fila: FilaPrevision, importe: string | null) => void;
   nuevoId?: () => string;
 }) {
+  const { tipo, escalarTexto } = useEscala();
   const { c, esquema } = useTema();
   const inset = useSafeAreaInsets();
   const hoy = p.ahora();
@@ -325,6 +327,7 @@ export function HomeScreen(p: {
 }
 
 function Columna({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={s.columna}>
@@ -335,6 +338,7 @@ function Columna({ etiqueta, children }: { etiqueta: string; children: React.Rea
 }
 
 function CeldaMes({ lectura, campo, onReintentar }: { lectura: LecturaMes; campo: 'ingresos' | 'gastos' | 'resultado'; onReintentar: () => void }) {
+  const { importe } = useEscala();
   const { c } = useTema();
   if (lectura.fase === 'CARGANDO') return <EstadoDato testID={`mes-${campo}-cargando`} estado="CARGANDO" />;
   if (lectura.fase === 'ERROR')
@@ -362,6 +366,7 @@ function CeldaMes({ lectura, campo, onReintentar }: { lectura: LecturaMes; campo
 }
 
 function CeldaGastos({ lectura, onReintentar }: { lectura: Lectura; onReintentar: () => void }) {
+  const { importe } = useEscala();
   const { c } = useTema();
   if (lectura.fase === 'CARGANDO') return <EstadoDato testID="gastos-cargando" estado="CARGANDO" />;
   if (lectura.fase === 'ERROR')

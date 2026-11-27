@@ -4,6 +4,7 @@
 // Ruta: mobile/src/screens/ConectarScreen.tsx
 // Descripción: Pantalla técnica «Conectar con tu PC» (F06 T4 · token BETA_LOCAL, mandato 4f0e40af… §2.3; dictamen AJ-TOK-01/02/05). Se muestra mientras la credencial no está CONECTADA: CARGANDO (lectura del llavero), SIN_CREDENCIAL (campo para pegar o teclear el código y «Conectar»; con el aviso de su motivo), VALIDANDO (comprobando contra el PC), ERROR_DE_CONEXION (el PC no responde: «Reintentar» conserva el código guardado, «Desconectar este iPhone» lo borra; transporte no seguro: la app no se conecta). El código se escribe en un campo oculto, sin autocorrección ni sugerencias, y nunca se muestra ni se registra. Componentes y tokens existentes; sin lámina (mandato §2.3).
 // Versión: 0.1.0 (F06 T4 · token BETA_LOCAL)
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useState } from 'react';
@@ -13,8 +14,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BotonPrimario, BotonTexto } from '../components/Basicos';
 import { Caja, Campo } from '../components/Formulario';
 import type { EstadoCredencial, MotivoErrorConexion, MotivoSinCredencial } from '../api/credencial';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 export const TEXTO_PENDIENTE_SE_CONSERVA = 'Lo que tuvieras pendiente de enviar se conserva: al volver a conectar podrás enviarlo sin duplicarlo.';
 
@@ -50,6 +51,7 @@ export function ConectarScreen(p: {
   onReintentar: () => void;
   onDesconectar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [codigo, setCodigo] = useState('');

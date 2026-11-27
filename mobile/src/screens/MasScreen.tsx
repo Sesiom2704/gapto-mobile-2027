@@ -9,6 +9,7 @@
 // Versión: 0.4.0 (F05-06 M4 §3; F09 §12.105 CAP, P-CAP-01): «Cuentas» se añade JUNTO a «Preferencias financieras», tras «Plantillas», como entrada provisional de las capacidades de cuenta (destino final PAT-07-D › Más, §12.72; divergencia provisional de navegación registrada en F09). El árbol cerrado de diez secciones no cambia.
 // Versión: 0.5.0 (F06 T4 · token BETA_LOCAL, mandato 4f0e40af… §2.3; dictamen AJ-TOK-02): fila técnica «Desconectar este iPhone» DEBAJO del árbol cerrado (no es una de sus diez secciones), solo si llega `onDesconectar`; pide confirmación en la propia pantalla antes de borrar la credencial del llavero y de la memoria. El árbol y las demás filas no cambian.
 // Versión: 0.6.0 (F06 T6 · Apariencia, lámina SET-APA v0.2 A1; rama t6-apariencia, sin integrar): «Apariencia y personalización» pasa de «No disponible» a navegable si llega `onApariencia`; el resto del árbol no cambia.
+// Versión: 0.6.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -17,8 +18,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BotonTexto, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
-import { useTema } from '../theme/tema';
-import { espacio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, TACTIL_MIN } from '../theme/tokens';
 
 /** F09 §12.91.1 — árbol funcional cerrado de Ajustes, en su orden. */
 export const SECCIONES_AJUSTES = [
@@ -35,6 +36,7 @@ export const SECCIONES_AJUSTES = [
 ] as const;
 
 export function MasScreen(p: { onAjustes: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   return (
@@ -58,6 +60,7 @@ export function AjustesScreen(p: {
   /** Token BETA_LOCAL: borra la credencial de este iPhone (llavero y memoria). */
   onDesconectar?: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [confirmando, setConfirmando] = React.useState(false);
   return (
@@ -113,6 +116,7 @@ export function AjustesScreen(p: {
 }
 
 function FilaNavegable(p: { testID: string; titulo: string; icono?: React.ComponentProps<typeof Ionicons>['name']; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable

@@ -19,6 +19,7 @@
 // Versión: 0.3.0 (F06 T6 · cola larga 7g, decisión A10 de Moisés del 2026-11-26): «Fechas ▾» va siempre junto a «Mes ▾» en la misma `FilaChips`, y la fila mide EXACTAMENTE el ancho del buscador (mismos bordes izquierdo y derecho; no pasa por debajo de «Filtros»): el buscador mide su ancho (`onLayout`) y los chips crecen hasta llenarlo. Si no cabe, sigue la regla de 7a (letra hasta 0,6 y después relleno). Sin buscador (Día a día de un tercero), la fila usa el ancho del contenedor, como antes.
 // Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b; prueba 9 del iPhone del 27-11): «Filtros» sale de la línea 1 y pasa a un icono DENTRO del buscador, a la derecha (con el número de filtros si los hay), para que el buscador y la fila de periodo de Día a día midan exactamente lo mismo que en Pendientes (todo el ancho). La fila de periodo no cambia. Sin buscador (Día a día de un tercero), «Filtros» sigue a la derecha, como antes.
 // Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «Fechas exactas» se cierra con «✕» y tocando fuera, sin aplicar.
+// Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -29,8 +30,8 @@ import {
   calendarioMes, claveMes, claveMesIso, desplazarMes, diasTramo, etiquetaChipFechas, etiquetaChipMes, mesElegible, MESES_CHIP,
   textoTramo, tocarDia, type Tramo,
 } from '../domain/periodo_comun';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN, tamanoBase } from '../theme/tokens';
 import { BotonPrimario, BotonTexto, Chip, FilaChips } from './Basicos';
 import { Hoja } from './HojasCategoria';
 
@@ -40,7 +41,8 @@ export type SeleccionPeriodo =
   | { tipo: 'FECHAS'; desde: string; hasta: string };
 
 export const TEXTO_BUSCAR = 'Buscar concepto, tercero u otro';
-const TAMANO_TEXTO = (tipo.body as { fontSize?: number }).fontSize ?? 17;
+// Tamaño base DS-02 sin factor, como en d8286b1 (allí se leía al cargar el módulo, con la escala de factor 1).
+const TAMANO_TEXTO = tamanoBase('body');
 
 export function BuscadorPeriodo(p: {
   testID: string;
@@ -66,6 +68,7 @@ export function BuscadorPeriodo(p: {
   /** Mientras se busca: «Buscando en …» en lugar de las líneas 2 y 3. */
   buscandoEn?: string | null;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [anchoBuscador, setAnchoBuscador] = useState<number | null>(null);
   const medirBuscador = (e: LayoutChangeEvent) => setAnchoBuscador(e.nativeEvent.layout.width);
@@ -163,6 +166,7 @@ export function SelectorMes(p: {
   onElegir: (anio: number, mes: number) => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const anioHoy = Number(p.hoyIso.slice(0, 4));
   const conFuturo = p.recuentos ? Math.max(anioHoy, ...Object.keys(p.recuentos).map((k) => Number(k.slice(0, 4)))) : anioHoy;
@@ -213,6 +217,7 @@ export function HojaFechas(p: {
   onAplicar: (desde: string, hasta: string) => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const base = p.inicial?.desde ?? p.hoyIso;
   const [vista, setVista] = useState({ anio: Number(base.slice(0, 4)), mes: Number(base.slice(5, 7)) });

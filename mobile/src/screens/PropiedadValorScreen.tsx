@@ -9,6 +9,7 @@
 // Versión: 0.4.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.5.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En «Revisar valor» (nueva valoración).
 // Versión: 0.6.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta revisión del valor?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
+// Versión: 0.6.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useRef, useState } from 'react';
@@ -24,8 +25,8 @@ import { ayer, ddmmaaaaAIso, diaMesAnioIso, fechaCortaIso, isoADdmmaaaa, isoLoca
 import { formatearEur, parsearImporte } from '../domain/importe';
 import { esFechaIso } from '../domain/intencion';
 import { detalleValoracion, METODOS_ELEGIBLES, MetodoValoracion, TEXTO_INDETERMINADO_PROP, textoErrorB1 } from '../domain/propiedad';
-import { useTema } from '../theme/tema';
-import { espacio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, TACTIL_MIN } from '../theme/tokens';
 import { ConflictoPropiedad } from './PropiedadEditarScreen';
 
 export const TEXTO_ESTIMACION = 'Esto es una estimación: no cambia el coste ni tu dinero.';
@@ -64,6 +65,7 @@ export function ValoracionFormScreen(p: {
   onCerrar: (actualizada: VistaPropiedad | null) => void;
   onRecargar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   // Fecha civil del dispositivo, como AbonoHoja: propuesta Hoy; el chip deja de marcarse si cambia el día.
@@ -166,6 +168,7 @@ export function ValoracionFormScreen(p: {
 
 /** B2 Histórico (solo lectura). */
 export function HistoricoValoracionesScreen(p: { vista: VistaPropiedad; onAtras: () => void; onNueva: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const lista = ordenHistorico(p.vista.valoraciones);

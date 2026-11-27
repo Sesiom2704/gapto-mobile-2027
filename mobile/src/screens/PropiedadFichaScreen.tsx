@@ -10,6 +10,7 @@
 // Versión: 0.4.0 (F06 T2-F06 · B1-R (L-01/L-01b), mandato §4.6): SOLO aditivo: prop opcional `onCorregirInicio` y la fila «Corregir desde cuándo» (C-PROP-03bis) con el inicio vigente, visible solo si el servidor la ofrece (`inicio_titularidad.inicio_corregible`); el cliente no la deduce.
 // Versión: 0.5.0 (F06 T3-F06 bloque 2 F06-01H, paso 10; contrato v0.4 §8): SOLO aditivo: props opcionales `hipoteca` (L-HIP) y `onHipoteca`, y la fila «Hipoteca» SOLO con hipoteca (lo que queda por pagar —«no disponible» si el saldo es desconocido, nunca 0— y la cuota). Es una fila normal, sin swipe. Sin esas props la ficha no cambia.
 // Versión: 0.6.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente): SOLO aditivo: prop opcional `onContratos` y la fila «Contratos» (lámina CON v0.8 A1; sin importes: la renta llega con la parte de cobros). Sin esa prop la ficha no cambia.
+// Versión: 0.6.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React from 'react';
@@ -26,8 +27,8 @@ import { diaMesAnioIso } from '../domain/fechas';
 import { detalleFichaHipoteca } from '../domain/hipoteca';
 import { formatearEur } from '../domain/importe';
 import { etiquetaMetodo, etiquetaTipo, formatearPorcentaje, mesCortoAnioIso, MetodoValoracion, textoTitularidad, tuParticipacion } from '../domain/propiedad';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 
 export const TEXTO_CUOTA_ESTRUCTURAL = 'La cuota según titularidad es una vista del reparto de la propiedad: no es lo que se te atribuye ni dice quién pagó.';
 export const TEXTO_INVERSION_VALOR = 'Inversión y valor no se suman ni se restan: son datos distintos.';
@@ -56,6 +57,7 @@ export function PropiedadFichaScreen(p: {
   /** F06-02/03: contratos de la propiedad (A1). Sin la prop no hay fila. */
   onContratos?: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const v = p.vista;
@@ -126,6 +128,7 @@ export function PropiedadFichaScreen(p: {
 }
 
 function Magnitud(p: { testID: string; etiqueta: string; importe: string | null; detalle?: string | null; ultima?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} style={[s.fila, !p.ultima && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>
@@ -143,6 +146,7 @@ function Magnitud(p: { testID: string; etiqueta: string; importe: string | null;
 }
 
 function Fila(p: { testID: string; etiqueta: string; valor: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} style={[s.fila, { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>

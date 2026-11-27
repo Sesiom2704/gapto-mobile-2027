@@ -8,6 +8,7 @@
 // Versión: 0.3.0 (F05-06 M1, ajuste de M5-B para las pruebas del iPhone): tras «No hubo este mes», «Dar por cubierta» o «Reabrir» el detalle NO se cierra: relee y enseña el estado nuevo con su confirmación, de modo que «Más › Reabrir» es alcanzable (las terminales no están en ninguna lista, DEU-M5-PREV-REVISION). «Atrás» cierra con cambios y las listas vuelven a leer.
 // Versión: 0.3.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.4.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): el importe del vínculo escala con `escalarTexto`.
+// Versión: 0.4.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -44,8 +45,8 @@ import {
   TEXTO_SOLO_ENLAZA,
   textoSeVinculara,
 } from '../domain/prevision';
-import { useTema } from '../theme/tema';
-import { escalarTexto, espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { PrevisionRegistroScreen } from './PrevisionRegistroScreen';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'OK'; d: DetallePrevision } | { fase: 'ERROR' };
@@ -66,6 +67,7 @@ export function PrevisionDetalleScreen(p: {
   etiquetaAtras?: string;
   onCerrar: (cambios: boolean) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });
   const [vista, setVista] = useState<'DETALLE' | 'REGISTRO' | 'YA'>(p.abrirRegistro ? 'REGISTRO' : 'DETALLE');
@@ -285,6 +287,7 @@ export function PrevisionDetalleScreen(p: {
 }
 
 function Fila({ etiqueta, valor, testID }: { etiqueta: string; valor: string; testID?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={s.fila}>
@@ -296,6 +299,7 @@ function Fila({ etiqueta, valor, testID }: { etiqueta: string; valor: string; te
 
 // ------------------------------------------------------------------ «Ya lo registré» (B2)
 function YaLoRegistre(p: { cliente: ClienteApi; nuevoId: () => string; detalle: DetallePrevision; onVolver: (enlazado: boolean) => void }) {
+  const { tipo, escalarTexto, importe: estiloImporte } = useEscala();
   const { c } = useTema();
   const d = p.detalle;
   const [ampliado, setAmpliado] = useState(false);

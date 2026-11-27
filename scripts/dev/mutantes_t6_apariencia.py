@@ -4,13 +4,16 @@
 # Ruta: scripts/dev/mutantes_t6_apariencia.py
 # Descripcion: Reproduccion y mutante del fallo del iPhone del 27-11 12:56 (W2 Apariencia, «You attempted to set the key
 #   `fontSize` ... frozen»). Sobre mobile/src/theme/tokens.ts:
-#     REPRO        tokens.ts de antes del arreglo (git HEAD~0 del commit anterior, pasado por --previo) -> el test
-#                  __tests__/apariencia_congelado.test.tsx tiene que FALLAR (reproduce el fallo);
-#     M-APA-MUTA   aplicarFactorTexto vuelve a escribir fontSize EN SU SITIO sobre la escala vigente -> tiene que FALLAR.
+#     REPRO        el algoritmo de antes del arreglo trasplantado a la API de tokens.ts v0.4.0: estilos sin congelar y una
+#                  sola escala que se reescribe EN SU SITIO al cambiar de factor -> __tests__/apariencia_congelado.test.tsx
+#                  tiene que FALLAR con el mensaje del iPhone («You attempted to set the key»);
+#     M-APA-MUTA   la escala memorizada se reescribe en su sitio (estilos congelados) -> tiene que FALLAR su caso.
 #   Escribe un journal antes de tocar nada y restaura verificando el SHA-256; si encuentra un journal de una ejecucion
 #   interrumpida, restaura y aborta.
-# Uso: python scripts/dev/mutantes_t6_apariencia.py --previo <commit con el tokens.ts anterior> --evidencia <carpeta>
+# Uso: python scripts/dev/mutantes_t6_apariencia.py --evidencia <carpeta>
 # Version: 0.1.0 (F06 T6 · W2 Apariencia, correccion del fallo del iPhone)
+# Version: 0.2.0 (ADENDA_13 C; AJ-SET-APA-04): tokens.ts v0.4.0 ya no tiene aplicarFactorTexto ni escala global. La REPRO
+#   deja de usar el tokens.ts antiguo (no compila con la API nueva) y trasplanta su algoritmo; textos de mutantes al dia.
 # ============================================================
 import argparse, hashlib, json, os, pathlib, shutil, subprocess, sys
 
@@ -18,9 +21,15 @@ RAIZ = pathlib.Path(__file__).resolve().parents[2]
 TOKENS = RAIZ / "mobile" / "src" / "theme" / "tokens.ts"
 JOURNAL = RAIZ / "mobile" / ".mutante_t6_apariencia.journal"
 TEST = "__tests__/apariencia_congelado.test.tsx"
-VIEJO = "  escalaActual = escalaDe(f);\n"
-NUEVO = ("  for (const k of Object.keys(TIPO_BASE)) (escalaActual.tipo[k] as { fontSize?: number }).fontSize = "
-         "Math.round((TIPO_BASE[k].fontSize as number) * f * 100) / 100;\n")
+# Reescritura EN SU SITIO de una escala ya construida (el patron del fallo del iPhone).
+VIEJO = "  let e = cacheEscalas.get(f);\n"
+EN_SITIO = ("  let e = cacheEscalas.get(f) ?? cacheEscalas.values().next().value;\n"
+            "  if (e) {\n    for (const k of Object.keys(TIPO_BASE)) (e.tipo[k] as { fontSize?: number }).fontSize = "
+            "Math.round((TIPO_BASE[k].fontSize as number) * f * 100) / 100;\n    return e;\n  }\n")
+CONGELA = ("const estiloEscalado = (b: TextStyle, f: number): TextStyle => Object.freeze({ ...b, fontSize: "
+           "Math.round((b.fontSize as number) * f * 100) / 100 });")
+SIN_CONGELAR = ("const estiloEscalado = (b: TextStyle, f: number): TextStyle => ({ ...b, fontSize: "
+                "Math.round((b.fontSize as number) * f * 100) / 100 });")
 
 
 def sha(b: bytes) -> str:
@@ -40,7 +49,7 @@ def correr() -> tuple[int, str]:
 
 
 def main() -> int:
-    a = argparse.ArgumentParser(); a.add_argument("--previo", required=True); a.add_argument("--evidencia", required=True)
+    a = argparse.ArgumentParser(); a.add_argument("--evidencia", required=True)
     x = a.parse_args()
     ev = pathlib.Path(x.evidencia); ev.mkdir(parents=True, exist_ok=True)
     if JOURNAL.exists():
@@ -48,12 +57,12 @@ def main() -> int:
         restaurar(bytes.fromhex(j["original_hex"]), j["sha"])
         print("ABORTO: habia un journal de una ejecucion interrumpida; tokens.ts restaurado"); return 2
     original = TOKENS.read_bytes(); sha_o = sha(original)
-    previo = subprocess.run(["git", "show", f"{x.previo}:mobile/src/theme/tokens.ts"], cwd=RAIZ, capture_output=True, check=True).stdout
-    casos = [("REPRO", "tokens.ts anterior al arreglo (mutaba en su sitio)", previo)]
     t = original.decode("utf-8")
-    if t.count(VIEJO) != 1:
+    if t.count(VIEJO) != 1 or t.count(CONGELA) != 1:
         print("ERROR: el texto del mutante no aparece exactamente una vez"); return 2
-    casos.append(("M-APA-MUTA", "aplicarFactorTexto escribe fontSize en su sitio", t.replace(VIEJO, NUEVO, 1).encode("utf-8")))
+    casos = [("REPRO", "algoritmo anterior al arreglo: estilos sin congelar reescritos en su sitio",
+              t.replace(VIEJO, EN_SITIO, 1).replace(CONGELA, SIN_CONGELAR, 1).encode("utf-8")),
+             ("M-APA-MUTA", "la escala memorizada se reescribe en su sitio", t.replace(VIEJO, EN_SITIO, 1).encode("utf-8"))]
     res = []
     rc0, out0 = correr()
     (ev / "base.txt").write_text(out0, encoding="utf-8")

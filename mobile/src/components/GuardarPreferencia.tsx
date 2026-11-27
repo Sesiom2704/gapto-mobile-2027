@@ -8,6 +8,7 @@
 // Versión: 0.3.0 (F05-03/F05-04 J2 §2.4; lámina REG-DYN N01): con `ambitos` (registro por tipo) la tarjeta pregunta «¿Recordarlo para la próxima vez?» y ofrece «Para <tercero>» / «Para <categoría>» (uno solo: nunca ambos); la preferencia lleva el tipo del registro (GASTO o INGRESO) y la clave del ámbito elegido. En ingresos, «Cobrado en». Sin `ambitos`, el comportamiento de F05-02 no cambia.
 // Versión: 0.3.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.4.0 (F06 T1 UX-1 · M-04, TR1-05): la tarjeta lee la lista de GET /v1/preferencias al abrirse (solo lectura) y, si la preferencia de la clave elegida ya tiene esos valores (`yaRecordado`), muestra «✓ Recordado» en vez de preguntar; sin lista se pregunta como siempre. La escritura (plan, cuerpos de alta y edición) no cambia.
+// Versión: 0.4.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -16,8 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi, CuentaPago, ListaPreferencias, Respuesta, ResultadoComandoPreferencia } from '../api/cliente';
 import { AmbitoRecordable, Casillas, PlanGuardado, planificarGuardadoClave, siNo, ValoresFinales, yaRecordado } from '../domain/preferencias';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonPrimario, Segmentado, Velo } from './Basicos';
 import { BotonSecundario } from './SelectorCategorias';
 
@@ -37,6 +38,7 @@ export function GuardarPreferencia(p: {
   ambitos?: AmbitoRecordable[];
   tipo?: 'GASTO' | 'INGRESO';
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   // UUID del alta generado al abrir la tarjeta: un reintento reutiliza el MISMO (R06).
@@ -234,6 +236,7 @@ export function GuardarPreferencia(p: {
 }
 
 function Casilla(p: { marcada: boolean; deshabilitada: boolean; onPress: () => void; accesibilidad: string; testID: string; children: React.ReactNode }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable

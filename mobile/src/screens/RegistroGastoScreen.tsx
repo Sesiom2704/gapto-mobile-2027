@@ -24,6 +24,7 @@
 // Versión: 0.17.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.18.0 (F06 T6 · S2 FORM-AGIL en Registrar gasto e ingreso; F09 0.55 §12.107.1 y lámina REG-AGIL v0.8 «Gasto», «Vivienda» e «Ingreso»): exprés con Importe, Tercero y Categoría (y Propiedad con vivienda); «Se registrará así» con líneas tocables (presupuesto, de quién, cuenta y fecha); lo obligatorio sin valor (presupuesto, cuenta) se abre en el exprés y no se cierra al elegirlo; «Más opciones» con «‹ Exprés», resumen tocable y bloques numerados con «Continuar»; «Registrar» siempre visible con «Falta: …» (A7). Vivienda: «Revisar» antes de registrar (dictamen 1 Q5/A6; RevisarVivienda) con la versión mostrada; si cambian fecha, titularidad, reparto, cuenta o aportaciones se invalida y se recalcula. Mismos bloques, testID, validación y envío: el payload no cambia (t6_s2_wire_registro). Presupuesto sin valor por defecto (S4), «Recordar» de uno (S5) y «¿Qué tipo de gasto es?» (S6) sin cambios.
 // Versión: 0.19.0 (F06 T6 · 8b, W1′ de ADENDA_06): el panel «¿Descartar este gasto?» («Seguir aquí» / «Salir») se extrae a `PanelDescartar` (componente común) SIN cambios de aspecto, texto, testIDs ni comportamiento.
+// Versión: 0.19.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -128,8 +129,8 @@ import {
   textoRepartoExito,
 } from '../domain/propiedad_registro';
 import { useEnvioGasto } from '../state/useEnvioGasto';
-import { useTema } from '../theme/tema';
-import { espacio, importe, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 type Cuentas = { fase: 'CARGANDO' } | { fase: 'OK'; lista: CuentaPago[] } | { fase: 'ERROR' };
 
@@ -184,6 +185,7 @@ export function RegistroGastoScreen(p: {
   propiedades?: ClientePropiedades;
   patrimonio?: ClientePatrimonioB3;
 }) {
+  const { tipo, importe } = useEscala();
   const { c } = useTema();
   const propiedadesApi = useMemo(() => p.propiedades ?? crearClientePropiedades(configApi), [p.propiedades]);
   const patrimonioApi = useMemo(() => p.patrimonio ?? crearClientePatrimonioB3(configApi), [p.patrimonio]);
@@ -1606,6 +1608,7 @@ export function textoFaltan(e: Errores, b: Pick<Borrador, 'importeTexto' | 'cate
 type BloqueMas = 'presupuesto' | 'propiedad' | 'quien' | 'cuenta' | 'fecha' | 'detalles';
 
 function Campo({ etiqueta, error, opcional, children }: { etiqueta: string; error?: string; opcional?: boolean; children: React.ReactNode }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={{ gap: espacio.s }}>

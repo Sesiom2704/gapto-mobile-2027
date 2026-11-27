@@ -10,6 +10,7 @@
 //   cambian la fecha, la titularidad (propuesta), el reparto, la cuenta o las aportaciones, la huella cambia y la pantalla
 //   invalida la revisión y la recalcula antes de volver a confirmar (A6). Solo presentación: no envía nada.
 // Versión: 0.1.0 (F06 T6 · S2)
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React from 'react';
@@ -20,8 +21,8 @@ import { fechaCortaIso } from '../domain/fechas';
 import { formatearEur, parsearImporte } from '../domain/importe';
 import { partesDe, type SeleccionPropiedad } from '../domain/propiedad_registro';
 import { confirmacion, saldos, saleDeMisCuentas } from '../domain/quien_pago';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonPrimario, BotonTexto } from './Basicos';
 
 export const TEXTO_REVISAR_PIE = 'Lo que ves aquí es exactamente lo que se guarda. Cada fila se toca para volver a su bloque.';
@@ -47,6 +48,7 @@ export function RevisarVivienda(p: {
   onBloque: (b: 'importe' | 'propiedad' | 'presupuesto' | 'cuenta' | 'fecha') => void;
   onConfirmar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const partes = partesDe(p.sel);

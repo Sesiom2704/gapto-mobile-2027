@@ -7,6 +7,7 @@
 //   hidratación tardía que no pisa una elección temprana, cambios rápidos, remontaje y reinicio. Deterministas: las
 //   escrituras y lecturas se controlan con promesas diferidas, sin esperas por tiempo.
 // Versión: 0.1.0 (rama t6-apariencia; sin integrar)
+// Versión: 0.2.0 (ADENDA_13 C; AJ-SET-APA-04): sin aplicarFactorTexto (la escala ya no es global).
 // ============================================================
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,7 +18,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AparienciaOpcionScreen, TEXTO_GUARDADO_FALLIDO } from '../src/screens/AparienciaScreen';
 import { Apariencia, APARIENCIA_INICIAL, CLAVE_APARIENCIA, crearGuardador, EstadoGuardado } from '../src/state/apariencia';
 import { ProveedorTema, useApariencia } from '../src/theme/tema';
-import { aplicarFactorTexto } from '../src/theme/tokens';
 
 const METRICAS = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 59, left: 0, right: 0, bottom: 34 } };
 
@@ -31,7 +31,6 @@ const vaciar = () => act(async () => { await Promise.resolve(); await Promise.re
 // El mock de AsyncStorage es un jest.fn compartido: sus llamadas se limpian antes de cada prueba.
 beforeEach(() => jest.clearAllMocks());
 afterEach(async () => {
-  aplicarFactorTexto(1);
   jest.restoreAllMocks();
   await AsyncStorage.clear();
 });

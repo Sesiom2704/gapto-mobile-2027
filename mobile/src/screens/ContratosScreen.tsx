@@ -5,6 +5,7 @@
 // Descripción: Contratos de una propiedad y su vida (F06-02/03; lámina CON v0.8 validada; contrato N1 v1.1 L-CON-01/02, C-CON-02..05). A1 lista por situación DERIVADA (vigentes, próximos, borradores, finalizados) con la ocupación de hoy por habitación («3 ocupadas · 1 próxima · 1 libre»; un borrador no ocupa; un vigente con el fin previsto pasado y sin fin real sigue ocupando y lleva «Termina o prorroga»; decisión 6) y SIN importes (la renta llega con la parte de cobros); A3 sin contratos; A2 detalle (personas con agencia o administrador, condiciones, servicios, «Renta y fianza · Se añadirán con la parte de cobros»); C2 prórroga con motivo; C3 terminar (último día real; no se borra nada); C3b terminación BLOQUEADA y explicada para contratos de V3 con renta (`terminable = false`, motivo RENTA_PENDIENTE_DE_F06_04; el botón aparece desactivado y la explicación va antes; el servidor responde lo mismo); C4 borrador («Completar y firmar» repite el solape: si coincide con un firmado, B2b y sigue en borrador; «Cancelar borrador» con motivo); C1 cambio de inquilino en una habitación (termina el actual y crea el nuevo en una sola operación). `ContratosFlujo` encadena lista, detalle, asistente, servicios y ficha de tercero sin librería de navegación.
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
 // Versión: 0.1.1 (Bloque 3, paso 9): los chips de «Copiar al contrato nuevo» (C1) van en columna a todo el ancho para que el texto largo parta (desborde horizontal en las capturas).
+// Versión: 0.1.2 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -25,8 +26,8 @@ import {
 } from '../domain/contratos';
 import { diaMesAnioIso, isoLocal } from '../domain/fechas';
 import { esFechaIso } from '../domain/intencion';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 import { ContratoAltaScreen, PropiedadElegible } from './ContratoAltaScreen';
 import { ContratoServiciosScreen, ServiciosFlujo } from './ServiciosScreens';
 import { TerceroFichaScreen } from './TerceroFichaScreen';
@@ -45,6 +46,7 @@ export function ContratosListaScreen(p: {
   onAbrir: (id: string) => void;
   onServicios?: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [datos, setDatos] = useState<ContratosPropiedad | null>(null);
   const [error, setError] = useState(false);
@@ -131,6 +133,7 @@ export function ContratoDetalleScreen(p: {
   onSucesor?: (s: { actual: ContratoDetalle; fechaFinReal: string; nuevoInicio: string; copiar: { clausula: boolean; servicios: boolean } }) => void;
   refresco?: number;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoyIso = isoLocal(p.ahora());

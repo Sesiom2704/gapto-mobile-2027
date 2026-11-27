@@ -13,6 +13,7 @@
 // Versión: 0.8.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; regla ≤ hoy) y M-09: el botón atrás es «‹ Atrás» y ya no repite el nombre del título (conserva `pendiente-atras`).
 // Versión: 0.9.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.10.0 (F06 T6 · 8b, W1′ de ADENDA_06; D-8b-02, «Me parece bien tu recomendación»): «Cancelar» en el cobro, el pago o el perdón de «Pendiente con…» pregunta con el panel de gasto e ingreso («¿Descartar este cobro/pago/perdón?», «Seguir aquí» / «Salir») solo si se ha cambiado algo; si no, sale sin preguntar.
+// Versión: 0.10.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -52,8 +53,8 @@ import {
   textoSaldo,
 } from '../domain/reparto';
 import { esDerechoReembolso, TEXTO_COBRO_NO_INGRESO, textoTrasCobro } from '../domain/reembolso';
-import { useTema } from '../theme/tema';
-import { espacio, importe, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; p: PendienteConPersona };
 type Accion = 'COBRO' | 'PAGO' | 'PERDON';
@@ -76,6 +77,7 @@ export function PendienteConScreen(p: {
   onCerrar: (cambios: boolean) => void;
   onVerHecho?: (hechoId: string) => void;
 }) {
+  const { tipo, importe } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoy = p.ahora();

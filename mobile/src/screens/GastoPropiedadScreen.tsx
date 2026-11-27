@@ -47,6 +47,7 @@
 // Versión: 0.8.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 A6/A7): la reforma pasa de exprés + «Revisar» a TRES pasos con la barra común: Datos (bloques de datos, «¿Quién pagó?» con la cuenta y la fecha) → «¿De quién es?» (reparto y lo pendiente) → Revisar. Mismos campos, orden, testID, reglas y payload (test de wire t6_s3_wire_compra_reforma intacto); las faltas de S3 se reparten por el bloque de cada campo y «Continuar: Revisar» exige la unión. Botones `BotonesPaso`: «Continuar: ¿De quién es?», «‹ Atrás» / «Continuar: Revisar» y, en Revisar, «‹ Atrás» / «Registrar» (antes «Confirmar y guardar» y «‹ Volver»). Volver a un paso (barra o «‹ Atrás») desde Revisar invalida la revisión, como antes.
 // Versión: 0.9.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En la reforma o mejora, el reparto y la deuda que propone el servidor solo cuentan si el usuario los tocó; en la mejora antigua, la descripción, el importe, la fecha y el reparto tocado.
 // Versión: 0.10.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta reforma o mejora / esta mejora antigua?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
+// Versión: 0.10.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -81,8 +82,8 @@ import {
   TEXTO_NO_ES_MOVIMIENTO, TEXTO_NO_LO_SE, TEXTO_QUIEN_PAGO, TEXTO_SIN_MOVIMIENTO, textoPosicion,
 } from '../domain/quien_pago';
 import { MovimientosCuentaScreen } from './MovimientosCuentaScreen';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 
 /** Alta de B3 (decisión 2026-11-13): solo «Reforma o mejora». */
 const TEXTO_CLASE_ALTA = 'Reforma o mejora (aumenta el valor)';
@@ -109,6 +110,7 @@ function Fecha(p: { testID: string; etiqueta: string; iso: string; hoyIso: strin
 }
 
 function Linea(p: { testID: string; etiqueta: string; valor: string; fuerte?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} style={s.linea}>
@@ -159,6 +161,7 @@ function Reparto(p: {
   testID: string; propiedad: string; prop: PropuestaGasto | null; eleccion: EleccionReparto; actores: PartePropuesta[];
   onCambiar: (e: EleccionReparto) => void; aviso?: string | null;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const manual = p.eleccion?.modo === 'MANUAL' ? p.eleccion.partes : null;
   return (
@@ -192,6 +195,7 @@ export function GastoPropiedadScreen(p: {
   ahora: () => Date;
   onCerrar: (cambio: boolean) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoyIso = isoLocal(p.ahora());
@@ -558,6 +562,7 @@ export function MejoraHistoricaScreen(p: {
   ahora: () => Date;
   onCerrar: (cambio: boolean) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoyIso = isoLocal(p.ahora());
@@ -633,6 +638,7 @@ export function CorregirClaseScreen(p: {
   lectura: LecturaGastoPropiedad;
   onCerrar: (cambio: boolean) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const l = p.lectura;
@@ -706,6 +712,7 @@ export function CorregirClaseScreen(p: {
  */
 export function DetalleGastoPropiedad(p: { lectura: LecturaGastoPropiedad; onCorregir: () => void; nombres?: Record<string, string>;
   onVerMovimientos?: (cuentaId: string) => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const l = p.lectura;
   const nombre = (a: string) => p.nombres?.[a] ?? 'Otra persona';

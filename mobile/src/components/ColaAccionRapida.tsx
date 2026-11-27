@@ -8,6 +8,7 @@
 // Versión: 0.3.0 (pre-S2, AJ-F0507G8-13): `manejarEstadoApp` trata «inactive» de iOS como ausencia, igual que «background».
 // Versión: 0.5.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato): `ejecutorDe` envía `PAGO_CUOTA` a W-HIP-02 (`pagarCuotaHipoteca(financiación, número, payload)`, recurso «<financiación>/<número>») con los textos de rechazo de `hipoteca.ts`.
 // Versión: 0.4.0 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el ✓ del aviso flotante lleva un anillo de 2 px `onAccent` (opción C), igual que en AccionRapida.
+// Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -29,8 +30,8 @@ import {
   type Temporizadores,
   type TextosCola,
 } from '../state/colaAccionRapida';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 // ---------------------------------------------------------------- cola de la app
 /** Ejecutor de la cola con el cliente de la app: una ruta por acción financiera. */
@@ -180,6 +181,7 @@ export function textoAviso(i: IntencionCola): string {
 export const CIERRE_CONFIRMADA_MS = 4000;
 
 export function AvisosCola(p: { cola: ColaAccionRapida; global?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const lista = useIntenciones(p.cola);
   useEffect(() => {
@@ -243,6 +245,7 @@ export function AvisosCola(p: { cola: ColaAccionRapida; global?: boolean }) {
 
 /** «Deshacer» con el anillo que se vacía en el tiempo RESTANTE (sigue tras navegar o volver a la app). */
 function Deshacer(p: { k: string; vence: number; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const restante = Math.max(0, p.vence - Date.now());
   const segundos = Math.ceil(restante / 1000);
@@ -283,6 +286,7 @@ function AnilloDeshacer(p: { restanteMs: number; color: string; pista: string })
 }
 
 function BotonAviso(p: { testID: string; titulo: string; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable testID={p.testID} accessibilityRole="button" accessibilityLabel={p.titulo} onPress={p.onPress} hitSlop={8} style={s.botonAviso}>
