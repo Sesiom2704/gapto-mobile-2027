@@ -7,6 +7,10 @@
 //   Lectura tolerante: un valor ausente, desconocido o ilegible vuelve al de una instalación nueva (Sistema, Verde, Como el
 //   iPhone); un fallo de escritura no impide aplicar el cambio en la sesión.
 // Versión: 0.1.0 (F06 T6 · Apariencia, rama t6-apariencia; sin integrar)
+// Versión: 0.2.0 (ADENDA_10 Z2; AJ-SET-APA-06 del DICTAMEN_F09_SET-APA_v1.0): `crearGuardador`: escrituras EN ORDEN y
+//   coalescidas (gana la última elección), fuera del actualizador de estado; un fallo NO se da por guardado: queda en
+//   estado ERROR con la última elección pendiente y `reintentar()` (la app lo dice; no promete un guardado inexistente).
+//   Alcance: solo este dispositivo; los valores por defecto de una instalación nueva son APARIENCIA_INICIAL.
 // ============================================================
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -52,4 +56,56 @@ export async function guardarApariencia(a: Apariencia): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Estado del guardado local: GUARDADO (lo último elegido ya está escrito), GUARDANDO, o ERROR (no se pudo escribir:
+ *  se aplica en esta sesión, pero no está guardado; `reintentar` lo vuelve a intentar con la ÚLTIMA elección). */
+export type EstadoGuardado = 'GUARDADO' | 'GUARDANDO' | 'ERROR';
+
+export interface Guardador {
+  /** Encola la elección; si ya hay una escritura en curso, solo se escribirá la más reciente cuando termine. */
+  guardar: (a: Apariencia) => void;
+  reintentar: () => void;
+  estado: () => EstadoGuardado;
+}
+
+/** Escrituras serializadas (nunca dos a la vez) y coalescidas: el orden de llegada manda y gana la última. */
+export function crearGuardador(alCambiarEstado: (e: EstadoGuardado) => void, escribir: (a: Apariencia) => Promise<boolean> = guardarApariencia): Guardador {
+  let pendiente: Apariencia | null = null;
+  let ultima: Apariencia | null = null;
+  let enCurso = false;
+  let estado: EstadoGuardado = 'GUARDADO';
+  const fijar = (e: EstadoGuardado) => {
+    if (e !== estado) {
+      estado = e;
+      alCambiarEstado(e);
+    }
+  };
+  const bombear = async () => {
+    if (enCurso) return;
+    enCurso = true;
+    let ok = true;
+    while (pendiente) {
+      const a = pendiente;
+      pendiente = null;
+      fijar('GUARDANDO');
+      ok = await escribir(a);
+    }
+    enCurso = false;
+    fijar(ok ? 'GUARDADO' : 'ERROR');
+  };
+  return {
+    guardar: (a) => {
+      ultima = a;
+      pendiente = a;
+      void bombear();
+    },
+    reintentar: () => {
+      if (ultima && estado === 'ERROR') {
+        pendiente = ultima;
+        void bombear();
+      }
+    },
+    estado: () => estado,
+  };
 }

@@ -17,6 +17,10 @@
 //   muta objetos: por cada factor se construye una escala nueva, congelada y memorizada (`escalaDe`); `tipo` e `importe`
 //   son vistas de solo lectura (getters) sobre la escala vigente. React Native congela en desarrollo los estilos que recibe.
 // Versión: 0.3.1
+// v0.3.2 (ADENDA_10 Z5; comentarios de AJ-SET-APA-01): corrección de comentarios obsoletos que hablaban de reescribir
+//   los estilos «en su sitio». Sin cambio de valores ni de API. La selección de escala sigue siendo GLOBAL de módulo
+//   (`escalaActual`, `factorActual`): AJ-SET-APA-04 en STOP de la Adenda 10 (ver handoff).
+// Versión: 0.3.2
 // ============================================================
 
 import { TextStyle } from 'react-native';
@@ -142,8 +146,9 @@ export const radio = { xs: 4, s: 8, m: 12, l: 16, xl: 20, xxl: 28, pill: 999 } a
 // DS-04 / F09: objetivo táctil mínimo (44 pt, guía iOS).
 export const TACTIL_MIN = 44;
 
-// DS-02: escala tipográfica (tamaños base; Dynamic Type los escala). v0.3.0: los objetos se reescriben EN SU SITIO con
-// `aplicarFactorTexto` (Apariencia › Tamaño de texto); TIPO_BASE e IMPORTE_BASE conservan los tamaños de DS-02.
+// DS-02: escala tipográfica (tamaños base; Dynamic Type los escala). Desde v0.3.1 ningún estilo se reescribe: por cada
+// factor se construye una escala nueva, congelada y memorizada (`escalaDe`), y `aplicarFactorTexto` solo la SELECCIONA.
+// TIPO_BASE e IMPORTE_BASE conservan los tamaños de DS-02.
 const TIPO_BASE: Record<string, TextStyle> = {
   display: { fontSize: 34, fontWeight: '600' },
   titleLarge: { fontSize: 28, fontWeight: '700' },
