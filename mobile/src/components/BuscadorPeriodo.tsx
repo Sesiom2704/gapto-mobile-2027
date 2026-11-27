@@ -17,6 +17,7 @@
 // Versión: 0.1.0 (F06 T6 · tandas 2-3)
 // Versión: 0.2.0 (F06 T6/T4 · inserción en la cola larga, punto 7a; acta del iPhone del 2026-11-26, puntos 14 y 19): la línea 2 (atajos, «Mes ▾» y «Fechas ▾») va en `FilaChips`: una sola línea siempre, sin salto ni scroll; si no cabe, encoge el texto y, al mínimo, el relleno.
 // Versión: 0.3.0 (F06 T6 · cola larga 7g, decisión A10 de Moisés del 2026-11-26): «Fechas ▾» va siempre junto a «Mes ▾» en la misma `FilaChips`, y la fila mide EXACTAMENTE el ancho del buscador (mismos bordes izquierdo y derecho; no pasa por debajo de «Filtros»): el buscador mide su ancho (`onLayout`) y los chips crecen hasta llenarlo. Si no cabe, sigue la regla de 7a (letra hasta 0,6 y después relleno). Sin buscador (Día a día de un tercero), la fila usa el ancho del contenedor, como antes.
+// Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b; prueba 9 del iPhone del 27-11): «Filtros» sale de la línea 1 y pasa a un icono DENTRO del buscador, a la derecha (con el número de filtros si los hay), para que el buscador y la fila de periodo de Día a día midan exactamente lo mismo que en Pendientes (todo el ancho). La fila de periodo no cambia. Sin buscador (Día a día de un tercero), «Filtros» sigue a la derecha, como antes.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -50,7 +51,8 @@ export function BuscadorPeriodo(p: {
   /** false = la pantalla no tiene buscador (Día a día de un tercero): la línea 1 solo lleva «Filtros». */
   conBuscador?: boolean;
   placeholder?: string;
-  filtros?: { etiqueta: string; activo: boolean; onPress: () => void; testID?: string };
+  /** `etiqueta` es el nombre accesible («Filtros · 2»); `numero`, el número que se pinta junto al icono (0 = ninguno). */
+  filtros?: { etiqueta: string; activo: boolean; onPress: () => void; testID?: string; numero?: number };
   atajos: { clave: string; etiqueta: string }[];
   seleccion: SeleccionPeriodo;
   onAtajo: (clave: string) => void;
@@ -75,6 +77,14 @@ export function BuscadorPeriodo(p: {
     ...(p.onAbrirFechas ? [sel.tipo === 'FECHAS' ? `✓ ${etiquetaChipFechas(sel.desde, sel.hasta)} ✕` : 'Fechas ▾'] : []),
   ];
   const lupa = <Ionicons name="search-outline" size={TAMANO_TEXTO} color={c.textSecondary} />;
+  // 8b (prueba 9): «Filtros» va dentro del buscador, a la derecha; no ocupa sitio en la línea 1.
+  const filtrosEnBuscador = p.filtros && !buscando && p.conBuscador !== false ? (
+    <Pressable testID={p.filtros.testID ?? `${p.testID}-filtros`} accessibilityRole="button" accessibilityLabel={p.filtros.etiqueta} hitSlop={8}
+      onPress={p.filtros.onPress} style={s.filtrosIcono}>
+      <Ionicons name="options-outline" size={TAMANO_TEXTO + 3} color={p.filtros.activo ? c.accentText : c.textSecondary} />
+      {p.filtros.numero ? <Text testID={`${p.filtros.testID ?? `${p.testID}-filtros`}-n`} style={[tipo.subheadline, { color: c.accentText, fontWeight: '600' }]}>{p.filtros.numero}</Text> : null}
+    </Pressable>
+  ) : null;
   return (
     <View testID={p.testID} style={{ gap: espacio.s }}>
       <View style={s.linea1}>
@@ -83,6 +93,7 @@ export function BuscadorPeriodo(p: {
             onLayout={medirBuscador} style={[s.campo, { backgroundColor: c.surfaceSecondary }]}>
             {lupa}
             <Text numberOfLines={1} style={[tipo.body, { color: c.textSecondary, flex: 1 }]}>{p.placeholder ?? TEXTO_BUSCAR}</Text>
+            {filtrosEnBuscador}
           </Pressable>
         ) : (
           <View testID={`${p.testID}-campo`} onLayout={medirBuscador} style={[s.campo, { backgroundColor: c.surfaceSecondary }]}>
@@ -95,9 +106,10 @@ export function BuscadorPeriodo(p: {
                 <Ionicons name="close-circle" size={TAMANO_TEXTO} color={c.textSecondary} />
               </Pressable>
             ) : null}
+            {filtrosEnBuscador}
           </View>
         )}
-        {p.filtros && !buscando ? (
+        {p.filtros && !buscando && p.conBuscador === false ? (
           <Pressable testID={p.filtros.testID ?? `${p.testID}-filtros`} accessibilityRole="button" hitSlop={8} onPress={p.filtros.onPress} style={s.filtros}>
             <Text style={[tipo.subheadline, { color: p.filtros.activo ? c.accentText : c.textPrimary, fontWeight: p.filtros.activo ? '600' : '400' }]}>{p.filtros.etiqueta}</Text>
           </Pressable>
@@ -267,6 +279,7 @@ const s = StyleSheet.create({
   linea1: { flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   campo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: espacio.s, borderRadius: radio.m, paddingHorizontal: espacio.m, minHeight: TACTIL_MIN },
   filtros: { minHeight: TACTIL_MIN, justifyContent: 'center' },
+  filtrosIcono: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: TACTIL_MIN, paddingLeft: espacio.s },
   resumen: { flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   meses: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.xs },
   mes: { width: '23%', minHeight: TACTIL_MIN, borderRadius: radio.s, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 2 },

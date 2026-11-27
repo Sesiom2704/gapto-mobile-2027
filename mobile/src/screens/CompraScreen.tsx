@@ -16,6 +16,7 @@
 //   `faltas` y el payload no cambian.
 // Versión: 0.7.0 (F06 T6 · S3 compra; F09 0.55 §12.107.2 y lámina REG-AGIL v0.8 C1–C4): en «¿Cómo se pagó?», primero la hipoteca y después los pagos desde tus cuentas: cada pago se edita en su tarjeta («Confirmar pago» / «Cancelar») y queda en una línea con Editar y Eliminar; totales de presentación (Precio, Pagado desde tus cuentas, · de la hipoteca, · resto, sin hipoteca, Falta por cuadrar; DT-02, no se persisten); importe del préstamo con 80 % · 90 % · Otro % · Otro importe (DP-14, AJ-UX2-07: céntimos enteros con round_half_up; el importe se ve y se edita; el % no viaja) y ayuda «préstamo ≤ precio» (DT-03, solo pantalla). `faltasPagos`, «Lo deja en» y el payload no cambian.
 // Versión: 0.9.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 A5): barra de pasos común (Precio, Pagos, Gastos, Reparto, Resumen; completado con la misma regla de «Continuar», `faltasDe`; un paso completado se puede tocar para volver) en lugar de «1 de 3 · …»; botones `BotonesPaso` («Continuar: <siguiente>», «‹ Atrás» y, en el resumen, «Registrar»), con «Falta: …» en ámbar. Mismos testID (`compra-continuar`, `compra-guardar`, `compra-atras`, `compra-faltas`); sin cambio de payload.
+// Versión: 0.10.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En la compra cuentan el borrador y la hipoteca; en «Gasto de la compra», el gasto y su reparto.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -32,6 +33,7 @@ import { CampoFecha } from '../components/CampoFecha';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { CampoSelector } from '../components/PantallaSelector';
 import { SelectorTercero } from '../components/SelectorTercero';
+import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import {
   avisoGastosAnteriores, BorradorCompra, textoPagado, borradorInicial, CONCEPTOS, EleccionAtribucion, faltasAtribucion, faltasGasto,
   faltasGastos, faltasPagos, faltasPrecio, filasDiaADia, GastoBorrador, NOMBRE_CONCEPTO, NOMBRE_ROL, PagoBorrador, payloadCompra,
@@ -168,6 +170,8 @@ export function CompraScreen(p: {
   // `copiaPago` permite «Cancelar»: vuelve a lo confirmado o, si el pago es nuevo, lo quita. Solo presentación.
   const [pagoAbierto, setPagoAbierto] = useState<string | null>(() => b.pagos[0]?.id ?? null);
   const [copiaPago, setCopiaPago] = useState<PagoBorrador | null>(null);
+  // 8b: «¿Descartar cambios?» con el borrador y la hipoteca (no los pasos ni los avisos).
+  const salida = usarCambiosSinGuardar(paso !== 'HECHO' && !conflicto, { b, hip });
 
   useEffect(() => {
     void p.cliente.cuentasElegibles('GASTO', hoyIso).then((r) => { if (r.tipo === 'OK') setCuentas(r.datos.cuentas); });
@@ -204,7 +208,7 @@ export function CompraScreen(p: {
   const nombreCuenta = (id: string | null) => cuentas.find((x) => x.cuenta_id === id)?.nombre ?? 'Cuenta';
   const r = resumen(b);
   const indice = PASOS.indexOf(paso);
-  const atras = () => (indice > 0 ? setPaso(PASOS[indice - 1]) : p.onCerrar(null));
+  const atras = () => (indice > 0 ? setPaso(PASOS[indice - 1]) : salida.salir(() => p.onCerrar(null)));
   const setPago = (i: number, x: Partial<PagoBorrador>) => setB({ ...b, pagos: b.pagos.map((y, j) => (j === i ? { ...y, ...x } : y)) });
   const abrirPago = (x: PagoBorrador) => {
     if (pagoAbierto && pagoAbierto !== x.id) return;
@@ -297,7 +301,8 @@ export function CompraScreen(p: {
   const titulo = paso === 'ATRIBUCION' ? '¿De quién es este coste?' : paso === 'RESUMEN' ? 'Revisar la compra' : 'La compra';
   return (
     <View testID={`compra-paso-${paso.toLowerCase()}`} style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
-      <CabeceraTarea titulo={titulo} testIDCancelar="compra-cancelar" onCancelar={() => p.onCerrar(null)} />
+      {salida.hojaDescartar}
+      <CabeceraTarea titulo={titulo} testIDCancelar="compra-cancelar" onCancelar={() => salida.salir(() => p.onCerrar(null))} />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
         <BarraPasos testID="compra-pasos" nombres={PASOS.map((x) => NOMBRE_PASO_COMPRA[x])}
           estados={estadosPasos(PASOS.length, indice, alcanzado, completo)} onIrA={(j) => { setPagoAbierto(null); setCopiaPago(null); setPaso(PASOS[j]); }} />
@@ -687,6 +692,8 @@ export function GastoCompraScreen(p: {
   const [aviso, setAviso] = useState<AvisoCaja>(null);
   const [conflicto, setConflicto] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  // 8b: el gasto y su reparto, para «¿Descartar cambios?».
+  const salidaGasto = usarCambiosSinGuardar(!conflicto, { g, eleccion });
   const intencion = useRef(p.nuevoId());
   useEffect(() => {
     void p.cliente.cuentasElegibles('GASTO', hoyIso).then((r) => { if (r.tipo === 'OK') setCuentas(r.datos.cuentas); });
@@ -719,7 +726,8 @@ export function GastoCompraScreen(p: {
   if (conflicto) return <ConflictoPropiedad titulo="Gasto de la compra" onCancelar={() => p.onCerrar(null)} onRecargar={p.onRecargar} />;
   return (
     <View testID="compra03" style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
-      <CabeceraTarea titulo="Gasto de la compra" testIDCancelar="compra03-cancelar" onCancelar={() => p.onCerrar(null)} />
+      {salidaGasto.hojaDescartar}
+      <CabeceraTarea titulo="Gasto de la compra" testIDCancelar="compra03-cancelar" onCancelar={() => salidaGasto.salir(() => p.onCerrar(null))} />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
         {aviso ? <Caja testID="compra03-aviso" aviso={aviso} /> : null}
         <Tarjeta testID="compra03-gasto">

@@ -29,6 +29,7 @@
 // Versión: 0.21.0 (F06 T6 · Retoques 2 R8, «Mejoras» punto 8): el valor de cada magnitud del detalle se presenta con `textoValorMagnitud` («12.000000 €» → «12,00 €»); solo presentación.
 // Versión: 0.22.0 (F06 T6 · tandas 2-3, DAY-MES v0.2 + BUS-PER v0.4): el desplegable de periodo («Este mes», «Mes anterior», «Otro mes», «Entre fechas») pasa a la fila común `BuscadorPeriodo`: buscador (abre la búsqueda de siempre, en todo el historial, con «Cancelar») y «Filtros» a la derecha; chips «Este mes» (por defecto), «Mes anterior», «Mes ▾» (SEL-MES por fecha del registro, SIN recuentos: no hay lectura que los dé sin backend nuevo; meses hasta el actual) y «Fechas ▾» (desde/hasta con calendario); resumen «<periodo> · N registros». Se conservan las cuatro opciones; lista, filas, filtros, búsqueda y «Cancelar» no cambian.
 // Versión: 0.22.1 (F06 T6/T4 · inserción en la cola larga, punto 7a; acta del iPhone del 2026-11-26, punto 19): la fila de periodo (vía `BuscadorPeriodo`) y la fila de filtro «Tipo» de la hoja de filtros van en `FilaChips`: una sola línea siempre, sin salto ni scroll horizontal.
+// Versión: 0.23.0 (F06 T6 · cola del 27-11, 8b; pruebas 9 y 11 del iPhone del 27-11): «Filtros» pasa a un icono dentro del buscador (con el número de filtros), así que el buscador y la fila de periodo miden lo mismo que en Pendientes; la hoja «Filtros» se cierra SIN aplicar con «✕» o tocando fuera: el borrador se descarta y los filtros quedan como estaban al abrirla.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -305,6 +306,11 @@ export function ActividadScreen(p: {
     setFiltros(borrador);
     setHoja(null);
   };
+  // 8b (prueba 11): salir sin aplicar. El borrador se descarta; `filtros` sigue como al abrir la hoja.
+  const cancelarFiltros = () => {
+    setBorrador(filtros);
+    setHoja(null);
+  };
   // C4: «Limpiar» deja la Actividad normal (Día a día sin filtros); si no, quita los filtros.
   const limpiar = () => (p.tercero?.onLimpiar ? p.tercero.onLimpiar() : setFiltros(p.tercero ? inicialFiltros : SIN_FILTROS));
 
@@ -501,7 +507,7 @@ export function ActividadScreen(p: {
           // por fecha del registro; sin recuentos: no hay lectura que los dé) y «Fechas ▾»; resumen «<periodo> · N registros».
           <BuscadorPeriodo testID="actividad-bp" onAbrirBusqueda={p.tercero ? undefined : abrirBusqueda} conBuscador={!p.tercero}
             filtros={{ testID: 'actividad-filtros', activo: nGrupos > 0, onPress: () => void abrirFiltros(),
-              etiqueta: nGrupos + (p.tercero ? 1 : 0) > 0 ? `Filtros · ${nGrupos + (p.tercero ? 1 : 0)}` : 'Filtros' }}
+              etiqueta: nGrupos + (p.tercero ? 1 : 0) > 0 ? `Filtros · ${nGrupos + (p.tercero ? 1 : 0)}` : 'Filtros', numero: nGrupos + (p.tercero ? 1 : 0) }}
             atajos={atajosActividad} seleccion={seleccionDe(periodo, hoyIso)}
             onAtajo={(k) => setPeriodo({ tipo: k as 'ESTE_MES' | 'MES_ANTERIOR' | 'TODO' })}
             onAbrirMes={() => setHoja({ h: 'SEL_MES' })} onAbrirFechas={() => setHoja({ h: 'FECHAS' })}
@@ -600,7 +606,7 @@ export function ActividadScreen(p: {
       ) : null}
 
       {hoja?.h === 'FILTROS' ? (
-        <Hoja titulo="Filtros" testID="hoja-filtros">
+        <Hoja titulo="Filtros" testID="hoja-filtros" onCerrar={cancelarFiltros}>
           <Text style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Tipo</Text>
           <FilaChips testID="filtro-tipo-fila"
             etiquetas={TIPOS_FILTRO.map((t) => (borrador.tipos.includes(t) ? `✓ ${NOMBRE_FILTRO_TIPO[t]}` : NOMBRE_FILTRO_TIPO[t]))}>

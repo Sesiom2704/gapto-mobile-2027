@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 Lote 12 · B1 Propiedad, N1)
 // Versión: 0.1.1 (F06 LOTE30 punto 1 a, N3 de cliente): A3 ofrece «Registrar la compra» pulsable (abre B2); la que sigue no disponible es «La compré hace tiempo».
 // Versión: 0.1.2 (F06 T6 · tandas 2-3, REG-PASOS A4): el «Paso 2 de 2» se lee en la barra común (`prop-alta-paso-actual`, nombre corto «¿De quién?»).
+// Versión: 0.2.0 (F06 T6 · cola del 27-11, 8b): «Revisar valor» y «Nuevo reparto» preguntan «¿Descartar cambios?» al salir solo si hay datos.
 // ============================================================
 
 import './tiempos_rn';
@@ -406,4 +407,42 @@ test('raíz: «Patrimonio» monta Propiedades y la barra inferior se oculta dura
   expect(screen.queryByTestId('tab-INICIO')).toBeNull();
   await pulsar('prop-alta-cancelar');
   expect(screen.getByTestId('tab-INICIO')).toBeTruthy();
+});
+
+// ------------------------------------------------------------------ 8b (cola del 27-11): «¿Descartar cambios?»
+test('8b: «Revisar valor»: sin datos sale sin preguntar; con el valor escrito pregunta y «Descartar» sale', async () => {
+  await montar(servidor([CON_VALOR]));
+  await pulsar('prop-fila-p1');
+  await waitFor(() => expect(screen.getByTestId('prop-ficha')).toBeTruthy());
+  await pulsar('prop-accion-historico');
+  await pulsar('prop-val-historico-nueva');
+  await pulsar('prop-val-cancelar');
+  expect(screen.queryByTestId('descartar-cambios')).toBeNull();
+  expect(screen.queryByTestId('prop-val-nueva')).toBeNull();
+  await pulsar('prop-val-historico-nueva');
+  await escribir('prop-val-valor', '250000');
+  await pulsar('prop-val-cancelar');
+  expect(screen.getByTestId('descartar-cambios')).toBeTruthy();
+  await pulsar('descartar-cambios-seguir');
+  expect(screen.getByTestId('prop-val-nueva')).toBeTruthy();
+  await pulsar('prop-val-cancelar');
+  await pulsar('descartar-cambios-descartar');
+  expect(screen.queryByTestId('prop-val-nueva')).toBeNull();
+});
+
+test('8b: «Nuevo reparto»: sin cambios sale sin preguntar; con un modo elegido pregunta', async () => {
+  await montar(servidor([CON_VALOR]));
+  await pulsar('prop-fila-p1');
+  await waitFor(() => expect(screen.getByTestId('prop-ficha')).toBeTruthy());
+  await pulsar('prop-accion-titularidad');
+  await pulsar('prop-tit-cambiar');
+  await pulsar('prop-tit-nuevo-cancelar');
+  expect(screen.queryByTestId('descartar-cambios')).toBeNull();
+  expect(screen.queryByTestId('prop-tit-nuevo')).toBeNull();
+  await pulsar('prop-tit-cambiar');
+  await pulsar('tit-modo-SOLO_MIA');
+  await pulsar('prop-tit-nuevo-cancelar');
+  expect(screen.getByTestId('descartar-cambios')).toBeTruthy();
+  await pulsar('descartar-cambios-descartar');
+  expect(screen.queryByTestId('prop-tit-nuevo')).toBeNull();
 });

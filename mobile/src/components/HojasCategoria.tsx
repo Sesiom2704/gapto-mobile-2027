@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F05-01 S7-MAG UI): `Hoja`, `Aviso` y `BotonCritico` se exportan para reutilizarlos en las hojas de magnitudes (HojasMagnitud.tsx); sin cambios de presentación.
 // Versión: 0.2.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.3.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9, AJ-UX2-10): `BotonCritico` se mueve a `Basicos.tsx` y se reexporta desde aquí; sin cambio visual ni de comportamiento.
+// Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b; prueba 11 del iPhone del 27-11): `Hoja` admite `onCerrar` opcional: con él, la cabecera lleva «✕» (cerrar sin aplicar) y tocar fuera de la hoja también la cierra. Sin `onCerrar`, la hoja es la de siempre (sin ✕ y sin cierre al tocar fuera). No hay gesto de arrastrar: la hoja no usa librería de gestos.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -34,20 +35,32 @@ export function enumerar(nombres: string[]): string {
   return `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`;
 }
 
-export function Hoja(p: { titulo: string; testID: string; children: React.ReactNode }) {
+export function Hoja(p: { titulo: string; testID: string; children: React.ReactNode; onCerrar?: () => void }) {
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   return (
     <View style={StyleSheet.absoluteFill}>
       <Velo />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.contenedor}>
+        {p.onCerrar ? (
+          <Pressable testID={`${p.testID}-fuera`} accessibilityRole="button" accessibilityLabel="Cerrar sin aplicar" onPress={p.onCerrar} style={StyleSheet.absoluteFill} />
+        ) : null}
         <View
           testID={p.testID}
           accessibilityViewIsModal
           style={[s.hoja, { backgroundColor: c.background, paddingBottom: inset.bottom + espacio.l }]}
         >
           <View style={[s.asa, { backgroundColor: c.borderStandard }]} />
-          <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary }]}>{p.titulo}</Text>
+          {p.onCerrar ? (
+            <View style={s.cabecera}>
+              <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary, flex: 1 }]}>{p.titulo}</Text>
+              <Pressable testID={`${p.testID}-cerrar`} accessibilityRole="button" accessibilityLabel="Cerrar sin aplicar" hitSlop={12} onPress={p.onCerrar}>
+                <Ionicons name="close" size={24} color={c.textSecondary} />
+              </Pressable>
+            </View>
+          ) : (
+            <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary }]}>{p.titulo}</Text>
+          )}
           {p.children}
         </View>
       </KeyboardAvoidingView>
@@ -227,6 +240,7 @@ export function HojaReactivar(p: { nodo: CategoriaNodo; inactivas: number; guard
 const s = StyleSheet.create({
   contenedor: { flex: 1, justifyContent: 'flex-end' },
   hoja: { borderTopLeftRadius: radio.l, borderTopRightRadius: radio.l, paddingHorizontal: espacio.l, paddingTop: espacio.s, gap: espacio.m },
+  cabecera: { flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   asa: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, marginBottom: espacio.xs },
   input: { borderWidth: 1, borderRadius: radio.m, paddingHorizontal: espacio.m, minHeight: 48 },
   aviso: { flexDirection: 'row', alignItems: 'flex-start', gap: espacio.s, borderRadius: radio.m, padding: espacio.m },

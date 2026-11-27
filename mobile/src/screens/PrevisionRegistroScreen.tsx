@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; ≤ hoy; una fecha imposible (31/02) no se toma y sigue «Hoy», como cualquier texto que no es fecha; el servidor ya la rechaza, dt.date).
 // Versión: 0.3.0 (F06 T2-F06 CAT-VIV N1 (L-04, lámina SET-CAT/REG-CAT v1.0) R06; OBL-VIV-01.4): registrar el pago de una previsión de GASTO cuya categoría está «Asociada a vivienda» (según el árbol GET /v1/categorias) crea el gasto real y exige la propiedad igual que un registro directo, aunque la previsión fuera anterior a la marca: bloque «Propiedad» (BloquePropiedad: reparto por titularidad, clase y «¿Quién pagó?») con el texto de R06, «Pagado con» solo con cuentas solo tuyas y, sin propiedad, «Para revisar falta: la propiedad.». El envío lleva el bloque `propiedad` de VS-01 (atribución SIN_INDICAR, financiación NO_DETERMINADA). «Sin categoría» o una categoría sin marca: nada cambia.
 // Versión: 0.4.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
+// Versión: 0.5.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. Solo mientras se edita; las cuentas que la previsión propone sola no cuentan como cambio.
 // ============================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -31,6 +32,7 @@ import { BotonPrimario, BotonTexto, Chip, EstadoDato, Segmentado } from '../comp
 import { CampoFecha } from '../components/CampoFecha';
 import { CabeceraTarea, Campo, estilosFormulario } from '../components/Formulario';
 import { QuedaCubierta, usarIntencion } from '../components/Prevision';
+import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { ddmmaaaaAIso, diaMesIso, isoLocal } from '../domain/fechas';
 import { esFechaIso } from '../domain/intencion';
 import { formatearEur, formatearImporteAlTeclear, parsearImporte } from '../domain/importe';
@@ -87,6 +89,7 @@ export function PrevisionRegistroScreen(p: {
   /** CAT-VIV: marca «Asociada a vivienda» de la categoría de la previsión y propiedad elegida. */
   const [marcaVivienda, setMarcaVivienda] = useState(false);
   const [selProp, setSelProp] = useState<SeleccionPropiedad | null>(null);
+  const salida = usarCambiosSinGuardar(fase === 'EDITANDO', { importeTexto, fechaOtra, fechaOtraTexto, presupuestable, conCategoria, marcar, selProp });
   useEffect(() => {
     if (tipoReg !== 'GASTO' || !d.categoria || typeof p.cliente.arbolCategorias !== 'function') return;
     let vivo = true;
@@ -180,7 +183,7 @@ export function PrevisionRegistroScreen(p: {
     setFase('RECHAZADO');
   }, [d, form, intencion, p.cliente, conVivienda, selProp, faltasProp, importeTexto]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const cancelar = () => p.onCerrar(fase === 'CONFIRMADO');
+  const cancelar = () => salida.salir(() => p.onCerrar(fase === 'CONFIRMADO'));
 
   if (fase === 'CONFIRMADO') {
     return (
@@ -200,6 +203,7 @@ export function PrevisionRegistroScreen(p: {
   const revision = fase === 'REVISION' || fase === 'ENVIANDO' || fase === 'INDETERMINADO' || fase === 'RECHAZADO';
   return (
     <KeyboardAvoidingView style={[s.raiz, { backgroundColor: c.background }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {salida.hojaDescartar}
       <CabeceraTarea
         titulo={revision ? 'Revisar' : TITULO[tipoReg]}
         onCancelar={revision && fase !== 'ENVIANDO' && fase !== 'INDETERMINADO' ? () => setFase('EDITANDO') : cancelar}

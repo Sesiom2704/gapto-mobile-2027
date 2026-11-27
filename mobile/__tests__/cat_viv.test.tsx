@@ -6,6 +6,7 @@
 // Versión: 0.3.0 (MANT D18, lote 40): se elimina el jest.setTimeout(30000) propio; el límite (90 s) lo fija solo tiempos_rn (R-TEST-TIMEOUT); sin cambios de aserciones.
 //   previa: 0.1.0 (F06 T2-F06 CAT-VIV N1 (L-04, lámina SET-CAT/REG-CAT v1.0))
 // Versión: 0.4.0 (F06 T6 · S2 FORM-AGIL; F09 0.55 §12.107.1 puntos 1 y 2): los controles se buscan con `ver`/`verPronto` (form_agil.ts), que tocan antes la línea de «Se registrará así», «Más opciones» o «‹ Exprés» como haría el usuario. Mismas aserciones; las de ausencia siguen con queryByTestId.
+// Versión: 0.5.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» de «Registrar desde la previsión» pregunta «¿Descartar cambios?» solo si se cambió lo propuesto.
 // ============================================================
 
 import './tiempos_rn';
@@ -38,6 +39,7 @@ import { ProveedorTema } from '../src/theme/tema';
 
 import { clienteCategoriasStub, nodo } from './fixtures_categorias';
 import { actVer, ver, verPronto } from './form_agil';
+import { salirConCambios, salirSinCambios } from './descartar_8b';
 
 jest.mock('expo-font', () => ({ ...jest.requireActual('expo-font'), isLoaded: () => true }));
 
@@ -448,4 +450,28 @@ test('VP-1: si el guardado falla, la fila vuelve a su valor con un aviso', async
   await actVer('detalle-vivienda', async () => fireEvent.press(ver('detalle-vivienda')));
   await waitFor(() => expect(ver('detalle-vivienda-valor').props.children).toBe('No'));
   expect(ver('detalle-aviso')).toBeTruthy();
+});
+
+// ------------------------------------------------------------------ 8b (cola del 27-11): «¿Descartar cambios?»
+test('8b: registrar desde la previsión: sin cambios (cuenta propuesta incluida) cierra; con otro importe pregunta', async () => {
+  const montarPrev = () => {
+    const onCerrar = jest.fn();
+    render(
+      <SafeAreaProvider initialMetrics={METRICAS}>
+        <ProveedorTema>
+          <PrevisionRegistroScreen cliente={cliente()} nuevoId={nuevoId} ahora={AHORA} detalle={PREVISION} onCerrar={onCerrar}
+            propiedades={propiedades()} patrimonio={patrimonio()} />
+        </ProveedorTema>
+      </SafeAreaProvider>,
+    );
+    return onCerrar;
+  };
+  let onCerrar = montarPrev();
+  for (let i = 0; i < 3; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await salirSinCambios('prevision-registro-cancelar', onCerrar, false);
+  screen.unmount();
+  onCerrar = montarPrev();
+  for (let i = 0; i < 3; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await act(async () => fireEvent.changeText(screen.getByTestId('prevision-importe'), '99'));
+  await salirConCambios('prevision-registro-cancelar', onCerrar, false, 'prevision-importe');
 });

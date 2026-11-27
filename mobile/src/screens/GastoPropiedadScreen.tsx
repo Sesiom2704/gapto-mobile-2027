@@ -45,6 +45,7 @@
 //   (`Tarjeta`, el recuadro de los demás formularios). Mismos testID, campos y reglas; «Revisar» no cambia.
 // Versión: 0.6.0 (F06 T6 · S3 reforma; F09 0.55 §12.107.2 DP-05 y lámina REG-AGIL v0.8 R1/R2; dictamen 1 Q5/A6): el alta de la reforma deja los cuatro pasos y pasa a exprés + «Revisar»: en una pantalla, Propiedad, Importe, «Qué se hizo», «¿Quién pagó?» con la cuenta, reparto con lo pendiente y Fecha (los bloques de antes, mismos testID y reglas: `gprop-paso-datos`, `gprop-paso-pago` y `gprop-paso-reparto` son ahora sus contenedores); «Revisar» (gprop-revisar) muestra lo que se guardará y vincula esa versión: si al confirmar ya no coincide, se recalcula y hay que reconfirmar; «‹ Volver» invalida la revisión. `posiciones_confirmadas` = lo mostrado. La mejora antigua ya era una sola pantalla. Payload sin cambios.
 // Versión: 0.8.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 A6/A7): la reforma pasa de exprés + «Revisar» a TRES pasos con la barra común: Datos (bloques de datos, «¿Quién pagó?» con la cuenta y la fecha) → «¿De quién es?» (reparto y lo pendiente) → Revisar. Mismos campos, orden, testID, reglas y payload (test de wire t6_s3_wire_compra_reforma intacto); las faltas de S3 se reparten por el bloque de cada campo y «Continuar: Revisar» exige la unión. Botones `BotonesPaso`: «Continuar: ¿De quién es?», «‹ Atrás» / «Continuar: Revisar» y, en Revisar, «‹ Atrás» / «Registrar» (antes «Confirmar y guardar» y «‹ Volver»). Volver a un paso (barra o «‹ Atrás») desde Revisar invalida la revisión, como antes.
+// Versión: 0.9.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En la reforma o mejora, el reparto y la deuda que propone el servidor solo cuentan si el usuario los tocó; en la mejora antigua, la descripción, el importe, la fecha y el reparto tocado.
 // ============================================================
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -60,6 +61,7 @@ import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basic
 import { CampoFecha } from '../components/CampoFecha';
 import { BarraPasos, BotonesPaso, estadosPasos, tituloAvance } from '../components/FormAgil';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
+import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { ancestros, CategoriaNodo, construirArbol, elegibleParaGasto } from '../domain/categoria';
 import { ayer, ddmmaaaaAIso, diaMesAnioIso, isoADdmmaaaa, isoLocal } from '../domain/fechas';
 import {
@@ -212,6 +214,8 @@ export function GastoPropiedadScreen(p: {
   const [aviso, setAviso] = useState<AvisoCaja>(null);
   const [avisoRep, setAvisoRep] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // 8b: lo que introduce el usuario (el reparto y la deuda propuestos solo si los tocó) para «¿Descartar cambios?».
+  const salida = usarCambiosSinGuardar(paso !== 'HECHO', { b: { ...b, reparto: b.repartoTocado ? b.reparto : null, deuda: b.deudaTocada ? b.deuda : null, repartoTocado: undefined, deudaTocada: undefined }, pago });
   const intencion = useRef(p.nuevoId());
   const actores = actoresDe(p.vista, prop);
   const compartida = pago.modo === 'COMPARTIDA';
@@ -340,7 +344,8 @@ export function GastoPropiedadScreen(p: {
   const confirmar = compartida ? [] : confirmacion(pago, b.importe, partes, saldosEnvio);
   return (
     <View testID={paso === 'REVISAR' ? 'gprop-paso-confirmar' : paso === 'QUIEN' ? 'gprop-paso-quien' : 'gprop-expres'} style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
-      <CabeceraTarea titulo={titulo} testIDCancelar="gprop-cancelar" onCancelar={() => p.onCerrar(false)} />
+      {salida.hojaDescartar}
+      <CabeceraTarea titulo={titulo} testIDCancelar="gprop-cancelar" onCancelar={() => salida.salir(() => p.onCerrar(false))} />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
         <BarraPasos testID="gprop-pasos" nombres={[...NOMBRES_PASOS_REFORMA]}
           estados={estadosPasos(3, indicePaso, alcanzado, [faltasDatos.length === 0, faltasQuien.length === 0, null])} onIrA={irAPaso} />
@@ -564,6 +569,7 @@ export function MejoraHistoricaScreen(p: {
   const [tocado, setTocado] = useState(false);
   const [aviso, setAviso] = useState<AvisoCaja>(null);
   const [ocupado, setOcupado] = useState(false);
+  const salida = usarCambiosSinGuardar(true, { descripcion, importe, fecha, eleccion: tocado ? eleccion : null });
   const intencion = useRef(p.nuevoId());
   useEffect(() => {
     if (!esFechaIso(fecha)) return;
@@ -599,7 +605,8 @@ export function MejoraHistoricaScreen(p: {
   };
   return (
     <View testID="mejora-historica" style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
-      <CabeceraTarea titulo="Mejora antigua" testIDCancelar="mh-cancelar" onCancelar={() => p.onCerrar(false)} />
+      {salida.hojaDescartar}
+      <CabeceraTarea titulo="Mejora antigua" testIDCancelar="mh-cancelar" onCancelar={() => salida.salir(() => p.onCerrar(false))} />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
         {aviso ? <Caja testID="mh-aviso" aviso={aviso} /> : null}
         <CampoTexto testID="mh-descripcion" etiqueta="Qué se hizo" marcador="Ej.: Reforma integral" valor={descripcion} onCambiar={setDescripcion} />

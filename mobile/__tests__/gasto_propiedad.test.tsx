@@ -21,6 +21,7 @@
 //   invito)». Los tests de dominio de B3 (payloadGastoPropiedad, derechos, faltasReparto) no cambian: siguen fijando la forma de B3.
 // Versión: 0.4.0 (F06 T6 · S3 reforma; F09 0.55 §12.107.2 DP-05, A6): el alta es exprés + «Revisar»; los «Continuar» entre datos, «¿Quién pagó?» y reparto desaparecen (los tres bloques están en la misma pantalla con sus testID de contenedor) y el que llevaba a la confirmación pasa a `gprop-revisar`. Mismas aserciones y payloads.
 // Versión: 0.5.0 (F06 T6 · tandas 2-3, REG-PASOS A6): la reforma vuelve a tener pasos (Datos → «¿De quién es?» → Revisar): el recorrido pulsa `gprop-continuar` tras los datos (helper `datosMejora` y C1). Mismas aserciones y payloads.
+// Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» de la reforma o mejora y de la mejora antigua pregunta «¿Descartar cambios?» solo si hay datos; el reparto propuesto por el servidor no cuenta como cambio.
 // ============================================================
 
 import './tiempos_rn';
@@ -37,6 +38,7 @@ import {
 } from '../src/domain/gasto_propiedad';
 import { GastoPropiedadScreen, MejoraHistoricaScreen } from '../src/screens/GastoPropiedadScreen';
 import { ProveedorTema } from '../src/theme/tema';
+import { salirConCambios, salirSinCambios } from './descartar_8b';
 
 const YO = 'f0000000-0000-4000-8000-0000000000ff';
 const ANA = 'a0000000-0000-4000-8000-0000000000a1';
@@ -420,4 +422,42 @@ test('HT2-01 sustituido por PAG: «¿Quién pagó?» ofrece «Cada uno su parte�
   expect(screen.queryByTestId('gprop-aviso-a-medias')).toBeNull();
   expect(screen.queryByText('No, no me debe nada (ya está saldado o le invito)')).toBeNull();
   expect(screen.queryByText(/lo pagamos a medias/)).toBeNull();
+});
+
+// ------------------------------------------------------------------ 8b (cola del 27-11): «¿Descartar cambios?»
+function montarConCierre(pat: ClientePatrimonioB3, historica = false) {
+  const onCerrar = jest.fn();
+  render(
+    <SafeAreaProvider initialMetrics={METRICAS}>
+      <ProveedorTema forzar="light">
+        {historica ? <MejoraHistoricaScreen patrimonio={pat} vista={vista()} nuevoId={nuevoId} ahora={AHORA} onCerrar={onCerrar} />
+          : <GastoPropiedadScreen cliente={cliente()} patrimonio={pat} vista={vista()} nuevoId={nuevoId} ahora={AHORA} onCerrar={onCerrar} />}
+      </ProveedorTema>
+    </SafeAreaProvider>,
+  );
+  return onCerrar;
+}
+
+test('8b: reforma o mejora sin datos (con la propuesta de reparto ya cargada) se cierra sin preguntar', async () => {
+  const onCerrar = montarConCierre(patrimonio(() => prop()));
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await salirSinCambios('gprop-cancelar', onCerrar, false);
+});
+
+test('8b: reforma o mejora con el importe escrito pregunta antes de salir', async () => {
+  const onCerrar = montarConCierre(patrimonio(() => prop()));
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await escribir('gprop-importe', '300');
+  await salirConCambios('gprop-cancelar', onCerrar, false, 'gprop-expres');
+});
+
+test('8b: mejora antigua: sin datos cierra; con la descripción escrita pregunta', async () => {
+  let onCerrar = montarConCierre(patrimonio(() => prop()), true);
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await salirSinCambios('mh-cancelar', onCerrar, false);
+  screen.unmount();
+  onCerrar = montarConCierre(patrimonio(() => prop()), true);
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await escribir('mh-descripcion', 'Reforma integral');
+  await salirConCambios('mh-cancelar', onCerrar, false, 'mejora-historica');
 });

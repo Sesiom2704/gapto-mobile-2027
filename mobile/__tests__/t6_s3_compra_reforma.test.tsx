@@ -10,6 +10,7 @@
 // Versión: 0.2.0 (F06 T6 · ajustes visuales A4): los bloques del exprés de la reforma van dentro de una tarjeta.
 // Versión: 0.3.0 (F06 T6 · tandas 2-3, REG-PASOS A6/A7): la reforma pasa a tres pasos (Datos → «¿De quién es?» → Revisar). Los tests de la reforma recorren los pasos (`gprop-continuar`, `gprop-paso-atras`) y conservan lo que comprueban: invalidación al volver, recálculo, reconfirmación, cancelar sin enviar y bloques en tarjeta.
 // Versión: 0.1.0 (F06 T6 · S3)
+// Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b): con datos, «Cancelar» de la reforma pregunta «¿Descartar cambios?»; «Descartar» cierra sin enviar.
 // ============================================================
 
 import './tiempos_rn';
@@ -282,6 +283,9 @@ test('cancelar: desde «Revisar», «‹ Volver» no envía; «Cancelar» cierra
   await pulsar('gprop-atras');
   expect(registrar).not.toHaveBeenCalled();
   await pulsar('gprop-cancelar');
+  // 8b: hay datos → primero «¿Descartar cambios?»; «Descartar» cierra sin enviar.
+  expect(onCerrar).not.toHaveBeenCalled();
+  await pulsar('descartar-cambios-descartar');
   expect(onCerrar).toHaveBeenCalledWith(false);
   expect(registrar).not.toHaveBeenCalled();
 });

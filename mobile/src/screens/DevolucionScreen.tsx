@@ -9,6 +9,7 @@
 // Versión: 0.3.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.4.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; regla ≤ hoy).
 // Versión: 0.5.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
+// Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. Solo en el formulario (A1). La atribución inicial que propone el servidor no cuenta como cambio.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -18,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ClienteApi, ContextoDevolucion, CuentaElegible, PayloadDevolucion, ResultadoDevolucion } from '../api/cliente';
 import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
 import { CampoFecha } from '../components/CampoFecha';
+import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { TEXTO_FORMULARIO_SE_CONSERVA } from '../domain/capacidades';
 import {
   atribucionInicial,
@@ -82,6 +84,7 @@ export function DevolucionScreen(p: {
   const enVuelo = useRef(false);
   const sellada = useRef<PayloadDevolucion | null>(null);
   const primeraCarga = useRef(true);
+  const salida = usarCambiosSinGuardar(estado.fase === 'EDITANDO' || estado.fase === 'RECHAZADO', { importeTexto, fecha, otraFecha, abono, cuentaOtra, nota });
 
   const cargarContexto = async () => {
     setCarga({ fase: 'CARGANDO' });
@@ -273,7 +276,8 @@ export function DevolucionScreen(p: {
   // ---------------------------------------------------------------- A1 formulario
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      {cabecera(TITULO_DEVOLUCION, <BotonTexto testID="cancelar" titulo="Cancelar" onPress={() => p.onCerrar(false)} />)}
+      {salida.hojaDescartar}
+      {cabecera(TITULO_DEVOLUCION, <BotonTexto testID="cancelar" titulo="Cancelar" onPress={() => salida.salir(() => p.onCerrar(false))} />)}
       <ScrollView testID="devolucion-form" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.form, { paddingBottom: inset.bottom + espacio.xxl }]}>
         {carga.fase === 'CARGANDO' ? <EstadoDato estado="CARGANDO" /> : null}
         {carga.fase === 'ERROR' ? (

@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/contratos_servicios.test.tsx
 // Descripción: Servicios de F06-02/03 (lámina CON v0.8 D1, D2, D3, D5; contrato N1 v1.1 C-SRV-01..04, L-SRV-01) contra dobles en memoria: D1 lista con anteriores; D2 alta SIN «Importe esperado» (llega con la parte de cobros) con categoría opcional; D3 tratamiento en el contrato (M-9: incluido, % fijo mayor que 0, reparto en cada factura sin %, la pagas tú, sin indicar; solo anota, no crea cobros; actor = inquilino principal); D5 vida del servicio sin «Cambiar de compañía» y baja con su texto propio si el servidor responde REGLA_SERVICIO_PENDIENTE_DE_F06_04 (O-31: nunca el texto de la renta del contrato).
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
+// Versión: 0.2.0 (F06 T6 · cola del 27-11, 8b): el alta de servicio pregunta «¿Descartar cambios?» si hay datos; «Descartar» vuelve a la lista con el formulario vacío.
 // ============================================================
 
 import './tiempos_rn';
@@ -232,4 +233,25 @@ describe('D3 · tratamiento en el contrato (M-9)', () => {
     await waitFor(() => screen.getByTestId('tratamiento-aviso'));
     expect(screen.getByTestId('tratamiento-aviso').props.children.props.children).toBe('Esa fecha es la misma de la versión vigente: eso es una corrección, no un cambio nuevo.');
   });
+});
+
+// ------------------------------------------------------------------ 8b (cola del 27-11): «¿Descartar cambios?»
+test('8b: alta de servicio: sin datos vuelve a la lista; con datos pregunta y «Descartar» vacía el formulario', async () => {
+  montarServicios();
+  await waitFor(() => screen.getByTestId('servicios-nuevo'));
+  await pulsar('servicios-nuevo');
+  await pulsar('servicio-alta-cancelar');
+  expect(screen.queryByTestId('descartar-cambios')).toBeNull();
+  expect(screen.getByTestId('servicios-nuevo')).toBeTruthy();
+  await pulsar('servicios-nuevo');
+  await pulsar('servicio-tipo-LUZ');
+  await pulsar('servicio-alta-cancelar');
+  expect(screen.getByTestId('descartar-cambios')).toBeTruthy();
+  await pulsar('descartar-cambios-seguir');
+  expect(screen.getByTestId('servicio-nombre').props.value).toBe('Luz');
+  await pulsar('servicio-alta-cancelar');
+  await pulsar('descartar-cambios-descartar');
+  expect(screen.getByTestId('servicios-nuevo')).toBeTruthy();
+  await pulsar('servicios-nuevo');
+  expect(screen.getByTestId('servicio-nombre').props.value).toBe('');
 });

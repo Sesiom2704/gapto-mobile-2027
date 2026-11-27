@@ -9,6 +9,7 @@
 // Versión: 0.2.0 (F05-05 K4-C; acta K4-A2 P12, caso 16 / DAY-Q08): «Cancelar» la búsqueda restaura el desplazamiento SOLO cuando la lista posterior ya está cargada (nunca durante «CARGANDO»); sin búsqueda previa no se desplaza.
 // Versión: 0.5.0 (MANT-M5-ARNESES, AJ-M5-CIERRE-06): importa `tiempos_rn` (30 s por test y 5 s de `waitFor`/`findBy`) contra la intermitencia en frío de las suites de pantalla; sin cambios de aserciones.
 // Versión: 0.6.0 (F06 T6 · tandas 2-3, DAY-MES v0.2 + BUS-PER v0.4): el periodo se elige con los chips comunes (`actividad-bp-*`): «Mes anterior» y «Todo» (tercero) son atajos, «Mes ▾» abre SEL-MES (sin recuentos) y «Fechas ▾» la hoja de fechas con calendario; la búsqueda se abre desde la línea 1. Mismas consultas (desde/hasta, «hasta» inclusivo como día siguiente).
+// Versión: 0.7.0 (F06 T6 · cola del 27-11, 8b): «Filtros» es un icono dentro del buscador; «Filtros · N» pasa a ser su nombre accesible y el número se pinta junto al icono (`actividad-filtros-n`).
 // ============================================================
 
 import './tiempos_rn';
@@ -231,7 +232,8 @@ test('B5 / B8: filtros por tipo y cuenta; «Ver N resultados»; «Filtros · 2»
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ tipos: ['GASTO'], cuentaId: 'cta', limite: 1 })));
   await pulsar('filtros-ver');
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ tipos: ['GASTO'], cuentaId: 'cta', desde: '2026-10-01' })));
-  expect(within(screen.getByTestId('actividad-filtros')).getByText('Filtros · 2')).toBeTruthy();
+  expect(screen.getByTestId('actividad-filtros').props.accessibilityLabel).toBe('Filtros · 2');
+  expect(within(screen.getByTestId('actividad-filtros')).getByTestId('actividad-filtros-n')).toHaveTextContent('2');
   expect(within(screen.getByTestId('actividad-linea-filtros')).getByText('Gasto · Tarjeta BBVA')).toBeTruthy();
   await pulsar('actividad-limpiar');
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ tipos: [], cuentaId: null })));
@@ -405,7 +407,8 @@ test('A7 filtros: categoría padre (con subcategorías), tercero y contexto lleg
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ categoriaId: 'alim', terceroId: 'ter-aldi', contextoId: 'ctx1', desde: '2026-10-01' })));
   const q = (c.actividad as jest.Mock).mock.calls.at(-1)![0];
   expect(q.incluirSubcategorias).not.toBe(false); // el cliente HTTP solo envía incluir_subcategorias=false si se pide
-  expect(within(screen.getByTestId('actividad-filtros')).getByText('Filtros · 3')).toBeTruthy();
+  expect(screen.getByTestId('actividad-filtros').props.accessibilityLabel).toBe('Filtros · 3');
+  expect(within(screen.getByTestId('actividad-filtros')).getByTestId('actividad-filtros-n')).toHaveTextContent('3');
 });
 
 // ------------------------------------------------------------------ K-7 icono de categoría

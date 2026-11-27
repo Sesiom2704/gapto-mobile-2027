@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
 // Versión: 0.2.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9): los campos de porcentaje, plazo y tipo abren el teclado decimal (`CampoTexto decimal`); sin otros cambios.
 // Versión: 0.3.0 (F06 T6 · Retoques 2 R12 y R14, «Mejoras» puntos 12 y 14): (R12) indicador de pasos dinámico (actual resaltado, completados con ✓ según `faltasPaso`, la regla de «Continuar»; pendientes neutros; se recalcula al avanzar y al retroceder). (R14) con una propiedad que no es Vivienda (`tipo_propiedad` que ya trae el cliente: vista de la ficha o fila de la lista), «Habitación» aparece deshabilitada con «Solo para viviendas»; si estaba elegida y se cambia a una propiedad que no es vivienda, se desmarca y se avisa. Sin cambio de payload ni de servidor.
+// Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En el alta de contrato cuenta el borrador (también el del contrato sucesor, que parte del anterior).
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -23,6 +24,7 @@ import { BotonesPaso, tituloAvance } from '../components/FormAgil';
 import { Hoja } from '../components/HojasCategoria';
 import { BotonSecundario } from '../components/SelectorCategorias';
 import { SelectorParticipante } from '../components/SelectorParticipante';
+import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import {
   BorradorContrato, borradorContrato, calcularSolapes, faltasContrato, faltasPaso, NOMBRE_PASO, NOMBRE_ROL_PARTICIPANTE, NOMBRE_TIPO, OPCIONES_CLAUSULA,
   OPCIONES_TRATAMIENTO, PASOS_CONTRATO, PasoContrato, payloadAltaContrato, PersonaBorrador, proponeRol, rolPropuesto, ROLES_CON_PRINCIPAL, textoClausulaResumen,
@@ -102,6 +104,8 @@ export function ContratoAltaScreen(p: {
   const [avisoRol, setAvisoRol] = useState<AvisoCaja>(null);
   const [prerrellenado, setPrerrellenado] = useState(!!p.sucesor);
   const [abierto, setAbierto] = useState<string | null>(null);
+  // 8b: el borrador del contrato para «¿Descartar cambios?».
+  const salida = usarCambiosSinGuardar(paso !== 'HECHO', b);
   const ultimo = useRef<{ id: string; huella: string } | null>(null);
   const idRol = useRef<Record<string, string>>({});
 
@@ -167,7 +171,7 @@ export function ContratoAltaScreen(p: {
     setAviso(null);
     if (paso === 'HECHO') return;
     if (indice > 0 && !(p.sucesor && paso === 'PERSONAS')) return setPaso(PASOS_CONTRATO[indice - 1]);
-    p.onCerrar(null);
+    salida.salir(() => p.onCerrar(null));
   };
 
   // ---------------- personas
@@ -318,7 +322,8 @@ export function ContratoAltaScreen(p: {
   if (solape) {
     return (
       <View testID="contrato-solape" style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
-        <CabeceraTarea titulo={titulo} testIDCancelar="contrato-solape-cancelar" onCancelar={() => p.onCerrar(null)} />
+        {salida.hojaDescartar}
+        <CabeceraTarea titulo={titulo} testIDCancelar="contrato-solape-cancelar" onCancelar={() => salida.salir(() => p.onCerrar(null))} />
         <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
           <SolapeInfo testID="contrato-solape-info" titulo={TEXTO_YA_ALQUILADA_TITULO}
             intro={b.tipo ? textoCoincide({ tipo: b.tipo, habitacion: b.habitacion, inicio: b.fechaInicio }, { tipo: solapeTipo }) : ''}
@@ -386,6 +391,7 @@ export function ContratoAltaScreen(p: {
 
   return (
     <View testID={`contrato-paso-${paso.toLowerCase()}`} style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
+      {salida.hojaDescartar}
       <CabeceraTarea titulo={titulo} testIDCancelar={indice === 0 ? 'contrato-cancelar' : 'contrato-atras'} onCancelar={atras} />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
         {indice < 5 && !p.sucesor ? <IndicadorPasos paso={paso} alcanzado={alcanzado} completo={completo} onIrA={(j) => { setAviso(null); setPaso(PASOS_INDICADOR_CONTRATO[j]); }} /> : null}

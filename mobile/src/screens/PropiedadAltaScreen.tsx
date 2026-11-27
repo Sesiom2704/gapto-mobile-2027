@@ -8,6 +8,7 @@
 // Versión: 0.4.0 (F06 T2-F06 · B1-R (L-01/L-01b), mandato §4.2 y §4.4): (N3 dentro del N1, Q-B1R-06) avisos A1 («Desde» posterior a la adquisición conocida, con «Usar la fecha de adquisición», que rellena «Desde») y A2 (adquisición «No la sé» con un modo con titularidad) bajo el editor de titularidad, solo presentación: no cambian el DTO, el valor por defecto ni el contrato del alta. (L-01b) Cota «Desde» ≤ hoy: con «Desde» futuro no se puede guardar y se muestra el mismo texto que el servidor (FECHA_FUTURA). Prop opcional `ahora` (por defecto, el reloj del dispositivo).
 // Versión: 0.3.0 (F06 LOTE30 punto 1 a, observación de Moisés en ENV-DEV e1d2386; N3 de cliente): A3 dejaba «Registrar la compra» como no disponible («Llega con la compra»), resto de B1 cuando B2 aún no existía. Con `onRegistrarCompra` la fila es pulsable y abre la compra de B2 (CompraScreen) sobre la propiedad recién creada. «La compré hace tiempo» sigue sin estar en la app: queda como no disponible y un texto explica por qué y qué hacer. Nada más cambia.
 // Versión: 0.5.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 A4): barra de pasos común («Datos», «¿De quién?»; la pantalla «Propiedad guardada» no es paso) en lugar del texto «Paso N de 2»; botones `BotonesPaso` («Continuar: ¿De quién es?» a todo el ancho; luego «‹ Atrás» y «Guardar»), con «Falta: …» en ámbar y la misma regla. Mismos testID del avance y del guardado; sin cambio de payload.
+// Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -22,6 +23,7 @@ import { CampoFecha } from '../components/CampoFecha';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef } from '../components/Formulario';
 import { BarraPasos, BotonesPaso, estadosPasos, tituloAvance } from '../components/FormAgil';
 import { EditorTitularidad } from '../components/Titularidad';
+import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { ddmmaaaaAIso, isoLocal } from '../domain/fechas';
 import { avisoA1, avisoA2, desdeFuturo, TEXTO_DESDE_FUTURO } from '../domain/inicio_titularidad';
 import {
@@ -71,6 +73,8 @@ export function PropiedadAltaScreen(p: {
   const idAlta = useRef<string>(p.nuevoId());
   const claves = useRef(0);
   const nuevaClave = () => `p${++claves.current}`;
+  // 8b: datos del alta (no el paso ni los avisos) para «¿Descartar cambios?».
+  const salida = usarCambiosSinGuardar(paso !== 'GUARDADA', { datos, tit });
 
   const faltasDatos = faltaDatos(datos);
   const adquisicion = datos.adquisicion.trim() ? ddmmaaaaAIso(datos.adquisicion) : null;
@@ -150,8 +154,9 @@ export function PropiedadAltaScreen(p: {
   const enDatos = paso === 'DATOS';
   return (
     <View testID="prop-alta" style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
+      {salida.hojaDescartar}
       {enDatos ? (
-        <CabeceraTarea titulo="Nueva propiedad" testIDCancelar="prop-alta-cancelar" onCancelar={() => p.onCerrar(null)} />
+        <CabeceraTarea titulo="Nueva propiedad" testIDCancelar="prop-alta-cancelar" onCancelar={() => salida.salir(() => p.onCerrar(null))} />
       ) : (
         <CabeceraAtras titulo="Nueva propiedad" onAtras={() => setPaso('DATOS')} />
       )}

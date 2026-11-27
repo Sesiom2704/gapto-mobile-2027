@@ -9,6 +9,7 @@
 // Versión: 0.3.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.4.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; regla ≤ hoy).
 // Versión: 0.5.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
+// Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. Solo mientras se edita (no con el envío en curso, indeterminado ni confirmado).
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -20,6 +21,7 @@ import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basic
 import { CampoFecha } from '../components/CampoFecha';
 import { AvisoFaltaCuenta, PanelCuentas, useSinConfigurar } from '../components/FaltaCuenta';
 import { HojaTipos } from '../components/HojaTipos';
+import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { TEXTO_FORMULARIO_SE_CONSERVA } from '../domain/capacidades';
 import { ayer, ddmmaaaaAIso, fechaCortaIso, isoADdmmaaaa, isoLocal } from '../domain/fechas';
 import { formatearEur, formatearImporteAlTeclear, parsearImporte } from '../domain/importe';
@@ -82,6 +84,7 @@ export function TransferenciaScreen(p: {
   const [enviado, setEnviado] = useState(false);
   /** B2: lista de Cuentas abierta encima del formulario. */
   const [panelCuentas, setPanelCuentas] = useState(false);
+  const salida = usarCambiosSinGuardar(estado.fase === 'EDITANDO' || estado.fase === 'RECHAZADO', { importeTexto, fecha, otraFecha, desde, hacia, nota });
   const sinConfigurar = useSinConfigurar(p.cliente);
 
   const cargar = async (f: string) => {
@@ -213,8 +216,9 @@ export function TransferenciaScreen(p: {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {salida.hojaDescartar}
       <View style={[s.cabTarea, { paddingTop: inset.top + espacio.s, borderBottomColor: c.borderDefault }]}>
-        <BotonTexto testID="cancelar" titulo="Cancelar" onPress={() => p.onCerrar(false)} />
+        <BotonTexto testID="cancelar" titulo="Cancelar" onPress={() => salida.salir(() => p.onCerrar(false))} />
         <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary }]}>Entre cuentas</Text>
         <View style={{ width: 72, alignItems: 'flex-end' }}>
           {!enviado ? <BotonTexto testID="cambiar-tipo" titulo="Tipo" onPress={() => setHojaTipos(true)} /> : null}

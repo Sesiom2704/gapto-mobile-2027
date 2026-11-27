@@ -4,6 +4,8 @@
 // Ruta: mobile/__tests__/contratos_alta.test.tsx
 // Descripción: Asistente «Nuevo contrato» de F06-02/03 (lámina CON v0.8 B1–B6, B2b, B3b; contrato N1 v1.1 C-CON-01, C-CON-05) contra dobles en memoria: recorrido de 5 pasos sin renta ni fianza y una sola operación de guardado (payload exacto, sin `renta`/`fianza`); B2b «Ya está alquilada en esas fechas» (solape bloqueante para firmados, solo borrador; vivienda completa ↔ habitación en los dos sentidos; el fin previsto no libera) y el 409 SOLAPE_CON_CONTRATO_FIRMADO del servidor con su lista; D25 en pantalla («Tú» no es inquilino, ni agencia ni administrador; principal solo en arrendadores e inquilinos; la agencia no cuenta para firmar); B3b agencia o administrador sin propuesta de rol; E3 (propuesta de rol tras guardar, nada marcado, escritura independiente que no deshace el contrato); reintento con la misma intención tras un indeterminado y con intención nueva si el contenido cambia; cambio de inquilino (C1) que guarda con POST …/sucesor.
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
+// Versión: 0.2.0 (F06 T6 · cola del 27-11, 8b): con datos en el borrador, «Cancelar» pregunta «¿Descartar cambios?»; «Descartar» cierra sin guardar.
+// Versión: 0.3.0 (F06 T6 · cola del 27-11, 8b): sin datos, «Cancelar» del primer paso cierra sin preguntar.
 // ============================================================
 
 import './tiempos_rn';
@@ -18,6 +20,7 @@ import { ProveedorTema } from '../src/theme/tema';
 import {
   AHORA, clienteApi, clienteContratos, detalle, ficha, fila, indeterminado, METRICAS, nuevoId, ok, rechazo, reiniciarIds, escenarioA1, T_AGENCIA, T_ELENA, T_LAURA, tercero, terceroUso, vista,
 } from './contratos_fixtures';
+import { salirConCambios, salirSinCambios } from './descartar_8b';
 
 const pulsar = async (id: string) => act(async () => fireEvent.press(screen.getByTestId(id)));
 const escribir = async (id: string, t: string) => act(async () => fireEvent.changeText(screen.getByTestId(id), t));
@@ -395,6 +398,10 @@ test('cancelar en el primer paso cierra sin guardar; atrás vuelve un paso', asy
   await pulsar('contrato-atras');
   expect(screen.getByTestId('contrato-paso-que')).toBeTruthy();
   await pulsar('contrato-cancelar');
+  // 8b: hay datos en el borrador → primero «¿Descartar cambios?»; «Descartar» cierra sin guardar.
+  expect(onCerrar).not.toHaveBeenCalled();
+  expect(screen.getByTestId('descartar-cambios')).toBeTruthy();
+  await pulsar('descartar-cambios-descartar');
   expect(onCerrar).toHaveBeenCalledWith(null);
 });
 
@@ -444,4 +451,11 @@ test('C1 · cambio de inquilino: empieza en Personas con los arrendadores del ac
 
 test('un tercero de otro tipo de uso no cambia el literal «Tú no puedes ser inquilino»', () => {
   expect(TEXTO_INQUILINO_NO_YO).toBe('Tú no puedes ser inquilino de tu propio contrato.');
+});
+
+// ------------------------------------------------------------------ 8b (cola del 27-11): «¿Descartar cambios?»
+test('8b: sin tocar nada, «Cancelar» del primer paso cierra sin preguntar', async () => {
+  const { onCerrar } = montar(conElena());
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  await salirSinCambios('contrato-cancelar', onCerrar, null);
 });
