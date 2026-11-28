@@ -5,6 +5,7 @@
 // Descripción: «Guardar como plantilla…» desde la pantalla de éxito del registro (F05-03 J2 §2.4; F05 §45.3; lámina SET-PLT / REG-PLT v0.2 R05/R06). Hoja «Nueva plantilla»: Nombre OBLIGATORIO y nunca autocompletado (marcador «Ej.: Compra semanal»); «Qué guardar» con una casilla por valor del registro (tercero, categoría, contexto, cuenta y presupuesto), marcadas por defecto; «Mostrar en Inicio» con los huecos libres; «Guardar plantilla» desactivado con «Falta: nombre» o si no se guarda nada. Escritura INDEPENDIENTE y posterior al hecho: el registro nunca se ve afectado. UUID de la plantilla y del acceso sellados al abrir la hoja (el reintento usa los MISMOS). Nombre repetido → S04; límite de Inicio → S03 (la plantilla queda guardada); fallo → aviso con «Reintentar».
 // Versión: 0.1.0 (F05-03/F05-04 J2 §2.4)
 // Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.2.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: la hoja se cierra con ✕, tocando fuera y con el escape (`onCerrar`, el mismo callback del botón retirado, también con `ocupado`, como en B). Etiqueta veraz (AJ-N3-03): «Cerrar» con la plantilla ya guardada; si no, «Cerrar sin aplicar».
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -18,7 +19,6 @@ import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonPrimario, Segmentado } from './Basicos';
 import { AvisoCaja, Caja, CampoTexto } from './Formulario';
 import { Hoja } from './HojasCategoria';
-import { BotonSecundario } from './SelectorCategorias';
 
 export interface ValoresRegistro {
   categoriaId: string | null;
@@ -107,7 +107,7 @@ export function GuardarPlantilla(p: { cliente: ClienteApi; nuevoId: () => string
   const libres = acciones ? huecosLibres(acciones) : null;
   const terminado = aviso?.tipo === 'OK';
   return (
-    <Hoja titulo="Nueva plantilla" testID="guardar-plantilla">
+    <Hoja titulo="Nueva plantilla" testID="guardar-plantilla" onCerrar={p.onCerrar} etiquetaCerrar={terminado ? 'Cerrar' : undefined}>
       <ScrollView style={{ maxHeight: 520 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: espacio.m }}>
         <CampoTexto testID="plantilla-nombre" etiqueta="Nombre" marcador="Ej.: Compra semanal" valor={nombre} maximo={LONGITUD_NOMBRE_PLANTILLA}
           onCambiar={(t) => { if (hecha) return; setNombre(t); }} />
@@ -144,7 +144,6 @@ export function GuardarPlantilla(p: { cliente: ClienteApi; nuevoId: () => string
           <BotonPrimario testID="plantilla-guardar" titulo={aviso?.reintentar ? 'Reintentar' : ocupado ? 'Guardando…' : 'Guardar plantilla'} cargando={ocupado}
             deshabilitado={!!falta || !tipos} ayuda={falta ?? undefined} onPress={() => void guardar()} />
         )}
-        <BotonSecundario testID="plantilla-cerrar" titulo={terminado ? 'Cerrar' : 'Cancelar'} onPress={p.onCerrar} />
       </ScrollView>
     </Hoja>
   );

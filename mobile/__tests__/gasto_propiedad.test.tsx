@@ -22,6 +22,7 @@
 // Versión: 0.4.0 (F06 T6 · S3 reforma; F09 0.55 §12.107.2 DP-05, A6): el alta es exprés + «Revisar»; los «Continuar» entre datos, «¿Quién pagó?» y reparto desaparecen (los tres bloques están en la misma pantalla con sus testID de contenedor) y el que llevaba a la confirmación pasa a `gprop-revisar`. Mismas aserciones y payloads.
 // Versión: 0.5.0 (F06 T6 · tandas 2-3, REG-PASOS A6): la reforma vuelve a tener pasos (Datos → «¿De quién es?» → Revisar): el recorrido pulsa `gprop-continuar` tras los datos (helper `datosMejora` y C1). Mismas aserciones y payloads.
 // Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» de la reforma o mejora y de la mejora antigua pregunta «¿Descartar cambios?» solo si hay datos; el reparto propuesto por el servidor no cuenta como cambio.
+// Versión: 0.7.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b) §7.5; rama t6-n3-d3d5, sin integrar): se AÑADE el oráculo de wire del par de la deuda propuesta (gprop-deuda, variante visual `segmento` de N3): alternancia no → sí → no y sí final, con `saldos` y `posiciones_confirmadas` emitidos. Solo usa `testID` que N3 no cambia: los mismos bytes se ejecutan sobre B y sobre la punta. Sin cambios en los tests existentes.
 // ============================================================
 
 import './tiempos_rn';
@@ -460,4 +461,25 @@ test('8b: mejora antigua: sin datos cierra; con la descripción escrita pregunta
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   await escribir('mh-descripcion', 'Reforma integral');
   await salirConCambios('mh-cancelar', onCerrar, false, 'mejora-historica');
+});
+
+// ==================================================================
+// N3 §7.5 · wire del par gprop-deuda (solo cambia su aspecto; `marcada`, `cambiarDeudaPag` y `deudasTocadas` sin cambios)
+// ==================================================================
+test('N3 §7.5 · gprop-deuda: alternancia sí (propuesta) → no → sí; una sola marcada y se envía la ÚLTIMA', async () => {
+  const pat = patrimonio(() => prop());
+  await montar(pat);
+  await datosMejora();
+  expect([marcado(`gprop-deuda-${ANA}-si`), marcado(`gprop-deuda-${ANA}-no`)]).toEqual([true, false]);
+  await pulsar(`gprop-deuda-${ANA}-no`);
+  expect([marcado(`gprop-deuda-${ANA}-si`), marcado(`gprop-deuda-${ANA}-no`)]).toEqual([false, true]);
+  await pulsar(`gprop-deuda-${ANA}-si`);
+  expect([marcado(`gprop-deuda-${ANA}-si`), marcado(`gprop-deuda-${ANA}-no`)]).toEqual([true, false]);
+  await pulsar('gprop-revisar');
+  expect(screen.getByTestId(`gprop-conf-${ANA}-posicion`).props.children).toBe('Ana te debe 150,00 €');
+  await pulsar('gprop-guardar');
+  expect((pat.registrarGastoPropiedad as jest.Mock).mock.calls).toHaveLength(1);
+  const body = (pat.registrarGastoPropiedad as jest.Mock).mock.calls[0][0] as PayloadGastoPropiedadV2;
+  expect(body.saldos).toEqual([{ actor_id: ANA, sentido: 'ME_DEBE', importe: '150.00' }]);
+  expect(body.posiciones_confirmadas).toEqual([{ actor_id: ANA, tipo: 'DERECHO_COBRO', importe: '150.00' }]);
 });

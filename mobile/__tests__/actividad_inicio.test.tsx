@@ -10,6 +10,7 @@
 // Versión: 0.5.0 (MANT-M5-ARNESES, AJ-M5-CIERRE-06): importa `tiempos_rn` (30 s por test y 5 s de `waitFor`/`findBy`) contra la intermitencia en frío de las suites de pantalla; sin cambios de aserciones.
 // Versión: 0.6.0 (F06 T6 · tandas 2-3, DAY-MES v0.2 + BUS-PER v0.4): el periodo se elige con los chips comunes (`actividad-bp-*`): «Mes anterior» y «Todo» (tercero) son atajos, «Mes ▾» abre SEL-MES (sin recuentos) y «Fechas ▾» la hoja de fechas con calendario; la búsqueda se abre desde la línea 1. Mismas consultas (desde/hasta, «hasta» inclusivo como día siguiente).
 // Versión: 0.7.0 (F06 T6 · cola del 27-11, 8b): «Filtros» es un icono dentro del buscador; «Filtros · N» pasa a ser su nombre accesible y el número se pinta junto al icono (`actividad-filtros-n`).
+// Versión: 0.7.1 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (N3-Q7 a; contrato v0.4 §5): migración del `testID` del «Cancelar»/«Cerrar» retirado al ✕ de la hoja, con la MISMA expectativa sobre el efecto.
 // ============================================================
 
 import './tiempos_rn';
@@ -168,7 +169,7 @@ test('B11 / B12: detalle de transferencia (sin «tu parte» ni categoría) y de 
   expect(within(screen.getByTestId('kv-A')).getByText('Ahorro')).toBeTruthy();
   expect(screen.queryByTestId('kv-Tu parte')).toBeNull();
   expect(screen.getByText('No es un gasto ni un ingreso: tu dinero cambia de cuenta.')).toBeTruthy();
-  await pulsar('detalle-cerrar');
+  await pulsar('hoja-detalle-cerrar');
   await pulsar('fila-i1');
   await waitFor(() => expect(screen.getByTestId('kv-Tu parte')).toBeTruthy());
   expect(within(screen.getByTestId('kv-Tu parte')).getByText('2.100,00 € · Solo mío')).toBeTruthy();
@@ -440,11 +441,11 @@ test('K-7: la fila y el detalle muestran el icono de su categoría; transferenci
   await pulsar('fila-k1');
   await waitFor(() => expect(screen.getByTestId('detalle-contenido')).toBeTruthy());
   expect(glifo('detalle-icono')).toBe('cart-outline');
-  await pulsar('detalle-cerrar');
+  await pulsar('hoja-detalle-cerrar');
   await pulsar('fila-k3');
   await waitFor(() => expect(screen.getByTestId('detalle-contenido')).toBeTruthy());
   expect(glifo('detalle-icono')).toBe('swap-horizontal');
-  await pulsar('detalle-cerrar');
+  await pulsar('hoja-detalle-cerrar');
   await pulsar('fila-k5');
   await waitFor(() => expect(screen.getByTestId('detalle-contenido')).toBeTruthy());
   expect(glifo('detalle-icono')).toBe(categoriaIconoFallback);

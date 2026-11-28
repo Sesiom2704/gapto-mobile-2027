@@ -9,6 +9,7 @@
 // Versión: 0.4.0 (F05-01 S7-MAG UI correctivo AJ-S7MAGUI-01/03): el aviso al añadir una magnitud deshabilitada depende de la obligatoriedad elegida (texto neutro sin elección; OBLIGATORIA: la categoría no podrá utilizarse; OPCIONAL: no impide utilizarla); M15 distingue un conjunto que AÑADE categorías (texto de la lámina) de uno que se reduce o queda vacío (texto neutro, D67). AJ-S7MAGUI-08: hoja «“X” ya está rehabilitada, pero no se ha podido añadir a <cat>.» con «Añadir a <cat>» y «Ahora no».
 // Versión: 0.5.0 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): `Pildora` separa el texto (rol: `accentText` / `warningText`) del borde (relleno: `accent` / `warning`); los errores usan `criticalText`.
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: Añadir, Obligatoriedad, Quitar, Renombrar, Deshabilitar (con impacto), ¿Deshabilitar? y Rehabilitar reciben `onCerrar` = `onCancelar` (el callback exacto de su «Cancelar», que se retira). `HojaAsociarPendiente` no cambia: «Ahora no» es una decisión, no un cierre (dictamen N3 Q1). Sin guardas nuevas ni retiradas.
 // ============================================================
 
 import React, { useState } from 'react';
@@ -75,7 +76,7 @@ export function HojaAnadirExistente(p: {
   const { c } = useTema();
   const [obligatoria, setObligatoria] = useState<boolean | null>(null);
   return (
-    <Hoja titulo={`Añadir «${p.magnitud.nombre}» a ${p.categoria}`} testID="hoja-anadir-magnitud">
+    <Hoja titulo={`Añadir «${p.magnitud.nombre}» a ${p.categoria}`} testID="hoja-anadir-magnitud" onCerrar={p.onCancelar}>
       {p.magnitud.enabled ? null : (
         <Aviso testID="anadir-aviso-deshabilitada" texto={avisoDeshabilitada(obligatoria)} />
       )}
@@ -96,7 +97,6 @@ export function HojaAnadirExistente(p: {
         ayuda={obligatoria === null ? 'Falta elegir si es obligatoria u opcional.' : undefined}
         onPress={() => obligatoria !== null && p.onAnadir(obligatoria)}
       />
-      <BotonSecundario testID="anadir-cancelar" titulo="Cancelar" onPress={p.onCancelar} />
     </Hoja>
   );
 }
@@ -115,7 +115,7 @@ export function HojaObligatoriedad(p: {
   const { c } = useTema();
   const aObligatoria = !p.obligatoria;
   return (
-    <Hoja titulo={aObligatoria ? `¿Obligatoria en ${p.categoria}?` : `¿Opcional en ${p.categoria}?`} testID="hoja-obligatoriedad">
+    <Hoja titulo={aObligatoria ? `¿Obligatoria en ${p.categoria}?` : `¿Opcional en ${p.categoria}?`} testID="hoja-obligatoriedad" onCerrar={p.onCancelar}>
       <Text testID="obligatoriedad-texto" style={[tipo.body, { color: c.textPrimary }]}>
         {aObligatoria ? TEXTO_HACER_OBLIGATORIA(p.categoria, p.magnitud) : TEXTO_HACER_OPCIONAL(p.categoria, p.magnitud)}
       </Text>
@@ -126,7 +126,6 @@ export function HojaObligatoriedad(p: {
         deshabilitado={p.guardando}
         onPress={p.onConfirmar}
       />
-      <BotonSecundario testID="obligatoriedad-cancelar" titulo="Cancelar" onPress={p.onCancelar} />
     </Hoja>
   );
 }
@@ -143,10 +142,9 @@ export function HojaQuitar(p: {
   const { tipo } = useEscala();
   const { c } = useTema();
   return (
-    <Hoja titulo={`Quitar «${p.magnitud}» de ${p.categoria}`} testID="hoja-quitar">
+    <Hoja titulo={`Quitar «${p.magnitud}» de ${p.categoria}`} testID="hoja-quitar" onCerrar={p.onCancelar}>
       <Text testID="quitar-texto" style={[tipo.body, { color: c.textPrimary }]}>{textoQuitar(p.categoria, p.nHechos)}</Text>
       <BotonCritico testID="quitar-confirmar" titulo={`Quitar de ${p.categoria}`} deshabilitado={p.guardando} onPress={p.onQuitar} />
-      <BotonSecundario testID="quitar-cancelar" titulo="Cancelar" onPress={p.onCancelar} />
     </Hoja>
   );
 }
@@ -168,7 +166,7 @@ export function HojaRenombrarMagnitud(p: {
   const [nombre, setNombre] = useState(p.magnitud);
   const limpio = nombre.trim();
   return (
-    <Hoja titulo={`Renombrar «${p.magnitud}»`} testID="hoja-renombrar-magnitud">
+    <Hoja titulo={`Renombrar «${p.magnitud}»`} testID="hoja-renombrar-magnitud" onCerrar={p.onCancelar}>
       <TextInput
         testID="renmag-nombre"
         accessibilityLabel="Nuevo nombre"
@@ -187,7 +185,6 @@ export function HojaRenombrarMagnitud(p: {
         deshabilitado={limpio === '' || limpio === p.magnitud || p.guardando}
         onPress={() => p.onGuardar(limpio)}
       />
-      <BotonSecundario testID="renmag-cancelar" titulo="Cancelar" onPress={p.onCancelar} />
     </Hoja>
   );
 }
@@ -216,7 +213,7 @@ export function HojaDeshabilitar(p: {
   const { tipo } = useEscala();
   const { c } = useTema();
   return (
-    <Hoja titulo={`Deshabilitar «${p.magnitud}»`} testID="hoja-deshabilitar">
+    <Hoja titulo={`Deshabilitar «${p.magnitud}»`} testID="hoja-deshabilitar" onCerrar={p.onCancelar}>
       {p.cambiado ? (
         <View testID="deshabilitar-cambiado" accessibilityRole="alert" style={[s.aviso, { backgroundColor: c.partialSurface }]}>
           <Text style={[tipo.subheadline, { color: c.textPrimary, fontWeight: '600' }]}>{IMPACTO_CAMBIADO.titulo}</Text>
@@ -235,7 +232,6 @@ export function HojaDeshabilitar(p: {
       </View>
       <Text style={[tipo.footnote, { color: c.textSecondary }]}>{NOTA_DESHABILITAR}</Text>
       <BotonCritico testID="deshabilitar-confirmar" titulo="Deshabilitar de todos modos" deshabilitado={p.guardando} onPress={p.onDeshabilitar} />
-      <BotonSecundario testID="deshabilitar-cancelar" titulo="Cancelar" onPress={p.onCancelar} />
     </Hoja>
   );
 }
@@ -247,10 +243,9 @@ export function HojaConfirmarDeshabilitar(p: { magnitud: string; guardando: bool
   const { tipo } = useEscala();
   const { c } = useTema();
   return (
-    <Hoja titulo={`¿Deshabilitar «${p.magnitud}»?`} testID="hoja-confirmar-deshabilitar">
+    <Hoja titulo={`¿Deshabilitar «${p.magnitud}»?`} testID="hoja-confirmar-deshabilitar" onCerrar={p.onCancelar}>
       <Text style={[tipo.body, { color: c.textPrimary }]}>{TEXTO_CONFIRMAR_DESHABILITAR}</Text>
       <BotonCritico testID="confirmar-deshabilitar" titulo="Deshabilitar" deshabilitado={p.guardando} onPress={p.onDeshabilitar} />
-      <BotonSecundario testID="confirmar-deshabilitar-cancelar" titulo="Cancelar" onPress={p.onCancelar} />
     </Hoja>
   );
 }
@@ -281,10 +276,9 @@ export function HojaRehabilitar(p: { magnitud: string; guardando: boolean; onReh
   const { tipo } = useEscala();
   const { c } = useTema();
   return (
-    <Hoja titulo={`Rehabilitar «${p.magnitud}»`} testID="hoja-rehabilitar">
+    <Hoja titulo={`Rehabilitar «${p.magnitud}»`} testID="hoja-rehabilitar" onCerrar={p.onCancelar}>
       <Text style={[tipo.body, { color: c.textPrimary }]}>{TEXTO_REHABILITAR}</Text>
       <BotonPrimario testID="rehabilitar-confirmar" titulo="Rehabilitar" cargando={p.guardando} deshabilitado={p.guardando} onPress={p.onRehabilitar} />
-      <BotonSecundario testID="rehabilitar-cancelar" titulo="Cancelar" onPress={p.onCancelar} />
     </Hoja>
   );
 }

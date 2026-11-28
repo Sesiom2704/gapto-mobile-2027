@@ -20,6 +20,7 @@
 // Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b; prueba 9 del iPhone del 27-11): «Filtros» sale de la línea 1 y pasa a un icono DENTRO del buscador, a la derecha (con el número de filtros si los hay), para que el buscador y la fila de periodo de Día a día midan exactamente lo mismo que en Pendientes (todo el ancho). La fila de periodo no cambia. Sin buscador (Día a día de un tercero), «Filtros» sigue a la derecha, como antes.
 // Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «Fechas exactas» se cierra con «✕» y tocando fuera, sin aplicar.
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «Elegir mes» recibe `onCerrar` (✕ y fuera); su «Cerrar» aparte se retira y su `testID` `${testID}-cerrar` pasa al ✕ de la cabecera. «Fechas exactas» retira su «Cancelar» (ya tenía ✕ y fuera desde W1′).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -173,7 +174,7 @@ export function SelectorMes(p: {
   const [anio, setAnio] = useState(p.seleccion?.anio && p.seleccion.anio > anioHoy ? p.seleccion.anio : anioHoy);
   const anios = [anio - 1, anio];
   return (
-    <Hoja titulo="Elegir mes" testID={p.testID}>
+    <Hoja titulo="Elegir mes" testID={p.testID} onCerrar={p.onCerrar}>
       {p.nota ? <Text testID={`${p.testID}-nota`} style={[tipo.footnote, { color: c.textSecondary }]}>{p.nota}</Text> : null}
       {anios.map((a) => (
         <View key={a} style={{ gap: espacio.xs }}>
@@ -204,7 +205,6 @@ export function SelectorMes(p: {
         <BotonTexto testID={`${p.testID}-anterior`} titulo={`‹ ${anio - 2}`} onPress={() => setAnio(anio - 1)} />
         {anio < conFuturo ? <BotonTexto testID={`${p.testID}-siguiente`} titulo={`${anio + 1} ›`} onPress={() => setAnio(anio + 1)} /> : <View />}
       </View>
-      <BotonTexto testID={`${p.testID}-cerrar`} titulo="Cerrar" onPress={p.onCerrar} />
     </Hoja>
   );
 }
@@ -276,7 +276,6 @@ export function HojaFechas(p: {
         {listo ? `${textoTramo(t.desde!, t.hasta!)} · ${diasTramo(t.desde!, t.hasta!)} días` : t.desde ? 'Toca el último día' : 'Toca el primer día'}
       </Text>
       <BotonPrimario testID={`${p.testID}-aplicar`} titulo="Aplicar" deshabilitado={!listo} onPress={() => { if (listo) p.onAplicar(t.desde!, t.hasta!); }} />
-      <BotonTexto testID={`${p.testID}-cancelar`} titulo="Cancelar" onPress={p.onCerrar} />
     </Hoja>
   );
 }

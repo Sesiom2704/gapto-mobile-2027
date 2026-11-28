@@ -32,6 +32,7 @@
 // Versión: 0.23.0 (F06 T6 · cola del 27-11, 8b; pruebas 9 y 11 del iPhone del 27-11): «Filtros» pasa a un icono dentro del buscador (con el número de filtros), así que el buscador y la fila de periodo miden lo mismo que en Pendientes; la hoja «Filtros» se cierra SIN aplicar con «✕» o tocando fuera: el borrador se descarta y los filtros quedan como estaban al abrirla.
 // Versión: 0.24.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): las listas del filtro (tipo, categoría, cuenta…) se cierran con «✕» y tocando fuera, sin aplicar.
 // Versión: 0.24.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.25.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «Detalle», «Categoría corregida» y «Anulado» reciben `onCerrar` = `setHoja(null)` (el callback exacto de su «Cerrar», que se retira), con la etiqueta veraz «Cerrar» (lectura o resultado ya aplicado; AJ-N3-03). `hoja-lista-filtro` retira su «Cerrar» aparte (ya tenía ✕ y fuera). «Filtros» no cambia.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -664,7 +665,7 @@ export function ActividadScreen(p: {
       ) : null}
 
       {hoja?.h === 'DETALLE' ? (
-        <Hoja titulo={detalle.fase === 'OK' ? tituloTransferencia(detalle.d) ?? tituloFilaDia(detalle.d) : 'Detalle'} testID="hoja-detalle">
+        <Hoja titulo={detalle.fase === 'OK' ? tituloTransferencia(detalle.d) ?? tituloFilaDia(detalle.d) : 'Detalle'} testID="hoja-detalle" onCerrar={() => setHoja(null)} etiquetaCerrar="Cerrar">
           <ScrollView style={{ maxHeight: 420 }} testID="detalle-scroll">
             {detalle.fase === 'CARGANDO' ? <View style={[s.barra, { backgroundColor: c.surfaceSecondary }]} /> : null}
             {detalle.fase === 'ERROR' ? (
@@ -707,7 +708,6 @@ export function ActividadScreen(p: {
           ) : (
             <Text style={[tipo.caption, { color: c.textSecondary }]}>{TEXTO_EDICION}</Text>
           )}
-          <BotonSecundario testID="detalle-cerrar" titulo="Cerrar" onPress={() => setHoja(null)} />
         </Hoja>
       ) : null}
 
@@ -741,10 +741,9 @@ export function ActividadScreen(p: {
         />
       ) : null}
       {hoja?.h === 'CATEGORIA_OK' ? (
-        <Hoja titulo={hoja.titulo} testID="hoja-categoria-ok">
+        <Hoja titulo={hoja.titulo} testID="hoja-categoria-ok" onCerrar={() => setHoja(null)} etiquetaCerrar="Cerrar">
           <Text testID="categoria-ok-texto" style={[tipo.body, { color: c.textPrimary }]}>{TEXTO_CATEGORIA_CORREGIDA}</Text>
           <BotonSecundario testID="categoria-ok-ver" titulo="Ver registro" onPress={() => void abrirDetalle(hoja.id)} />
-          <BotonSecundario testID="categoria-ok-cerrar" titulo="Cerrar" onPress={() => setHoja(null)} />
         </Hoja>
       ) : null}
       {hoja?.h === 'ANULAR' ? (
@@ -753,9 +752,8 @@ export function ActividadScreen(p: {
           enviando={anular.enviando} error={anular.error} onConfirmar={() => void confirmarAnular(hoja)} onCerrar={() => void abrirDetalle(hoja.id)} />
       ) : null}
       {hoja?.h === 'ANULADO' ? (
-        <Hoja titulo={hoja.titulo} testID="hoja-anulado">
+        <Hoja titulo={hoja.titulo} testID="hoja-anulado" onCerrar={() => setHoja(null)} etiquetaCerrar="Cerrar">
           <Text testID="anulado-texto" style={[tipo.body, { color: c.textPrimary }]}>{TEXTO_ANULADO}</Text>
-          <BotonSecundario testID="anulado-cerrar" titulo="Cerrar" onPress={() => setHoja(null)} />
         </Hoja>
       ) : null}
 
@@ -952,7 +950,6 @@ function HojaLista(p: { titulo: string; todas: string; opciones: Opcion[] | null
             onPress={() => p.onElegir({ id: o.id, nombre: o.nombre })} />
         ))}
       </ScrollView>
-      <BotonSecundario testID="lista-cerrar" titulo="Cerrar" onPress={p.onCerrar} />
     </Hoja>
   );
 }

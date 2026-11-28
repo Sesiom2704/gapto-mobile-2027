@@ -14,6 +14,7 @@
 // Versión: 0.8.0 (F05-06 M5-B v1.1): «Resueltas este mes»: etiquetas («Pagada», «Cobrada», «Cubierta», «No hubo»), apartado plegado con su recuento, filas sin swipe que abren el detalle y, desde él, «Más › Reabrir»; no suma a «Por pagar».
 // Versión: 0.9.0 (F05-06 M5-B cierre, AJ-M5BM1-CIERRE-02): procedencia de la fecha: con `resuelta_por = OBJETIVO` la línea dice «prevista el …», nunca la presenta como fecha de resolución.
 // Versión: 0.11.0 (F06 T6 · tandas 2-3, PEND v0.4 B1): la cabecera de Pendientes muestra el importe sin «~» (el «aprox.» va en la línea de abajo); mismos totales.
+// Versión: 0.12.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b) §3.1; rama t6-n3-d3d5, sin integrar): se AÑADEN los oráculos de wire de los DOS consumidores de `QuedaCubierta`, cada uno con su caso (Registro: bloque `prevision` de `registrarGastoPagado`; Detalle «Ya lo registré»: `marcar_realizada` de `vincularPrevision`): nulo sin llamada, cuerpo, alternancia. Solo usan `testID` que N3 no cambia, así que los mismos bytes se ejecutan sobre B y sobre la punta (comparación antes/después). Sin cambios en los tests existentes.
 // ============================================================
 
 import './tiempos_rn';
@@ -727,5 +728,100 @@ describe('«Resueltas este mes»', () => {
     fireEvent.press(screen.getByTestId('reabrir-sugerencia-0'));
     await act(async () => fireEvent.press(screen.getByTestId('reabrir-confirmar')));
     expect(reabrir).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ==================================================================
+// N3 · oráculos de wire de los dos consumidores de QuedaCubierta (adenda v0.4-A §3.1)
+// Cada consumidor tiene su propio caso: no se agrupan ni se sustituye el recorrido por un mock del componente.
+// ==================================================================
+describe('N3 §3.1 · QuedaCubierta, consumidor PrevisionRegistroScreen (bloque `prevision` del registro)', () => {
+  async function hastaRegistrar(c: ClienteApi) {
+    montarDetalle(c);
+    fireEvent.press(await screen.findByTestId('prevision-accion-registrar'));
+    await screen.findByTestId('prevision-cuenta-nomina');
+  }
+  test('nulo: ninguna marcada, «Revisar» deshabilitado y NINGUNA llamada al servidor', async () => {
+    const c = conDetalle(detalle(fila()));
+    await hastaRegistrar(c);
+    expect(screen.getByTestId('cubierta-si').props.accessibilityState.checked).toBe(false);
+    expect(screen.getByTestId('cubierta-no').props.accessibilityState.checked).toBe(false);
+    expect(screen.getByTestId('prevision-revisar')).toBeDisabled();
+    fireEvent.press(screen.getByTestId('prevision-revisar'));
+    expect(screen.queryByTestId('prevision-registrar')).toBeNull();
+    expect(c.registrarGastoPagado).not.toHaveBeenCalled();
+  });
+  test('«No, falta una parte»: el cuerpo lleva marcar_realizada = false', async () => {
+    const c = conDetalle(detalle(fila()));
+    await hastaRegistrar(c);
+    fireEvent.press(screen.getByTestId('cubierta-no'));
+    expect(screen.getByTestId('cubierta-no').props.accessibilityState.checked).toBe(true);
+    fireEvent.press(screen.getByTestId('prevision-revisar'));
+    await act(async () => fireEvent.press(screen.getByTestId('prevision-registrar')));
+    const llamadas = (c.registrarGastoPagado as jest.Mock).mock.calls;
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0][0].prevision).toEqual({ prevision_id: 'luz', row_version: 1, marcar_realizada: false });
+  });
+  test('alternancia sí → no → sí: una sola selección cada vez y el cuerpo lleva la ÚLTIMA (marcar_realizada = true)', async () => {
+    const c = conDetalle(detalle(fila()));
+    await hastaRegistrar(c);
+    fireEvent.press(screen.getByTestId('cubierta-si'));
+    fireEvent.press(screen.getByTestId('cubierta-no'));
+    expect(screen.getByTestId('cubierta-si').props.accessibilityState.checked).toBe(false);
+    expect(screen.getByTestId('cubierta-no').props.accessibilityState.checked).toBe(true);
+    fireEvent.press(screen.getByTestId('cubierta-si'));
+    expect(screen.getByTestId('cubierta-si').props.accessibilityState.checked).toBe(true);
+    expect(screen.getByTestId('cubierta-no').props.accessibilityState.checked).toBe(false);
+    fireEvent.press(screen.getByTestId('prevision-revisar'));
+    await act(async () => fireEvent.press(screen.getByTestId('prevision-registrar')));
+    const llamadas = (c.registrarGastoPagado as jest.Mock).mock.calls;
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0][0].prevision).toEqual({ prevision_id: 'luz', row_version: 1, marcar_realizada: true });
+  });
+});
+
+describe('N3 §3.1 · QuedaCubierta, consumidor PrevisionDetalleScreen «Ya lo registré» (`vincularPrevision`)', () => {
+  const CAND = { tipo: 'OK', datos: { prevision_id: 'luz', ampliado: false, ventana_dias: 15, mensaje: null, candidatos: [
+    { hecho_id: 'h1', fecha_hecho: '2026-10-03', concepto: null, tercero: 'Iberdrola', categoria: null, cuenta: 'Cuenta nómina', importe_total: '76.10', porcion_disponible: '76.10' }] } };
+  const conVincular = () => conDetalle(detalle(fila()), {
+    candidatosPrevision: jest.fn(async () => CAND as any),
+    vincularPrevision: jest.fn(async (_id: string, pl: any) => ({ tipo: 'OK', datos: { ...pl, prevision_id: 'luz', importe_vinculado: pl.importe_a_vincular, estado: 'REALIZADA', idempotente: false } }) as any),
+  });
+  async function hastaElegir(c: ClienteApi) {
+    montarDetalle(c);
+    fireEvent.press(await screen.findByTestId('prevision-accion-ya'));
+    fireEvent.press(await screen.findByTestId('candidato-h1'));
+  }
+  test('nulo: ninguna marcada, «Enlazar» deshabilitado y NINGUNA llamada a vincularPrevision', async () => {
+    const c = conVincular();
+    await hastaElegir(c);
+    expect(screen.getByTestId('ya-cubierta-si').props.accessibilityState.checked).toBe(false);
+    expect(screen.getByTestId('ya-cubierta-no').props.accessibilityState.checked).toBe(false);
+    expect(screen.getByTestId('ya-enlazar')).toBeDisabled();
+    await act(async () => fireEvent.press(screen.getByTestId('ya-enlazar')));
+    expect(c.vincularPrevision).not.toHaveBeenCalled();
+  });
+  test('«Sí, queda cubierta»: el cuerpo lleva marcar_realizada = true', async () => {
+    const c = conVincular();
+    await hastaElegir(c);
+    fireEvent.press(screen.getByTestId('ya-cubierta-si'));
+    await act(async () => fireEvent.press(screen.getByTestId('ya-enlazar')));
+    const llamadas = (c.vincularPrevision as jest.Mock).mock.calls;
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0][0]).toBe('luz');
+    expect(llamadas[0][1]).toMatchObject({ hecho_id: 'h1', importe_a_vincular: '76.10', marcar_realizada: true, row_version: 1 });
+  });
+  test('alternancia no → sí → no: el cuerpo lleva la ÚLTIMA (marcar_realizada = false)', async () => {
+    const c = conVincular();
+    await hastaElegir(c);
+    fireEvent.press(screen.getByTestId('ya-cubierta-no'));
+    fireEvent.press(screen.getByTestId('ya-cubierta-si'));
+    expect(screen.getByTestId('ya-cubierta-si').props.accessibilityState.checked).toBe(true);
+    expect(screen.getByTestId('ya-cubierta-no').props.accessibilityState.checked).toBe(false);
+    fireEvent.press(screen.getByTestId('ya-cubierta-no'));
+    await act(async () => fireEvent.press(screen.getByTestId('ya-enlazar')));
+    const llamadas = (c.vincularPrevision as jest.Mock).mock.calls;
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0][1]).toMatchObject({ hecho_id: 'h1', marcar_realizada: false, row_version: 1 });
   });
 });

@@ -7,10 +7,12 @@
 // Versión: 0.2.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): `usarCambiosSinGuardar` devuelve además `salir` y `hojaDescartar`: salir de un formulario con cambios por «Cancelar»/«Atrás»/cerrar pregunta «¿Descartar cambios?» (Descartar / Seguir editando); sin cambios sale sin preguntar. La app no tiene gesto de deslizar atrás (sin librería de navegación hasta F11): no hay nada más que interceptar.
 // Versión: 0.3.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B12): con `objeto`, la salida con cambios muestra el panel de gasto e ingreso (`PanelDescartarSuperior`: «¿Descartar <objeto>? Los datos introducidos se perderán.», «Seguir aquí» / «Salir»), arriba y con el teclado cerrado, en lugar de la hoja inferior. Sin `objeto` (Ajustes anteriores a 8b) no cambia nada.
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.4.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (F4): «¿Descartar cambios?» se cierra también con ✕ y tocando fuera; las dos vías y el escape equivalen a «Seguir editando» (`onSeguir`), NUNCA a «Descartar». Etiqueta veraz «Seguir editando» (literal existente). Se añade `accessibilityViewIsModal`. «Descartar» y «Seguir editando» se conservan.
 // ============================================================
 
+import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import { Keyboard, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useEscala, useTema } from '../theme/tema';
@@ -91,8 +93,14 @@ export function HojaDescartarCambios(p: { onDescartar: () => void; onSeguir: () 
   return (
     <View testID="descartar-cambios" style={[StyleSheet.absoluteFill, s.capa, { justifyContent: 'flex-end' }]}>
       <Velo />
-      <View style={[s.hoja, { backgroundColor: c.surfacePrimary, paddingBottom: inset.bottom + espacio.l }]}>
-        <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary }]}>¿Descartar cambios?</Text>
+      <Pressable testID="descartar-cambios-fuera" accessibilityRole="button" accessibilityLabel="Seguir editando" onPress={p.onSeguir} style={StyleSheet.absoluteFill} />
+      <View accessibilityViewIsModal onAccessibilityEscape={p.onSeguir} style={[s.hoja, { backgroundColor: c.surfacePrimary, paddingBottom: inset.bottom + espacio.l }]}>
+        <View style={s.cabecera}>
+          <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary, flex: 1 }]}>¿Descartar cambios?</Text>
+          <Pressable testID="descartar-cambios-cerrar" accessibilityRole="button" accessibilityLabel="Seguir editando" hitSlop={12} onPress={p.onSeguir}>
+            <Ionicons name="close" size={24} color={c.textSecondary} />
+          </Pressable>
+        </View>
         <BotonPrimario testID="descartar-cambios-descartar" titulo="Descartar" onPress={p.onDescartar} />
         <BotonSecundario testID="descartar-cambios-seguir" titulo="Seguir editando" onPress={p.onSeguir} />
       </View>
@@ -102,5 +110,6 @@ export function HojaDescartarCambios(p: { onDescartar: () => void; onSeguir: () 
 
 const s = StyleSheet.create({
   capa: { zIndex: 20, elevation: 20 },
+  cabecera: { flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   hoja: { borderTopLeftRadius: radio.xl, borderTopRightRadius: radio.xl, padding: espacio.l, gap: espacio.m },
 });

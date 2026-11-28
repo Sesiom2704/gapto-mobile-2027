@@ -5,6 +5,7 @@
 // Descripción: Ajustes › Preferencias financieras › Cuentas: lo que puede hacer cada cuenta en el registro (F05-06 M4 §3; F09 §12.105 CAP, lámina CAP v0.1; entrada provisional, destino final PAT-07-D › Más, §12.72). A1 lista con «Sin configurar» arriba y «Tus cuentas», con el resumen de cada una. A2 detalle: cuatro interruptores con su efecto, «Otras» (Compras con tarjeta, Domiciliar recibos) en solo lectura e «Historial de cambios ›». B1: cuenta sin configurar, todo apagado, «Gapto no lo deduce del tipo de cuenta», sin ninguna sugerencia. A3/A4: un cambio = una hoja de confirmación con «Lo ya registrado no cambia»; en A4 se listan antes de confirmar las plantillas y preferencias que quedarán «No disponible» (las da el servidor; no se reasignan). Sin cambios en bloque. Conflicto de versión (VERSION_DESFASADA): aviso sin pisar y recarga del estado. Cuenta cerrada o desactivada: interruptores en solo lectura (PD-2). B4 historial desde la auditoría, sin presentarlo como versionado temporal completo. El interruptor no cambia hasta que el servidor confirma. Sin alta, cierre ni edición de datos generales de cuentas (P-CAP-05).
 // Versión: 0.1.0 (F05-06 M4 F2)
 // Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.2.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: la hoja de activar o desactivar capacidad recibe `onCerrar` = `setHoja(null)` (el callback exacto de su «Cancelar», que se retira; también con `ocupado`, como en B).
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -15,7 +16,6 @@ import type { CapacidadNodo, ClienteApi, CuentaCapacidades, EntradaHistorialCapa
 import { BotonPrimario, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
 import { AvisoCaja, Caja, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { BotonCritico, Hoja } from '../components/HojasCategoria';
-import { BotonSecundario } from '../components/SelectorCategorias';
 import {
   agruparCuentas,
   avisoSinConfigurar,
@@ -239,7 +239,7 @@ export function CuentasCapacidadesScreen(p: {
         </ScrollView>
 
         {hoja && x && textos ? (
-          <Hoja titulo={textos.titulo} testID={hoja.permitir ? 'cap-hoja-activar' : 'cap-hoja-desactivar'}>
+          <Hoja titulo={textos.titulo} testID={hoja.permitir ? 'cap-hoja-activar' : 'cap-hoja-desactivar'} onCerrar={() => setHoja(null)}>
             <Text testID="cap-hoja-consecuencia" style={[tipo.body, { color: c.textPrimary }]}>{`${textos.consecuencia} ${TEXTO_YA_REGISTRADO}`}</Text>
             {!hoja.permitir && hoja.impacto?.fase === 'CARGANDO' ? <EstadoDato testID="cap-impacto-cargando" estado="CARGANDO" /> : null}
             {!hoja.permitir && hoja.impacto?.fase === 'ERROR' ? (
@@ -261,7 +261,6 @@ export function CuentasCapacidadesScreen(p: {
             ) : (
               <BotonCritico testID="cap-hoja-confirmar" titulo={textos.boton} deshabilitado={ocupado || !impactoListo} onPress={() => void confirmar(x, hoja)} />
             )}
-            <BotonSecundario testID="cap-hoja-cancelar" titulo="Cancelar" onPress={() => setHoja(null)} />
           </Hoja>
         ) : null}
       </View>

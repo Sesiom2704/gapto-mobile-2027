@@ -11,6 +11,7 @@
 // Versión: 0.3.0
 // Versión: 0.4.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.4.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.5.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D5 (N3-Q5 a): el par «Sí, me lo debe / No, invitado» usa la variante `segmento` de `Chip`. Solo cambia el aspecto: sigue escribiendo `meDebe` 'SI'/'NO' con `editar`, con el `null` previo; nada de C2.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -281,9 +282,9 @@ export function GastoCompartidoScreen(p: {
                   <Text style={[tipo.bodyEmphasis, { color: c.textPrimary, flex: 1 }]}>{`${x.nombre} · ${r.ok ? formatearEur(r.valor) : 'sin indicar'}`}</Text>
                 </View>
                 <View style={s.chips}>
-                  <Chip testID={`te-debe-${x.terceroId}-si`} etiqueta="Sí, me lo debe" seleccionado={x.meDebe === 'SI'}
+                  <Chip variante="segmento" testID={`te-debe-${x.terceroId}-si`} etiqueta="Sí, me lo debe" seleccionado={x.meDebe === 'SI'}
                     onPress={() => editar((y) => ({ ...y, filas: y.filas.map((q) => (q.terceroId === x.terceroId ? { ...q, meDebe: 'SI' } : q)) }))} />
-                  <Chip testID={`te-debe-${x.terceroId}-no`} etiqueta="No, invitado" seleccionado={x.meDebe === 'NO'}
+                  <Chip variante="segmento" testID={`te-debe-${x.terceroId}-no`} etiqueta="No, invitado" seleccionado={x.meDebe === 'NO'}
                     onPress={() => editar((y) => ({ ...y, filas: y.filas.map((q) => (q.terceroId === x.terceroId ? { ...q, meDebe: 'NO' } : q)) }))} />
                 </View>
                 {x.meDebe === 'SI' && !r.ok ? (

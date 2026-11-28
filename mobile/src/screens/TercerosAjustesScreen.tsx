@@ -13,6 +13,7 @@
 // Versión: 0.7.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): salir del formulario con cambios por «Cancelar» pregunta «¿Descartar cambios?» (Descartar / Seguir editando, `salir` de `usarCambiosSinGuardar`); sin cambios sale sin preguntar.
 // Versión: 0.8.0 (F06 T6 · Retoques 2 R7, «Mejoras» punto 7): las filas de «Categorías habituales» y de «Según tu historial» usan la fila de lista de las demás fichas (`ef.filaTarjeta`: altura, márgenes) y la acción («Quitar», «Guardar») alineada a la derecha (`ef.accionFila`); sin cambios de lectura ni de escritura.
 // Versión: 0.8.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.9.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «¿Quitar…?» recibe `onCerrar` = `setQuitar(null)` (el callback exacto de su «Cancelar», que se retira); cerrar no quita.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -383,11 +384,10 @@ export function TercerosAjustesScreen(p: {
           ) : null}
         </ScrollView>
         {quitar && actual ? (
-          <Hoja titulo={`¿Quitar ${quitar.nombre} de ${actual.nombre}?`} testID="ajter-quitar">
+          <Hoja titulo={`¿Quitar ${quitar.nombre} de ${actual.nombre}?`} testID="ajter-quitar" onCerrar={() => setQuitar(null)}>
             <Text style={[tipo.subheadline, { color: c.textPrimary }]}>{TEXTO_QUITAR(actual.nombre)}</Text>
             <BotonCritico testID="ajter-quitar-confirmar" titulo="Quitar"
               onPress={() => { const id = quitar.id; setQuitar(null); void escribirAfinidad(() => p.cliente.retirarAfinidad(id)); }} />
-            <BotonSecundario testID="ajter-quitar-cancelar" titulo="Cancelar" onPress={() => setQuitar(null)} />
           </Hoja>
         ) : null}
         {anadir && actual ? (

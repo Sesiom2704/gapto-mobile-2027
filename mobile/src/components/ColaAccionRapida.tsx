@@ -9,6 +9,7 @@
 // Versión: 0.5.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato): `ejecutorDe` envía `PAGO_CUOTA` a W-HIP-02 (`pagarCuotaHipoteca(financiación, número, payload)`, recurso «<financiación>/<número>») con los textos de rechazo de `hipoteca.ts`.
 // Versión: 0.4.0 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el ✓ del aviso flotante lleva un anillo de 2 px `onAccent` (opción C), igual que en AccionRapida.
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D4: el aviso CONFIRMADA pasa a una píldora clara (`surfacePrimary` con texto `textPrimary` en los dos temas) con el ✓ dentro, sin caja ni «Cerrar»; tocarla llama al mismo `cola.cerrar(k)`, con la etiqueta accesible «<texto del aviso>. Cerrar aviso». El cierre automático a los 4000 ms, la máquina de estados, RECHAZADA (caja, `alert`, «Cerrar»), NO_ENVIADA, EN_PLAZO y las preguntas no cambian.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -207,6 +208,22 @@ export function AvisosCola(p: { cola: ColaAccionRapida; global?: boolean }) {
         const confirmada = i.estado === 'CONFIRMADA';
         const final = confirmada || i.estado === 'RECHAZADA';
         const plazo = i.estado === 'EN_PLAZO' && !i.pregunta;
+        if (confirmada) {
+          // N3 D4 (P11 v1.0 B2–B3; N3-Q2 a y N3-Q4 a): SOLO CONFIRMADA es una píldora clara (surfacePrimary/textPrimary)
+          // con el ✓ dentro, sin caja ni «Cerrar»; tocarla cierra ESA intención con el mismo `cerrar(k)`, y el
+          // temporizador de CIERRE_CONFIRMADA_MS no cambia. La etiqueta accesible conserva el texto del aviso.
+          return (
+            <Pressable key={k} testID={`aviso-rapida-${k}`} accessibilityRole="button" accessibilityLabel={`${textoAviso(i)}. Cerrar aviso`}
+              onPress={() => p.cola.cerrar(k)} style={[s.pildora, { backgroundColor: c.surfacePrimary }]}>
+              <View style={s.fila}>
+                <View testID={`aviso-rapida-${k}-ok`} style={[s.ok, { backgroundColor: c.accent, borderWidth: 2, borderColor: c.onAccent }]}>
+                  <Ionicons name="checkmark" size={15} color={c.onAccent} />
+                </View>
+                <Text testID={`aviso-rapida-${k}-texto`} numberOfLines={3} style={[tipo.subheadline, { color: c.textPrimary, flexShrink: 1 }]}>{textoAviso(i)}</Text>
+              </View>
+            </Pressable>
+          );
+        }
         return (
           <View key={k} testID={`aviso-rapida-${k}`} accessibilityRole={i.estado === 'RECHAZADA' ? 'alert' : undefined}
             style={[final || i.pregunta || i.estado === 'NO_ENVIADA' ? s.caja : s.pildora, { backgroundColor: c.textPrimary }]}>
