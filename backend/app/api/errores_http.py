@@ -221,6 +221,8 @@
 #   ambos 503 y reintentables con la MISMA intencion: TIEMPO_AGOTADO (no guardado: solo si ninguna unidad de la
 #   peticion confirmo ni quedo indeterminada) y RESULTADO_NO_CONFIRMADO (puede haberse guardado; no afirma que la
 #   escritura fallara). Ningun codigo existente cambia de significado ni de status.
+# Version: 0.36.0 (F06 T5 E5 op 8 minima, parte B, B3; CONTENCION v0.1.3 §2, C-2): rechazo de capa F05
+#   FIANZA_NO_SE_SALDA_AQUI (409, con detalle: rol y texto contextual). Ningun codigo existente cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -421,6 +423,10 @@ _RECHAZOS_INTEGRACION: dict[str, tuple[int, str]] = {
              "No se ha guardado nada."),
     "REPARTO_NO_CORREGIBLE": (
         409, "Este reparto no se puede corregir así. No se ha cambiado nada."),
+    # F06 T5 op 8 minima (CONTENCION v0.1.3 §2): una posicion nominal de fianza no se salda ni se perdona en M3.
+    "FIANZA_NO_SE_SALDA_AQUI": (
+        409, "Esta posición corresponde a una fianza. No se puede saldar ni perdonar desde aquí. "
+             "No se ha guardado nada."),
     "REPARTO_NO_DEMOSTRABLE": (
         409, "No se puede comprobar que la deuda coincida con su parte: corrígelo desde lo que te debe. "
              "No se ha cambiado nada."),
@@ -578,7 +584,7 @@ def rechazo_integracion(codigo: str, detalle: dict | None = None) -> tuple[int, 
 
 
 #: F05-06 M3: rechazos cuyo detalle necesita la UI para el texto atenuado.
-_CON_DETALLE = frozenset({"REPARTO_NO_CORREGIBLE", "TERCERO_NO_PERSONA"})
+_CON_DETALLE = frozenset({"REPARTO_NO_CORREGIBLE", "TERCERO_NO_PERSONA", "FIANZA_NO_SE_SALDA_AQUI"})
 
 
 _RECHAZOS_CAPACIDAD: dict[str, tuple[int, str]] = {
