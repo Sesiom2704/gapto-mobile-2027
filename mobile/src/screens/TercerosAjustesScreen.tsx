@@ -14,6 +14,7 @@
 // Versión: 0.8.0 (F06 T6 · Retoques 2 R7, «Mejoras» punto 7): las filas de «Categorías habituales» y de «Según tu historial» usan la fila de lista de las demás fichas (`ef.filaTarjeta`: altura, márgenes) y la acción («Quitar», «Guardar») alineada a la derecha (`ef.accionFila`); sin cambios de lectura ni de escritura.
 // Versión: 0.8.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.9.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «¿Quitar…?» recibe `onCerrar` = `setQuitar(null)` (el callback exacto de su «Cancelar», que se retira); cerrar no quita.
+// Versión: 0.10.0 (F06 T5 · E5 op 8 mínima, parte B, B7; CONTENCION v0.1.3 §4): el acceso «Pendiente con X» de la ficha también aparece con solo fianzas (`hayPendiente` las cuenta), con «Te debe» / «Le debes» de lo compensable (0,00 € sin compensables) y el bloque de fianzas con su nota debajo.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -33,7 +34,8 @@ import { BotonSecundario, CargaArbol, SelectorCategorias } from '../components/S
 import { construirArbol } from '../domain/categoria';
 import { diaMesIso, isoLocal } from '../domain/fechas';
 import { detalleTercero, filtrar, NATURALEZAS } from '../domain/maestros';
-import { hayPendiente, PendienteConPersona, textoSaldo } from '../domain/reparto';
+import { conTotalesCompensables, fianzasDe, hayPendiente, PendienteConPersona, textoSaldo } from '../domain/reparto';
+import { FianzasNoCompensables } from '../components/FianzasNoCompensables';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, TACTIL_MIN } from '../theme/tokens';
 
@@ -306,8 +308,9 @@ export function TercerosAjustesScreen(p: {
                   style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
                   <Text style={[tipo.body, { color: c.accentText }]}>{`Pendiente con ${actual.nombre} ›`}</Text>
                   <Text testID="ajter-pendiente-texto" style={[tipo.footnote, { color: c.textSecondary }]}>
-                    {`Te debe ${textoSaldo(pendiente.te_debe)} · Le debes ${textoSaldo(pendiente.le_debes)}`}
+                    {`Te debe ${textoSaldo(conTotalesCompensables(pendiente).te_debe)} · Le debes ${textoSaldo(conTotalesCompensables(pendiente).le_debes)}`}
                   </Text>
+                  <FianzasNoCompensables filas={fianzasDe(pendiente)} testID="ajter-fianzas" compacto />
                 </Pressable>
               ) : null}
               {p.onVerRegistros ? (

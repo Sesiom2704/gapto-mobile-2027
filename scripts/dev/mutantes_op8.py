@@ -19,6 +19,8 @@
 #        python -u scripts/dev/mutantes_op8.py [modo]
 #   No ejecutar en paralelo con otro arnes ni con la suite sobre el mismo arbol.
 # Version: 0.1.0 (F06 T5 E5 op 8 minima, parte B, B6)
+# Version: 0.2.0 (F06 T5 E5 op 8 minima, parte B, B8): M-MOV-1..7 (cliente, Jest) y M-08-f2 redefinido (la v0.1 quedo
+#   VIVA porque el lock del contrato tambien serializa: ahora lee la existencia fuera de los locks).
 # ============================================================
 
 from __future__ import annotations
@@ -68,9 +70,14 @@ MUTANTES = [
      [(FZ, "        if agr.par != fi.PAR_AUSENCIA:                                                   # 5\n"
            "            return Rechazo(e.FIANZA_YA_EXISTE)\n", "")],
      [T317 + "test_rechazos_sin_escrituras_y_prioridades"], None),
-    ("M-08-f2", "comprobacion de existencia fuera del lock INVERSIONES",
-     [(FZ, "    repo_comp.tomar_advisory_raiz(sesion, iid)\n    tomar_inversiones(sesion)\n",
-       "    repo_comp.tomar_advisory_raiz(sesion, iid)\n")],
+    # M-08-f2 v0.2: la v0.1 (quitar INVERSIONES) quedo VIVA con razon: el lock FOR NO KEY UPDATE del contrato (paso 7)
+    # tambien serializa dos R del mismo contrato. La mutacion fiel es LEER la existencia fuera de todo lock (paso 0) y
+    # decidir con esa lectura.
+    ("M-08-f2", "comprobacion de existencia con una lectura tomada FUERA de los locks (paso 0)",
+     [(FZ, "    propiedad_id = previo[\"propiedad_id\"]\n",
+       "    propiedad_id = previo[\"propiedad_id\"]\n    agr_sin_lock = fi.agregado(sesion, contrato_id, owner)\n"),
+      (FZ, "    # 13 · admision (solo intenciones nuevas)\n    agr = fi.agregado(sesion, contrato_id, owner)\n",
+       "    # 13 · admision (solo intenciones nuevas)\n    agr = agr_sin_lock\n")],
      [T319 + "test_dos_r_una_fianza_y_un_fianza_ya_existe"], None),
     ("M-08-id", "entidad de la posicion derivada de la intencion (no nominal)",
      [(FZ, "    entidad_objetivo = id_r if op == fi.OP_R else id_d\n",
@@ -198,6 +205,38 @@ MUTANTES = [
      [(FZ, "NATURALEZAS_ORGANISMO = frozenset({\"ORGANISMO\"})\n",
        "NATURALEZAS_ORGANISMO = frozenset({\"ORGANISMO\", \"EMPRESA\"})\n")],
      [T317 + "test_nat_02_persona_y_empresa_como_acreedor_y_rechazadas_como_organismo"], None),
+    # ---------------------------------------------------------------- MIN §8.2 bis (cliente, C-6)
+    ("M-MOV-1", "envia antes de persistir (las dos esperas de la persistencia se quitan)",
+     [(COLA, "      if (!(await this.persistir())) return this.noEnviada(i);\n", "      void this.persistir();\n"),
+      (COLA, "      if (!(await this.persistir())) {\n        i.envios -= 1;\n        return this.noEnviada(i);\n      }\n",
+       "      void this.persistir();\n")],
+     [JF + "MOV-01"], None),
+    ("M-MOV-2", "permite descartar una intencion que pudo salir (resultado desconocido)",
+     [(COLA, "    if (!i || !((i.estado === 'EN_PLAZO' && i.pregunta) || i.estado === 'NO_ENVIADA')) return;\n"
+             "    if (this.bloqueante && (i.envios > 0 || i.dudoso)) return; // PE-V023-01: lo que pudo salir nunca es descartable\n",
+       "    if (!i) return;\n")],
+     [JF + "MOV-05"], None),
+    ("M-MOV-3", "regenera el UUID al reenviar en la reconciliacion",
+     [(COLA, "        if (this.lista.get(clave) !== i || this.ausente(i, ausencias0, id)) return;\n      }\n      this.cambio();\n",
+       "        if (this.lista.get(clave) !== i || this.ausente(i, ausencias0, id)) return;\n      }\n"
+       "      if (this.bloqueante) {\n        i.intencionId = `${i.intencionId}-r`;\n"
+       "        i.payload = { ...i.payload, intencion_id: i.intencionId };\n      }\n      this.cambio();\n")],
+     [JF + "MOV-04"], None),
+    ("M-MOV-4", "no persiste BLOQUEADA",
+     [(COLA, "    i.motivo = r.codigo;\n    this.notificar();\n    await this.persistir();\n  }\n",
+       "    i.motivo = r.codigo;\n    this.notificar();\n  }\n")],
+     [JF + "MOV-09"], None),
+    ("M-MOV-5", "permite sustituir una BLOQUEADA por otra intencion",
+     [(COLA, "    if (previa && ACTIVOS.includes(previa.estado)) return false;\n",
+       "    if (previa && ACTIVOS.includes(previa.estado) && previa.estado !== 'BLOQUEADA') return false;\n")],
+     [JF + "MOV-09"], None),
+    ("M-MOV-6", "convierte el almacen ilegible en lista vacia",
+     [(COLA, "        valor = texto ? JSON.parse(texto) : [];\n      } catch {\n        this.marcarIlegible(id);\n        return false;\n      }\n",
+       "        valor = texto ? JSON.parse(texto) : [];\n      } catch {\n        valor = [];\n      }\n")],
+     [JF + "MOV-11"], None),
+    ("M-MOV-7", "libera una intencion desconocida ante cualquier rechazo tipado reversible",
+     [(COLA, "    const unico = i.envios === 1 && i.intentos === 1 && !i.dudoso;\n", "    const unico = true;\n")],
+     [JF + "REP-08"], None),
     # ---------------------------------------------------------------- CONTENCION §5
     ("M-CON-1", "M3 sin la guarda",
      [(REP, "        if fianza.nominal:\n", "        if False:\n")],

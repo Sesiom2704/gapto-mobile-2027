@@ -10,6 +10,7 @@
 // Versión: 0.4.0 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el ✓ del aviso flotante lleva un anillo de 2 px `onAccent` (opción C), igual que en AccionRapida.
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D4: el aviso CONFIRMADA pasa a una píldora clara (`surfacePrimary` con texto `textPrimary` en los dos temas) con el ✓ dentro, sin caja ni «Cerrar»; tocarla llama al mismo `cola.cerrar(k)`, con la etiqueta accesible «<texto del aviso>. Cerrar aviso». El cierre automático a los 4000 ms, la máquina de estados, RECHAZADA (caja, `alert`, «Cerrar»), NO_ENVIADA, EN_PLAZO y las preguntas no cambian.
+// Versión: 0.7.0 (F06 T5 · E5 op 8 mínima, parte B, B7; decisión C-6): `colaFianzaDe(cliente, fianza)` da la instancia de la PARTICIÓN DE FIANZAS de COLA-AR (`CONFIG_FIANZA`: almacén `gapto.cola_ar.fianza.v1:<identidad>`, BLOQUEADA durable, almacén ilegible bloqueante y clasificación de §3.6 C), con la MISMA identidad servida que la cola histórica y su propio ejecutor `ejecutorFianzaDe` (rutas FIANZA_R / FIANZA_D / FIANZA_V; recurso = el contrato). La cola histórica, `ejecutorDe` y `AvisosCola` no cambian: los avisos de la fianza se pintan en su ficha.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -19,10 +20,12 @@ import { AccessibilityInfo, Animated, AppState, Pressable, StyleSheet, Text, Vie
 
 import type { ClienteApi, Respuesta } from '../api/cliente';
 import { configApi } from '../api/config';
+import type { ClienteFianza } from '../api/fianza';
 import { textoErrorHipoteca } from '../domain/hipoteca';
 import { motivoRechazoPosicion } from '../domain/reparto';
 import {
   ColaAccionRapida,
+  CONFIG_FIANZA,
   type AlmacenCola,
   type EjecutorCola,
   type IntencionCola,
@@ -110,6 +113,42 @@ export function colaDe(cliente: ClienteApi): ColaAccionRapida {
     const nueva = new ColaAccionRapida(ejecutorDe(cliente), almacenApp, temporizadoresApp);
     cola = nueva;
     colas.set(cliente, nueva);
+    AppState.addEventListener?.('change', (e) => manejarEstadoApp(nueva, e));
+    void nueva.restaurar();
+  }
+  return cola;
+}
+
+// ---------------------------------------------------------------- partición de fianzas (C-6)
+/** Ejecutor de la partición de fianzas: R, D y V con el cliente de la fianza; la identidad es la de la app. */
+export function ejecutorFianzaDe(cliente: ClienteApi, fianza: ClienteFianza, base: string = configApi.baseUrl): EjecutorCola {
+  return {
+    enviar: async (i: IntencionCola): Promise<Respuesta<unknown>> => {
+      const id = i.recursoId ?? '';
+      const p = i.payload as never;
+      if (!id) return { tipo: 'RECHAZADO', codigo: 'RUTA_DESCONOCIDA', mensaje: 'Esta acción no se puede enviar.' };
+      if (i.ruta === 'FIANZA_R') return fianza.registrar(id, p);
+      if (i.ruta === 'FIANZA_D') return fianza.depositar(id, p);
+      if (i.ruta === 'FIANZA_V') return fianza.recuperar(id, p);
+      return { tipo: 'RECHAZADO', codigo: 'RUTA_DESCONOCIDA', mensaje: 'Esta acción no se puede enviar.' };
+    },
+    identidad: async () => {
+      const r = await cliente.yo();
+      return r.tipo === 'OK' ? `${base}|${r.datos.nombre ?? ''}` : null;
+    },
+    estadoPrevision: async () => null,
+  };
+}
+
+const colasFianza = new WeakMap<ClienteFianza, ColaAccionRapida>();
+
+/** La partición de fianzas de COLA-AR para un cliente de fianza (una sola; la app tiene uno). */
+export function colaFianzaDe(cliente: ClienteApi, fianza: ClienteFianza): ColaAccionRapida {
+  let cola = colasFianza.get(fianza);
+  if (!cola) {
+    const nueva = new ColaAccionRapida(ejecutorFianzaDe(cliente, fianza), almacenApp, temporizadoresApp, CONFIG_FIANZA);
+    cola = nueva;
+    colasFianza.set(fianza, nueva);
     AppState.addEventListener?.('change', (e) => manejarEstadoApp(nueva, e));
     void nueva.restaurar();
   }

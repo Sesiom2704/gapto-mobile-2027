@@ -6,14 +6,18 @@
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
 // Versión: 0.1.1 (Bloque 3, paso 9): los chips de «Copiar al contrato nuevo» (C1) van en columna a todo el ancho para que el texto largo parta (desborde horizontal en las capturas).
 // Versión: 0.1.2 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.2.0 (F06 T5 · E5 op 8 mínima, parte B, B7; CONTRATO_E5_OP8_MIN v0.2.3 §7): fila «Fianza ›» en el detalle (A2, prop opcional `onFianza`) y paso `FIANZA` del flujo con `FianzaScreen` (cliente de la fianza inyectable, `colaFianzaDe` para la partición de fianzas de COLA-AR y aviso de pruebas en desarrollo). La fila «Renta y fianza» y el resto del detalle no cambian.
 // ============================================================
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi } from '../api/cliente';
 import type { ClienteContratos, ContratoDetalle, ContratosPropiedad, FilaContrato, ResultadoContrato } from '../api/contratos';
+import { configApi } from '../api/config';
+import { crearClienteFianza, type ClienteFianza } from '../api/fianza';
+import { colaFianzaDe } from '../components/ColaAccionRapida';
 import { BotonPrimario, BotonTexto, CabeceraNavegacion, Chip, EstadoDato } from '../components/Basicos';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { CampoFechaIso, FilaInfo, SolapeInfo } from '../components/OpcionesContrato';
@@ -30,6 +34,7 @@ import { useEscala, useTema } from '../theme/tema';
 import { espacio } from '../theme/tokens';
 import { ContratoAltaScreen, PropiedadElegible } from './ContratoAltaScreen';
 import { ContratoServiciosScreen, ServiciosFlujo } from './ServiciosScreens';
+import { FianzaScreen } from './FianzaScreen';
 import { TerceroFichaScreen } from './TerceroFichaScreen';
 
 const TEXTO_INDETERMINADO = 'No se ha podido confirmar el cambio. Vuelve a cargar el contrato antes de repetirlo.';
@@ -131,6 +136,8 @@ export function ContratoDetalleScreen(p: {
   onTratamientos?: (c: ContratoDetalle) => void;
   /** C1: continuar con el contrato nuevo (asistente en modo sucesor). */
   onSucesor?: (s: { actual: ContratoDetalle; fechaFinReal: string; nuevoInicio: string; copiar: { clausula: boolean; servicios: boolean } }) => void;
+  /** F06 T5 op 8: abre la ficha de la fianza (A2). */
+  onFianza?: (c: ContratoDetalle) => void;
   refresco?: number;
 }) {
   const { tipo } = useEscala();
@@ -312,6 +319,9 @@ export function ContratoDetalleScreen(p: {
               <FilaInfo testID="contrato-servicios" etiqueta="Servicios" valor={resumenServiciosContrato(ct) || 'Sin indicar'} />
             )}
             <FilaInfo testID="contrato-renta-fianza" etiqueta={TEXTO_RENTA_FIANZA_TITULO} valor={TEXTO_RENTA_FIANZA_FILA} />
+            {p.onFianza ? (
+              <FilaLista testID="contrato-fianza" titulo="Fianza" detalle="Recepción, depósito y recuperación" onPress={() => p.onFianza!(ct)} />
+            ) : null}
 
             {ct.estado_documental === 'BORRADOR' ? (
               <View testID="contrato-borrador" style={{ gap: espacio.m }}>
@@ -362,7 +372,8 @@ type Destino =
   | { t: 'SUCESOR'; s: NonNullable<Parameters<typeof ContratoAltaScreen>[0]['sucesor']> }
   | { t: 'SERVICIOS' }
   | { t: 'TRATAMIENTOS'; ct: ContratoDetalle }
-  | { t: 'TERCERO'; id: string; volver: Destino };
+  | { t: 'TERCERO'; id: string; volver: Destino }
+  | { t: 'FIANZA'; ct: ContratoDetalle };
 
 /** Contratos de una propiedad: lista → detalle → asistente / sucesor → servicios → ficha de tercero. Sin librería de navegación. */
 export function ContratosFlujo(p: {
@@ -376,8 +387,11 @@ export function ContratosFlujo(p: {
   onSalir: () => void;
   /** La pila es inmersiva (asistente, tareas): la barra inferior se oculta. */
   onInmersiva?: (i: boolean) => void;
+  /** F06 T5 op 8: cliente de la fianza (pruebas); por defecto, el de la app. */
+  clienteFianza?: ClienteFianza;
 }) {
   const [destino, setDestino] = useState<Destino>({ t: 'LISTA' });
+  const fianza = useMemo(() => p.clienteFianza ?? crearClienteFianza(configApi), [p.clienteFianza]);
   const [refresco, setRefresco] = useState(0);
   const inmersivo = destino.t === 'ALTA' || destino.t === 'SUCESOR';
   useEffect(() => { p.onInmersiva?.(inmersivo); }, [inmersivo]);
@@ -405,11 +419,18 @@ export function ContratosFlujo(p: {
     return <TerceroFichaScreen contratos={p.contratos} terceroId={destino.id} nuevoId={p.nuevoId} etiquetaAtras="Contrato" onAtras={() => ir(volver)}
       onContrato={(id) => ir({ t: 'DETALLE', id })} />;
   }
+  if (destino.t === 'FIANZA') {
+    const ct = destino.ct;
+    return <FianzaScreen cliente={p.cliente} fianza={fianza} cola={colaFianzaDe(p.cliente, fianza)} contratoId={ct.contrato_id}
+      contratoNombre={ct.nombre} nuevoId={p.nuevoId} ahora={p.ahora} avisoPrueba={typeof __DEV__ !== 'undefined' && __DEV__}
+      onAtras={() => { setRefresco((n) => n + 1); ir({ t: 'DETALLE', id: ct.contrato_id }); }} />;
+  }
   if (destino.t === 'DETALLE') {
     const id = destino.id;
     return <ContratoDetalleScreen contratos={p.contratos} contratoId={id} nuevoId={p.nuevoId} ahora={p.ahora} refresco={refresco} onAtras={volverLista}
       onCambios={() => setRefresco((n) => n + 1)} onTercero={(t) => ir({ t: 'TERCERO', id: t, volver: { t: 'DETALLE', id } })}
-      onTratamientos={(ct) => ir({ t: 'TRATAMIENTOS', ct })} onSucesor={(s) => ir({ t: 'SUCESOR', s })} />;
+      onTratamientos={(ct) => ir({ t: 'TRATAMIENTOS', ct })} onSucesor={(s) => ir({ t: 'SUCESOR', s })}
+      onFianza={(ct) => ir({ t: 'FIANZA', ct })} />;
   }
   return <ContratosListaScreen contratos={p.contratos} propiedad={p.propiedad} refresco={refresco} etiquetaAtras={p.etiquetaAtras} onAtras={p.onSalir}
     onNuevo={() => ir({ t: 'ALTA' })} onAbrir={(id) => ir({ t: 'DETALLE', id })} onServicios={() => ir({ t: 'SERVICIOS' })} />;

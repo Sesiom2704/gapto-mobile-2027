@@ -9,6 +9,7 @@
 // Versión: 0.4.0 (F05-D052 paso 3 · lámina B, F05 §66.2, AJ-F0507G3-06): `TEXTO_SALDO_INICIAL_DESCONOCIDO` = «Saldo inicial desconocido» (sustituye a «Importe inicial desconocido»): se refiere al saldo con el que empezó el seguimiento y sale solo de `apertura_indeterminada`, nunca de la ausencia del importe original.
 // Versión: 0.5.0 (F05-D052 paso 2 · R6, F05 §66.A.10): `sinMargenParaDesconocido` (alguna parte sin indicar y las indicadas suman el total), código estable `REPARTO_SIN_MARGEN_PARA_DESCONOCIDO` y texto propio; `faltaCompartido` lo nombra. El exceso conserva su error y la suma incompleta con partes sin indicar sigue admitida.
 // Versión: 0.6.0 (F06 T3-F06 · F04-R-HIP, subhito F05 S1; D-08): motivo `HECHO_DE_FINANCIACION` en `MotivoNoCorregible` y su texto en `MOTIVO_NO_CORREGIBLE` (también lo usa el rechazo REPARTO_NO_CORREGIBLE con ese motivo).
+// Versión: 0.7.0 (F06 T5 · E5 op 8 mínima, parte B, B7; CONTENCION v0.1.3 §4 y PE-V023-05): `no_compensables` opcional en `PendienteConPersona` (fianza recibida / depósito de fianza, con dirección, saldo, estado SANA / INCONSISTENTE / NO_FIABLE y motivo), `textoNoCompensable`, `hayPendienteTotal` (posiciones O fianzas), `conTotalesCompensables` (sin compensables, «Te debe» y «Le debes» son 0,00 €, nunca «Sin determinar») y la nota `TEXTO_FIANZAS_APARTE`. Ninguna fixture cambia: el campo es opcional.
 // ============================================================
 
 import type { Borrador, CategoriaWire } from './intencion';
@@ -91,6 +92,50 @@ export interface PendienteConPersona {
   neto: string | null;
   neto_estado: 'DETERMINADO' | 'INDETERMINADO' | 'SIN_POSICIONES';
   posiciones: PosicionPendiente[];
+  /** CON §3: fianzas de la op 8, FUERA de te_debe, le_debes y neto (solo si hay alguna). */
+  no_compensables?: PosicionNoCompensable[];
+}
+
+/** CON §3: posición nominal de una fianza (no se compensa con lo demás; sin swipe ni acción). */
+export interface PosicionNoCompensable {
+  entidad_id: string;
+  contrato_id: string;
+  naturaleza: 'FIANZA_RECIBIDA' | 'DEPOSITO_FIANZA';
+  direccion: 'LE_DEBES' | 'TE_DEBE';
+  /** null = pendiente sin calcular (indeterminado o lectura no fiable): nunca 0. */
+  saldo: string | null;
+  moneda: string;
+  estado: 'SANA' | 'INCONSISTENTE' | 'NO_FIABLE';
+  motivo: string | null;
+}
+
+export const TEXTO_FIANZAS_TITULO = 'Fianzas (no se compensan)';
+export const TEXTO_FIANZAS_APARTE = 'Las fianzas van aparte: no se compensan con lo demás.';
+export const TEXTO_FIANZA_SIN_CALCULAR = 'Pendiente sin calcular';
+export const TEXTO_FIANZA_NO_CUADRA = 'Los datos de esta fianza no cuadran';
+
+/** Fianzas de la respuesta (vacía si no viene el campo). */
+export function fianzasDe(p: Pick<PendienteConPersona, 'no_compensables'>): PosicionNoCompensable[] {
+  return p.no_compensables ?? [];
+}
+
+/** «Le debes 600,00 € · fianza» / «Te debe 450,00 € · depósito de fianza»; sin cifra si no es fiable o no cuadra. */
+export function textoNoCompensable(x: PosicionNoCompensable): string {
+  const que = x.naturaleza === 'FIANZA_RECIBIDA' ? 'fianza' : 'depósito de fianza';
+  const lado = x.direccion === 'LE_DEBES' ? 'Le debes' : 'Te debe';
+  if (x.estado === 'INCONSISTENTE') return `${lado} · ${que} · ${TEXTO_FIANZA_NO_CUADRA}`;
+  if (x.estado === 'NO_FIABLE' || x.saldo === null) return `${lado} · ${que} · ${TEXTO_FIANZA_SIN_CALCULAR}`;
+  return `${lado} ${formatearEur(x.saldo)} · ${que}`;
+}
+
+/** Hay algo que enseñar: posiciones compensables vivas O fianzas. «No hay pendientes» solo si no hay ninguna. */
+export function hayPendienteTotal(p: PendienteConPersona): boolean {
+  return (p.neto_estado !== 'SIN_POSICIONES' && p.posiciones.length > 0) || fianzasDe(p).length > 0;
+}
+
+/** Sin compensables (SIN_POSICIONES) «Te debe» y «Le debes» son 0,00 €: las fianzas nunca entran en los subtotales. */
+export function conTotalesCompensables(p: PendienteConPersona): PendienteConPersona {
+  return p.neto_estado === 'SIN_POSICIONES' ? { ...p, te_debe: '0.00', le_debes: '0.00' } : p;
 }
 
 export interface PayloadCobroPago {
@@ -516,8 +561,9 @@ export function etiquetaPosicion(linea: string, inicial: string | null): string 
 }
 
 /** ¿Hay algo pendiente con la persona? (E5: la fila solo aparece entonces). */
-export function hayPendiente(p: Pick<PendienteConPersona, 'posiciones'>): boolean {
-  return p.posiciones.some((x) => x.estado === 'ACTIVA');
+export function hayPendiente(p: Pick<PendienteConPersona, 'posiciones' | 'no_compensables'>): boolean {
+  // CON §4: la ficha de tercero nunca oculta una fianza por no tener partidas compensables.
+  return p.posiciones.some((x) => x.estado === 'ACTIVA') || (p.no_compensables?.length ?? 0) > 0;
 }
 
 export function activasDe(p: PendienteConPersona, tipo: TipoPosicion): PosicionPendiente[] {
