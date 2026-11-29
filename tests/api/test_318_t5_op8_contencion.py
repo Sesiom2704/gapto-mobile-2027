@@ -290,3 +290,21 @@ def test_con_07_agotamiento_de_los_tres_intentos_no_fiable(monkeypatch):
     assert [(x["saldo"], x["estado"], x["motivo"]) for x in p["no_compensables"]] == [
         (None, "NO_FIABLE", "LECTURA_CONCURRENTE")]
     assert p["neto_estado"] == "SIN_POSICIONES"
+
+
+# ================================================================== CON-08 · equivalencia JSON sin nominales
+def test_con_08_equivalencia_json_sin_nominales():
+    """Sin posiciones nominales, «Pendiente con» devuelve EXACTAMENTE las claves de hoy (exclude_unset; sin
+    `no_compensables`), tambien con una fianza registrada frente a OTRO tercero (caso de test_199: cena)."""
+    import f05_06_m3_helpers as m
+    e = f.escena()
+    f.r_ok(e)
+    tania, carlos = m.persona(e.cli, "Tania"), m.persona(e.cli, "Carlos")
+    _, r = m.cena(e.cli, e.cuenta, tania, carlos)
+    assert r.status_code == 200, r.text
+    p = _pendiente(e, tania)
+    assert set(p) == {"tercero_id", "nombre", "te_debe", "le_debes", "neto", "neto_estado", "posiciones", "aviso"}
+    assert set(p["posiciones"][0]) == {"entidad_id", "entidad_row_version", "tipo", "nombre", "saldo", "estado",
+                                       "apertura_indeterminada", "origen_hecho_id", "origen_fecha", "origen_concepto",
+                                       "origen_tercero"}
+    assert (p["te_debe"], p["le_debes"], p["neto"], p["neto_estado"]) == ("15.00", "0.00", "15.00", "DETERMINADO")
