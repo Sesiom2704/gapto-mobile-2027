@@ -11,7 +11,13 @@
 #   - `registro`/`eventos`: registro JSONL real en un directorio temporal y lectura de sus eventos.
 #   - `bloquear_raiz`: otra sesion retiene el advisory por raiz de OP-22 de una intencion (espera por lock real).
 #   - `plazo`: fija los plazos de clase para un test (monkeypatch).
+#   - Ganchos EXTERIORES (A1 c12, aditivos): `antes_commit_exterior(n, conexion, info)` y
+#     `despues_commit_exterior(n, conexion, info)` solo para la transaccion EXTERIOR real de psycopg
+#     (`_outer_transaction` verdadero y sin savepoint, evaluado tras entrar); `commits_exteriores` por apertura y
+#     `eventos_exteriores` con la peticion. Un RELEASE SAVEPOINT no los dispara. El gancho legado no cambia.
 # Version: 0.1.0 (F06 T4 · AJ-05 ampliado + R-C7-07, mandato b4ff6b70… y adenda 01 24113472…)
+# Version: 0.2.0 (F06 T4 · A1 c12, mandato 52ebc57b…; contrato cebb0a9e… §11; resolucion ORQ 5a2abcba…: diff solo
+#   aditivo, `registro` y la API publica intocables)
 # ============================================================
 from __future__ import annotations
 
@@ -40,17 +46,46 @@ class _Tx:
         self._i, self._p, self._n, self._real = interna, prov, n, real
 
     def __enter__(self):
+        self._estado_previo = self._real.pgconn.transaction_status   # A1 c12: IDLE antes del BEGIN exterior
         return self._i.__enter__()
 
     def __exit__(self, et, ev, tb):
         if et is None and self._p.antes_commit is not None:
             self._p.antes_commit(self._n, self._real)
+        info = self._info_exterior()                                  # A1 c12: exterior real, evaluado tras entrar
+        if et is None and info["exterior"]:
+            self._p.eventos_exteriores.append({**info, "evento": "ANTES_COMMIT", "t": time.monotonic()})
+            if self._p.antes_commit_exterior is not None:
+                self._p.antes_commit_exterior(self._n, self._real, info)
         r = self._i.__exit__(et, ev, tb)
+        t_retorno = time.monotonic()                                  # A1 c12: retorno del COMMIT, antes de nada
         if et is None:
             self._p.confirmadas.append(self._n)
             if self._p.despues_commit is not None:
                 self._p.despues_commit(self._n, self._real)
+        if et is None and info["exterior"]:
+            self._p.commits_exteriores[self._n] = self._p.commits_exteriores.get(self._n, 0) + 1
+            info = {**info, "t_retorno": t_retorno}
+            self._p.eventos_exteriores.append({**info, "evento": "RETORNO_COMMIT"})
+            if self._p.despues_commit_exterior is not None:
+                self._p.despues_commit_exterior(self._n, self._real, info)
         return r
+
+    def _info_exterior(self) -> dict:
+        """A1 c12: la transaccion es EXTERIOR si psycopg la abrio desde IDLE (`_outer_transaction`) y sin savepoint.
+        Si el atributo privado no existe (otra version de psycopg), `exterior` es None: el test falla cerrado.
+        `Connection.transaction()` de psycopg 3.3.6 es un @contextmanager: la `Transaction` efectiva es la local `tx`
+        del generador, suspendido en su `yield` mientras dura el bloque (se lee sin cambiar la delegacion)."""
+        marco = getattr(getattr(self._i, "gen", None), "gi_frame", None)
+        tx = marco.f_locals.get("tx") if marco is not None else None
+        outer = getattr(tx, "_outer_transaction", None)
+        sp = getattr(tx, "_savepoint_name", None)
+        estado = pet.actual()
+        return {"n": self._n, "outer_transaction": outer, "savepoint_name": sp,
+                "estado_previo": getattr(self, "_estado_previo", None),
+                "exterior": (outer is True and not sp) if outer is not None else None,
+                "http_request_id": str(estado.http_request_id) if estado is not None else None,
+                "id_estado_peticion": id(estado) if estado is not None else None}
 
 
 class ConexionEspia:
@@ -80,9 +115,15 @@ class Proveedor:
         self.al_abrir: Callable[[int], None] | None = None
         self.antes_commit: Callable[[int, Any], None] | None = None
         self.despues_commit: Callable[[int, Any], None] | None = None
+        # A1 c12 (aditivo): ganchos y contadores SOLO de la transaccion exterior real
+        self.antes_commit_exterior: Callable[[int, Any, dict], None] | None = None
+        self.despues_commit_exterior: Callable[[int, Any, dict], None] | None = None
+        self.commits_exteriores: dict[int, int] = {}
+        self.eventos_exteriores: list[dict] = []
 
     def limpiar(self) -> None:
         self.al_abrir = self.antes_commit = self.despues_commit = None
+        self.antes_commit_exterior = self.despues_commit_exterior = None
 
     @contextlib.contextmanager
     def __call__(self):

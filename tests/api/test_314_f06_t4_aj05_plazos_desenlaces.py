@@ -10,6 +10,11 @@
 # Version: 0.1.0 (F06 T4 · AJ-05 ampliado + R-C7-07, mandato b4ff6b70… y adenda 01 24113472…)
 # Version: 0.1.1 (F06 T4 · AJ-05, adenda 03 3dc097a4… F2): el canario de c17 deja de ser una DSN con credenciales
 #   (test_rv3_000); sigue llevando `postgresql://` y `secreto-aj05`, que el oraculo exige ausentes del registro.
+# Version: 0.2.0 (F06 T4 · A1 c12, mandato 52ebc57b…, contrato cebb0a9e… con la adenda AN-1..8): c12 con plazo
+#   REAL (A = 8 s, sin monkeypatch), ganchos EXTERIORES separados del legado, sonda de XID y marcadora dentro
+#   de la transaccion, confirmacion independiente (pg_xact_status) y vencimiento inyectado tras el COMMIT
+#   acreditado; controles C-1, C-2a, C-2b, C-3 y de limpieza ante salida excepcional; oraculo VS-01 cerrado
+#   (ORACULO_VS01_C12_v1.0) y replay con delta cero. Sustituye al c12 de 1,5 s (blob 6332fb0b…, L418-426).
 # ============================================================
 from __future__ import annotations
 
@@ -415,15 +420,382 @@ def test_c11_conexion_y_esperas_no_superan_el_plazo_mas_el_margen(t, monkeypatch
     assert dur <= 2.0 + pet.MARGEN_TRANSACTION_TIMEOUT_S, dur
 
 
-def test_c12_respuesta_posterior_al_deadline_devuelve_el_resultado_real(t, monkeypatch):
-    aj.plazo(monkeypatch, a=1.5)
+# ------------------------------------------------------------------ caso 12 (A1 c12): montaje determinista
+_C12_PSYCOPG = "3.3.6"
+_INTRANS = psycopg.pq.TransactionStatus.INTRANS
+_IDLE = psycopg.pq.TransactionStatus.IDLE
+_C12_MINIMO_SONDA_S = 0.5          # presupuesto minimo restante antes de cada operacion de sonda (no eleva plazos)
+_C12_TABLAS = ("hechos_financieros", "hecho_efectos", "efecto_atribuciones", "movimientos_tesoreria",
+               "hecho_movimientos_tesoreria", "hecho_aportaciones_pago")
+_C12_DELTA = {"hechos_financieros": 1, "hecho_efectos": 1, "efecto_atribuciones": 1, "movimientos_tesoreria": 1,
+              "hecho_movimientos_tesoreria": 1, "hecho_aportaciones_pago": 1, "auditoria": 7}
+
+
+def _c12_precondiciones() -> None:
+    """(a) y AN-2: plazo REAL leido sin monkeypatch y version de psycopg fijada con el atributo privado presente."""
+    assert psycopg.__version__ == _C12_PSYCOPG, f"STOP fail-closed: psycopg {psycopg.__version__} != {_C12_PSYCOPG}"
+    assert "_outer_transaction" in psycopg.Transaction.__init__.__code__.co_names, "STOP: sin _outer_transaction"
+    assert pet.PLAZO_CLASE_S["A"] == 8.0 and pet.LOCK_TIMEOUT_CLASE_MS["A"] == 3000, (pet.PLAZO_CLASE_S,
+                                                                                       pet.LOCK_TIMEOUT_CLASE_MS)
+
+
+def _c12_recuentos() -> dict:
+    """Recuento de TODAS las tablas del schema gapto (lista cerrada: otra tabla con delta = FALLO)."""
+    with psycopg.connect(h.dsn()) as c:
+        tablas = [r[0] for r in c.execute("SELECT tablename FROM pg_tables WHERE schemaname='gapto' ORDER BY 1")]
+        return {tb: c.execute(f"SELECT count(*) FROM gapto.{tb}").fetchone()[0] for tb in tablas}
+
+
+def _c12_agregado(owner, hid: str) -> dict:
+    """Filas completas (row_to_json) del agregado VS-01 del hecho y la auditoria del owner, por lectura independiente."""
+    q = {"hechos_financieros": "SELECT row_to_json(z)::text FROM gapto.hechos_financieros z WHERE id = %s",
+         "hecho_efectos": "SELECT row_to_json(z)::text FROM gapto.hecho_efectos z WHERE hecho_id = %s",
+         "efecto_atribuciones": "SELECT row_to_json(z)::text FROM gapto.efecto_atribuciones z WHERE efecto_id IN "
+                                "(SELECT id FROM gapto.hecho_efectos WHERE hecho_id = %s)",
+         "hecho_movimientos_tesoreria": "SELECT row_to_json(z)::text FROM gapto.hecho_movimientos_tesoreria z "
+                                        "WHERE hecho_id = %s",
+         "movimientos_tesoreria": "SELECT row_to_json(z)::text FROM gapto.movimientos_tesoreria z WHERE id IN "
+                                  "(SELECT movimiento_tesoreria_id FROM gapto.hecho_movimientos_tesoreria "
+                                  "WHERE hecho_id = %s)",
+         "hecho_aportaciones_pago": "SELECT row_to_json(z)::text FROM gapto.hecho_aportaciones_pago z WHERE hecho_id = %s"}
+    out = {k: sorted((json.loads(r[0]) for r in h.leer(owner, v, (hid,))), key=json.dumps) for k, v in q.items()}
+    out["auditoria"] = sorted((json.loads(r[0]) for r in h.leer(
+        owner, "SELECT row_to_json(z)::text FROM gapto.auditoria z WHERE owner_user_id = %s", (str(owner),))),
+        key=json.dumps)
+    return out
+
+
+def _c12_comprobar_oraculo(t, hid: str, ag: dict, audit_req: str) -> None:
+    """ORACULO_VS01_C12_v1.0 §1: valores independientes de la respuesta, sin comodines."""
+    for tb in _C12_TABLAS:
+        assert len(ag[tb]) == 1, (tb, ag[tb])
+    hf, ef, at = ag["hechos_financieros"][0], ag["hecho_efectos"][0], ag["efecto_atribuciones"][0]
+    mv, hm, ap = ag["movimientos_tesoreria"][0], ag["hecho_movimientos_tesoreria"][0], ag["hecho_aportaciones_pago"][0]
+    assert (hf["id"], hf["owner_user_id"], hf["fecha_hecho"], hf["concepto"], hf["importe_total"], hf["moneda"],
+            hf["estado_localizacion"], hf["estado"], hf["presupuestable"], hf["row_version"]) == (
+        hid, str(t["owner"]), "2026-09-24", "Café", 3.5, "EUR", "DESCONOCIDA", "ACTIVO", True, 4), hf
+    assert all(hf[k] is None for k in ("anulado_at", "localidad_id", "notas", "numero_participantes_total")), hf
+    assert (ef["hecho_id"], ef["tipo_efecto"], ef["importe_delta"], ef["categoria_id"], ef["estado_atribucion"],
+            ef["descripcion"], ef["causa_valor_activo"]) == (hid, "GASTO", 3.5, None, "COMPLETA", None, None), ef
+    assert (at["efecto_id"], at["actor_id"], at["importe_atribuido"], at["porcentaje_aplicado"],
+            at["criterio_atribucion"]) == (ef["id"], str(t["actor"]), 3.5, 100.0, "MANUAL"), at
+    assert (mv["cuenta_id"], mv["fecha_movimiento"], mv["importe"], mv["descripcion"], mv["clase_movimiento"],
+            mv["estado"], mv["reversion_de_movimiento_id"], mv["row_version"]) == (
+        str(t["cta"]), "2026-09-24", -3.5, "Café", "OPERACION", "ACTIVO", None, 2), mv
+    assert mv["confirmado_at"] is not None and mv["anulado_at"] is None, mv
+    assert (hm["hecho_id"], hm["movimiento_tesoreria_id"], hm["importe_asignado"]) == (hid, mv["id"], -3.5), hm
+    assert (ap["hecho_id"], ap["actor_id"], ap["importe"], ap["porcentaje_aplicado"], ap["criterio_aportacion"],
+            ap["medio_pago_codigo"], ap["hecho_movimiento_tesoreria_id"]) == (
+        hid, str(t["actor"]), 3.5, 100.0, "PARTICIPACION_CUENTA", None, hm["id"]), ap
+    ids = {"hechos_financieros": hf["id"], "hecho_efectos": ef["id"], "efecto_atribuciones": at["id"],
+           "movimientos_tesoreria": mv["id"], "hecho_movimientos_tesoreria": hm["id"],
+           "hecho_aportaciones_pago": ap["id"]}
+    aud = [a for a in ag["auditoria"] if a["request_id"] == audit_req]
+    assert len(aud) == 7 and all(a["owner_user_id"] == str(t["owner"]) and a["actor_tipo"] == "USUARIO"
+                                 for a in aud), aud
+    crear = sorted((a["tabla"], a["registro_id"]) for a in aud if a["accion"] == "CREAR")
+    assert crear == sorted(ids.items()) and all(a["datos_antes"] is None for a in aud if a["accion"] == "CREAR"), aud
+    act = [a for a in aud if a["accion"] == "ACTUALIZAR"]
+    assert len(act) == 1 and (act[0]["tabla"], act[0]["registro_id"]) == ("hechos_financieros", hid), act
+    assert act[0]["datos_antes"] is not None and act[0]["motivo"] == (
+        "F04-D046 A08-bis: primer GASTO/INGRESO del hecho; decision presupuestable"), act
+
+
+def _c12_respuesta(r, hid: str, idempotente: bool) -> None:
+    assert r.status_code == 200, r.text
+    assert r.json() == {"intencion_id": hid, "hecho_id": hid, "idempotente": idempotente, "importe": "3.50",
+                        "moneda": "EUR", "estado_atribucion": "COMPLETA", "aportacion_criterio": "PARTICIPACION_CUENTA",
+                        "financiacion": "PROPUESTA_ACEPTADA", "estado_categorial": "SIN_CATEGORIA",
+                        "aviso": "API de integracion F05-00-B, pendiente de consolidacion F10"}, r.text
+
+
+def _c12_presupuesto(reg: dict, etapa: str) -> None:
+    """AN-4: presupuesto absoluto, recalculado ANTES de cada operacion de sonda; si no cabe: fallo de montaje."""
+    e = pet.actual()
+    restante = e.restante() if e is not None else None
+    reg.setdefault("presupuesto", []).append((etapa, restante))
+    if restante is None or restante < _C12_MINIMO_SONDA_S:
+        raise AssertionError(f"NO EJERCITADO: sin presupuesto para la sonda {etapa} (restante {restante})")
+
+
+def _c12_sonda_dentro(obs: dict, hid: str):
+    """antes_commit_exterior: XID (if_assigned, nunca pg_current_xact_id), request_id de auditoria, PID real y fila
+    marcadora, en la MISMA conexion y transaccion. Dos sentencias como maximo; sin transaccion nueva."""
+    def gancho(n, c, info):
+        e = pet.actual()
+        reg = {"n": n, "info": info, "t_ini": time.monotonic(), "comandos": [],
+               "clase": e.clase if e else None, "plazo_efectivo": (e.deadline - e.t0) if e else None}
+        obs["dentro"].append(reg)
+        try:
+            assert c.pgconn.transaction_status == _INTRANS, c.pgconn.transaction_status
+            _c12_presupuesto(reg, "xid")
+            reg["xid8"], reg["audit_request_id"], reg["pid"] = c.execute(
+                "SELECT pg_current_xact_id_if_assigned()::text, current_setting('gapto.request_id', true), "
+                "pg_backend_pid()").fetchone()
+            reg["comandos"].append("SELECT xid_if_assigned, request_id, pid")
+            if reg["xid8"] is not None:
+                _c12_presupuesto(reg, "marcadora")
+                reg["marcadora"] = c.execute("SELECT xmin::text, row_version FROM gapto.hechos_financieros "
+                                             "WHERE id = %s", (hid,)).fetchone()
+                reg["comandos"].append("SELECT marcadora")
+            reg["estado_tx_tras_sonda"] = c.pgconn.transaction_status
+            reg["t_fin"] = time.monotonic()
+        except BaseException as exc:   # AN-5: nunca se traga; se conserva y el montaje se aborta
+            obs["errores_montaje"].append(("dentro", type(exc).__name__, str(exc)[:200],
+                                           str(c.pgconn.transaction_status)))
+            raise
+    return gancho
+
+
+def _c12_sonda_fuera(obs: dict, owner, hid: str, inyectar: bool):
+    """despues_commit_exterior: restante al retorno, IDLE, confirmacion independiente (conexion nueva, acotada y
+    cerrada, rol gapto_runtime) y, solo despues, la inyeccion del vencimiento en el MISMO EstadoPeticion."""
+    def gancho(n, c, info):
+        e = pet.actual()
+        reg = {"n": n, "info": info, "restante_al_retorno": e.deadline - info["t_retorno"], "comandos": [],
+               "estado_tx": c.pgconn.transaction_status, "http_request_id": str(e.http_request_id),
+               "id_estado": id(e)}
+        obs["fuera"].append(reg)
+        dentro = [d for d in obs["dentro"] if d["n"] == n]
+        if not dentro or dentro[-1].get("xid8") is None:
+            reg["sin_escritura"] = True
+            return
+        d = dentro[-1]
+        try:
+            _c12_presupuesto(reg, "apertura_control")
+            if e.restante() < 1.0:
+                raise AssertionError("NO EJERCITADO: connect_timeout entero >= 1 s no cabe en el restante")
+            ct = int(e.restante())                                   # entero en segundos, nunca 0
+            st_ms = max(1, int(e.restante() * 1000))                 # nunca 0 (0 deshabilitaria el limite)
+            t0 = time.monotonic()
+            with psycopg.connect(h.dsn(), connect_timeout=ct, options=f"-c statement_timeout={st_ms}") as k:
+                reg["comandos"] += ["CONNECT+AUTH", f"connect_timeout={ct}", f"statement_timeout={st_ms}ms"]
+                reg["pid_control"] = k.info.backend_pid
+                with k.transaction():
+                    reg["comandos"].append("BEGIN")
+                    _c12_presupuesto(reg, "rol")
+                    k.execute("SET LOCAL ROLE gapto_runtime")
+                    k.execute("SELECT set_config('gapto.owner_user_id', %s, true)", (str(owner),))
+                    reg["comandos"] += ["SET LOCAL ROLE gapto_runtime", "set_config owner"]
+                    _c12_presupuesto(reg, "marcadora")
+                    reg["marcadora_fuera"] = k.execute("SELECT xmin::text, row_version FROM gapto.hechos_financieros "
+                                                       "WHERE id = %s", (hid,)).fetchone()
+                    top = int(d["xid8"])
+                    xmin = int(d["marcadora"][0])
+                    sub = ((top >> 32) << 32) + xmin            # misma epoca: ventana fresca, sin envoltura
+                    reg["xid8_top"], reg["xid8_marcadora"] = str(top), str(sub)
+                    _c12_presupuesto(reg, "estado_xid")
+                    reg["estado_top"], reg["estado_marcadora"] = k.execute(
+                        "SELECT pg_xact_status(%s::xid8)::text, pg_xact_status(%s::xid8)::text",
+                        (str(top), str(sub))).fetchone()
+                    reg["comandos"] += ["SELECT marcadora", "SELECT pg_xact_status x2"]
+                reg["comandos"] += ["COMMIT (lectura)", "CLOSE"]
+            reg["coste_control_s"] = time.monotonic() - t0
+            reg["restante_antes_inyeccion"] = e.restante()
+            if inyectar:
+                if reg["restante_antes_inyeccion"] <= 0:
+                    reg["vencimiento_natural"] = True             # NO EJERCITADO: no se presenta como inyeccion
+                    return
+                e.deadline = time.monotonic()
+                reg["inyeccion_wall"] = time.time()
+        except BaseException as exc:   # AN-5
+            obs["errores_montaje"].append(("fuera", type(exc).__name__, str(exc)[:200]))
+            raise
+    return gancho
+
+
+def _c12_ejecutar(t, *, inyectar: bool, provocar: bool = False) -> dict:
+    """Montaje comun de c12 y C-1. T0: la marcadora no existe. Restauracion en finally (AN-5, (h))."""
     cuerpo = h.intencion(t["cta"])
-    t["prov"].despues_commit = lambda _n, _c: time.sleep(1.8)
-    r = _post(t["cli"], GASTO, cuerpo)
-    t["prov"].limpiar()
-    assert r.status_code == 200 and r.json()["idempotente"] is False, r.text
+    hid = cuerpo["intencion_id"]
+    assert aj.hechos(t["owner"], hid) == 0                          # T0: marcadora ausente, fixture nuevo
+    prov = t["prov"]
+    obs = {"dentro": [], "fuera": [], "errores_montaje": []}
+    ev0 = len(prov.eventos_exteriores)
+    antes = _c12_recuentos()
+    prov.antes_commit_exterior = _c12_sonda_dentro(obs, hid)
+    prov.despues_commit_exterior = _c12_sonda_fuera(obs, t["owner"], hid, inyectar)
+    try:
+        r = _post(t["cli"], GASTO, cuerpo)
+        if provocar:
+            raise AssertionError("salida excepcional provocada (control de limpieza)")
+    finally:
+        prov.limpiar()
+    return {"cuerpo": cuerpo, "hid": hid, "obs": obs, "r": r, "antes": antes, "despues": _c12_recuentos(),
+            "tr": aj.ultima(t["reg"], GASTO), "eventos": prov.eventos_exteriores[ev0:]}
+
+
+def _c12_iso(wall: float) -> str:
+    import datetime
+    return datetime.datetime.fromtimestamp(wall, datetime.timezone.utc).isoformat()
+
+
+def _c12_volcar(nombre: str, datos) -> None:
+    """Evidencia opcional (costes de sonda, marcas, eventos): solo si GAPTO_C12_EVIDENCIA apunta a un directorio."""
+    import os
+    destino = os.getenv("GAPTO_C12_EVIDENCIA")
+    if destino:
+        with open(os.path.join(destino, f"{nombre}_{uuid.uuid4().hex[:8]}.json"), "w", encoding="utf-8") as f:
+            json.dump(datos, f, ensure_ascii=False, indent=1, default=str)
+
+
+def _c12_comprobar(t, x: dict, *, inyectado: bool) -> None:
+    obs, tr, hid = x["obs"], x["tr"], x["hid"]
+    _c12_volcar("c12_inyectado" if inyectado else "c12_c1", {"obs": obs, "tr": tr, "eventos": x["eventos"]})
+    assert obs["errores_montaje"] == [], f"FALLO DE MONTAJE: {obs['errores_montaje']}"
+    escrituras = [d for d in obs["dentro"] if d.get("xid8") is not None]
+    assert len(escrituras) == 1, f"FALLO: {len(escrituras)} transacciones exteriores de escritura: {obs['dentro']}"
+    d = escrituras[0]
+    f = [g for g in obs["fuera"] if g["n"] == d["n"]]
+    assert len(f) == 1, obs["fuera"]
+    f = f[0]
+    # (a) plazo REAL en la peticion
+    assert d["clase"] == "A" and abs(d["plazo_efectivo"] - 8.0) < 1e-9, d
+    # AN-2: exterior real, IDLE antes del BEGIN, sin savepoint, sin transaccion nueva por la sonda
+    assert d["info"]["outer_transaction"] is True and not d["info"]["savepoint_name"], d["info"]
+    assert d["info"]["estado_previo"] == _IDLE and d["estado_tx_tras_sonda"] == _INTRANS, d
+    # AN-1: un unico COMMIT exterior de escritura por apertura y peticion; RELEASE no cuenta
+    req = [ev for ev in x["eventos"] if ev["http_request_id"] == tr["http_request_id"]]
+    assert [ev["evento"] for ev in req if ev["n"] == d["n"]] == ["ANTES_COMMIT", "RETORNO_COMMIT"], req
+    assert t["prov"].commits_exteriores.get(d["n"]) == 1
+    # (b) XID real no nulo, request_id de auditoria correlacionado con el registro
+    unidad = [u for u in tr["unidades"] if not u["solo_lectura"]]
+    assert len(unidad) == 1 and unidad[0]["audit_request_id"] == d["audit_request_id"], (tr["unidades"], d)
+    assert d["marcadora"] is not None and d["marcadora"][1] == 4, d
+    # (c) retorno del COMMIT antes del deadline original; IDLE tras COMMIT
+    assert f["restante_al_retorno"] > 0 and f["estado_tx"] == _IDLE, f
+    # (d) confirmacion independiente positiva y correlacionada (misma fila, misma version; top y sub confirmados)
+    assert f["marcadora_fuera"] == d["marcadora"], (f, d)
+    assert f["estado_top"] == "committed" and f["estado_marcadora"] == "committed", f
+    assert f["http_request_id"] == tr["http_request_id"] and f["id_estado"] == d["info"]["id_estado_peticion"], f
+    # (e) inyeccion antes de TERMINADA, con restante positivo justo antes
+    if inyectado:
+        assert not f.get("vencimiento_natural") and f["restante_antes_inyeccion"] > 0, f
+        assert "inyeccion_wall" in f and tr["hora_utc"] > _c12_iso(f["inyeccion_wall"]), (f, tr["hora_utc"])
+    else:
+        assert "inyeccion_wall" not in f, f
+    # (f) resultado
+    _c12_respuesta(x["r"], hid, idempotente=False)
+    assert tr["desenlace"] == "CONFIRMADO" and tr["persistencia"] == "ESCRITURA_CONFIRMADA", tr
+    assert tr["fuera_de_plazo"] is inyectado, tr
+    # (g) estado independiente: lista cerrada de deltas y oraculo VS-01
+    delta = {k: x["despues"][k] - x["antes"].get(k, 0) for k in x["despues"] if x["despues"][k] != x["antes"].get(k, 0)}
+    assert delta == _C12_DELTA, delta
+    ag = _c12_agregado(t["owner"], hid)
+    _c12_comprobar_oraculo(t, hid, ag, d["audit_request_id"])
+    # (g) replay del mismo estado: 200 idempotente, mismo contenido y delta CERO sin normalizar
+    antes = _c12_recuentos()
+    r2 = _post(t["cli"], GASTO, x["cuerpo"])
+    _c12_respuesta(r2, hid, idempotente=True)
+    assert _c12_recuentos() == antes
+    assert _c12_agregado(t["owner"], hid) == ag
+
+
+def test_c12_respuesta_posterior_al_deadline_devuelve_el_resultado_real(t):
+    """A1 c12: COMMIT exterior confirmado ANTES del deadline real (A = 8 s) y vencimiento inyectado despues; la
+    respuesta es el resultado real (200, CONFIRMADO, fuera_de_plazo True) y el replay no crea nada."""
+    _c12_precondiciones()
+    _c12_comprobar(t, _c12_ejecutar(t, inyectar=True), inyectado=True)
+
+
+def test_c12_control_c1_sin_vencimiento(t):
+    """C-1: el mismo montaje sin inyectar: 200, fuera_de_plazo False, un unico COMMIT exterior de escritura."""
+    _c12_precondiciones()
+    _c12_comprobar(t, _c12_ejecutar(t, inyectar=False), inyectado=False)
+
+
+def _c12_anidada(t, *, rollback_exterior: bool) -> dict:
+    """C-2: escritura REAL (etiqueta marcadora) dentro de un savepoint con RELEASE y despues COMMIT o rollback
+    EXTERIOR, sobre una conexion del proveedor (sin HTTP). El gancho legado actua de espia en el RELEASE."""
+    prov = aj.Proveedor()
+    eid = uuid.uuid4()
+    vistos, en_release = [], []
+    prov.antes_commit = lambda n, c: en_release.append((c.pgconn.transaction_status, len(vistos),
+                                                        len(prov.eventos_exteriores)))
+    prov.antes_commit_exterior = lambda n, c, info: vistos.append(
+        ("antes", c.execute("SELECT pg_current_xact_id_if_assigned()::text").fetchone()[0]))
+    prov.despues_commit_exterior = lambda n, c, info: vistos.append(("retorno", c.pgconn.transaction_status))
+    out = {"eid": eid, "vistos": vistos, "en_release": en_release, "prov": prov}
+    try:
+        with prov() as c:
+            c.autocommit = True
+            try:
+                with c.transaction():
+                    with c.transaction():
+                        c.execute("INSERT INTO gapto.etiquetas (id, owner_user_id, nombre) VALUES (%s, %s, %s)",
+                                  (str(eid), str(t["owner"]), f"c12-c2 {eid.hex[:8]}"))
+                    out["estado_tras_release"] = c.pgconn.transaction_status
+                    out["vistos_tras_release"] = len(vistos)
+                    out["top"] = c.execute("SELECT pg_current_xact_id_if_assigned()::text").fetchone()[0]
+                    if rollback_exterior:
+                        raise RuntimeError("rollback exterior deliberado (C-2b)")
+            except RuntimeError:
+                out["rollback"] = True
+    finally:
+        prov.limpiar()
+    with psycopg.connect(h.dsn()) as k:
+        out["existe"] = k.execute("SELECT count(*) FROM gapto.etiquetas WHERE id = %s", (str(eid),)).fetchone()[0]
+        out["estado_top"] = k.execute("SELECT pg_xact_status(%s::xid8)::text", (out["top"],)).fetchone()[0]
+    return out
+
+
+def test_c12_control_c2a_release_y_commit_exterior_real(t):
+    """C-2a: durante el RELEASE la transaccion sigue INTRANS y el gancho exterior NO se dispara; en el COMMIT exterior
+    real se dispara una sola vez (antes y retorno) y la escritura queda confirmada."""
+    x = _c12_anidada(t, rollback_exterior=False)
+    assert x["en_release"][0] == (_INTRANS, 0, 0), x["en_release"]          # gancho legado en el RELEASE
+    assert x["estado_tras_release"] == _INTRANS and x["vistos_tras_release"] == 0, x
+    assert x["top"] is not None and x["vistos"] == [("antes", x["top"]), ("retorno", _IDLE)], x["vistos"]
+    assert list(x["prov"].commits_exteriores.values()) == [1], x["prov"].commits_exteriores
+    assert x["existe"] == 1 and x["estado_top"] == "committed", x
+
+
+def test_c12_control_c2b_release_y_rollback_exterior(t):
+    """C-2b: RELEASE seguido de rollback EXTERIOR: el gancho exterior no se dispara nunca, la marcadora no existe y el
+    top queda abortado."""
+    x = _c12_anidada(t, rollback_exterior=True)
+    assert x.get("rollback") is True and x["estado_tras_release"] == _INTRANS and x["top"] is not None, x
+    assert x["vistos"] == [] and x["prov"].commits_exteriores == {}, x
+    assert not [ev for ev in x["prov"].eventos_exteriores if ev["evento"] == "RETORNO_COMMIT"], x
+    assert x["existe"] == 0 and x["estado_top"] == "aborted", x
+
+
+def test_c12_control_c3_fallo_al_pedir_el_commit_exterior(t):
+    """C-3: corte al pedir el COMMIT exterior (patron c03b): 503 RESULTADO_NO_CONFIRMADO, desenlace indeterminado,
+    sin gancho posterior ni inyeccion; el reenvio crea una sola vez (sin afirmar rollback probado)."""
+    cuerpo = h.intencion(t["cta"])
+    hid = cuerpo["intencion_id"]
+    posteriores = []
+    t["prov"].antes_commit_exterior = aj.corte
+    t["prov"].despues_commit_exterior = lambda n, c, info: posteriores.append(n)
+    try:
+        r = _post(t["cli"], GASTO, cuerpo)
+    finally:
+        t["prov"].limpiar()
+    assert r.status_code == 503 and _codigo(r) == "RESULTADO_NO_CONFIRMADO", r.text
     tr = aj.ultima(t["reg"], GASTO)
-    assert tr["fuera_de_plazo"] is True and tr["desenlace"] == "CONFIRMADO", tr
+    assert tr["persistencia"] == "COMMIT_INDETERMINADO" and tr["desenlace"] == "INDETERMINADO", tr
+    assert tr["fuera_de_plazo"] is False and posteriores == [], (tr, posteriores)
+    assert aj.hechos(t["owner"], hid) == 0
+    antes = _c12_recuentos()
+    r2 = _post(t["cli"], GASTO, cuerpo)
+    _c12_respuesta(r2, hid, idempotente=False)
+    despues = _c12_recuentos()
+    assert {k: despues[k] - antes.get(k, 0) for k in despues if despues[k] != antes.get(k, 0)} == _C12_DELTA
+    assert aj.hechos(t["owner"], hid) == 1
+
+
+def test_c12_control_limpieza_ante_salida_excepcional(t):
+    """(h): con una salida excepcional provocada dentro del caso, los ganchos exteriores quedan restaurados y una
+    peticion posterior en el mismo proveedor no se contamina (ni sonda ni inyeccion ni fuera de plazo)."""
+    with pytest.raises(AssertionError, match="salida excepcional provocada"):
+        _c12_ejecutar(t, inyectar=True, provocar=True)
+    assert t["prov"].antes_commit_exterior is None and t["prov"].despues_commit_exterior is None
+    assert pet.actual() is None and pet.PLAZO_CLASE_S["A"] == 8.0
+    cuerpo = h.intencion(t["cta"])
+    r = _post(t["cli"], GASTO, cuerpo)
+    _c12_respuesta(r, cuerpo["intencion_id"], idempotente=False)
+    assert aj.ultima(t["reg"], GASTO)["fuera_de_plazo"] is False
 
 
 # ================================================================== caso 13 (parte en suite): el plazo no es ErrorMotor
