@@ -85,6 +85,11 @@
 #   test_inventario_post_cerrado): las 23 rutas POST de contratos, servicios y terceros (contratos/rutas.py) se
 #   clasifican como ajenas a F05-06: atomicidad propia (savepoint de ejecutar_escritura; rechazo = estado identico,
 #   test_300..306). Ninguna otra ruta ni comando cambia; el barrido no cambia.
+# Version: 0.6.5 (F06 T5 · E5 op 8 minima, parte B; L-06-T5 v1.1, ficha FICHA_L06_T5_v1.1 (dictamen DICTAMEN_T5_E5_OP8_L06_v1.0, AJ-L06-T5-01..06; ADENDA_31); solo test_inventario_post_cerrado):
+#   las 3 rutas POST de la fianza (MIN v0.2.3 §6.1), NOMINALES, se clasifican como ajenas a F05-06: atomicidad
+#   propia (una transaccion de UnidadDeTrabajo; rechazo por ROLLBACK). Evidencia de rollback tardio: test_317
+#   test_rollback_tardio_cero_filas_y_cero_sellos (R, 5 puntos) y NAT-01 (D, alta del actor); D y V: ver la ficha.
+#   Ninguna otra ruta ni comando cambia; una ruta POST nueva sigue sin clasificar y falla.
 # ============================================================
 
 from __future__ import annotations
@@ -632,6 +637,10 @@ AJENAS_A_F05_06 = {
                     "/v1/clasificaciones-tercero/{clasificacion_id}/mover",
                     "/v1/clasificaciones-tercero/{clasificacion_id}/desactivar",
                     "/v1/clasificaciones-tercero/{clasificacion_id}/reactivar")},
+    # L-06-T5 v1.1: lista NOMINAL (sin prefijo ni patron)
+    "/v1/contratos/{contrato_id}/fianza": "F06 T5 E5 op 8 R: atomicidad propia (UdT; rollback tardio, test_317)",
+    "/v1/contratos/{contrato_id}/fianza/deposito": "F06 T5 E5 op 8 D: atomicidad propia (UdT; ROLLBACK; ficha L-06-T5)",
+    "/v1/contratos/{contrato_id}/fianza/recuperacion": "F06 T5 E5 op 8 V: atomicidad propia (UdT; ROLLBACK; ficha L-06-T5)",
 }
 
 

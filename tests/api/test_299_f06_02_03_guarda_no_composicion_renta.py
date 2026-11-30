@@ -24,6 +24,10 @@
 #        PREVISIONES (`insertar_prevision`) -> falla; (c) control: el codigo real pasa y test_230 sigue intacto.
 #   Negativo HTTP de esta garantia: ver test_300 (`renta`/`fianza` -> RENTA_NO_DISPONIBLE, 0 filas).
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, paso 4; escrito sin ejecutar contra base: no la necesita)
+# Version: 0.2.0 (F06 T5 · E5 op 8 minima; L-06-T5 fijacion por huella, ficha FICHA_L06_T5_HUELLA_v1.0 (dictamen DICTAMEN_T5_E5_OP8_L06_v1.3, AJ-L06V13-02/03)): los 3 modulos de la op 8
+#   (OP8_MODULOS, lista cerrada y nominal) NO son del bloque F06-02/03: componen OP-22 por mandato de MIN v0.2.3
+#   §5. Salen de raices_reales y del complemento textual SOLO mientras sus bytes sean los aprobados (guarda de
+#   identidad test_320_l06_huella_op8). Un modulo nuevo del paquete sigue en el bloque y en esta guarda.
 # ============================================================
 
 from __future__ import annotations
@@ -37,6 +41,8 @@ RAIZ = pathlib.Path(__file__).resolve().parents[2]
 BACKEND = RAIZ / "backend"
 APP = BACKEND / "app"
 PAQUETE = "app.contratos"
+#: L-06-T5 (huella): modulos de la op 8 minima, fuera del bloque F06-02/03; identidad fijada en test_320.
+OP8_MODULOS = frozenset({"app.contratos.fianza", "app.contratos.fianza_identidad", "app.contratos.dto_fianza"})
 
 #: Identidades cualificadas (modulo, funcion) de los escritores prohibidos (revalidacion del paso 1, §6; D-A-08/09).
 PROHIBIDOS: frozenset[tuple[str, str]] = frozenset({
@@ -85,7 +91,7 @@ def indice_real() -> dict[str, str]:
 
 
 def raices_reales(indice: dict[str, str]) -> list[str]:
-    return sorted(m for m in indice if m == PAQUETE or m.startswith(PAQUETE + "."))
+    return sorted(m for m in indice if (m == PAQUETE or m.startswith(PAQUETE + ".")) and m not in OP8_MODULOS)
 
 
 def _importaciones(fuente: str, indice: dict[str, str]) -> set[str]:
@@ -200,7 +206,7 @@ def test_el_bloque_no_escribe_regla_renta_id_ni_tablas_de_reglas_o_previsiones()
                   "INSERT INTO gapto.previsiones", "UPDATE gapto.previsiones", "UPDATE gapto.reglas_financieras",
                   "UPDATE gapto.regla_versiones", "INSERT INTO gapto.hecho", "hecho_entidades")
     for raiz, fuente in indice_real().items():
-        if raiz.startswith(PAQUETE):
+        if raiz.startswith(PAQUETE) and raiz not in OP8_MODULOS:  # op 8: identidad fijada en test_320
             for trozo in prohibidas:
                 assert trozo not in fuente, f"{raiz} contiene `{trozo}`"
 
@@ -262,3 +268,13 @@ def test_los_writers_no_importan_la_composicion_de_op22_ni_op21(modulo):
     fuente = indice_real()[modulo]
     for trozo in ("efectos_a_eliminar", "entidades_a_eliminar", "gapto:INVERSIONES"):
         assert trozo not in fuente
+
+
+# ---------------------------------------------------------------- L-06-T5 (huella): la excepcion es nominal
+def test_op8_un_modulo_nuevo_del_paquete_sigue_en_el_bloque():
+    """Un cuarto modulo de fianza (no en OP8_MODULOS) cae en el bloque F06-02/03 y su guarda original."""
+    indice = indice_real()
+    indice["app.contratos.fianza_extra"] = "from app.services.previsiones_service import impacto_correccion_ancla\n"
+    raices = raices_reales(indice)
+    assert "app.contratos.fianza_extra" in raices and not (set(raices) & OP8_MODULOS)
+    assert any("previsiones_service" in v for v in analizar(indice, raices))
