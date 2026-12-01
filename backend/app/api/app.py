@@ -296,6 +296,10 @@
 #     cuando la peticion tiene un COMMIT confirmado o indeterminado; los rechazos 4xx no cambian.
 #   - Proveedor por defecto: `connect_timeout = min(5, restante)`. CORS: X-Gapto-Intento-Id y X-Gapto-Intencion-Id.
 #   - `_escritura_edicion`: la segunda lectura (`estado`) se declara solo_lectura. Nada mas cambia en esa ruta.
+# Version: 0.41.0 (F06 T4 · MANT rol runtime, R-RB3-01; mandato 5a4e2388…, decision 77fa78d9…): `create_app` hace una
+#   comprobacion POSITIVA del rol en el arranque, en una transaccion de solo lectura de la propia UnidadDeTrabajo (unico
+#   cambio de rol del backend, guarda de test_212): current_user = rol runtime configurado, sin rolsuper ni
+#   rolbypassrls. Si no se cumple (o el rol falta), no arranca: `RolRuntimeInseguro`, sin DSN ni token en el mensaje.
 # ============================================================
 
 from __future__ import annotations
@@ -320,6 +324,7 @@ from app.api import lecturas_vs01 as lect
 from app.api.configuracion import (
     AVISO_IDENTIDAD,
     ConfiguracionApi,
+    RolRuntimeInseguro,
     cargar_desde_entorno,
     verificar_base_permitida,
 )
@@ -545,6 +550,25 @@ def _proveedor_por_defecto(dsn: str) -> Callable[[], object]:
     return _abrir
 
 
+def _verificar_rol_runtime(unidad: UnidadDeTrabajo, cfg: ConfiguracionApi) -> None:
+    """R-RB3-01: el motor nunca opera con el usuario del DSN ni con un rol privilegiado. Comprobacion POSITIVA en una
+    transaccion de solo lectura de la propia unidad (su cambio de rol local y la GUC de tenant del owner configurado)."""
+    esperado = cfg.rol_runtime
+    if not esperado or not esperado.strip():
+        raise RolRuntimeInseguro("Rol runtime ausente: el adaptador no arranca sin un rol runtime explicito.")
+    ctx = ContextoOperacion.de_usuario(cfg.owner_user_id, request_id=uuid.uuid4())
+    fila = unidad.ejecutar(ctx, lambda s: s.uno(
+        "SELECT current_user::text, r.rolsuper, r.rolbypassrls FROM pg_roles r WHERE r.rolname = current_user"),
+        nombre="arranque: verificacion del rol runtime", solo_lectura=True)
+    actual, superusuario, bypassrls = fila if fila is not None else (None, None, None)
+    if actual != esperado:
+        raise RolRuntimeInseguro(f"El rol efectivo ({actual}) no es el rol runtime configurado ({esperado}).")
+    if superusuario is not False:
+        raise RolRuntimeInseguro(f"El rol runtime ({actual}) es superusuario: el adaptador no arranca.")
+    if bypassrls is not False:
+        raise RolRuntimeInseguro(f"El rol runtime ({actual}) tiene BYPASSRLS: el adaptador no arranca.")
+
+
 def create_app(
     cfg: ConfiguracionApi | None = None,
     *,
@@ -562,6 +586,7 @@ def create_app(
     verificar_base_permitida(nombre, cfg)
 
     unidad = UnidadDeTrabajo(proveedor, rol_runtime=cfg.rol_runtime)
+    _verificar_rol_runtime(unidad, cfg)
     app = FastAPI(
         title="GaptoMobile 2027 — API de integracion F05-00-B",
         description=f"Pendiente de consolidacion F10. {AVISO_IDENTIDAD}.",

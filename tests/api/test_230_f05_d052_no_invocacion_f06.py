@@ -33,6 +33,8 @@
 #   de backend/app; no ve funciones SQL, triggers ni otros procesos.
 #   Sin base de datos: no exige GAPTO_TEST_DATABASE_URL.
 # Version: 0.1.0 (F05-D052 paso 7)
+# Version: 0.1.1 (F06 T4 · MANT rol runtime, R-RB3-01): la conexion simulada responde tambien a la comprobacion de
+#   rol que `create_app` hace al arrancar (rol runtime sin privilegios); el inventario de rutas no cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -198,10 +200,40 @@ def _app_real():
         def fetchone(self):
             return ("gapto2027_no_invocacion",)
 
+    class _Rol:
+        def fetchone(self):
+            return ("gapto_runtime", False, False)
+
     class _Conexion:
+        """Sin base: responde SOLO a lo que hace `create_app` al arrancar (la base y la comprobacion del rol del MANT
+        R-RB3-01, que se ejecuta entera por la UnidadDeTrabajo; aqui el rol simulado es el runtime sin privilegios)."""
+
+        autocommit = True
+
+        @contextlib.contextmanager
+        def transaction(self):
+            yield
+
+        def cursor(self):
+            return self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
         def execute(self, sql, *a, **k):
-            assert sql.strip() == "SELECT current_database()", sql
-            return _Resultado()
+            s = " ".join(str(sql).split())
+            if s == "SELECT current_database()":
+                return _Resultado()
+            if s.startswith("SET TRANSACTION READ ONLY") or s.startswith("SET LOCAL ROLE") or s.startswith("SELECT set_config("):
+                return self
+            assert s.startswith("SELECT current_user::text, r.rolsuper, r.rolbypassrls FROM pg_roles"), sql
+            return _Rol()
+
+        def fetchone(self):
+            return _Rol().fetchone()
 
     @contextlib.contextmanager
     def _proveedor():
