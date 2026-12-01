@@ -11,6 +11,7 @@
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D4: el aviso CONFIRMADA pasa a una píldora clara (`surfacePrimary` con texto `textPrimary` en los dos temas) con el ✓ dentro, sin caja ni «Cerrar»; tocarla llama al mismo `cola.cerrar(k)`, con la etiqueta accesible «<texto del aviso>. Cerrar aviso». El cierre automático a los 4000 ms, la máquina de estados, RECHAZADA (caja, `alert`, «Cerrar»), NO_ENVIADA, EN_PLAZO y las preguntas no cambian.
 // Versión: 0.7.0 (F06 T5 · E5 op 8 mínima, parte B, B7; decisión C-6): `colaFianzaDe(cliente, fianza)` da la instancia de la PARTICIÓN DE FIANZAS de COLA-AR (`CONFIG_FIANZA`: almacén `gapto.cola_ar.fianza.v1:<identidad>`, BLOQUEADA durable, almacén ilegible bloqueante y clasificación de §3.6 C), con la MISMA identidad servida que la cola histórica y su propio ejecutor `ejecutorFianzaDe` (rutas FIANZA_R / FIANZA_D / FIANZA_V; recurso = el contrato). La cola histórica, `ejecutorDe` y `AvisosCola` no cambian: los avisos de la fianza se pintan en su ficha.
+// Versión: 0.7.1 (F06 T5 · op 8, H-MAP-01; PROPUESTA_HMAP01 v0.1, pendiente de mandato N1): UNA sola autoridad de escritura sobre la partición de fianzas por proceso (`fianzaApp`). Si se pide con otro cliente de fianza, la anterior se RETIRA (se quita su oyente de AppState, deja de enviar y de escribir) y la nueva adopta el almacén solo cuando la anterior ha terminado de escribir. `retirarColaFianza()` (pruebas) retira la vigente. La cola histórica no cambia.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -140,19 +141,35 @@ export function ejecutorFianzaDe(cliente: ClienteApi, fianza: ClienteFianza, bas
   };
 }
 
-const colasFianza = new WeakMap<ClienteFianza, ColaAccionRapida>();
+/** H-MAP-01: la ÚNICA autoridad de escritura sobre `gapto.cola_ar.fianza.v1:<identidad>` en el proceso. */
+let fianzaApp: { fianza: ClienteFianza; cola: ColaAccionRapida; baja: () => void } | null = null;
 
-/** La partición de fianzas de COLA-AR para un cliente de fianza (una sola; la app tiene uno). */
+/**
+ * La partición de fianzas de COLA-AR (una sola instancia viva por proceso). Con el mismo cliente de fianza, la misma
+ * instancia. Con otro, la anterior se retira (sin oyente de AppState, sin envíos ni escrituras nuevas) y la nueva solo
+ * lee el almacén cuando la anterior ha terminado de escribir: nunca hay dos escritoras sobre la misma clave.
+ */
 export function colaFianzaDe(cliente: ClienteApi, fianza: ClienteFianza): ColaAccionRapida {
-  let cola = colasFianza.get(fianza);
-  if (!cola) {
-    const nueva = new ColaAccionRapida(ejecutorFianzaDe(cliente, fianza), almacenApp, temporizadoresApp, CONFIG_FIANZA);
-    cola = nueva;
-    colasFianza.set(fianza, nueva);
-    AppState.addEventListener?.('change', (e) => manejarEstadoApp(nueva, e));
-    void nueva.restaurar();
+  if (fianzaApp && fianzaApp.fianza === fianza) return fianzaApp.cola;
+  const anterior = fianzaApp;
+  const nueva = new ColaAccionRapida(ejecutorFianzaDe(cliente, fianza), almacenApp, temporizadoresApp, CONFIG_FIANZA);
+  if (anterior) {
+    anterior.baja();
+    nueva.esperarAntes(anterior.cola.retirar());
   }
-  return cola;
+  const sub = AppState.addEventListener?.('change', (e) => manejarEstadoApp(nueva, e));
+  fianzaApp = { fianza, cola: nueva, baja: () => sub?.remove() };
+  void nueva.restaurar();
+  return nueva;
+}
+
+/** Solo pruebas: retira la autoridad vigente de la partición de fianzas (oyente incluido) y espera sus escrituras. */
+export async function retirarColaFianza(): Promise<void> {
+  const a = fianzaApp;
+  fianzaApp = null;
+  if (!a) return;
+  a.baja();
+  await a.cola.retirar();
 }
 
 /** Re-render con cada cambio de la cola. */

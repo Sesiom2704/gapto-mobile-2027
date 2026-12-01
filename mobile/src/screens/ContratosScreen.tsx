@@ -7,6 +7,7 @@
 // Versión: 0.1.1 (Bloque 3, paso 9): los chips de «Copiar al contrato nuevo» (C1) van en columna a todo el ancho para que el texto largo parta (desborde horizontal en las capturas).
 // Versión: 0.1.2 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.2.0 (F06 T5 · E5 op 8 mínima, parte B, B7; CONTRATO_E5_OP8_MIN v0.2.3 §7): fila «Fianza ›» en el detalle (A2, prop opcional `onFianza`) y paso `FIANZA` del flujo con `FianzaScreen` (cliente de la fianza inyectable, `colaFianzaDe` para la partición de fianzas de COLA-AR y aviso de pruebas en desarrollo). La fila «Renta y fianza» y el resto del detalle no cambian.
+// Versión: 0.2.1 (F06 T5 · op 8, H-MAP-01; PROPUESTA_HMAP01 v0.1, pendiente de mandato N1): el cliente de la fianza por defecto es UNO por proceso (`clienteFianzaApp`), no uno por montaje de `ContratosFlujo`; así `colaFianzaDe` devuelve siempre la misma instancia de la partición de fianzas. El cliente inyectado (pruebas) no cambia.
 // ============================================================
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -375,6 +376,10 @@ type Destino =
   | { t: 'TERCERO'; id: string; volver: Destino }
   | { t: 'FIANZA'; ct: ContratoDetalle };
 
+/** H-MAP-01: el cliente de la fianza de la app es UNO por proceso; un montaje nuevo del flujo no crea otra partición viva. */
+let fianzaPorDefecto: ClienteFianza | null = null;
+const clienteFianzaApp = (): ClienteFianza => (fianzaPorDefecto ??= crearClienteFianza(configApi));
+
 /** Contratos de una propiedad: lista → detalle → asistente / sucesor → servicios → ficha de tercero. Sin librería de navegación. */
 export function ContratosFlujo(p: {
   cliente: ClienteApi;
@@ -391,7 +396,7 @@ export function ContratosFlujo(p: {
   clienteFianza?: ClienteFianza;
 }) {
   const [destino, setDestino] = useState<Destino>({ t: 'LISTA' });
-  const fianza = useMemo(() => p.clienteFianza ?? crearClienteFianza(configApi), [p.clienteFianza]);
+  const fianza = useMemo(() => p.clienteFianza ?? clienteFianzaApp(), [p.clienteFianza]);
   const [refresco, setRefresco] = useState(0);
   const inmersivo = destino.t === 'ALTA' || destino.t === 'SUCESOR';
   useEffect(() => { p.onInmersiva?.(inmersivo); }, [inmersivo]);

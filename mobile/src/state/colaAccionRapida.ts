@@ -11,6 +11,7 @@
 // Versión: 0.6.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato): ruta `PAGO_CUOTA` (W-HIP-02). Se reconcilia SOLO por identidad: el reenvío con la misma intención y el mismo payload confirma con el 2xx propio (`idempotente: true`); un rechazo (`CUOTA_NO_PENDIENTE`, `VERSION_DESFASADA`…) es RECHAZADA con su texto aunque la cuota conste pagada por otra intención; nunca se lee la previsión para confirmar (AJ-DC710-03).
 // Versión: 0.7.0 (F06 T5 · E5 op 8 mínima, parte B, B7; CONTRATO_E5_OP8_MIN v0.2.3 §3.6 y decisión C-6; precisiones PE-V023-01..03 del dictamen v023): extensión NOMINAL para las rutas `FIANZA_R`, `FIANZA_D` y `FIANZA_V`, SOLO en una instancia configurada con `CONFIG_FIANZA` (partición propia `gapto.cola_ar.fianza.v1:<identidad>`, clave de fila `<ruta>:<contrato_id>`). En esa partición: (A) estado `BLOQUEADA` durable (se guarda y se restaura con su identidad; `lanzar()` no admite otra intención en la fila; `cerrar()` y `descartar()` no la quitan; solo sale por una respuesta concluyente a un reenvío de la MISMA intención); (B) almacén ilegible bloqueante: un error de lectura, un JSON inválido o un JSON válido con estructura inválida (no es lista, estado desconocido, campos esenciales ausentes o claves de fila duplicadas) no se adopta, no se sobrescribe y no deja enviar nada (`ilegible()`); (C) clasificación de las respuestas: 2xx → CONFIRMADA; rechazo tipado con UN solo envío acreditado (`envios = 1` y sin duda: sin reinicio, restauración ni fallo de persistencia de por medio) → RECHAZADA; tras un resultado desconocido, solo los concluyentes (FIANZA_YA_EXISTE, DEPOSITO_YA_EXISTE, DEPOSITO_LIQUIDADO, RECUPERACION_SUPERA_DEPOSITO, IMPORTE_NO_VALIDO, ENTRADA_INVALIDA) → RECHAZADA y cualquier otro tipado → BLOQUEADA (M-14); FIANZA_INCONSISTENTE e IDENTIDAD_REUTILIZADA_CON_OTRA_INTENCION → BLOQUEADA siempre; sin código tipado → RESULTADO_DESCONOCIDO. PE-V023-01: la persistencia se ESPERA antes de CADA POST, también en los reenvíos de la reconciliación y de «Reintentar» sobre una BLOQUEADA (si falla, ese POST no sale y la intención se conserva en su estado; una ya enviada nunca vuelve a ser descartable) y las escrituras del almacén se serializan (una antigua no pisa una más nueva). La instancia histórica (sin configuración, `gapto.cola_ar.v2`) y sus rutas no cambian; el tratamiento de JSON ilegible de la partición histórica tampoco (riesgo existente fuera de alcance, R-CON-07).
 // Versión: 0.3.0 (pre-S2, dictamen de la consulta 8 v1.1, AJ-F0507G8-13, BLOQUEANTE; cumplimiento de §70.A.4): corrige la carrera reproducida por la revisora (vence el plazo en primer plano → `enviar()` espera la identidad → la app pasa a segundo plano → la identidad llega → se enviaba igual). Ahora se cuentan las ausencias (`alSegundoPlano`, también «inactive» de iOS en el adaptador) y, tras CADA espera (identidad, guardado de PENDIENTE_DE_ENVIO, guardado de ENVIADA) y justo ANTES del POST, se recomprueban primer plano, que no haya habido ausencia desde que empezó el envío, la vigencia de la intención y la identidad. Si hubo ausencia antes de enviar, la intención se conserva y queda como pregunta «Enviar / Descartar» al volver; nunca se envía en segundo plano. La reconciliación hace lo mismo antes de cada reenvío y, si hubo ausencia, espera a volver a primer plano.
+// Versión: 0.7.1 (F06 T5 · op 8, H-MAP-01; PROPUESTA_HMAP01 v0.1, pendiente de mandato N1): `retirar()` deja la instancia sin autoridad sobre su partición (no envía, no reconcilia, no adopta y no encola escrituras; las ya encoladas terminan y la promesa se resuelve con la cadena vacía) y `esperarAntes(p)` hace que la adopción del almacén de la partición bloqueante espere a `p`. Sin retirar, nada cambia.
 // ============================================================
 
 import type { Respuesta } from '../api/cliente';
@@ -197,6 +198,8 @@ export class ColaAccionRapida {
   private ilegibleDe: string | null = null;
   /** PE-V023-01: cadena de escrituras del almacén de la partición de fianzas (una antigua no pisa una más nueva). */
   private cadena: Promise<unknown> = Promise.resolve();
+  /** H-MAP-01: la instancia ya no es la autoridad de su partición (otra la sustituyó): no envía ni escribe nada nuevo. */
+  private retirada = false;
 
   constructor(
     private ejecutor: EjecutorCola,
@@ -242,6 +245,7 @@ export class ColaAccionRapida {
   // ---------------------------------------------------------------- swipe
   /** Al soltar: nace la intención en EN_PLAZO. Un segundo gesto sobre la misma clave viva no crea otra. */
   lanzar(n: NuevaIntencion): boolean {
+    if (this.retirada) return false; // H-MAP-01
     if (this.bloqueante && this.ilegibleDe !== null) return false; // C-6 B: almacén ilegible
     const previa = this.lista.get(n.clave);
     if (previa && ACTIVOS.includes(previa.estado)) return false;
@@ -321,6 +325,7 @@ export class ColaAccionRapida {
   }
 
   alPrimerPlano(): void {
+    if (this.retirada) return; // H-MAP-01: una instancia retirada no reanuda ni reescribe el almacén
     this.primerPlano = true;
     for (const i of this.lista.values()) this.reanudar(i);
     this.cambio();
@@ -330,6 +335,25 @@ export class ColaAccionRapida {
   /** Al abrir la app: con la identidad servida se cargan SOLO sus intenciones. Devuelve si se conoce la identidad. */
   async restaurar(): Promise<boolean> {
     return this.revisarIdentidad();
+  }
+
+  /**
+   * H-MAP-01: la instancia deja de ser la autoridad de escritura de su partición. Cancela plazos y reconciliaciones, no
+   * envía, no adopta y no encola escrituras nuevas; las ya encoladas terminan y la promesa se resuelve con la cadena
+   * vacía. Lo guardado no se toca: la sucesora lo restaura y reconcilia con la MISMA intención.
+   */
+  retirar(): Promise<void> {
+    this.retirada = true;
+    for (const c of [...this.plazos.keys()]) this.cancelarPlazo(c);
+    for (const c of [...this.reconciliaciones.keys()]) this.cancelarReconciliacion(c);
+    this.oyentes.clear();
+    this.alConfirmar.clear();
+    return this.cadena.then(() => undefined);
+  }
+
+  /** H-MAP-01: la adopción del almacén (partición bloqueante) espera a `p` (la retirada de la autoridad anterior). */
+  esperarAntes(p: Promise<unknown>): void {
+    this.cadena = this.cadena.then(() => p).catch(() => undefined);
   }
 
   /** Identidad actual (pruebas y diagnóstico). */
@@ -347,6 +371,7 @@ export class ColaAccionRapida {
 
   /** Lee la identidad servida y, si es otra que la de la memoria, cambia de cola. */
   private async revisarIdentidad(): Promise<boolean> {
+    if (this.retirada) return false;
     const id = await this.leerIdentidad();
     if (!id) return this.identidad !== null;
     if (this.identidad === null) return this.adoptar(id);
@@ -360,6 +385,8 @@ export class ColaAccionRapida {
    * siguiente lectura de identidad. Devuelve si la identidad quedó adoptada.
    */
   private async adoptar(id: string): Promise<boolean> {
+    if (this.bloqueante) await this.cadena; // H-MAP-01: nunca leer mientras la autoridad anterior aún escribe
+    if (this.retirada) return false;
     let texto: string | null = null;
     try {
       texto = await this.almacen.leer(this.claveAlmacen(id));
@@ -512,7 +539,7 @@ export class ColaAccionRapida {
    * intención dejó de ser la vigente o cambió la identidad.
    */
   private ausente(i: IntencionCola, ausencias0: number, id?: string): boolean {
-    return !this.primerPlano || this.ausencias !== ausencias0 || this.lista.get(i.clave) !== i
+    return this.retirada || !this.primerPlano || this.ausencias !== ausencias0 || this.lista.get(i.clave) !== i
       || (id !== undefined && this.identidad !== id);
   }
 
@@ -734,6 +761,7 @@ export class ColaAccionRapida {
 
   /** Guarda las intenciones vivas con la identidad actual; false si no hay identidad o la escritura falla. */
   private async persistir(): Promise<boolean> {
+    if (this.retirada) return false; // H-MAP-01: una retirada no encola escrituras (las ya encoladas terminan)
     if (this.bloqueante) {
       // PE-V023-01: en serie; cada escritura toma el estado de SU turno, así que la última es la más nueva.
       const turno = this.cadena.then(() => this.escribirAhora());
