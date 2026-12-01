@@ -15,9 +15,14 @@
 #     `despues_commit_exterior(n, conexion, info)` solo para la transaccion EXTERIOR real de psycopg
 #     (`_outer_transaction` verdadero y sin savepoint, evaluado tras entrar); `commits_exteriores` por apertura y
 #     `eventos_exteriores` con la peticion. Un RELEASE SAVEPOINT no los dispara. El gancho legado no cambia.
+#   - Gancho `antes_sentencia(n, conexion, sql)` (A1 test_204, aditivo): se invoca INMEDIATAMENTE antes de emitir cada
+#     sentencia de un cursor de esa apertura (cursor_factory propio, instalado solo si el gancho esta definido al
+#     abrir). Sirve para marcar el inicio real de una adquisicion bloqueante (p. ej. la raiz OP22 de P2).
 # Version: 0.1.0 (F06 T4 · AJ-05 ampliado + R-C7-07, mandato b4ff6b70… y adenda 01 24113472…)
 # Version: 0.2.0 (F06 T4 · A1 c12, mandato 52ebc57b…; contrato cebb0a9e… §11; resolucion ORQ 5a2abcba…: diff solo
 #   aditivo, `registro` y la API publica intocables)
+# Version: 0.3.0 (F06 T4 · A1 test_204[gasto], mandato f762c6d1…; contrato e13bf7a6… §12): gancho `antes_sentencia`
+#   (solo aditivo; c12, legado y `registro` intactos)
 # ============================================================
 from __future__ import annotations
 
@@ -120,10 +125,13 @@ class Proveedor:
         self.despues_commit_exterior: Callable[[int, Any, dict], None] | None = None
         self.commits_exteriores: dict[int, int] = {}
         self.eventos_exteriores: list[dict] = []
+        # A1 test_204 (aditivo): gancho inmediatamente anterior a cada sentencia de un cursor de la apertura
+        self.antes_sentencia: Callable[[int, Any, str], None] | None = None
 
     def limpiar(self) -> None:
         self.al_abrir = self.antes_commit = self.despues_commit = None
         self.antes_commit_exterior = self.despues_commit_exterior = None
+        self.antes_sentencia = None
 
     @contextlib.contextmanager
     def __call__(self):
@@ -133,7 +141,23 @@ class Proveedor:
             self.al_abrir(n)
         estado = pet.actual()
         with psycopg.connect(h.dsn(), connect_timeout=estado.connect_timeout_s() if estado else 5) as c:
+            if self.antes_sentencia is not None:   # A1 test_204: cursor con gancho solo si hay gancho al abrir
+                c.cursor_factory = type("_CursorConGancho", (_CursorConGancho,), {"_gancho_prov": self, "_gancho_n": n})
             yield ConexionEspia(c, self, n)
+
+
+class _CursorConGancho(psycopg.Cursor):
+    """A1 test_204 (aditivo): cursor de psycopg que llama a `Proveedor.antes_sentencia(n, conexion, sql)` justo antes
+    de emitir la sentencia. Si el gancho ya no esta (limpiar), se comporta como un cursor normal."""
+
+    _gancho_prov: "Proveedor | None" = None
+    _gancho_n: int = 0
+
+    def execute(self, query, params=None, **kw):
+        p = self._gancho_prov
+        if p is not None and p.antes_sentencia is not None:
+            p.antes_sentencia(self._gancho_n, self.connection, query if isinstance(query, str) else str(query))
+        return super().execute(query, params, **kw)
 
 
 def cliente(owner: uuid.UUID, *, proveedor: Proveedor | None = None, registro=None, reloj: str = RELOJ):
