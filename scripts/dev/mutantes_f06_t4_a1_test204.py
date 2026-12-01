@@ -11,6 +11,14 @@
 #        python -u scripts/dev/mutantes_f06_t4_a1_test204.py [--solo ID,ID] [--salida fichero] [--salidas-dir dir]
 #   No ejecutar en paralelo con otro arnes ni con la suite sobre el mismo arbol o cluster.
 # Version: 0.1.0 (F06 T4 · A1 test_204[gasto], mandato f762c6d1…)
+# Version: 0.2.1 (F06 T4 · A1 subsanacion): M-T204-05 desactiva TODA la comprobacion del componente de prevision en el
+#   replay; en 0.2.0 solo quitaba prevision_id y quedo VIVO (la comprobacion del estado de la prevision seguia dando 409;
+#   tirada conservada).
+# Version: 0.2.0 (F06 T4 · A1 subsanacion, mandato 1c1706ae…, dictamen 724109ac…): M-T204-02 con el literal de su
+#   contrato (resultado AJENO: otra identidad); la variante anterior pasa a M-T204-02b; M-T204-05 = aceptacion
+#   indebida de un compuesto con VINCULO INCOMPATIBLE (AJ-A1C-05), la anterior pasa a M-T204-05b (escritura en
+#   replay); M-T204-07 adquisicion medida como deteccion (AJ-A1C-02); M-T204-06 y 07 etiquetados [INSTRUMENTAL]
+#   (AJ-A1C-07); journal durable y conservado si la restauracion no se verifica (AJ-A1C-06).
 # ============================================================
 
 from __future__ import annotations
@@ -36,6 +44,8 @@ CA = T + "test_replay_concurrente_gasto_control_a_503_generico_no_es_rama_ii"
 CB = T + "test_replay_concurrente_gasto_control_b_payload_distinto_409_sin_efectos"
 CC = T + "test_replay_concurrente_gasto_control_c_comparador_t3_detecta_update_o_auditoria"
 CD = T + "test_replay_concurrente_gasto_control_d_sonda_ausente_o_sin_solape_es_fallo_de_montaje"
+CE = T + "test_replay_concurrente_gasto_control_e_deteccion_temprana_adquisicion_tardia"
+CF = T + "test_replay_concurrente_gasto_control_f_vinculo_incompatible_409_sin_cambio"
 NO_REPRESENTABLE = {
     "M-T204-03": "parcialidad del perdedor: la raiz OP22 es el PRIMER recurso de la transaccion del gasto "
                  "(ejecucion_gasto_pagado v0.11.0 L219), asi que P2 no escribe nada antes de la contencion y su "
@@ -51,14 +61,25 @@ MUTANTES = [
      [(CMP, "            if repo_hechos.leer_estado(sesion, raiz) is not None:" + NL,
        "            if False:" + NL)],
      [GI], '_g_respuesta(obs["r2"], hid, idempotente=True)'),
-    ("M-T204-02", "resultado ajeno en el replay: _resultado_existente devuelve idempotente False",
+    ("M-T204-02", "resultado AJENO en el replay: _resultado_existente devuelve otra identidad de hecho",
+     [(CMP, "            hecho_id=raiz," + NL + "            hecho_row_version=leer(\"hechos_financieros\", raiz)",
+       "            hecho_id=uuid.uuid4()," + NL + "            hecho_row_version=leer(\"hechos_financieros\", raiz)")],
+     [GI], '_g_respuesta(obs["r2"], hid, idempotente=True)'),
+    ("M-T204-02b", "resultado falso en el replay: _resultado_existente devuelve idempotente False",
      [(CMP, "            idempotente=True," + NL, "            idempotente=False," + NL)],
      [GI], '_g_respuesta(obs["r2"], hid, idempotente=True)'),
     ("M-T204-04", "clasificacion erronea: el 55P03 del lock_timeout propio deja de ser plazo",
      [(UT, '    if sqlstate == "55P03" and peticion.lock_timeout_ms() > 0:' + NL,
        '    if False and sqlstate == "55P03":' + NL)],
      [GII], "assert _g_es_rama_ii("),
-    ("M-T204-05", "el replay escribe sin duplicar el hecho (auditoria adicional): compuesto alterado en el replay",
+    ("M-T204-05", "aceptacion indebida de un compuesto con VINCULO INCOMPATIBLE: el replay no comprueba el componente "
+                  "de prevision (ni el vinculo ni su prevision)",
+     [(CMP, "        if d.prevision is not None:" + NL + "            p = d.prevision" + NL
+            + "            comprobaciones.append(" + NL,
+       "        if False:  # M-T204-05" + NL + "            p = d.prevision" + NL
+       + "            comprobaciones.append(" + NL)],
+     [CF], 'assert r.status_code == 409 and _cod(r) == "IDENTIDAD_REUTILIZADA_CON_OTRA_INTENCION", r.text'),
+    ("M-T204-05b", "el replay escribe sin duplicar el hecho (auditoria adicional): compuesto alterado en el replay",
      [(CMP, "                if self._agregado_coincide(sesion, datos):" + NL
             + "                    return self._resultado_existente(sesion, datos)" + NL,
        "                if self._agregado_coincide(sesion, datos):" + NL
@@ -67,10 +88,14 @@ MUTANTES = [
        + NL + '                        datos_antes_json="{}", datos_despues_json="{}", motivo="M-T204-05")' + NL
        + "                    return self._resultado_existente(sesion, datos)" + NL)],
      [GI], 'assert _g_delta(obs["t0"], _g_recuentos()) == _G_DELTA_T2'),
-    ("M-T204-06", "se falsea el discriminante de solape: la sonda devuelve solapado sin espera real",
+    ("M-T204-06", "[INSTRUMENTAL] se falsea el discriminante de solape: la sonda devuelve solapado sin espera real",
      [(T204F, '    p1, p2 = obs.get("pid1"), obs.get("pid2")' + NL,
        '    return True  # M-T204-06' + NL + '    p1, p2 = obs.get("pid1"), obs.get("pid2")' + NL)],
      [GI], "control independiente del bloqueo"),
+    ("M-T204-07", "[INSTRUMENTAL] la adquisicion de P2 se mide como deteccion (t_acreditada en vez del retorno)",
+     [(T204F, '        adquisicion = ret["t"] - obs["t_emision_p2"]' + NL,
+       '        adquisicion = obs["t_acreditada"] - obs["t_emision_p2"]' + NL)],
+     [CE], 'match="NO EJERCITADO: adquisicion de la raiz de P2"'),
 ]
 
 ULTIMA = {"salida": ""}
@@ -133,7 +158,7 @@ def main() -> None:
     dir_salidas = (pathlib.Path(sys.argv[sys.argv.index("--salidas-dir") + 1])
                    if "--salidas-dir" in sys.argv else None)
     elegidos = [mu for mu in MUTANTES if solo is None or mu[0] in solo]
-    preflight = sorted({t for mu in elegidos for t in mu[3]} | {CA, CB, CC, CD})
+    preflight = sorted({t for mu in elegidos for t in mu[3]} | {CA, CB, CC, CD, CE, CF})
     if correr(preflight) != 0:
         sys.exit("PREFLIGHT ROJO: no se muta nada.\n" + ULTIMA["salida"][-3000:])
     anotar(salida, f"PREFLIGHT VERDE ({len(preflight)} nodos)")
@@ -158,9 +183,13 @@ def main() -> None:
             veredictos.append(v)
             anotar(salida, " | ".join(v))
             continue
-        JOURNAL.write_text(json.dumps({"mutante": mid, "ficheros": [
-            {"fichero": f, "original_hex": originales[f].hex(), "sha256": sha(originales[f])} for f in ficheros
-        ]}), encoding="utf-8")
+        # AJ-A1C-06: journal DURABLE (fsync del fichero) ANTES de mutar nada
+        with open(JOURNAL, "w", encoding="utf-8") as fj:
+            fj.write(json.dumps({"mutante": mid, "ficheros": [
+                {"fichero": f, "original_hex": originales[f].hex(), "sha256": sha(originales[f])} for f in ficheros
+            ]}))
+            fj.flush()
+            os.fsync(fj.fileno())
         resultado = "NO_CLASIFICABLE"
         try:
             for f in ficheros:
@@ -179,7 +208,11 @@ def main() -> None:
             for f in ficheros:
                 (RAIZ / f).write_bytes(originales[f])
                 ok = ok and sha((RAIZ / f).read_bytes()) == sha(originales[f])
-            JOURNAL.unlink(missing_ok=True)
+            if ok:
+                JOURNAL.unlink(missing_ok=True)
+        if not ok:   # AJ-A1C-06: se CONSERVA el journal y se aborta sin reutilizar el arbol contaminado
+            anotar(salida, f"{mid} | RESTAURACION_NO_VERIFICADA | journal conservado | ABORTO")
+            sys.exit(f"RESTAURACION NO VERIFICADA en {mid}: journal conservado en {JOURNAL}; no se reutiliza el arbol")
         v = (mid, resultado if ok else "NO_CLASIFICABLE", ",".join(t.split("::", 1)[-1] for t in tests), desc)
         veredictos.append(v)
         anotar(salida, " | ".join(v))

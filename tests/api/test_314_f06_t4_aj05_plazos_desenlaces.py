@@ -15,6 +15,10 @@
 #   de la transaccion, confirmacion independiente (pg_xact_status) y vencimiento inyectado tras el COMMIT
 #   acreditado; controles C-1, C-2a, C-2b, C-3 y de limpieza ante salida excepcional; oraculo VS-01 cerrado
 #   (ORACULO_VS01_C12_v1.0) y replay con delta cero. Sustituye al c12 de 1,5 s (blob 6332fb0b…, L418-426).
+# Version: 0.3.0 (F06 T4 · A1 subsanacion del cierre, mandato 1c1706ae…, dictamen 724109ac…): AJ-A1C-01 control
+#   preabierto con limite ACUMULADO efectivo por operacion (temporizador de cancelacion sobre el deadline absoluto),
+#   restante positivo tras el control tambien en C-1 y discriminante determinista de agotamiento; AJ-A1C-03 huella de
+#   estado completa en los replays, oraculo C-3 completo con replay idempotente y nulos de anulacion.
 # ============================================================
 from __future__ import annotations
 
@@ -474,7 +478,8 @@ def _c12_comprobar_oraculo(t, hid: str, ag: dict, audit_req: str) -> None:
     assert (hf["id"], hf["owner_user_id"], hf["fecha_hecho"], hf["concepto"], hf["importe_total"], hf["moneda"],
             hf["estado_localizacion"], hf["estado"], hf["presupuestable"], hf["row_version"]) == (
         hid, str(t["owner"]), "2026-09-24", "Café", 3.5, "EUR", "DESCONOCIDA", "ACTIVO", True, 4), hf
-    assert all(hf[k] is None for k in ("anulado_at", "localidad_id", "notas", "numero_participantes_total")), hf
+    assert all(hf[k] is None for k in ("anulado_at", "motivo_anulacion", "localidad_id", "notas",
+                                       "numero_participantes_total")), hf
     assert (ef["hecho_id"], ef["tipo_efecto"], ef["importe_delta"], ef["categoria_id"], ef["estado_atribucion"],
             ef["descripcion"], ef["causa_valor_activo"]) == (hid, "GASTO", 3.5, None, "COMPLETA", None, None), ef
     assert (at["efecto_id"], at["actor_id"], at["importe_atribuido"], at["porcentaje_aplicado"],
@@ -482,7 +487,7 @@ def _c12_comprobar_oraculo(t, hid: str, ag: dict, audit_req: str) -> None:
     assert (mv["cuenta_id"], mv["fecha_movimiento"], mv["importe"], mv["descripcion"], mv["clase_movimiento"],
             mv["estado"], mv["reversion_de_movimiento_id"], mv["row_version"]) == (
         str(t["cta"]), "2026-09-24", -3.5, "Café", "OPERACION", "ACTIVO", None, 2), mv
-    assert mv["confirmado_at"] is not None and mv["anulado_at"] is None, mv
+    assert mv["confirmado_at"] is not None and mv["anulado_at"] is None and mv["motivo_anulacion"] is None, mv
     assert (hm["hecho_id"], hm["movimiento_tesoreria_id"], hm["importe_asignado"]) == (hid, mv["id"], -3.5), hm
     assert (ap["hecho_id"], ap["actor_id"], ap["importe"], ap["porcentaje_aplicado"], ap["criterio_aportacion"],
             ap["medio_pago_codigo"], ap["hecho_movimiento_tesoreria_id"]) == (
@@ -547,9 +552,61 @@ def _c12_sonda_dentro(obs: dict, hid: str):
     return gancho
 
 
+_C12_RESERVA_RUTA_S = 0.5         # el limite instrumental acaba 0,5 s antes del deadline de la peticion
+_C12_MIN_OP_S = 0.05               # por debajo de este restante no se emite ninguna operacion de control
+
+
+def _c12_op(k, limite: float, reg: dict, etapa: str, sql: str, params: tuple = ()):
+    """AJ-A1C-01: una operacion de la conexion de CONTROL bajo el limite ACUMULADO efectivo. El restante se recalcula
+    con el deadline monotonico absoluto `limite` ANTES de la operacion y un temporizador cancela la sentencia si lo
+    agota (no se concede a cada sentencia el restante inicial). Agotado = NO EJERCITADO (fallo de montaje)."""
+    restante = limite - time.monotonic()
+    reg.setdefault("presupuesto_control", []).append((etapa, round(restante, 4)))
+    if restante <= _C12_MIN_OP_S:
+        raise AssertionError(f"NO EJERCITADO: presupuesto instrumental agotado antes de {etapa} ({restante:.3f} s)")
+    temporizador = threading.Timer(restante, k.cancel)
+    temporizador.start()
+    t0 = time.monotonic()
+    try:
+        cur = k.execute(sql, params)
+        fila = cur.fetchone() if cur.description else None
+    except psycopg.errors.QueryCanceled as exc:
+        raise AssertionError(f"NO EJERCITADO: {etapa} cancelada al agotar el presupuesto acumulado "
+                             f"({restante:.3f} s)") from exc
+    finally:
+        temporizador.cancel()
+    reg.setdefault("comandos", []).append((etapa, round((time.monotonic() - t0) * 1000, 3)))
+    return fila
+
+
+def _c12_huella() -> dict:
+    """AJ-A1C-03: huella de ESTADO (filas completas, orden estable) de todas las tablas gapto de la base aislada."""
+    with psycopg.connect(h.dsn()) as c:
+        tablas = [r[0] for r in c.execute("SELECT tablename FROM pg_tables WHERE schemaname='gapto' ORDER BY 1")]
+        return {tb: sorted(r[0] for r in c.execute(f"SELECT row_to_json(z)::text FROM gapto.{tb} z").fetchall())
+                for tb in tablas}
+
+
+def _c12_huella_diff(a: dict, b: dict, maximo: int = 3) -> dict:
+    """Detalle de diferencias entre dos huellas (filas nuevas y desaparecidas por tabla), sin normalizar nada."""
+    out = {}
+    for tb in sorted(set(a) | set(b)):
+        sa, sb = set(a.get(tb, [])), set(b.get(tb, []))
+        if sa != sb:
+            out[tb] = {"n_nuevas": len(sb - sa), "n_desaparecidas": len(sa - sb),
+                       "nuevas": sorted(sb - sa)[:maximo], "desaparecidas": sorted(sa - sb)[:maximo]}
+    return out
+
+
+def _c12_sin_cambio_de_estado(antes: dict, contexto: str) -> None:
+    diferencias = _c12_huella_diff(antes, _c12_huella())
+    assert not diferencias, f"CAMBIO DE ESTADO ({contexto}): {json.dumps(diferencias, ensure_ascii=False)[:3000]}"
+
+
 def _c12_sonda_fuera(obs: dict, owner, hid: str, inyectar: bool):
-    """despues_commit_exterior: restante al retorno, IDLE, confirmacion independiente (conexion nueva, acotada y
-    cerrada, rol gapto_runtime) y, solo despues, la inyeccion del vencimiento en el MISMO EstadoPeticion."""
+    """despues_commit_exterior: restante al retorno, IDLE, confirmacion independiente por la conexion de CONTROL
+    preabierta (autocommit, sin transaccion ni snapshot previos; rol gapto_runtime en su propia transaccion de lectura)
+    bajo el limite ACUMULADO efectivo (AJ-A1C-01) y, solo despues, la inyeccion en el MISMO EstadoPeticion."""
     def gancho(n, c, info):
         e = pet.actual()
         reg = {"n": n, "info": info, "restante_al_retorno": e.deadline - info["t_retorno"], "comandos": [],
@@ -561,36 +618,30 @@ def _c12_sonda_fuera(obs: dict, owner, hid: str, inyectar: bool):
             reg["sin_escritura"] = True
             return
         d = dentro[-1]
+        k = obs["control"]
+        limite = e.deadline - _C12_RESERVA_RUTA_S
+        reg["limite_instrumental_restante"] = limite - time.monotonic()
+        reg["pid_control"] = k.info.backend_pid
         try:
-            _c12_presupuesto(reg, "apertura_control")
-            if e.restante() < 1.0:
-                raise AssertionError("NO EJERCITADO: connect_timeout entero >= 1 s no cabe en el restante")
-            ct = int(e.restante())                                   # entero en segundos, nunca 0
-            st_ms = max(1, int(e.restante() * 1000))                 # nunca 0 (0 deshabilitaria el limite)
+            assert k.pgconn.transaction_status == _IDLE, "control con transaccion previa (snapshot antiguo)"
             t0 = time.monotonic()
-            with psycopg.connect(h.dsn(), connect_timeout=ct, options=f"-c statement_timeout={st_ms}") as k:
-                reg["comandos"] += ["CONNECT+AUTH", f"connect_timeout={ct}", f"statement_timeout={st_ms}ms"]
-                reg["pid_control"] = k.info.backend_pid
-                with k.transaction():
-                    reg["comandos"].append("BEGIN")
-                    _c12_presupuesto(reg, "rol")
-                    k.execute("SET LOCAL ROLE gapto_runtime")
-                    k.execute("SELECT set_config('gapto.owner_user_id', %s, true)", (str(owner),))
-                    reg["comandos"] += ["SET LOCAL ROLE gapto_runtime", "set_config owner"]
-                    _c12_presupuesto(reg, "marcadora")
-                    reg["marcadora_fuera"] = k.execute("SELECT xmin::text, row_version FROM gapto.hechos_financieros "
-                                                       "WHERE id = %s", (hid,)).fetchone()
-                    top = int(d["xid8"])
-                    xmin = int(d["marcadora"][0])
-                    sub = ((top >> 32) << 32) + xmin            # misma epoca: ventana fresca, sin envoltura
-                    reg["xid8_top"], reg["xid8_marcadora"] = str(top), str(sub)
-                    _c12_presupuesto(reg, "estado_xid")
-                    reg["estado_top"], reg["estado_marcadora"] = k.execute(
-                        "SELECT pg_xact_status(%s::xid8)::text, pg_xact_status(%s::xid8)::text",
-                        (str(top), str(sub))).fetchone()
-                    reg["comandos"] += ["SELECT marcadora", "SELECT pg_xact_status x2"]
-                reg["comandos"] += ["COMMIT (lectura)", "CLOSE"]
+            _c12_op(k, limite, reg, "BEGIN", "BEGIN ISOLATION LEVEL READ COMMITTED READ ONLY")
+            _c12_op(k, limite, reg, "SET LOCAL ROLE", "SET LOCAL ROLE gapto_runtime")
+            _c12_op(k, limite, reg, "set_config owner", "SELECT set_config('gapto.owner_user_id', %s, true)",
+                    (str(owner),))
+            reg["marcadora_fuera"] = _c12_op(k, limite, reg, "marcadora",
+                                             "SELECT xmin::text, row_version FROM gapto.hechos_financieros "
+                                             "WHERE id = %s", (hid,))
+            top = int(d["xid8"])
+            xmin = int(d["marcadora"][0])
+            sub = ((top >> 32) << 32) + xmin            # misma epoca: ventana fresca, sin envoltura
+            reg["xid8_top"], reg["xid8_marcadora"] = str(top), str(sub)
+            reg["estado_top"], reg["estado_marcadora"] = _c12_op(
+                k, limite, reg, "pg_xact_status",
+                "SELECT pg_xact_status(%s::xid8)::text, pg_xact_status(%s::xid8)::text", (str(top), str(sub)))
+            _c12_op(k, limite, reg, "COMMIT", "COMMIT")
             reg["coste_control_s"] = time.monotonic() - t0
+            reg["restante_tras_control"] = e.restante()
             reg["restante_antes_inyeccion"] = e.restante()
             if inyectar:
                 if reg["restante_antes_inyeccion"] <= 0:
@@ -600,12 +651,15 @@ def _c12_sonda_fuera(obs: dict, owner, hid: str, inyectar: bool):
                 reg["inyeccion_wall"] = time.time()
         except BaseException as exc:   # AN-5
             obs["errores_montaje"].append(("fuera", type(exc).__name__, str(exc)[:200]))
+            if k.pgconn.transaction_status != _IDLE:
+                k.rollback()                                       # aborto seguro del control, nunca del negocio
             raise
     return gancho
 
 
 def _c12_ejecutar(t, *, inyectar: bool, provocar: bool = False) -> dict:
-    """Montaje comun de c12 y C-1. T0: la marcadora no existe. Restauracion en finally (AN-5, (h))."""
+    """Montaje comun de c12 y C-1. T0: la marcadora no existe. Conexion de CONTROL preabierta antes de la peticion
+    (autocommit, sin snapshot; su apertura no consume el plazo de negocio). Restauracion en finally (AN-5, (h))."""
     cuerpo = h.intencion(t["cta"])
     hid = cuerpo["intencion_id"]
     assert aj.hechos(t["owner"], hid) == 0                          # T0: marcadora ausente, fixture nuevo
@@ -613,6 +667,9 @@ def _c12_ejecutar(t, *, inyectar: bool, provocar: bool = False) -> dict:
     obs = {"dentro": [], "fuera": [], "errores_montaje": []}
     ev0 = len(prov.eventos_exteriores)
     antes = _c12_recuentos()
+    t_ap = time.monotonic()
+    obs["control"] = psycopg.connect(h.dsn(), autocommit=True, connect_timeout=5)
+    obs["control_apertura_ms"] = round((time.monotonic() - t_ap) * 1000, 3)
     prov.antes_commit_exterior = _c12_sonda_dentro(obs, hid)
     prov.despues_commit_exterior = _c12_sonda_fuera(obs, t["owner"], hid, inyectar)
     try:
@@ -621,6 +678,7 @@ def _c12_ejecutar(t, *, inyectar: bool, provocar: bool = False) -> dict:
             raise AssertionError("salida excepcional provocada (control de limpieza)")
     finally:
         prov.limpiar()
+        obs.pop("control").close()
     return {"cuerpo": cuerpo, "hid": hid, "obs": obs, "r": r, "antes": antes, "despues": _c12_recuentos(),
             "tr": aj.ultima(t["reg"], GASTO), "eventos": prov.eventos_exteriores[ev0:]}
 
@@ -664,7 +722,11 @@ def _c12_comprobar(t, x: dict, *, inyectado: bool) -> None:
     assert d["marcadora"] is not None and d["marcadora"][1] == 4, d
     # (c) retorno del COMMIT antes del deadline original; IDLE tras COMMIT
     assert f["restante_al_retorno"] > 0 and f["estado_tx"] == _IDLE, f
-    # (d) confirmacion independiente positiva y correlacionada (misma fila, misma version; top y sub confirmados)
+    # (d) confirmacion independiente positiva y correlacionada (misma fila, misma version; top y sub confirmados),
+    #     dentro del limite instrumental acumulado y con restante POSITIVO tras el control (tambien en C-1, AJ-A1C-01)
+    assert f["restante_tras_control"] > 0, f
+    assert [c[0] for c in f["comandos"]] == ["BEGIN", "SET LOCAL ROLE", "set_config owner", "marcadora",
+                                             "pg_xact_status", "COMMIT"], f["comandos"]
     assert f["marcadora_fuera"] == d["marcadora"], (f, d)
     assert f["estado_top"] == "committed" and f["estado_marcadora"] == "committed", f
     assert f["http_request_id"] == tr["http_request_id"] and f["id_estado"] == d["info"]["id_estado_peticion"], f
@@ -683,11 +745,12 @@ def _c12_comprobar(t, x: dict, *, inyectado: bool) -> None:
     assert delta == _C12_DELTA, delta
     ag = _c12_agregado(t["owner"], hid)
     _c12_comprobar_oraculo(t, hid, ag, d["audit_request_id"])
-    # (g) replay del mismo estado: 200 idempotente, mismo contenido y delta CERO sin normalizar
-    antes = _c12_recuentos()
+    # (g) replay del mismo estado: 200 idempotente, mismo contenido y CERO CAMBIO DE ESTADO (huella completa de todas
+    #     las tablas gapto, con updated_at y versiones, sin normalizar; AJ-A1C-03)
+    antes = _c12_huella()
     r2 = _post(t["cli"], GASTO, x["cuerpo"])
     _c12_respuesta(r2, hid, idempotente=True)
-    assert _c12_recuentos() == antes
+    _c12_sin_cambio_de_estado(antes, "replay de c12")
     assert _c12_agregado(t["owner"], hid) == ag
 
 
@@ -783,6 +846,42 @@ def test_c12_control_c3_fallo_al_pedir_el_commit_exterior(t):
     despues = _c12_recuentos()
     assert {k: despues[k] - antes.get(k, 0) for k in despues if despues[k] != antes.get(k, 0)} == _C12_DELTA
     assert aj.hechos(t["owner"], hid) == 1
+    # AJ-A1C-03 (ORACULO_VS01_C12 §2): el agregado creado por el reenvio cumple el oraculo completo y un replay posterior
+    # del mismo estado es idempotente con CERO cambio de estado (huella completa, sin normalizar)
+    tr2 = aj.ultima(t["reg"], GASTO)
+    req2 = [u["audit_request_id"] for u in tr2["unidades"] if not u["solo_lectura"]]
+    assert len(req2) == 1 and tr2["desenlace"] == "CONFIRMADO", tr2
+    ag = _c12_agregado(t["owner"], hid)
+    _c12_comprobar_oraculo(t, hid, ag, req2[0])
+    huella = _c12_huella()
+    _c12_respuesta(_post(t["cli"], GASTO, cuerpo), hid, idempotente=True)
+    _c12_sin_cambio_de_estado(huella, "replay tras el reenvio de C-3")
+    assert _c12_agregado(t["owner"], hid) == ag
+
+
+def test_c12_control_presupuesto_instrumental_agotado(t):
+    """AJ-A1C-01, discriminante DETERMINISTA del limite acumulado de la conexion de control (sin benchmark):
+    (a) presupuesto ya agotado: NO EJERCITADO sin emitir ninguna operacion;
+    (b) una operacion lenta se CANCELA al agotar el restante acumulado (no recibe un limite propio mayor), y la
+        conexion de control sigue utilizable; la duracion queda acotada por el presupuesto, no por la sentencia."""
+    k = psycopg.connect(h.dsn(), autocommit=True, connect_timeout=5)
+    try:
+        reg = {}
+        with pytest.raises(AssertionError, match="NO EJERCITADO: presupuesto instrumental agotado"):
+            _c12_op(k, time.monotonic() - 0.001, reg, "agotado", "SELECT 1")
+        assert "comandos" not in reg, reg
+        reg = {}
+        limite = time.monotonic() + 0.4
+        _c12_op(k, limite, reg, "rapida", "SELECT 1")                              # cabe: se emite
+        t0 = time.monotonic()
+        with pytest.raises(AssertionError, match="cancelada al agotar el presupuesto acumulado"):
+            _c12_op(k, limite, reg, "lenta", "SELECT pg_sleep(5)")
+        duracion = time.monotonic() - t0
+        assert duracion < 0.4 + 1.0, f"la cancelacion no respeto el presupuesto acumulado: {duracion:.3f} s"
+        assert [c[0] for c in reg["comandos"]] == ["rapida"], reg
+        assert k.execute("SELECT 1").fetchone() == (1,)                            # control utilizable tras cancelar
+    finally:
+        k.close()
 
 
 def test_c12_control_limpieza_ante_salida_excepcional(t):

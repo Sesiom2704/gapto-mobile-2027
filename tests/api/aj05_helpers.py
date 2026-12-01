@@ -23,6 +23,9 @@
 #   aditivo, `registro` y la API publica intocables)
 # Version: 0.3.0 (F06 T4 · A1 test_204[gasto], mandato f762c6d1…; contrato e13bf7a6… §12): gancho `antes_sentencia`
 #   (solo aditivo; c12, legado y `registro` intactos)
+# Version: 0.4.0 (F06 T4 · A1 subsanacion del cierre, mandato 1c1706ae…; dictamen 724109ac… AJ-A1C-02): gancho
+#   `despues_sentencia(n, conexion, sql, info)` con el RETORNO o FALLO (t, sqlstate, params) de cada sentencia, para
+#   medir la ADQUISICION real de la raiz OP22 de P2 (solo aditivo)
 # ============================================================
 from __future__ import annotations
 
@@ -127,11 +130,14 @@ class Proveedor:
         self.eventos_exteriores: list[dict] = []
         # A1 test_204 (aditivo): gancho inmediatamente anterior a cada sentencia de un cursor de la apertura
         self.antes_sentencia: Callable[[int, Any, str], None] | None = None
+        # A1 subsanacion (AJ-A1C-02, aditivo): retorno o fallo de cada sentencia (t, sqlstate, params)
+        self.despues_sentencia: Callable[[int, Any, str, dict], None] | None = None
 
     def limpiar(self) -> None:
         self.al_abrir = self.antes_commit = self.despues_commit = None
         self.antes_commit_exterior = self.despues_commit_exterior = None
         self.antes_sentencia = None
+        self.despues_sentencia = None
 
     @contextlib.contextmanager
     def __call__(self):
@@ -142,6 +148,8 @@ class Proveedor:
         estado = pet.actual()
         with psycopg.connect(h.dsn(), connect_timeout=estado.connect_timeout_s() if estado else 5) as c:
             if self.antes_sentencia is not None:   # A1 test_204: cursor con gancho solo si hay gancho al abrir
+                c.cursor_factory = type("_CursorConGancho", (_CursorConGancho,), {"_gancho_prov": self, "_gancho_n": n})
+            if self.antes_sentencia is None and self.despues_sentencia is not None:   # A1 subsanacion AJ-A1C-02
                 c.cursor_factory = type("_CursorConGancho", (_CursorConGancho,), {"_gancho_prov": self, "_gancho_n": n})
             yield ConexionEspia(c, self, n)
 
@@ -157,6 +165,18 @@ class _CursorConGancho(psycopg.Cursor):
         p = self._gancho_prov
         if p is not None and p.antes_sentencia is not None:
             p.antes_sentencia(self._gancho_n, self.connection, query if isinstance(query, str) else str(query))
+        if p is not None and getattr(p, "despues_sentencia", None) is not None:   # A1 subsanacion AJ-A1C-02
+            sql = query if isinstance(query, str) else str(query)
+            try:
+                r = super().execute(query, params, **kw)
+            except BaseException as exc:
+                p.despues_sentencia(self._gancho_n, self.connection, sql, {
+                    "ok": False, "t": time.monotonic(), "sqlstate": getattr(exc, "sqlstate", None),
+                    "excepcion": type(exc).__name__, "params": params})
+                raise
+            p.despues_sentencia(self._gancho_n, self.connection, sql,
+                                {"ok": True, "t": time.monotonic(), "sqlstate": None, "params": params})
+            return r
         return super().execute(query, params, **kw)
 
 

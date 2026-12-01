@@ -13,6 +13,11 @@
 #        python -u scripts/dev/mutantes_f06_t4_a1_c12.py [--solo ID,ID] [--salida fichero] [--salidas-dir dir]
 #   No ejecutar en paralelo con otro arnes ni con la suite sobre el mismo arbol o cluster.
 # Version: 0.1.0 (F06 T4 · A1 c12, mandato 52ebc57b…)
+# Version: 0.2.1 (F06 T4 · A1 subsanacion): M-C12-04 actualizado a la linea nueva del finally de _c12_ejecutar (cierre
+#   del control); en 0.2.0 su transformacion dejaba un IndentationError (muerte no discriminante, tirada conservada).
+# Version: 0.2.0 (F06 T4 · A1 subsanacion, mandato 1c1706ae…): journal durable (fsync) antes de mutar y conservado si
+#   la restauracion no se verifica (aborto sin reutilizar el arbol; AJ-A1C-06); M-C12-07 del limite ACUMULADO de la
+#   conexion de control (AJ-A1C-01).
 # Version: 0.1.1 (F06 T4 · A1 c12): el «FALLO DE MONTAJE» se busca solo en las lineas «E » del error; en 0.1.0 el
 #   literal del mensaje, impreso como codigo fuente de contexto del traceback, clasificaba como no discriminantes las
 #   muertes de M-C12-02 y M-C12-06 en la linea exacta de su oraculo (tirada 19:52, conservada).
@@ -43,6 +48,7 @@ C2A = T + "test_c12_control_c2a_release_y_commit_exterior_real"
 C2B = T + "test_c12_control_c2b_release_y_rollback_exterior"
 C3 = T + "test_c12_control_c3_fallo_al_pedir_el_commit_exterior"
 LIM = T + "test_c12_control_limpieza_ante_salida_excepcional"
+PRES = T + "test_c12_control_presupuesto_instrumental_agotado"
 
 # (id, descripcion, [(fichero, texto exacto, sustituto)], discriminantes, firma del oraculo en la salida)
 MUTANTES = [
@@ -59,9 +65,9 @@ MUTANTES = [
      [C2A], 'assert x["estado_tras_release"] == _INTRANS and x["vistos_tras_release"] == 0, x'),
     ("M-C12-04", "sin finally: la limpieza no se ejecuta ante una salida excepcional",
      [(T314, '        if provocar:\n            raise AssertionError("salida excepcional provocada (control de limpieza)")\n'
-             '    finally:\n        prov.limpiar()\n',
+             '    finally:\n        prov.limpiar()\n        obs.pop("control").close()\n',
        '        if provocar:\n            raise AssertionError("salida excepcional provocada (control de limpieza)")\n'
-       '    except BaseException:\n        raise\n    prov.limpiar()\n')],
+       '    except BaseException:\n        raise\n    prov.limpiar()\n    obs.pop("control").close()\n')],
      [LIM], 'assert t["prov"].antes_commit_exterior is None and t["prov"].despues_commit_exterior is None'),
     ("M-C12-05", "montaje con plazo A distinto de 8 s (configuracion): el gate lo rechaza",
      [(PET, 'PLAZO_CLASE_S: dict[str, float] = {"A": 8.0, "B": 40.0}',
@@ -75,7 +81,11 @@ MUTANTES = [
        '                        sesion, tabla="hechos_financieros", registro_id=raiz, accion="ACTUALIZAR",\n'
        '                        datos_antes_json="{}", datos_despues_json="{}", motivo="M-C12-06")\n'
        '                    return self._resultado_existente(sesion, datos)\n')],
-     [C12], "assert _c12_recuentos() == antes"),
+     [C12], "_c12_sin_cambio_de_estado(antes, \"replay de c12\")"),
+    ("M-C12-07", "la conexion de control no queda acotada por el restante ACUMULADO (limite propio holgado)",
+     [(T314, "    temporizador = threading.Timer(restante, k.cancel)\n",
+       "    temporizador = threading.Timer(3600.0, k.cancel)\n")],
+     [PRES], 'match="cancelada al agotar el presupuesto acumulado"'),
 ]
 
 ULTIMA = {"salida": ""}
@@ -138,7 +148,7 @@ def main() -> None:
     dir_salidas = (pathlib.Path(sys.argv[sys.argv.index("--salidas-dir") + 1])
                    if "--salidas-dir" in sys.argv else None)
     elegidos = [mu for mu in MUTANTES if solo is None or mu[0] in solo]
-    preflight = sorted({t for mu in elegidos for t in mu[3]} | {C1, C2B, C3})
+    preflight = sorted({t for mu in elegidos for t in mu[3]} | {C1, C2B, C3, PRES})
     if correr(preflight) != 0:
         sys.exit("PREFLIGHT ROJO: no se muta nada.\n" + ULTIMA["salida"][-3000:])
     anotar(salida, f"PREFLIGHT VERDE ({len(preflight)} nodos)")
@@ -158,9 +168,13 @@ def main() -> None:
             veredictos.append(v)
             anotar(salida, " | ".join(v))
             continue
-        JOURNAL.write_text(json.dumps({"mutante": mid, "ficheros": [
-            {"fichero": f, "original_hex": originales[f].hex(), "sha256": sha(originales[f])} for f in ficheros
-        ]}), encoding="utf-8")
+        # AJ-A1C-06: journal DURABLE (fsync del fichero) ANTES de mutar nada
+        with open(JOURNAL, "w", encoding="utf-8") as fj:
+            fj.write(json.dumps({"mutante": mid, "ficheros": [
+                {"fichero": f, "original_hex": originales[f].hex(), "sha256": sha(originales[f])} for f in ficheros
+            ]}))
+            fj.flush()
+            os.fsync(fj.fileno())
         resultado = "NO_CLASIFICABLE"
         try:
             for f in ficheros:
@@ -179,7 +193,11 @@ def main() -> None:
             for f in ficheros:
                 (RAIZ / f).write_bytes(originales[f])
                 ok = ok and sha((RAIZ / f).read_bytes()) == sha(originales[f])
-            JOURNAL.unlink(missing_ok=True)
+            if ok:
+                JOURNAL.unlink(missing_ok=True)
+        if not ok:   # AJ-A1C-06: se CONSERVA el journal y se aborta sin reutilizar el arbol contaminado
+            anotar(salida, f"{mid} | RESTAURACION_NO_VERIFICADA | journal conservado | ABORTO")
+            sys.exit(f"RESTAURACION NO VERIFICADA en {mid}: journal conservado en {JOURNAL}; no se reutiliza el arbol")
         v = (mid, resultado if ok else "NO_CLASIFICABLE", ",".join(t.split("::", 1)[-1] for t in tests), desc)
         veredictos.append(v)
         anotar(salida, " | ".join(v))
