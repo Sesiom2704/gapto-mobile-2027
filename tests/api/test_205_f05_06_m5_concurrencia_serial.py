@@ -29,6 +29,10 @@
 #   nunca un vinculo sobre una OMITIDA ni una OMITIDA con realidad ACTIVA;
 #   nunca Σ vinculado > importe_total de un hecho; nunca medio registro.
 # Version: 0.1.0 (F05-06 M5 §A7)
+# Version: 0.2.0 (F06 T4 · refuerzos B3, H-B3-06/07; mandato 7ed3a168… continuado por 5a4e2388…): oraculos de la
+#   intercalacion REFORZADOS: (a) se EXIGE que el segundo quede bloqueado POR el pid del primero (pg_blocking_pids,
+#   solo pids de esta base), no basta con que siga vivo; (b) el contador global de deadlocks solo vale si stats_reset de
+#   la base no cambia (si cambia, el caso NO es PASS); (c) ningun 40P01 propio (reintento o codigo del paso).
 # ============================================================
 
 from __future__ import annotations
@@ -95,6 +99,20 @@ def esperar(cond, limite: float = 15.0) -> bool:
     return False
 
 
+def bloqueados_por(dsn: str, pid_primero: int) -> list[int]:
+    """H-B3-06: pids de ESTA base bloqueados por el pid del primero (no cualquier bloqueo del servidor)."""
+    with psycopg.connect(dsn, autocommit=True) as mon:
+        return [f[0] for f in mon.execute("SELECT pid FROM pg_stat_activity WHERE datname = current_database() "
+                                          "AND %s = ANY(pg_blocking_pids(pid))", (pid_primero,)).fetchall()]
+
+
+def stats_reset(dsn: str) -> str | None:
+    """H-B3-07: si cambia durante el caso, el contador global de deadlocks no es comparable."""
+    with psycopg.connect(dsn, autocommit=True) as c:
+        c.execute("SELECT pg_stat_clear_snapshot()")
+        return c.execute("SELECT stats_reset::text FROM pg_stat_database WHERE datname = current_database()").fetchone()[0]
+
+
 def deadlocks(dsn: str) -> int:
     with psycopg.connect(dsn, autocommit=True) as c:
         c.execute("SELECT pg_stat_clear_snapshot()")
@@ -126,11 +144,17 @@ class Pausa:
 
     def __init__(self, monkeypatch, modulo, atributo: str, hilo: str) -> None:
         self.llego, self.sigue = threading.Event(), threading.Event()
+        self.pid: int | None = None
         original = getattr(modulo, atributo)
 
         def envoltorio(*args, **kwargs):
             resultado = original(*args, **kwargs)
             if threading.current_thread().name == hilo and not self.llego.is_set():
+                for x in (*args, *kwargs.values()):        # H-B3-06: pid de la conexion del primero (su sesion)
+                    conexion = getattr(x, "conexion", None)
+                    if conexion is not None:
+                        self.pid = conexion.info.backend_pid
+                        break
                 self.llego.set()
                 self.sigue.wait(90)
             return resultado
@@ -144,6 +168,7 @@ def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple) -> 
     caplog.clear()
     caplog.set_level(logging.DEBUG, logger=LOGGER)
     antes = deadlocks(dsn)
+    reset_antes = stats_reset(dsn)
     pausa = Pausa(monkeypatch, *primero[2], hilo=primero[0])
     p1, p2 = Paso(primero[0], primero[1]), Paso(segundo[0], segundo[1])
     traza: dict = {"escenario": nombre, "orden": [primero[0], segundo[0]]}
@@ -151,8 +176,10 @@ def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple) -> 
         p1.start()
         traza["primero_retenido"] = pausa.llego.wait(30)
         p2.start()
-        esperar(lambda: not p2.is_alive() or len(bloqueados(dsn)) >= 1, 30)
-        traza["segundo_bloqueado"] = p2.is_alive()
+        traza["pid_primero"] = pausa.pid
+        esperar(lambda: not p2.is_alive() or (pausa.pid is not None and len(bloqueados_por(dsn, pausa.pid)) >= 1), 30)
+        traza["bloqueados_por_primero"] = bloqueados_por(dsn, pausa.pid) if pausa.pid is not None else []
+        traza["segundo_bloqueado"] = p2.is_alive() and bool(traza["bloqueados_por_primero"])
     finally:
         pausa.sigue.set()
         for p in (p1, p2):
@@ -161,8 +188,12 @@ def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple) -> 
     traza.update({p.name: p.codigo for p in (p1, p2)})
     traza.update({"vivos": [p.name for p in (p1, p2) if p.is_alive()],
                   "reintentos_40P01": reintentos(caplog, "40P01"), "reintentos_40001": reintentos(caplog, "40001"),
-                  "deadlocks_delta": deadlocks(dsn) - antes})
+                  "deadlocks_delta": deadlocks(dsn) - antes, "stats_reset_estable": stats_reset(dsn) == reset_antes})
     assert traza["primero_retenido"], traza
+    assert traza["pid_primero"] is not None, ("sin pid del primero: la intercalacion no es verificable", traza)
+    assert traza["segundo_bloqueado"], ("el segundo no quedo bloqueado POR el primero (H-B3-06)", traza)
+    assert traza["stats_reset_estable"], ("stats_reset cambio: contador de deadlocks contaminado, el caso no es PASS", traza)
+    assert all("40P01" not in str(c) and "Deadlock" not in str(c) for c in (p1.codigo, p2.codigo)), traza
     assert traza["vivos"] == [] and traza["reintentos_40P01"] == 0 and traza["deadlocks_delta"] == 0, traza
     return traza
 

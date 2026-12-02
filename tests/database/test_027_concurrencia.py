@@ -146,6 +146,11 @@
 #
 # PRECONDICIÓN: cadena 0001..0285 aplicada en gapto2027_cleanroom (C1-C11
 #              requieren 0250; C12-C17, 0270; C18-C25, 0280; C26-C31, 0285).
+# Versión: 0.8.0  -- F06 T4 · refuerzos B3, H-B3-13 (mandato 7ed3a168…
+#              continuado por 5a4e2388…): la comprobacion de residuos pasa a
+#              _comprobar_sin_residuos(lab); test_c27_99 se conserva en su
+#              sitio y se anade test_c27_zz_sin_residuos_final, el ULTIMO del
+#              fichero, para cubrir tambien C32..C38b y cualquier caso posterior.
 # Versión: 0.7.1  -- C40 partia de 40+40 sobre porcion 100 y subia cada
 #              aportacion a 80: 80+40=120, de modo que cada UPDATE violaba la
 #              invariante POR SI SOLO y ambas sesiones eran rechazadas sin
@@ -2631,9 +2636,9 @@ def test_c27_c31_cadena_0280_frente_a_categorias_0285(caso, record_testsuite_pro
                                     (p,))])
 
 
-def test_c27_99_sin_residuos(lab) -> None:
-    """Tras la batería solo puede quedar el tenant de laboratorio (usuario +
-    actor self). Cualquier otra fila indica una limpieza incompleta."""
+def _comprobar_sin_residuos(lab) -> None:
+    """Solo puede quedar el tenant de laboratorio (usuario + actor self).
+    Cualquier otra fila indica una limpieza incompleta."""
     fila = lab.leer("""
         SELECT (SELECT count(*) FROM gapto.cuentas WHERE owner_user_id = %(o)s),
                (SELECT count(*) FROM gapto.cuenta_participaciones cp
@@ -2652,6 +2657,11 @@ def test_c27_99_sin_residuos(lab) -> None:
         "residuo en el laboratorio (cuentas, participaciones, terceros, actores no self, "
         f"hechos, reglas, presupuestos, categorias, entidades) = {tuple(fila)}"
     )
+
+
+def test_c27_99_sin_residuos(lab) -> None:
+    """Tras la batería C01..C31: sin residuos en el laboratorio."""
+    _comprobar_sin_residuos(lab)
 
 
 # ------------------------------------------------------------
@@ -2794,3 +2804,13 @@ def test_c27_c38b_cambio_de_tipo_efecto_frente_a_alta_de_principal(
         lambda: lab.d080_valido(arbol["efecto"]),
         "RECHAZO",
     )
+
+
+# ------------------------------------------------------------
+# H-B3-13 -- comprobacion de residuos FINAL (debe ser el ultimo test del fichero)
+# ------------------------------------------------------------
+
+def test_c27_zz_sin_residuos_final(lab) -> None:
+    """Tras TODA la batería (incluidos C32..C38b, posteriores a test_c27_99):
+    sin residuos en el laboratorio."""
+    _comprobar_sin_residuos(lab)

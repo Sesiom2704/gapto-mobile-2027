@@ -25,6 +25,8 @@
 #       --fichero backend/app/categorias/servicio.py [--fichero ...] \
 #       [--nota "recreada por MCP ..."]
 # Version: 0.1.0 (F05-01 R-EVID-RUNNER, AJ-RLOCALE-02)
+# Version: 0.2.0 (F06 T4 · refuerzos B3, H-B3-01/10): guarda POSITIVA de topologia directa antes de nada (sin
+#   pooler; pid estable entre dos transacciones de la misma conexion). Si no: STOP. Nunca se certifica un pooler.
 # ============================================================
 
 from __future__ import annotations
@@ -37,6 +39,9 @@ import subprocess
 import sys
 
 import psycopg
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))   # tambien con python -I
+import guardas_proveedor_b3 as gp  # noqa: E402
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 ROLES_INSTANCIA = ("gapto_backup", "gapto_internal", "gapto_migrator", "gapto_owner", "gapto_runtime")
@@ -71,6 +76,11 @@ def main() -> int:
     a = p.parse_args()
 
     with psycopg.connect(dsn_desde_entorno(a.env), autocommit=True) as c:
+        try:
+            gp.exigir_topologia_directa(c, c.info.host)
+        except gp.GuardaProveedor as e:
+            sys.exit(f"STOP: {e}")
+
         def q(sql: str):
             return c.execute(sql).fetchone()[0]
 

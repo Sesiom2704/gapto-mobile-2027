@@ -17,6 +17,9 @@
 #     python scripts/dev/evidencia_neon_huellas.py --env GAPTO_CLEANROOM_URL \
 #       --salida <carpeta>/huellas_d111.txt --head 0340 --momento "tras el replay"
 # Version: 0.1.0 (F05-01 R-EVID-RUNNER, AJ-RLOCALE-02)
+# Version: 0.2.0 (F06 T4 · refuerzos B3, H-B3-09 y H-B3-01/10): antes de leer las huellas, guardas POSITIVAS
+#   (guardas_proveedor_b3): usuario exento de RLS (rolsuper o rolbypassrls) y topologia directa (sin pooler, pid estable
+#   entre dos transacciones). Si no: STOP y no se escribe ninguna huella.
 # ============================================================
 
 from __future__ import annotations
@@ -29,6 +32,9 @@ import pathlib
 import sys
 
 import psycopg
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))   # tambien con python -I
+import guardas_proveedor_b3 as gp  # noqa: E402
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 RUNNER = RAIZ / "scripts" / "postgres" / "run_clean_room.py"
@@ -71,12 +77,19 @@ def main() -> int:
 
     ref = referencia(a.head)
     with psycopg.connect(dsn_desde_entorno(a.env), autocommit=True) as c, c.cursor() as cur:
+        try:
+            exento = gp.exigir_usuario_exento_de_rls(c)
+            pid = gp.exigir_topologia_directa(c, c.info.host)
+        except gp.GuardaProveedor as e:
+            sys.exit(f"STOP: {e}")
         cur.execute(CONSULTA.read_text(encoding="utf-8"))
         fila = cur.fetchone()
         obtenidas = dict(zip([d.name for d in cur.description], fila))
         base = c.execute("SELECT current_database()").fetchone()[0]
     ahora = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    lineas = [f"Huellas D-111 ({a.momento}; {ahora}): observadas en {base} frente a HUELLAS_D111_POR_HEAD['{a.head}']"]
+    lineas = [f"Huellas D-111 ({a.momento}; {ahora}): observadas en {base} frente a HUELLAS_D111_POR_HEAD['{a.head}']",
+              f"  usuario de huellas {exento['usuario']} (rolsuper={exento['rolsuper']}, rolbypassrls={exento['rolbypassrls']}); "
+              f"topologia directa (pid {pid} estable entre transacciones)"]
     iguales = 0
     for k, v in ref.items():
         ok = str(obtenidas.get(k)) == str(v)
