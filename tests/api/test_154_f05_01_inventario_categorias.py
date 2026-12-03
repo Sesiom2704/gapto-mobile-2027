@@ -435,6 +435,17 @@
 #     que trajo mant-n3-cliente (fc809be, D-C7-07, puntos de miles al teclear): funcion pura de formato del campo de
 #     importe, sin efecto en el camino categorial. La lista cerrada (igualdad exacta del conjunto de imports), el
 #     resto de entradas y las demas guardas no cambian.
+# Version: 0.46.0 (F06-04a M2 B0, mandato 56f7f138… §3 B0; paquete RN v1.1 §3 y RN-03: proyeccion 04a de E1 1db24bd, que la
+#     numeraba 0.48.0 sobre T6; aqui se renumera sobre la 0.45.0 vigente en H″ sin importar 0.46.0/0.47.0 de T6.
+#     Origen: F06 T5 E1 · RN-03, Cons. §7, A §3.1-3; mandato T5E1_HITO v1.0 P1.4, autorizacion de Moises del
+#     2026-11-24 SOLO para la matriz de Cons. §7 y la adenda 3): I3-REGLAS ADITIVA. Escaneo de TODO backend/app (no
+#     solo la frontera): toda referencia a un escritor de reglas/previsiones (crear_regla, crear_version,
+#     registrar_excepcion, corregir_excepcion, cerrar_vigencia, generar_calendario, recalcular_futuras) fuera de sus
+#     ficheros definidores solo puede estar en un modulo de la matriz nominal que lo permita (MATRIZ_ESCRITORES_REGLAS
+#     de test_230, fuente unica). Cubre llamada, referencia sin llamar (adaptador/callback), alias de import y
+#     cadena constante (getattr). `modulo.attr` sobre un modulo de app que define ese nombre (homonimo, p. ej.
+#     app.contratos.repositorio.cerrar_vigencia) no es referencia al escritor. Control positivo y negativo sobre
+#     texto sintetico (O-A36). Lo transitivo lo cubre test_230. Ninguna regla ni entrada previa cambia; test_299 intacto.
 # ============================================================
 
 from __future__ import annotations
@@ -2402,3 +2413,70 @@ REGISTRO.update({
 # D-C7-07, puntos de miles al teclear; presentacion pura, sin efecto en el camino categorial (origen: fc809be,
 # mant-n3-cliente). Una sola alta; la igualdad exacta del conjunto de imports de I13a se conserva.
 IMPORTS_CAMINO[REG] = IMPORTS_CAMINO[REG] | {("../domain/importe", "formatearImporteAlTeclear")}
+
+# ------------------------------------------------------------------ I3-REGLAS (F06 T5 E1, RN-03; aditiva)
+import test_230_f05_d052_no_invocacion_f06 as _t230  # noqa: E402  (fuente unica de la matriz nominal)
+
+_ESCRITORES_REGLAS = {q.split(".", 1)[1]: (f, q) for f, q in _t230.OBJETIVOS_REGLAS}
+_DEFINIDORES_REGLAS = {"backend/" + f for f, _ in _t230.OBJETIVOS_REGLAS}
+
+
+def _refs_escritores_no_autorizadas(rel: str, texto: str, app_dir: pathlib.Path = APP,
+                                    base: pathlib.Path = BACKEND) -> list[str]:
+    """Nombres de escritores de reglas referenciados en `texto` (fichero `rel`, relativo a la raiz) sin permiso."""
+    if rel in _DEFINIDORES_REGLAS:
+        return []
+    arbol = ast.parse(texto)
+    alias_mod = _t230._alias_de_modulos(arbol, app_dir, base)
+
+    def define(fichero_mod: str, nombre: str) -> bool:
+        ruta = base / fichero_mod
+        return ruta.is_file() and any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == nombre
+                                      for n in ast.parse(ruta.read_text(encoding="utf-8")).body)
+
+    vistos: set[str] = set()
+    for n in ast.walk(arbol):
+        nombre = None
+        if isinstance(n, ast.Attribute) and n.attr in _ESCRITORES_REGLAS:
+            if isinstance(n.value, ast.Name) and n.value.id in alias_mod and define(alias_mod[n.value.id], n.attr):
+                continue                                   # homonimo en un modulo de app (no es el escritor)
+            nombre = n.attr
+        elif isinstance(n, ast.Name) and n.id in _ESCRITORES_REGLAS:
+            nombre = n.id
+        elif isinstance(n, ast.alias) and (n.name.split(".")[-1] in _ESCRITORES_REGLAS
+                                           or (n.asname or "") in _ESCRITORES_REGLAS):
+            nombre = n.name.split(".")[-1]
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value in _ESCRITORES_REGLAS:
+            nombre = n.value
+        if nombre:
+            vistos.add(nombre)
+    modulo = rel[len("backend/"):] if rel.startswith("backend/") else rel
+    permitidos = _t230.MATRIZ_ESCRITORES_REGLAS.get(modulo, frozenset())
+    return sorted(x for x in vistos if _ESCRITORES_REGLAS[x][1] not in permitidos)
+
+
+def test_i3_reglas_matriz_nominal_en_todo_backend_app():
+    malos = {}
+    for p in sorted(APP.rglob("*.py")):
+        rel = _rel(p)
+        nombres = _refs_escritores_no_autorizadas(rel, p.read_text(encoding="utf-8"))
+        if nombres:
+            malos[rel] = nombres
+    assert malos == {}, f"referencias a escritores de reglas fuera de la matriz nominal (Cons. §7): {malos}"
+
+
+def test_i3_reglas_controles_positivo_y_negativo():
+    llamada = "def f(svc):\n    return svc.cerrar_vigencia()\n"
+    adaptador = "def f(svc):\n    cb = svc.corregir_excepcion\n    return cb\n"
+    dinamico = "def f(svc):\n    return getattr(svc, 'recalcular_futuras')()\n"
+    alias = "from app.services.reglas_service import ReglasService as RS\ncrear_regla = RS.crear_regla\n"
+    # positivo: el modulo autorizado puede usar lo suyo
+    assert _refs_escritores_no_autorizadas("backend/app/alquileres/terminacion.py", llamada) == []
+    # negativo: el mismo texto en otro modulo, o un uso no autorizado en un modulo de la matriz
+    assert _refs_escritores_no_autorizadas("backend/app/contratos/x.py", llamada) == ["cerrar_vigencia"]
+    assert _refs_escritores_no_autorizadas("backend/app/alquileres/alta.py", adaptador) == ["corregir_excepcion"]  # 04a: alta no corrige excepciones
+    assert _refs_escritores_no_autorizadas("backend/app/api/x.py", dinamico) == ["recalcular_futuras"]
+    assert _refs_escritores_no_autorizadas("backend/app/api/x.py", alias) == ["crear_regla"]
+    # homonimo de app.contratos.repositorio: no es referencia al escritor
+    homonimo = "from app.contratos import repositorio as repo\ndef f(s):\n    return repo.cerrar_vigencia(s, 't', [], None)\n"
+    assert _refs_escritores_no_autorizadas("backend/app/contratos/x.py", homonimo) == []
