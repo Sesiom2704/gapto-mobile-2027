@@ -8,6 +8,7 @@
 #   se exponen fuera de los tests). Todo rechazo comprueba 0 filas con la huella completa de la base.
 #   La concurrencia (O-REN-01b (2)/(3), C-L4, GC ∥ W1) va en B9, en serie y determinista.
 # Version: 0.1.0 (F06-04a M2 B1)
+#   0.2.0 F06-04a M2 B1-fix (decision 2026-12-03u): presupuestable de la raiz creada, de una existente y de la regla.
 # ============================================================
 
 from __future__ import annotations
@@ -435,3 +436,34 @@ def test_sin_rentas_04a_la_ruta_no_existe():
     cli = h.cliente(owner, reloj=x5.reloj("2026-12-01T10:00:00"))
     r = c.post(cli, f"/v1/contratos/{uuid.uuid4()}/renta", {"intencion_id": str(uuid.uuid4()), "importe": "380.00"})
     assert r.status_code in (404, 405), r.text
+
+
+# ------------------------------------------------------------------ B1-fix: presupuestable (decision 2026-12-03u)
+def test_b1fix_raiz_creada_presupuestable_default_true():
+    owner, _, cli = entorno()
+    k = contrato(cli)
+    ok(renta(cli, k["id"], marca=marca_nueva()))
+    assert cuenta(owner, "SELECT presupuestable_default FROM gapto.categorias_financieras "
+                         "WHERE codigo = 'ALQUILER'") is True
+
+
+def test_b1fix_categoria_existente_marcada_conserva_su_presupuestable_default():
+    owner, _, cli = entorno()
+    cat = _categoria(cli, "Alquileres")                          # creada por el usuario con false
+    k = contrato(cli)
+    ok(renta(cli, k["id"], marca={"categoria_id": cat["id"], "row_version": cat["row_version"]}))
+    assert cuenta(owner, "SELECT presupuestable_default FROM gapto.categorias_financieras WHERE id = %s",
+                  (cat["id"],)) is False
+    # la regla de renta lo lleva explicito aunque la categoria proponga false
+    assert cuenta(owner, "SELECT bool_and(v.presupuestable) FROM gapto.contratos c "
+                         "JOIN gapto.regla_versiones v ON v.regla_id = c.regla_renta_id "
+                         "WHERE c.entidad_id = %s", (k["id"],)) is True
+
+
+def test_b1fix_regla_de_renta_presupuestable_true():
+    owner, _, cli = entorno()
+    k = contrato(cli)
+    ok(renta(cli, k["id"], marca=marca_nueva()))
+    assert cuenta(owner, "SELECT bool_and(v.presupuestable) FROM gapto.contratos c "
+                         "JOIN gapto.regla_versiones v ON v.regla_id = c.regla_renta_id "
+                         "WHERE c.entidad_id = %s", (k["id"],)) is True

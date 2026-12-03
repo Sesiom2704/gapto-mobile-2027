@@ -29,6 +29,7 @@
 #   identico -> mismo resultado sin escrituras; misma intencion con otro contenido -> IDENTIDAD_REUTILIZADA.
 #   Efectos: 1 regla, N previsiones ABIERTAS, 0 hechos, 0 movimientos, 0 posiciones (IC-1).
 # Version: 0.1.0 (F06-04a M2 B1, mandato 56f7f138…)
+#   0.1.1 F06-04a M2 B1-fix (decision 2026-12-03u): la regla de renta es presupuestable (las rentas cuentan).
 # ============================================================
 
 from __future__ import annotations
@@ -246,7 +247,7 @@ def _alta(sesion: SesionMotor, contexto: ContextoOperacion, *, contrato_id: uuid
     version = DatosVersionRegla(
         version_id=identidad(intencion_id, "version"), vigente_desde=version_desde, vigente_hasta=None,
         tipo_hecho_codigo="INGRESO", flujo_tesoreria_esperado="ENTRADA", moneda="EUR", fecha_modo=FECHA_ANCLA,
-        importe_modo=IMPORTE_FIJO, presupuestable=False, cadencia=Cadencia(MENSUAL, 1, CALENDARIO),
+        importe_modo=IMPORTE_FIJO, presupuestable=True, cadencia=Cadencia(MENSUAL, 1, CALENDARIO),
         categoria_id=categoria_id, importe_fijo=datos.importe)
     creada = reglas.crear_regla(contexto, DatosRegla(regla_id=regla_id, nombre=f"Renta · {c['nombre']}",
                                                      entidad_origen_id=contrato_id), version)

@@ -93,6 +93,8 @@
 #     prospectivo: no reclasifica la historia). Campo aditivo `aviso` del Resultado (None en el resto).
 #   Sin DDL ni REVOKE (D-7q-23). La rama se identifica por codigo (lecturas.en_rama_alquiler), nunca por nombre.
 # Version: 0.8.0
+#   0.8.1 F06-04a M2 B1-fix (decision 2026-12-03u): la raiz ALQUILER creada por marcar_alquiler lleva
+#         presupuestable_default = true; una categoria existente marcada conserva el suyo (es del usuario).
 # ============================================================
 
 from __future__ import annotations
@@ -539,7 +541,7 @@ def marcar_alquiler(sesion: SesionMotor, *, categoria_id, nombre: str | None, ro
         return Rechazo(CODIGO_YA_ASIGNADO)                               # ya hay otra raiz ALQUILER
     if nombre is not None:
         creada = alta(sesion, categoria_id=categoria_id, nombre=nombre, parent_id=None, ambito="AMBOS",
-                      presupuestable_default=False)
+                      presupuestable_default=True)                  # decision 2026-12-03u (B1-fix)
         if isinstance(creada, Rechazo):
             return creada
         marcada = marcar_vivienda(sesion, categoria_id=categoria_id, asociada=True,
