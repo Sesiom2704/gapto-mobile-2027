@@ -19,10 +19,21 @@
 #   preabierto con limite ACUMULADO efectivo por operacion (temporizador de cancelacion sobre el deadline absoluto),
 #   restante positivo tras el control tambien en C-1 y discriminante determinista de agotamiento; AJ-A1C-03 huella de
 #   estado completa en los replays, oraculo C-3 completo con replay idempotente y nulos de anulacion.
+# Version: 0.4.0 (F06 T4 · P1-bis, mandato 089f80d4…, DICTAMEN_T4_NEON_H2 AJ-NEON-T4-05/07): `_en_paralelo` con
+#   presupuesto instrumental ACUMULADO por escenario (GAPTO_F06AJ05_FIN_PARALELO_S, 120 s por defecto; reloj
+#   monotonico; cada join usa solo el restante) y limpieza acotada (GAPTO_F06AJ05_LIMPIEZA_PARALELO_S, 120 s);
+#   configuracion fail-closed; plazos contractuales (PLAZO_CLASE_S, LOCK_TIMEOUT_CLASE_MS y los parametros del
+#   deadline) revalidados antes y despues; hilo vivo, resultado ausente y excepcion del hilo = fallo explicito;
+#   marcas de inicio y fin por peticion y registro en tiempos_instrumentales.jsonl (GAPTO_F06AJ05_EVIDENCIA).
+#   c06a exige ademas el SOLAPE demostrado (la segunda peticion empieza antes de que termine la primera).
+#   Ningun plazo de producto cambia; discriminantes en test_333.
 # ============================================================
 from __future__ import annotations
 
 import json
+import math
+import os
+import pathlib
 import threading
 import time
 import uuid
@@ -300,19 +311,110 @@ def _lab_hip(n, reg):
     return lab
 
 
-def _en_paralelo(f1, f2, retardo=0.8):
-    salida = {}
+#: Presupuesto instrumental del arnes de los casos 6 (P1-bis, AJ-NEON-T4-07). NO es un plazo de producto.
+VARIABLE_FIN_PARALELO = "GAPTO_F06AJ05_FIN_PARALELO_S"
+VARIABLE_LIMPIEZA_PARALELO = "GAPTO_F06AJ05_LIMPIEZA_PARALELO_S"
+FIN_PARALELO_DEFECTO_S = 120.0
+LIMPIEZA_PARALELO_DEFECTO_S = 120.0
+
+
+def _segundos(entorno, variable: str, defecto: float, minimo: float) -> float:
+    """Ausente -> defecto; presente -> numero finito > minimo o ValueError (fail-closed, nunca cae al defecto)."""
+    texto = entorno.get(variable)
+    if texto is None:
+        return defecto
+    try:
+        valor = float(texto)
+    except (TypeError, ValueError):
+        raise ValueError(f"{variable} no es un numero: {texto!r}") from None
+    if not math.isfinite(valor) or valor <= minimo:
+        raise ValueError(f"{variable} debe ser finito y > {minimo}: {texto!r}")
+    return valor
+
+
+def presupuesto_paralelo(entorno=None, retardo: float = 0.8) -> dict:
+    """Presupuesto ACUMULADO por escenario (fin) y de limpieza. Incompatible: fin <= retardo (la segunda peticion
+    ni siquiera arrancaria dentro del presupuesto)."""
+    entorno = os.environ if entorno is None else entorno
+    return {"fin_s": _segundos(entorno, VARIABLE_FIN_PARALELO, FIN_PARALELO_DEFECTO_S, retardo),
+            "limpieza_s": _segundos(entorno, VARIABLE_LIMPIEZA_PARALELO, LIMPIEZA_PARALELO_DEFECTO_S, 0.0)}
+
+
+def contractuales_paralelo() -> dict:
+    """Plazos contractuales y parametros del deadline vigentes en el proceso (no los toca el arnes)."""
+    return {"PLAZO_CLASE_S": dict(pet.PLAZO_CLASE_S), "LOCK_TIMEOUT_CLASE_MS": dict(pet.LOCK_TIMEOUT_CLASE_MS),
+            "MINIMO_PARA_INTENTO_S": pet.MINIMO_PARA_INTENTO_S,
+            "MARGEN_TRANSACTION_TIMEOUT_S": pet.MARGEN_TRANSACTION_TIMEOUT_S,
+            "TOLERANCIA_DEADLINE_S": pet.TOLERANCIA_DEADLINE_S, "PLANTILLAS_CLASE_B": tuple(pet.PLANTILLAS_CLASE_B)}
+
+
+def _registrar_tiempos(fila: dict) -> None:
+    carpeta = os.getenv("GAPTO_F06AJ05_EVIDENCIA")
+    if not carpeta:
+        return
+    p = pathlib.Path(carpeta)
+    p.mkdir(parents=True, exist_ok=True)
+    with (p / "tiempos_instrumentales.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(fila, ensure_ascii=False, default=str) + "\n")
+
+
+def _en_paralelo(f1, f2, retardo=0.8, marcas=None, nombre="paralelo", entorno=None):
+    """Lanza f1 y, `retardo` s despues, f2; espera a las dos con un presupuesto ACUMULADO por escenario."""
+    antes = contractuales_paralelo()
+    p = presupuesto_paralelo(entorno, retardo)
+    assert contractuales_paralelo() == antes, "el presupuesto instrumental altero un plazo contractual"
+    salida, excepciones, t = {}, {}, {}
 
     def correr(k, f):
-        salida[k] = f()
-    a = threading.Thread(target=correr, args=("a", f1))
-    b = threading.Thread(target=correr, args=("b", f2))
+        t[f"{k}_inicio"] = time.monotonic()
+        try:
+            salida[k] = f()
+        except BaseException as e:  # se propaga en el hilo principal, nunca se oculta
+            excepciones[k] = e
+        finally:
+            t[f"{k}_fin"] = time.monotonic()
+    a = threading.Thread(target=correr, args=("a", f1), daemon=True)
+    b = threading.Thread(target=correr, args=("b", f2), daemon=True)
+    t0 = time.monotonic()
     a.start()
     time.sleep(retardo)
     b.start()
-    a.join(120)
-    b.join(120)
+    restantes = []
+    for hilo in (a, b):
+        restante = p["fin_s"] - (time.monotonic() - t0)
+        restantes.append(round(restante, 3))
+        hilo.join(max(0.0, restante))
+    vivos_tras_fin = [k for k, hilo in (("a", a), ("b", b)) if hilo.is_alive()]
+    if vivos_tras_fin:  # limpieza acotada: se espera a que terminen para no dejar trabajadores, y se falla igual
+        fin_limpieza = time.monotonic() + p["limpieza_s"]
+        for hilo in (a, b):
+            hilo.join(max(0.0, fin_limpieza - time.monotonic()))
+    vivos_tras_limpieza = [k for k, hilo in (("a", a), ("b", b)) if hilo.is_alive()]
+    fila = {"escenario": nombre, "presupuesto": p, "retardo_s": retardo, "restante_al_join_s": restantes,
+            "total_s": round(time.monotonic() - t0, 3), "vivos_tras_fin": vivos_tras_fin,
+            "vivos_tras_limpieza": vivos_tras_limpieza, "excepciones": sorted(excepciones),
+            "marcas_rel_s": {k: round(v - t0, 3) for k, v in sorted(t.items())}}
+    _registrar_tiempos(fila)
+    if marcas is not None:
+        marcas.update({k: v - t0 for k, v in t.items()})
+    assert contractuales_paralelo() == antes, "un plazo contractual cambio durante el escenario"
+    assert not vivos_tras_fin, f"{nombre}: hilo(s) {vivos_tras_fin} vivo(s) tras el presupuesto acumulado {p['fin_s']} s"
+    return _resultados(salida, excepciones, nombre)
+
+
+def _resultados(salida: dict, excepciones: dict, nombre: str):
+    """La excepcion de un hilo se propaga tal cual; un resultado ausente es fallo explicito (nunca KeyError)."""
+    for k in ("a", "b"):
+        if k in excepciones:
+            raise excepciones[k]
+    ausentes = [k for k in ("a", "b") if k not in salida]
+    assert not ausentes, f"{nombre}: resultado ausente en {ausentes}"
     return salida["a"], salida["b"]
+
+
+def _solape(marcas: dict) -> bool:
+    """La segunda peticion empieza MIENTRAS la primera sigue en curso (marcas monotonicas de _en_paralelo)."""
+    return marcas["a_inicio"] < marcas["b_inicio"] < marcas["a_fin"]
 
 
 def test_c06a_reenvio_de_la_compra_de_360_con_el_primero_en_curso(t):
@@ -327,7 +429,12 @@ def test_c06a_reenvio_de_la_compra_de_360_con_el_primero_en_curso(t):
     otro = aj.cliente(lab.owner, registro=t["reg"], reloj="2026-10-10T12:00:00")
     lab.cli = aj.cliente(lab.owner, registro=t["reg"], reloj="2026-10-10T12:00:00")
     cuerpo = lab.peticion_hip(hip=lab.bloque())
-    ra, rb = _en_paralelo(lambda: lab.compra(cuerpo), lambda: lab.compra(cuerpo, cli=otro))
+    marcas = {}
+    ra, rb = _en_paralelo(lambda: lab.compra(cuerpo), lambda: lab.compra(cuerpo, cli=otro), marcas=marcas,
+                          nombre="c06a")
+    # Oraculo concurrente (P1-bis 0.4): la segunda empieza MIENTRAS la primera sigue en curso. Un replay secuencial
+    # sin solape no cuenta.
+    assert _solape(marcas), ("sin solape", marcas)
     assert ra.status_code == 200 and rb.status_code == 200, (ra.text, rb.text)
     assert sorted([ra.json()["idempotente"], rb.json()["idempotente"]]) == [False, True]
     f = uuid.UUID(ra.json()["hipoteca"]["financiacion_id"])
@@ -339,6 +446,9 @@ def test_c06a_reenvio_de_la_compra_de_360_con_el_primero_en_curso(t):
     assert r3.status_code == 200 and r3.json()["idempotente"] is True and huella() == antes
     clases = {e["clase"] for e in aj.terminadas(t["reg"], "/v1/propiedades/{propiedad_id}/compra")}
     assert clases == {"B"}
+    # Limpieza (AJ-NEON-T4-05): sin trabajadores (lo exige _en_paralelo) ni transacciones abiertas en la base.
+    assert lab.sql("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                   "AND pid <> pg_backend_pid() AND state LIKE 'idle in transaction%%'")[0][0] == 0
 
 
 def test_c06b_reenvio_de_la_revision_de_360_con_el_primero_en_curso(t):
@@ -347,7 +457,8 @@ def test_c06b_reenvio_de_la_revision_de_360_con_el_primero_en_curso(t):
     otro = aj.cliente(lab.owner, registro=t["reg"], reloj="2026-10-10T12:00:00")
     cuerpo = lab.cuerpo_rev(desde="2041-04-01", tasa="3.5")
     ra, rb = _en_paralelo(lambda: lab.revisar(cuerpo),
-                          lambda: otro.post(f"/v1/hipotecas/{lab.f}/revision", json=cuerpo, headers=h.AUTH))
+                          lambda: otro.post(f"/v1/hipotecas/{lab.f}/revision", json=cuerpo, headers=h.AUTH),
+                          nombre="c06b")
     assert ra.status_code == 200 and rb.status_code == 200, (ra.text, rb.text)
     assert sorted([ra.json()["idempotente"], rb.json()["idempotente"]]) == [False, True]
     assert len(lab.versiones()) == 2
