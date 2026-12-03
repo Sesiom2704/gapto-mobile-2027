@@ -21,15 +21,25 @@
 #   v0.2.0 (indicacion de Moises del 2026-11-17).
 # Version: 0.1.2 (F06 T3-F06 bloque 2 F06-01H, paso 12, relevo 6): IC-12b cuota N+1 concurrente (refuerzo del oraculo
 #   de MS-11, indicacion de Moises: IC-12 no discrimina el lock de G2).
+# Version: 0.2.0 (F06 T4 · P1 local, mandato 44b5aea1…; DICTAMEN_T4_TRANSICION Q6 B, AJ-TR-T4-06 y AJ-TR-T4-18):
+#   presupuestos INSTRUMENTALES separados y parametrizables (llegada de A a su pausa, retencion de A, contencion de
+#   B, fin de cada hilo y limpieza), por defecto los valores de la 0.1.2 (90/90/30/90 s; limpieza 90 s); variables
+#   GAPTO_F06HIP_{BARRERA_LLEGADA,RETENCION,CONTENCION,FIN,LIMPIEZA}_S. El deadline de la peticion (PLAZO_CLASE_S) y
+#   el lock_timeout (LOCK_TIMEOUT_CLASE_MS) son CONTRACTUALES: no se tocan y se vigilan (antes/despues de configurar
+#   y en cada intercalacion). Fail-closed: retencion agotada, hilo vivo tras el fin o resultado ausente son fallo
+#   explicito del arnes (antes, KeyError 'r'). Tiempos efectivos por caso en tiempos_instrumentales.jsonl.
+#   Sin cambios en locks, orden de locks, interleaving ni oraculos. Discriminantes en test_332.
 # ============================================================
 from __future__ import annotations
 
 import json
+import math
 import os
 import pathlib
 import threading
 import time
 import uuid
+from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 
 import psycopg
@@ -43,6 +53,7 @@ from app.api import ejecucion_prevision as ejp
 from app.api import guarda_financiacion as gf
 from app.api.dto_prevision import IntencionReabrir
 from app.capacidades import servicio as serv_cap
+from app.core import peticion as pet
 from app.core import unidad_trabajo as ut
 from app.core.contexto import ContextoOperacion
 from app.hipotecas import pago as serv_pago
@@ -65,6 +76,98 @@ GUARDA_CUOTA_SQL = "SELECT 1 FROM gapto.financiacion_cuotas WHERE prevision_id =
 #: app -> (llego, sigue): la sesion `app` se detiene antes del COMMIT hasta `sigue`.
 PAUSAS: dict[str, tuple[threading.Event, threading.Event]] = {}
 REINTENTOS: list = []
+#: apps cuya retencion se agoto sin que el arnes las soltara (fail-closed: la intercalacion ya no es la del caso).
+RETENCIONES_AGOTADAS: list[str] = []
+#: hilos lanzados por intercalar en el caso en curso (limpieza en el teardown de `arnes`).
+HILOS: list[threading.Thread] = []
+
+
+# ------------------------------------------------------------------ presupuestos instrumentales (P1)
+#: Un parametro por concepto (Q6 B, AJ-TR-T4-06). SOLO plazos del arnes: el deadline de la peticion
+#: (pet.PLAZO_CLASE_S) y el lock_timeout (pet.LOCK_TIMEOUT_CLASE_MS) son contractuales y no se configuran aqui.
+VARIABLES_PRESUPUESTO: dict[str, tuple[str, float]] = {
+    "llegada_s": ("GAPTO_F06HIP_BARRERA_LLEGADA_S", 90.0),   # A alcanza su punto de pausa (antes del COMMIT)
+    "retencion_s": ("GAPTO_F06HIP_RETENCION_S", 90.0),       # A retiene sus locks hasta que el arnes la suelta
+    "contencion_s": ("GAPTO_F06HIP_CONTENCION_S", 30.0),     # B llega a esperar en Lock (espera=True)
+    "fin_s": ("GAPTO_F06HIP_FIN_S", 90.0),                    # join de cada hilo tras soltar A
+    "limpieza_s": ("GAPTO_F06HIP_LIMPIEZA_S", 90.0),          # teardown: hilos aun vivos tras cancelar
+}
+
+
+@dataclass(frozen=True)
+class Presupuesto:
+    llegada_s: float
+    retencion_s: float
+    contencion_s: float
+    fin_s: float
+    limpieza_s: float
+    origen: dict = field(default_factory=dict)
+
+    def valores(self) -> dict:
+        return {k: v for k, v in asdict(self).items() if k != "origen"}
+
+
+def configurar_presupuesto(entorno=None) -> Presupuesto:
+    """Presupuesto instrumental desde el entorno: variable ausente -> valor por defecto; presente -> numero finito
+    > 0 o ValueError (fail-closed: una variable vacia o invalida no cae al defecto en silencio)."""
+    entorno = os.environ if entorno is None else entorno
+    valores, origen = {}, {}
+    for campo, (variable, defecto) in VARIABLES_PRESUPUESTO.items():
+        texto = entorno.get(variable)
+        if texto is None:
+            valores[campo], origen[campo] = defecto, "defecto"
+            continue
+        try:
+            valor = float(texto)
+        except ValueError:
+            raise ValueError(f"{variable} no es un numero: {texto!r}") from None
+        if not math.isfinite(valor) or valor <= 0:
+            raise ValueError(f"{variable} debe ser finito y > 0: {texto!r}")
+        valores[campo], origen[campo] = valor, variable
+    return Presupuesto(**valores, origen=origen)
+
+
+def contractuales() -> dict:
+    """Plazos contractuales vigentes en el proceso (deadline por clase y lock_timeout por clase)."""
+    return {"PLAZO_CLASE_S": dict(pet.PLAZO_CLASE_S), "LOCK_TIMEOUT_CLASE_MS": dict(pet.LOCK_TIMEOUT_CLASE_MS)}
+
+
+def presupuesto_vigilado(entorno=None) -> tuple[Presupuesto, dict]:
+    """Configura el presupuesto instrumental y comprueba que no altera ningun plazo contractual (M-G5-04)."""
+    antes = contractuales()
+    p = configurar_presupuesto(entorno)
+    despues = contractuales()
+    assert despues == antes, f"el presupuesto instrumental altero un plazo contractual: {antes} -> {despues}"
+    return p, antes
+
+
+#: (presupuesto, contractuales de referencia) del modulo; lo fija el fixture `presupuesto_g5`.
+VIGENTE: dict = {}
+
+
+def _p() -> Presupuesto:
+    assert "p" in VIGENTE, "presupuesto instrumental sin configurar"
+    return VIGENTE["p"]
+
+
+def registrar_tiempos(fila: dict) -> None:
+    """Una linea por intercalacion (tambien si falla) en tiempos_instrumentales.jsonl (AJ-TR-T4-18)."""
+    carpeta = os.getenv("GAPTO_F06HIP_EVIDENCIA")
+    if carpeta:
+        p = pathlib.Path(carpeta)
+        p.mkdir(parents=True, exist_ok=True)
+        with (p / "tiempos_instrumentales.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(fila, default=str, ensure_ascii=False) + "\n")
+
+
+@pytest.fixture(scope="module", autouse=True)
+def presupuesto_g5():
+    p, ref = presupuesto_vigilado()
+    VIGENTE.update(p=p, contractuales=ref)
+    evidencia("presupuesto_instrumental", {"presupuesto": p.valores(), "origen": p.origen, "contractuales": ref,
+                                           "pid": os.getpid()})
+    yield p
+    VIGENTE.clear()
 
 
 # ------------------------------------------------------------------ utilidades
@@ -82,7 +185,8 @@ def _pausa(sesion) -> None:
     par = PAUSAS.get(nombre)
     if par is not None and not par[0].is_set():
         par[0].set()
-        par[1].wait(90)
+        if not par[1].wait(_p().retencion_s):
+            RETENCIONES_AGOTADAS.append(nombre)
 
 
 def _pausable(original):
@@ -97,6 +201,8 @@ def _pausable(original):
 def arnes(monkeypatch):
     PAUSAS.clear()
     REINTENTOS.clear()
+    RETENCIONES_AGOTADAS.clear()
+    HILOS.clear()
     for modulo, nombre in ((serv_pago, "pagar"), (serv_rev, "revisar"), (compra, "registrar_compra"),
                            (serv_cap, "desactivar"), (serv_prop, "editar"), (serv_prop, "corregir_inicio"),
                            (egp, "bloquear_cuenta")):
@@ -108,8 +214,26 @@ def arnes(monkeypatch):
         return original(exc)
     monkeypatch.setattr(ut, "es_reintentable", registrar)
     yield
+    cancelar_y_limpiar()
+
+
+def cancelar_y_limpiar() -> dict:
+    """Cancelacion (suelta toda pausa) y limpieza (espera a los hilos del caso hasta limpieza_s). Fail-closed: un
+    hilo vivo tras la limpieza conserva su conexion y sus locks y contaminaria el caso siguiente -> fallo."""
+    t0 = time.monotonic()
     for _, sigue in PAUSAS.values():
         sigue.set()
+    fin = t0 + _p().limpieza_s
+    for t in HILOS:
+        t.join(max(0.0, fin - time.monotonic()))
+    vivos = [t.name for t in HILOS if t.is_alive()]
+    fila = {"fase": "limpieza", "limpieza_s": round(time.monotonic() - t0, 3), "hilos": len(HILOS), "vivos": vivos,
+            "presupuesto": _p().valores()}
+    registrar_tiempos(fila)
+    HILOS.clear()
+    if vivos:
+        pytest.fail(f"limpieza: hilos vivos tras {_p().limpieza_s} s: {vivos}")
+    return fila
 
 
 def _claves_advisory() -> dict[int, str]:
@@ -191,17 +315,61 @@ def en_hilo_exc(fn):
 def intercalar(nombre: str, fa, fb, *, espera: bool | None, hilo=en_hilo) -> dict:
     """A llega a su punto de pausa (antes del COMMIT, con sus locks); B arranca; pg_locks en el punto de espera;
     se suelta A. `espera`: True = B debe quedar en Lock; False = B debe terminar con A retenido; None = se registra."""
+    p = _p()
+    assert contractuales() == VIGENTE["contractuales"], (contractuales(), VIGENTE["contractuales"])
+    tiempos: dict = {}
+    fila = {"fase": "intercalar", "caso": nombre, "espera": espera, "presupuesto": p.valores(), "tiempos": tiempos,
+            "contractuales": contractuales(), "desenlace": "EXCEPCION_DEL_ARNES"}
+    try:
+        traza = _intercalar(nombre, fa, fb, espera, hilo, p, tiempos)
+        fila["desenlace"] = "TERMINADA"
+        traza["presupuesto"] = p.valores()
+        traza["tiempos_instrumentales"] = tiempos
+        return traza
+    except AssertionError as e:
+        fila["desenlace"] = f"FALLO_DEL_ARNES: {(str(e).splitlines() or [repr(e)])[0][:300]}"
+        raise
+    finally:
+        registrar_tiempos(fila)
+
+
+def esperar_llegada(evento: threading.Event, p: Presupuesto, nombre: str, salida: dict) -> None:
+    """Barrera de llegada: A tiene que alcanzar su punto de pausa dentro de llegada_s (fail-closed)."""
+    assert evento.wait(p.llegada_s), f"{nombre}: A no llego a su punto de pausa en {p.llegada_s} s ({salida})"
+
+
+def finalizar(nombre: str, hilos: dict, p: Presupuesto, tiempos: dict) -> None:
+    """Fin: join de cada hilo con fin_s; despues, fail-closed, ningun hilo vivo y ningun resultado ausente (ni 'r' ni
+    'e': excepcion no propagada al resultado). Antes la primera condicion la comprobaba `cerrar` y la segunda salia
+    como KeyError 'r' de `_codigo`."""
+    for app, (t, _) in hilos.items():
+        t0 = time.monotonic()
+        t.join(p.fin_s)
+        tiempos[f"fin_{app}_s"] = round(time.monotonic() - t0, 3)
+    vivos = [app for app, (t, _) in hilos.items() if t.is_alive()]
+    assert not vivos, f"{nombre}: hilo(s) {vivos} vivo(s) tras fin_s = {p.fin_s} s"
+    ausentes = [app for app, (_, s) in hilos.items() if "r" not in s and "e" not in s]
+    assert not ausentes, f"{nombre}: resultado ausente en {ausentes} (excepcion no propagada al resultado)"
+
+
+def _intercalar(nombre, fa, fb, espera, hilo, p: Presupuesto, tiempos: dict) -> dict:
     d0 = deadlocks()
     PAUSAS[A] = (threading.Event(), threading.Event())
+    t_inicio = time.monotonic()
     ta, ra = hilo(fa)
+    HILOS.append(ta)
     tb, rb = None, {}
     locks: list[dict] = []
     b_esperaba = None
     try:
-        assert PAUSAS[A][0].wait(90), f"{nombre}: A no llego a su punto de pausa ({ra})"
+        esperar_llegada(PAUSAS[A][0], p, nombre, ra)
+        tiempos["llegada_s"] = round(time.monotonic() - t_inicio, 3)
         tb, rb = hilo(fb)
+        HILOS.append(tb)
+        t_b = time.monotonic()
         if espera:
-            esperar_bloqueado(B, limite=30)
+            esperar_bloqueado(B, limite=p.contencion_s)
+            tiempos["contencion_s"] = round(time.monotonic() - t_b, 3)
             locks = foto_locks()
             b_esperaba = True
         else:
@@ -213,11 +381,15 @@ def intercalar(nombre: str, fa, fb, *, espera: bool | None, hilo=en_hilo) -> dic
                 time.sleep(0.05)
             b_esperaba = tb.is_alive()
             locks = foto_locks() if tb.is_alive() else locks
+            tiempos["observacion_b_s"] = round(time.monotonic() - t_b, 3)
     finally:
-        PAUSAS[A][1].set()
-    ta.join(90)
+        tiempos["retencion_a_s"] = round(time.monotonic() - t_inicio - tiempos.get("llegada_s", 0.0), 3)
+        PAUSAS[A][1].set()                # cancelacion de la pausa: A sigue hacia su COMMIT
+    hilos = {"A": (ta, ra)}
     if tb is not None:
-        tb.join(90)
+        hilos["B"] = (tb, rb)
+    finalizar(nombre, hilos, p, tiempos)
+    assert not RETENCIONES_AGOTADAS, f"{nombre}: retencion agotada ({p.retencion_s} s) en {RETENCIONES_AGOTADAS}"
     time.sleep(0.5)                   # las sesiones cerradas vuelcan sus estadisticas
     traza = {"caso": nombre, "b_esperaba_con_a_retenido": b_esperaba, "espera_b": espera_de(locks),
              "pg_locks": locks, "A": _codigo(ra), "B": _codigo(rb), "vivos": [n for n, t in (("A", ta), ("B", tb))
