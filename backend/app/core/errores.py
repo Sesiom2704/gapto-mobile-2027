@@ -15,6 +15,10 @@
 #   operacion y reintentar no la hara posible". Fusionarlos haria que la UX
 #   reintentase indefinidamente algo imposible, o que abandonase algo que solo
 #   necesitaba otro intento.
+# Version: 0.27.0
+#   0.27.0 (F06-04a M2 B2; contrato F06-04 E2 §5 GR, nombre propuesto): `PREVISION_DE_RENTA` (409). Una via
+#   generica sobre una prevision de renta (D1), o sobre una regla de renta incoherente (D3/D4/D5b, fail-closed),
+#   se rechaza sin escrituras. Ningun codigo existente cambia de significado.
 # Version: 0.26.0
 #   0.26.0 (F06 T5 E1 · adenda T5 ronda 3 §2, AJ-T5-R3-02): `VERSION_YA_CERRADA`.
 #   `ReglasService.cerrar_vigencia` solo cierra una version ABIERTA; cerrar una
@@ -402,6 +406,8 @@ class CodigoError(str, enum.Enum):
     PORCION_DE_REALIDAD_EXCEDIDA = "PORCION_DE_REALIDAD_EXCEDIDA"
     REALIZACION_SIN_HECHO_ACTIVO = "REALIZACION_SIN_HECHO_ACTIVO"
     ESTADO_PREVISION_INCOMPATIBLE = "ESTADO_PREVISION_INCOMPATIBLE"
+    # F06-04a GR (RN-17): via generica sobre una prevision de renta o de una regla de renta incoherente.
+    PREVISION_DE_RENTA = "PREVISION_DE_RENTA"
     # F04-D065. Dar por cubierta exige al menos un hecho ACTIVO vinculado,
     # contado bajo bloqueo; sin realidad la via es omitir, nunca este comando.
     PREVISION_SIN_REALIDAD_ACTIVA = "PREVISION_SIN_REALIDAD_ACTIVA"

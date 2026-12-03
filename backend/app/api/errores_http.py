@@ -221,6 +221,8 @@
 #   ambos 503 y reintentables con la MISMA intencion: TIEMPO_AGOTADO (no guardado: solo si ninguna unidad de la
 #   peticion confirmo ni quedo indeterminada) y RESULTADO_NO_CONFIRMADO (puede haberse guardado; no afirma que la
 #   escritura fallara). Ningun codigo existente cambia de significado ni de status.
+# Version: 0.37.0 (F06-04a M2 B2; contrato F06-04 E2 §5 GR): PREVISION_DE_RENTA 409 en _MAPA y en los rechazos de
+#   prevision (rutas vincular, omitir, dar-por-realizada, reabrir y bloque `prevision` de los registros).
 # Version: 0.36.0 (F06-04a M2 B1; RN-14, T5 op 13 (d)): rechazos de categoria del escritor nominal del codigo ALQUILER
 #   y de las protecciones de su raiz: CATEGORIA_FIJA_PROTEGIDA (422), CODIGO_YA_ASIGNADO (409), CATEGORIA_EN_CONFLICTO
 #   (409) y CATEGORIA_ALQUILER_NO_ADMITIDA (422, propuesta de Code). Ningun codigo existente cambia.
@@ -310,6 +312,8 @@ _MAPA: dict[CodigoError, tuple[int, str, bool]] = {
     # F05-06 M5 (confirmacion de previsiones; lamina PREV v0.2).
     CodigoError.ESTADO_PREVISION_INCOMPATIBLE: (
         409, "Esta previsión ya no está pendiente. No se ha guardado nada.", False),
+    # F06-04a M2 B2 (GR, RN-17).
+    CodigoError.PREVISION_DE_RENTA: (409, "Esta previsión es la renta de un contrato: se cobra o se perdona desde el contrato, no desde aquí. No se ha guardado nada.", False),
     CodigoError.PREVISION_YA_MATERIALIZADA_POR_ESTA_REALIDAD: (
         409, "Ese registro ya está enlazado a esta previsión. No se ha guardado nada.", False),
     # F05-06 M5-B (F04-D065).
@@ -520,6 +524,8 @@ _RECHAZOS_PREVISION: dict[str, tuple[int, str]] = {
     # T3-F06 F04-R-HIP, subhito F05 (D-08): S7 y S10.
     "HECHO_DE_FINANCIACION": (409, "Es el pago de una cuota o el dinero recibido de una financiación (hipoteca o préstamo): no se cambia desde aquí. No se ha guardado nada."),
     "PREVISION_DE_CUOTA": (409, "Esta previsión es una cuota de una financiación (hipoteca o préstamo): se paga desde la financiación, no desde aquí. No se ha guardado nada."),
+    # F06-04a M2 B2 (GR, RN-17).
+    "PREVISION_DE_RENTA": (409, "Esta previsión es la renta de un contrato: se cobra o se perdona desde el contrato, no desde aquí. No se ha guardado nada."),
 }
 _PORCION_NO_DETERMINABLE = ("El importe de ese registro no se puede comparar con lo ya enlazado: "
                             "no se puede enlazar así. No se ha guardado nada.")

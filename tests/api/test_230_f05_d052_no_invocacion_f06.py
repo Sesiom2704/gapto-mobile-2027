@@ -55,6 +55,14 @@
 #   contrato que probo E1, no se reescribe su resultado. Nueva guarda G-REN-03-A (autorizacion anticipada de 04b):
 #   ningun modulo `revision.py` ni permiso de `crear_version` en la matriz 04a (mutante M-REN-03-A). La autorizacion
 #   estricta por ocurrencia la discriminan las pruebas dinamicas de W6 (G-REN-T-1..4).
+# Version: 0.4.0 (F06-04a M2 B2, mandato 56f7f138…; RN-17 opcion A minima, A2-04; RN-03): FRONTERA de las entradas
+#   especializadas de renta (`vincular_realidad_renta`, `omitir_renta`, `dar_por_realizada_renta` y la composicion
+#   nominal de OP-22 `registrar_hecho_compuesto_renta`). (1) BFS desde todas las rutas y modulos: ninguna las alcanza
+#   salvo a traves de app/alquileres/cobro.py (W2/W3) o app/alquileres/perdon.py (W4). (2) Referentes directos en TODO
+#   el arbol de app (no solo lo alcanzable): solo la cadena nominal cobro -> registrar_hecho_compuesto_renta ->
+#   _vincular_de_renta -> vincular_realidad_renta y perdon -> omitir_renta / dar_por_realizada_renta; un llamador
+#   indirecto nuevo falla. (3) Control positivo real por permiso, PENDIENTE hasta que existan cobro.py (B3) y
+#   perdon.py (B4). Matriz de reglas, OBJETIVOS y test_299 sin cambios.
 # ============================================================
 
 from __future__ import annotations
@@ -108,6 +116,31 @@ MATRIZ_ESCRITORES_REGLAS: dict[str, frozenset] = {
                                                 "PrevisionesService.recalcular_futuras",
                                                 "ReglasService.registrar_excepcion",
                                                 "ReglasService.corregir_excepcion"}),
+}
+
+#: F06-04a M2 B2 (RN-17, A2-04; RN-03): entradas especializadas de renta. Solo su frontera nominal las alcanza.
+_CS = "app/services/compuesto_service.py"
+OBJETIVOS_RN17 = {
+    (_PS, "PrevisionesService.vincular_realidad_renta"),
+    (_PS, "PrevisionesService.omitir_renta"),
+    (_PS, "PrevisionesService.dar_por_realizada_renta"),
+    (_CS, "HechosCompuestosService.registrar_hecho_compuesto_renta"),
+}
+#: Frontera efectiva de 04a (contrato E2 §5 GR, RN-17): W2/W3 por OP-22 y W4. W6 no la necesita.
+MATRIZ_FRONTERA_RN17: dict[str, frozenset] = {
+    "app/alquileres/cobro.py": frozenset({"HechosCompuestosService.registrar_hecho_compuesto_renta",
+                                          "PrevisionesService.vincular_realidad_renta"}),
+    "app/alquileres/perdon.py": frozenset({"PrevisionesService.omitir_renta",
+                                           "PrevisionesService.dar_por_realizada_renta"}),
+}
+#: Unicos referentes directos admitidos, por (fichero, qualname) del objetivo; qualname None = cualquier funcion del
+#: fichero. Es la composicion nominal de A2-04 (cobro -> OP-22 de renta -> OP-17 de renta).
+REFERENTES_RN17 = {
+    (_CS, "HechosCompuestosService.registrar_hecho_compuesto_renta"): {("app/alquileres/cobro.py", None)},
+    (_CS, "_vincular_de_renta"): {(_CS, "HechosCompuestosService.registrar_hecho_compuesto_renta")},
+    (_PS, "PrevisionesService.vincular_realidad_renta"): {(_CS, "_vincular_de_renta")},
+    (_PS, "PrevisionesService.omitir_renta"): {("app/alquileres/perdon.py", None)},
+    (_PS, "PrevisionesService.dar_por_realizada_renta"): {("app/alquileres/perdon.py", None)},
 }
 
 #: Sitios de despacho dinamico revisados: (fichero, funcion, tipo). Ver informe, seccion «Despacho dinamico».
@@ -638,3 +671,58 @@ def test_control_homonimo_en_otro_modulo_no_es_violacion(sint):
 def test_despacho_dinamico_alcanzable_revisado(g):
     nuevos = [d for d in g["dinamicos"] if d not in DINAMICOS_REVISADOS]
     assert nuevos == [], f"despacho dinamico alcanzable sin revisar: {nuevos}"
+
+
+# ------------------------------------------------------------------ F06-04a M2 B2 · frontera RN-17 (A2-04; RN-03)
+def test_rn17_objetivos_existen_una_vez(g):
+    for objetivo in set(OBJETIVOS_RN17) | set(REFERENTES_RN17):
+        defs = [f for f in g["funciones"] if (f.fichero, f.qualname) == objetivo]
+        assert len(defs) == 1, f"{objetivo}: definiciones {[(f.fichero, f.qualname) for f in defs]}"
+
+
+def test_rn17_ninguna_ruta_alcanza_las_entradas_de_renta_sin_su_frontera(g):
+    # Consumidores genericos (traductores de registro y gasto, reparto, hipotecas, productores del bloque
+    # `prevision`, adaptadores de previsiones) no llegan a la via especializada.
+    malos = violaciones_matriz(g["raices"], g["sucesores"], g["funciones"], OBJETIVOS_RN17, MATRIZ_FRONTERA_RN17)
+    assert malos == [], [(o, g["camino"](f)) for o, f, _ in malos]
+
+
+def test_rn17_referentes_directos_solo_la_composicion_nominal(g):
+    # En TODO el arbol de app, alcanzable o no: tampoco desde llamadores indirectos (contrato E2 §5 GR, RN-17).
+    objetivos = {o: [f for f in g["funciones"] if (f.fichero, f.qualname) == o] for o in REFERENTES_RN17}
+    ids = {id(f): o for o, fs in objetivos.items() for f in fs}
+    malos, vistos = [], set()
+    for f in g["por_id"].values():
+        for s in g["sucesores"](f):
+            o = ids.get(id(s))
+            if o is None or s is f:
+                continue
+            vistos.add((o[1], f.qualname))
+            if not any(f.fichero == fi and (q is None or f.qualname == q) for fi, q in REFERENTES_RN17[o]):
+                malos.append((o, f.fichero, f.qualname))
+    assert sorted(set(malos)) == [], sorted(set(malos))
+    # Control positivo: la cadena nominal de OP-22 existe y el grafo la ve (sin esto, un grafo ciego pasaria).
+    assert ("_vincular_de_renta", "HechosCompuestosService.registrar_hecho_compuesto_renta") in vistos
+    assert ("PrevisionesService.vincular_realidad_renta", "_vincular_de_renta") in vistos
+
+
+def test_rn17_frontera_solo_cobro_y_perdon():
+    assert sorted(MATRIZ_FRONTERA_RN17) == ["app/alquileres/cobro.py", "app/alquileres/perdon.py"]
+    assert {q for objs in MATRIZ_FRONTERA_RN17.values() for q in objs} == {q for _, q in OBJETIVOS_RN17}
+    assert not any(m in MATRIZ_ESCRITORES_REGLAS for m in MATRIZ_FRONTERA_RN17)
+
+
+def test_rn17_permisos_pendientes_hasta_b3_b4(g):
+    # Control positivo REAL por permiso (como el de la matriz de reglas): PENDIENTE hasta que exista el modulo.
+    por_fichero = {}
+    for f in g["funciones"]:
+        por_fichero.setdefault(f.fichero, []).append(f)
+    for modulo, objs in MATRIZ_FRONTERA_RN17.items():
+        if modulo not in por_fichero:
+            continue
+        raices = [(f"permiso {modulo}", f) for f in por_fichero[modulo]]
+        padre = alcanzables_con_barrera(raices, g["sucesores"], lambda f: False)
+        for q in objs:
+            assert any(id(f) in padre for f in g["funciones"] if f.qualname == q), (modulo, q)
+    if not all(m in por_fichero for m in MATRIZ_FRONTERA_RN17):
+        pytest.xfail("PENDIENTE (B3/B4): app/alquileres/cobro.py o perdon.py aun no existen")
