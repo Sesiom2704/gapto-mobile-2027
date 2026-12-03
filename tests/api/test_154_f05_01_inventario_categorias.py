@@ -446,6 +446,12 @@
 #     cadena constante (getattr). `modulo.attr` sobre un modulo de app que define ese nombre (homonimo, p. ej.
 #     app.contratos.repositorio.cerrar_vigencia) no es referencia al escritor. Control positivo y negativo sobre
 #     texto sintetico (O-A36). Lo transitivo lo cubre test_230. Ninguna regla ni entrada previa cambia; test_299 intacto.
+# Version: 0.47.0 (F06-04a M2 B1, mandato 56f7f138… §3 B1; RN-14 del paquete RN v1.1 (D-7q-25 a): adaptacion declarada y
+#     minima de I1/I8 para el escritor nominal del codigo ALQUILER): I8 admite el comando `marcar_alquiler` (advisory
+#     primero) y COLUMNAS_EDITABLES `codigo`, con discriminantes nuevos: `codigo` SOLO lo escribe marcar_alquiler
+#     (un unico actualizar con la clave 'codigo') y `asociada_vivienda` la sigue ESCRIBIENDO solo marcar_vivienda
+#     (marcar_alquiler solo la LEE para validar la candidata y crea la raiz componiendo alta + marcar_vivienda).
+#     I1 registra SOLO las altas nuevas de M2 (bloque «F06-04a M2» al final). Ninguna otra regla ni entrada cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -811,7 +817,8 @@ ESCRITORES_CATALOGO: dict[tuple[str, str], str] = {
 SERVICIO = "backend/app/categorias/servicio.py"
 PRIMITIVAS_ESCRITURA = {"insertar", "actualizar"}
 COMANDOS = ("alta", "renombrar", "mover", "ordenar", "cambiar_ambito", "desactivar", "reactivar", "cambiar_icono",
-            "reordenar", "marcar_vivienda")  # v0.40.0: T2-F06 CAT-VIV (C-CAT-VIV-01)
+            "reordenar", "marcar_vivienda",  # v0.40.0: T2-F06 CAT-VIV (C-CAT-VIV-01)
+            "marcar_alquiler")  # v0.47.0: F06-04a M2 B1 (RN-14, escritor nominal del codigo ALQUILER)
 ICONOS = "backend/app/categorias/iconos.py"
 
 
@@ -1313,18 +1320,32 @@ def test_i8_magnitudes_solo_advisory_y_lectura_bloqueante_de_categorias():
 def test_i8_columnas_editables_incluyen_icon_key():
     repo = importlib.import_module("app.categorias.repositorio")
     # v0.40.0 (T2-F06 CAT-VIV, 0353): asociada_vivienda, SOLO para marcar_vivienda (discriminante abajo).
+    # v0.47.0 (F06-04a M2 B1, RN-14): codigo, SOLO para marcar_alquiler (discriminante abajo).
     assert repo.COLUMNAS_EDITABLES == frozenset({"nombre", "parent_id", "orden", "enabled", "ambito", "icon_key",
-                                                 "asociada_vivienda"})
+                                                 "asociada_vivienda", "codigo"})
     texto = (RAIZ / SERVICIO).read_bytes().decode("utf-8")
     lineas = texto.splitlines()
     for q, n in _funciones(ast.parse(texto)):
         cuerpo = "\n".join(lineas[n.lineno - 1:n.end_lineno])
-        if q != "marcar_vivienda":
+        if q not in ("marcar_vivienda", "marcar_alquiler"):
             assert "asociada_vivienda" not in cuerpo, f"{q} toca asociada_vivienda (solo marcar_vivienda)"
     fn = _nodo(SERVICIO, "marcar_vivienda")
     escrituras = [c for c in ast.walk(fn) if isinstance(c, ast.Call) and _nombre_llamada(c) == "actualizar"]
     assert len(escrituras) == 1 and isinstance(escrituras[0].args[2], ast.Dict)
     assert [k.value for k in escrituras[0].args[2].keys] == ["asociada_vivienda"]
+    # v0.47.0: marcar_alquiler LEE asociada_vivienda (candidata) y escribe SOLO `codigo`, una vez; ninguna otra
+    # funcion del servicio escribe `codigo`.
+    fn = _nodo(SERVICIO, "marcar_alquiler")
+    escrituras = [c for c in ast.walk(fn) if isinstance(c, ast.Call) and _nombre_llamada(c) == "actualizar"]
+    assert len(escrituras) == 1 and isinstance(escrituras[0].args[2], ast.Dict)
+    assert [k.value for k in escrituras[0].args[2].keys] == ["codigo"]
+    for q, n in _funciones(ast.parse(texto)):
+        if q == "marcar_alquiler":
+            continue
+        for c in ast.walk(n):
+            if (isinstance(c, ast.Call) and _nombre_llamada(c) == "actualizar" and len(c.args) > 2
+                    and isinstance(c.args[2], ast.Dict)):
+                assert "codigo" not in [getattr(k, "value", None) for k in c.args[2].keys], f"{q} escribe codigo"
 
 
 # ------------------------------------------------------------------ I10
@@ -2480,3 +2501,31 @@ def test_i3_reglas_controles_positivo_y_negativo():
     # homonimo de app.contratos.repositorio: no es referencia al escritor
     homonimo = "from app.contratos import repositorio as repo\ndef f(s):\n    return repo.cerrar_vigencia(s, 't', [], None)\n"
     assert _refs_escritores_no_autorizadas("backend/app/contratos/x.py", homonimo) == []
+
+
+# ------------------------------------------------------------------ F06-04a M2 (mandato 56f7f138…; RN-14, RN-03, RN-13)
+# Solo altas de funciones NUEVAS de M2 que mencionan categoria_id; ninguna entrada previa cambia.
+REGISTRO.update({
+    ("backend/app/categorias/servicio.py", "marcar_alquiler"): (
+        "CATALOGO", "F06-04a RN-14 (T5 op 13)", "comando del arbol bajo advisory (I8); unico escritor de `codigo`"),
+    ("backend/app/categorias/lecturas.py", "en_rama_alquiler"): (
+        "R", "F06-04a RN-14/RN-13 rama ALQUILER por codigo", "lectura de la ascendencia; no escribe"),
+    ("backend/app/categorias/lecturas.py", "categoria_admite_renta"): (
+        "R", "F06-04a W1 categoria de la renta", "lectura bajo el advisory: habilitada, con INGRESO y en la rama"),
+    # W1 (app.alquileres.alta; RN-02/RN-03/RN-14): la categoria de la renta entra en la version de la regla.
+    ("backend/app/alquileres/alta.py", "MarcaAlquiler"): (
+        "CATALOGO", "F06-04a W1 marca ALQUILER", "declaracion de campo: categoria confirmada por el usuario"),
+    ("backend/app/alquileres/alta.py", "DatosAltaRenta"): (
+        "A_MOTOR", "F06-04a W1", "declaracion de campo: categoria de la renta (None = la raiz ALQUILER)"),
+    ("backend/app/alquileres/alta.py", "contenido_canonico"): (
+        "R", "F06-04a W1 replay", "copia la categoria al contenido sellado de la intencion; no lee ni escribe"),
+    ("backend/app/alquileres/alta.py", "_alta"): (
+        "A_MOTOR", "F06-04a W1 (crear_regla con categoria_id)",
+        "valida la categoria en servidor bajo el advisory (lecturas) y la pasa a la version de la regla"),
+    ("backend/app/alquileres/rutas.py", "MarcaAlquilerDto"): (
+        "CATALOGO", "ruta W1 (no expuesta)", "DTO: categoria que el usuario confirma como de alquileres"),
+    ("backend/app/alquileres/rutas.py", "AltaRentaDto"): (
+        "A_MOTOR", "ruta W1 (no expuesta)", "DTO: categoria de la renta; la valida el servicio"),
+    ("backend/app/alquileres/rutas.py", "registrar.alta_renta"): (
+        "A_MOTOR", "ruta W1 (no expuesta)", "pasa la categoria del DTO al servicio W1"),
+})

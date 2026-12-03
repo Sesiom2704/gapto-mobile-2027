@@ -1,0 +1,53 @@
+# ============================================================
+# GAPTO MOBILE 2027
+# Fichero: errores.py
+# Ruta: backend/app/alquileres/errores.py
+# Descripcion: Codigos de rechazo de los writers de renta de F06-04a y su traduccion HTTP (contrato F06-04 E2 §4, §5 y
+#   §7; nombres «propuestos» del contrato y, donde se indica, propuestas de Code en M2). Mensajes en espanol para la
+#   persona usuaria; sin datos internos. Los rechazos de categoria (RN-14) se traducen con el mapa de categorias.
+# Version: 0.1.0 (F06-04a M2 B1, mandato 56f7f138…)
+# ============================================================
+
+from __future__ import annotations
+
+from typing import Any
+
+# ------------------------------------------------------------------ W1 (contrato §4 R-01..R-06b, §5 W1)
+RENTA_YA_EXISTE = "RENTA_YA_EXISTE"
+FIN_DE_CONTRATO_REQUERIDO = "FIN_DE_CONTRATO_REQUERIDO"
+FIN_PREVISTO_NO_ADMITIDO = "FIN_PREVISTO_NO_ADMITIDO"
+IDENTIDAD_REUTILIZADA = "IDENTIDAD_REUTILIZADA_CON_OTRA_INTENCION"
+AGREGADO_NO_ENCONTRADO = "AGREGADO_NO_ENCONTRADO"
+CONTRATO_NO_VIGENTE = "CONTRATO_NO_VIGENTE"
+ENTRADA_INVALIDA = "ENTRADA_INVALIDA"
+#: Propuestas de Code (M2 B1; dudas D-M2-B1-03/04 del handoff):
+MARCA_ALQUILER_REQUERIDA = "MARCA_ALQUILER_REQUERIDA"        # primera renta sin categoria de alquileres confirmada
+CATEGORIA_FUERA_DE_RAMA = "CATEGORIA_FUERA_DE_RAMA_ALQUILER"  # la categoria de la renta no es de la rama ALQUILER
+MEDIO_MES_SIN_PROPUESTA = "MEDIO_MES_SIN_PROPUESTA"          # renta / 2 no cabe en dos decimales (O-REN-20)
+INICIO_NO_ADMITIDO = "INICIO_NO_ADMITIDO"                    # primer mes generado con inicio distinto de 1 o 15
+
+_HTTP: dict[str, tuple[int, str]] = {
+    RENTA_YA_EXISTE: (409, "Este contrato ya tiene renta. No se ha guardado nada."),
+    FIN_DE_CONTRATO_REQUERIDO: (422, "Indica el último día previsto del contrato para poder calcular los cobros."),
+    FIN_PREVISTO_NO_ADMITIDO: (422, "El último día previsto tiene que ser fin de mes o el día 15."),
+    IDENTIDAD_REUTILIZADA: (409, "Este registro ya existe con otros datos. No se ha guardado nada nuevo."),
+    AGREGADO_NO_ENCONTRADO: (404, "No encontrado."),
+    CONTRATO_NO_VIGENTE: (409, "La renta solo se da de alta en un contrato firmado y sin terminar."),
+    ENTRADA_INVALIDA: (422, "Revisa los datos."),
+    MARCA_ALQUILER_REQUERIDA: (409, "Antes hay que elegir la categoría de los alquileres. No se ha guardado nada."),
+    CATEGORIA_FUERA_DE_RAMA: (422, "La categoría de la renta tiene que estar dentro de la de alquileres."),
+    MEDIO_MES_SIN_PROPUESTA: (422, "La mitad de la renta no cabe en céntimos: indica el importe del medio mes."),
+    INICIO_NO_ADMITIDO: (422, "El contrato tiene que empezar el día 1 o el día 15 para calcular el primer cobro."),
+}
+
+
+def rechazo_http(codigo: str, detalle: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+    status, mensaje = _HTTP[codigo]
+    cuerpo: dict[str, Any] = {"codigo": codigo, "mensaje": mensaje, "reintentable": False}
+    if detalle:
+        cuerpo["detalle"] = detalle
+    return status, cuerpo
+
+
+def conocido(codigo: str) -> bool:
+    return codigo in _HTTP

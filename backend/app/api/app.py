@@ -300,6 +300,11 @@
 #   comprobacion POSITIVA del rol en el arranque, en una transaccion de solo lectura de la propia UnidadDeTrabajo (unico
 #   cambio de rol del backend, guarda de test_212): current_user = rol runtime configurado, sin rolsuper ni
 #   rolbypassrls. Si no se cumple (o el rol falta), no arranca: `RolRuntimeInseguro`, sin DSN ni token en el mensaje.
+# Version: 0.42.0 (F06-04a M2 B1, mandato 56f7f138…; RN-14 G-13-h): el resultado de los comandos de categorias lleva
+#   `aviso` (None salvo `mover` al entrar o salir de la rama ALQUILER). Ninguna ruta existente cambia.
+#   Parametro nuevo `rentas_04a` (False por defecto): SOLO con True se registran las rutas de app.alquileres
+#   (W1 y siguientes de F06-04a), para los tests locales de M2. `create_app_desde_entorno` no lo pasa: ENV-DEV y
+#   el movil no tienen esas rutas (mandato M2 §4: ninguna ruta nueva se expone; R19/R21 y #126 vigentes).
 # ============================================================
 
 from __future__ import annotations
@@ -576,6 +581,7 @@ def create_app(
     origenes_cors: tuple[str, ...] = (),
     reloj: Reloj = reloj_sistema,
     registro: regp.RegistroPeticiones | None = None,
+    rentas_04a: bool = False,
 ) -> FastAPI:
     cfg = cfg or cargar_desde_entorno()
     proveedor = proveedor_conexion or _proveedor_por_defecto(cfg.dsn)
@@ -726,6 +732,7 @@ def create_app(
             "categoria": {k: v for k, v in salida.categoria.items() if k in campos},
             "idempotente": salida.idempotente,
             "modificadas": list(salida.modificadas),
+            "aviso": salida.aviso,
         }
 
     _R = {"response_model": ResultadoComandoCategoria, "dependencies": [Depends(autorizar)]}
@@ -1165,6 +1172,13 @@ def create_app(
     # ------------------------------------------------------------ T3-F06 Bloque 3 F06-02/03 contratos (modulo contratos)
     rutas_contratos.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
                               autorizar=autorizar, reloj=reloj)
+
+    # ------------------------------------------------------------ F06-04a M2 rentas (NO expuestas: solo rentas_04a)
+    if rentas_04a:
+        from app.alquileres import rutas as rutas_alquileres
+
+        rutas_alquileres.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, autorizar=autorizar,
+                                   reloj=reloj)
 
     # ------------------------------------------------------------ F05-03 J2 §1.6 plantillas y acciones
     def _comando_plantilla(nombre_op: str, operacion, clave: str) -> dict | JSONResponse:

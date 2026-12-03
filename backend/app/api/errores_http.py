@@ -221,6 +221,9 @@
 #   ambos 503 y reintentables con la MISMA intencion: TIEMPO_AGOTADO (no guardado: solo si ninguna unidad de la
 #   peticion confirmo ni quedo indeterminada) y RESULTADO_NO_CONFIRMADO (puede haberse guardado; no afirma que la
 #   escritura fallara). Ningun codigo existente cambia de significado ni de status.
+# Version: 0.36.0 (F06-04a M2 B1; RN-14, T5 op 13 (d)): rechazos de categoria del escritor nominal del codigo ALQUILER
+#   y de las protecciones de su raiz: CATEGORIA_FIJA_PROTEGIDA (422), CODIGO_YA_ASIGNADO (409), CATEGORIA_EN_CONFLICTO
+#   (409) y CATEGORIA_ALQUILER_NO_ADMITIDA (422, propuesta de Code). Ningun codigo existente cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -612,6 +615,14 @@ _RECHAZOS_CATEGORIA: dict[str, tuple[int, str]] = {
     "ICONO_CATEGORIA_NO_VALIDO": (422, "Ese icono no está disponible. Elige otro o «Sin icono»."),
     "CONJUNTO_HERMANOS_DESFASADO": (409, "Las categorías de este nivel han cambiado. Vuelve a cargarlas."),
     "ONBOARDING_NO_APLICABLE": (409, "Ya tienes categorías: las sugeridas solo se ofrecen si aún no tienes ninguna."),
+    # F06-04a M2 B1 (RN-14; T5 op 13 (d)): raiz de renta.
+    "CATEGORIA_FIJA_PROTEGIDA": (422, "Esta es la categoría de los alquileres: no se puede desactivar, sacar de los "
+                                      "ingresos ni desmarcar de vivienda."),
+    "CODIGO_YA_ASIGNADO": (409, "Esa categoría ya tiene otro uso fijo, o ya hay otra categoría de alquileres. No se ha "
+                                "cambiado nada."),
+    "CATEGORIA_EN_CONFLICTO": (409, "Otra operación ha marcado a la vez la categoría de alquileres. Vuelve a intentarlo."),
+    "CATEGORIA_ALQUILER_NO_ADMITIDA": (422, "Para los alquileres hace falta una categoría activa de ingresos y "
+                                            "asociada a vivienda."),
 }
 
 
