@@ -5,7 +5,9 @@
 # Descripcion: Codigos de rechazo de los writers de renta de F06-04a y su traduccion HTTP (contrato F06-04 E2 §4, §5 y
 #   §7; nombres «propuestos» del contrato y, donde se indica, propuestas de Code en M2). Mensajes en espanol para la
 #   persona usuaria; sin datos internos. Los rechazos de categoria (RN-14) se traducen con el mapa de categorias.
-# Version: 0.2.0 (F06-04a M2 B3, mandato 56f7f138…): codigos de W2/W3 (T5 op 1 (d) y op 2 (d); contrato E2 §4 R-08,
+# Version: 0.3.0 (F06-04a M2 B4, mandato 56f7f138…): MOTIVO_AUSENTE de W4 (R-12: motivo obligatorio en las dos
+#   ramas del perdon).
+#   0.2.0 (F06-04a M2 B3, mandato 56f7f138…): codigos de W2/W3 (T5 op 1 (d) y op 2 (d); contrato E2 §4 R-08,
 #   R-09). IMPORTE_SUPERA_PENDIENTE es un CodigoError del motor (se comprueba bajo el lock de la prevision, en OP-17).
 #   0.1.0 (F06-04a M2 B1)
 # ============================================================
@@ -35,6 +37,8 @@ TITULARIDAD_NO_DETERMINADA = "TITULARIDAD_NO_DETERMINADA"          # CONS §2
 OBLIGACION_COTITULAR_REQUERIDA = "OBLIGACION_COTITULAR_REQUERIDA"  # T5 op 2 (d) (propuesta de Code)
 CUENTA_DESCONOCIDA = "CUENTA_DESCONOCIDA"                          # cuenta ajena o sin capacidad de ingreso
 FECHA_FUTURA = "FECHA_FUTURA"
+# ------------------------------------------------------------------ W4 (contrato §4 R-12, §5 W4)
+MOTIVO_AUSENTE = "MOTIVO_AUSENTE"
 
 _HTTP: dict[str, tuple[int, str]] = {
     RENTA_YA_EXISTE: (409, "Este contrato ya tiene renta. No se ha guardado nada."),
@@ -55,6 +59,7 @@ _HTTP: dict[str, tuple[int, str]] = {
     OBLIGACION_COTITULAR_REQUERIDA: (422, "Falta indicar lo que debes a cada copropietario por su parte, o el importe "
                                           "no es el de su parte. No se ha guardado nada."),
     CUENTA_DESCONOCIDA: (422, "Esa cuenta no puede recibir este cobro. No se ha guardado nada."),
+    MOTIVO_AUSENTE: (422, "Escribe el motivo. No se ha guardado nada."),
     FECHA_FUTURA: (422, "La fecha del cobro no puede ser posterior a hoy."),
     INICIO_NO_ADMITIDO: (422, "El contrato tiene que empezar el día 1 o el día 15 para calcular el primer cobro."),
 }

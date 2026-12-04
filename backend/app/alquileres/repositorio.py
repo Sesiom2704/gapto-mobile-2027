@@ -8,7 +8,9 @@
 #     fijado, 0 filas y W1 aborta). `regla_renta_id` es inmutable dentro del alcance (contrato E2 §5 GR v0.6.1).
 #   - Lecturas de las previsiones de una regla (verificacion del estado resultante de W1, paso 8).
 #   app.contratos no escribe renta (test_299); este modulo no es de app.contratos.
-# Version: 0.2.0 (F06-04a M2 B3, mandato 56f7f138…; 0.1.0 B1)
+# Version: 0.3.0 (F06-04a M2 B4, mandato 56f7f138…; 0.2.0 B3; 0.1.0 B1)
+#   0.3.0 F06-04a M2 B4: `prevision_a_cobrar` devuelve tambien el numero de hechos ACTIVOS vinculados (rama de
+#   W4, decidida sin lock y revalidada bajo lock por el servicio) y `contrato_existe` (visible por RLS).
 #   0.2.0 F06-04a M2 B3: lecturas y locks de W2/W3 (prevision a cobrar con su categoria y lo conciliado, propiedad
 #   FOR SHARE, cuenta FOR NO KEY UPDATE y participaciones de la cuenta en una fecha). Sin escrituras.
 # ============================================================
@@ -51,13 +53,20 @@ def prevision_a_cobrar(sesion: SesionMotor, prevision_id: uuid.UUID) -> dict | N
         "       p.importe_esperado, p.moneda, v.categoria_id, "
         "       (SELECT COALESCE(sum(ph.importe_asignado), 0) FROM gapto.prevision_hechos ph "
         "          JOIN gapto.hechos_financieros h ON h.id = ph.hecho_id "
-        "         WHERE ph.prevision_id = p.id AND h.estado = 'ACTIVO') "
+        "         WHERE ph.prevision_id = p.id AND h.estado = 'ACTIVO'), "
+        "       (SELECT count(*) FROM gapto.prevision_hechos ph JOIN gapto.hechos_financieros h "
+        "          ON h.id = ph.hecho_id WHERE ph.prevision_id = p.id AND h.estado = 'ACTIVO') "
         "  FROM gapto.previsiones p LEFT JOIN gapto.regla_versiones v ON v.id = p.regla_version_id "
         " WHERE p.id = %s", (prevision_id,))
     if fila is None:
         return None
     return dict(zip(("row_version", "estado", "regla_id", "fecha_objetivo", "fecha_esperada", "importe_esperado",
-                     "moneda", "categoria_id", "conciliado"), fila))
+                     "moneda", "categoria_id", "conciliado", "hechos_activos"), fila))
+
+
+def contrato_existe(sesion: SesionMotor, contrato_id: uuid.UUID) -> bool:
+    """El contrato es visible para el owner (RLS + GUC). Sin lock."""
+    return sesion.uno("SELECT 1 FROM gapto.contratos WHERE entidad_id = %s", (contrato_id,)) is not None
 
 
 def bloquear_propiedad(sesion: SesionMotor, propiedad_id: uuid.UUID) -> bool:

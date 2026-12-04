@@ -31,6 +31,11 @@
 #   sigue siendo ABIERTA: no hay estado PARCIAL persistido. Y el primer hecho
 #   ACTIVO congela la expectativa poniendo `recalculo_automatico=false`, de
 #   modo que una version posterior de la regla ya no reescribe ese importe.
+# Version: 0.15.0
+#   0.15.0 (F06-04a M2 B4, mandato 56f7f138…; paquete RN v1.1 RN-04: «solo con al menos un cobro activo y un
+#   pendiente positivo»): en la entrada especializada `dar_por_realizada_renta` (y SOLO en ella), con la regla y
+#   la prevision bloqueadas, se rechaza la prevision sin pendiente positivo (conciliado ACTIVO >= esperado):
+#   ESTADO_PREVISION_INCOMPATIBLE con motivo RENTA_SIN_PENDIENTE, 0 escrituras. La via generica no cambia.
 # Version: 0.14.0
 #   0.14.0 (F06-04a M2 B3, mandato 56f7f138…; contrato F06-04 E2 §4 R-11 y §5 W2 [v0.4] (g); O-REN-08/08b;
 #   G-REN-08b): en la entrada especializada `vincular_realidad_renta` (y SOLO en ella), guarda
@@ -1313,6 +1318,13 @@ class PrevisionesService:
                     CodigoError.PREVISION_SIN_REALIDAD_ACTIVA,
                     "La previsión no tiene realidad ACTIVA vinculada: no hay nada "
                     "que dar por cubierto.",
+                )
+            if renta is not None and decimal.Decimal(realidad["suma_asignada"]) >= decimal.Decimal(
+                    prevision["importe_esperado"]):                       # F06-04a W4 (RN-04)
+                raise ErrorMotor(
+                    CodigoError.ESTADO_PREVISION_INCOMPATIBLE,
+                    "La renta no tiene nada pendiente: no hay nada que perdonar.",
+                    contexto_extra={"motivo": "RENTA_SIN_PENDIENTE"},
                 )
             if regla_id is not None and uuid_sucesor is None:
                 versiones = repo_reglas.listar_versiones(sesion, regla_id)

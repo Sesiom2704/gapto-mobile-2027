@@ -10,8 +10,10 @@
 #   ESCRITURAS
 #     POST /v1/contratos/{id}/renta           W1 alta de la renta (contrato F06-04 E2 §5 W1)
 #     POST /v1/alquileres/cobro               W2/W3 cobro de una renta (contrato F06-04 E2 §5 W2/W3)
+#     POST /v1/alquileres/perdon              W4 perdonar lo que falta (contrato F06-04 E2 §5 W4)
 #   La URL de W1 cuelga de /v1/contratos, pero su handler y su servicio viven fuera de app.contratos (test_299).
-# Version: 0.2.0 (F06-04a M2 B3, mandato 56f7f138…): POST /v1/alquileres/cobro (W2/W3). Sin atribucion en el DTO
+# Version: 0.3.0 (F06-04a M2 B4, mandato 56f7f138…): POST /v1/alquileres/perdon (W4).
+#   0.2.0 (F06-04a M2 B3, mandato 56f7f138…): POST /v1/alquileres/cobro (W2/W3). Sin atribucion en el DTO
 #   (R-07); las obligaciones con los cotitulares las declara el cliente y el servidor las recalcula (P-4).
 #   0.1.0 (F06-04a M2 B1)
 # ============================================================
@@ -29,6 +31,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.alquileres import alta as w1
 from app.alquileres import cobro as w2
+from app.alquileres import perdon as w4
 from app.alquileres import errores as e
 from app.api import errores_http as eh
 from app.core.contexto import ContextoOperacion
@@ -66,6 +69,14 @@ class CobroRentaDto(_Estricto):
     fecha_cobro: dt.date
     importe: decimal.Decimal
     obligaciones: list[ObligacionDto] = []
+
+
+class PerdonRentaDto(_Estricto):
+    intencion_id: uuid.UUID
+    contrato_id: uuid.UUID
+    prevision_id: uuid.UUID
+    prevision_row_version: int
+    motivo: str | None = None
 
 
 def _texto(valor: Any) -> Any:
@@ -122,3 +133,15 @@ def registrar(app: FastAPI, *, unidad, owner: Callable[[], uuid.UUID], autorizar
                        "idempotente": salida.idempotente,
                        "atribuciones": [{"actor_id": a, "importe": v} for a, v in salida.atribuciones],
                        "obligaciones": [{"actor_id": a, "importe": v} for a, v in salida.obligaciones]})
+
+    @app.post("/v1/alquileres/perdon", dependencies=dep)
+    def perdon_renta(c: PerdonRentaDto):
+        ctx = ContextoOperacion.de_usuario(owner(), request_id=c.intencion_id)
+        datos = w4.DatosPerdon(contrato_id=c.contrato_id, prevision_id=c.prevision_id,
+                               prevision_row_version=c.prevision_row_version, motivo=c.motivo)
+        salida = unidad.ejecutar(ctx, lambda s: w4.perdonar(s, ctx, intencion_id=c.intencion_id, datos=datos),
+                                 nombre="F06-04a W4 perdonar")
+        if isinstance(salida, w4.Rechazo):
+            return rechazo(salida.codigo, salida.detalle)
+        return _texto({"prevision_id": salida.prevision_id, "estado": salida.estado,
+                       "idempotente": salida.idempotente})
