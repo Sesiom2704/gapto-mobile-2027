@@ -24,6 +24,10 @@
 #   `id` y el `created_at` original, y admite cambiar importe, hecho o
 #   previsión. `borrar_vinculo` devuelve el snapshot completo antes de
 #   eliminar, y se reserva al vinculo que nunca debio existir sin sustituto.
+# Version: 0.3.0
+#   0.3.0 (F06-04a M2 B7, mandato 56f7f138…; adenda A2 r1 A2-03, RN-02b): `creada_antes_de_esta_transaccion`
+#   (lectura de `created_at < now()` de una prevision) para que la complementaria de medio mes nunca empate en
+#   `created_at` con su canonica. Ninguna funcion existente cambia.
 # Version: 0.2.0
 #   0.2.0 (F04-R1 G-R1-C; F04-D058): `porcion_de_hecho` (importe_total y moneda
 #   del hecho) y `vinculos_de_hecho` (TODOS los vinculos del hecho con la
@@ -179,6 +183,13 @@ def leer_prevision(
         "snapshot",
     )
     return dict(zip(nombres, fila))
+
+
+def creada_antes_de_esta_transaccion(sesion: SesionMotor, prevision_id: uuid.UUID) -> bool | None:
+    """`created_at` de la prevision es ESTRICTAMENTE anterior al inicio de esta transaccion (now()). None si
+    no es visible. Solo lectura."""
+    fila = sesion.uno("SELECT created_at < now() FROM gapto.previsiones WHERE id = %s::uuid", (prevision_id,))
+    return None if fila is None else bool(fila[0])
 
 
 def prevision_por_identidad(

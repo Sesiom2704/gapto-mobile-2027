@@ -455,6 +455,9 @@
 # Version: 0.48.0 (F06-04a M2 B3, mandato 56f7f138…; W2/W3): I1 registra las tres altas nuevas de app.alquileres.cobro y
 #     del repositorio de alquileres (categoria del INGRESO = la de la version de la regla). Ninguna otra regla ni entrada
 #     cambia.
+# Version: 0.49.0 (F06-04a M2 B7, mandato 56f7f138…; adenda A2 r1 A2-03, RN-02b): I1 registra el alta de la
+#     complementaria de medio mes (PrevisionesService.materializar_complementaria: categoria = snapshot de la version de
+#     la regla, como _materializar_ocurrencia). Ninguna otra regla ni entrada cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -627,6 +630,8 @@ REGISTRO: dict[tuple[str, str], tuple[str, str, str]] = {
         "B", "generacion", "snapshot de la version de regla ya configurada"),
     ("backend/app/services/previsiones_service.py", "PrevisionesService._regobernar"): (
         "B", "regobernanza", "snapshot de la version de regla ya configurada"),
+    ("backend/app/services/previsiones_service.py", "PrevisionesService.materializar_complementaria.operacion"): (
+        "B", "complementaria de medio mes (A2-03)", "snapshot de la version de regla ya configurada"),
     ("backend/app/services/previsiones_service.py", "PrevisionesService._snapshot_de_version"): (
         "R", "snapshot", "lectura de la version"),
     ("backend/app/repositories/previsiones_repository.py", "<modulo>"): ("R", "tipos SQL", "mapa de columnas"),

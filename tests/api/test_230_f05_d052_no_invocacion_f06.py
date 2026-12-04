@@ -63,6 +63,9 @@
 #   _vincular_de_renta -> vincular_realidad_renta y perdon -> omitir_renta / dar_por_realizada_renta; un llamador
 #   indirecto nuevo falla. (3) Control positivo real por permiso, PENDIENTE hasta que existan cobro.py (B3) y
 #   perdon.py (B4). Matriz de reglas, OBJETIVOS y test_299 sin cambios.
+# Version: 0.5.0 (F06-04a M2 B7, mandato 56f7f138…; adenda A2 r1 A2-03, RN-02b): ampliacion NOMINAL de RN-02 que
+#   autoriza A2-03: OBJETIVOS_REGLAS gana `PrevisionesService.materializar_complementaria` y su UNICO consumidor es
+#   app/alquileres/prorroga.py (W5). Ninguna otra entrada de la matriz cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -101,6 +104,7 @@ OBJETIVOS_REGLAS = {
     (_RS, "ReglasService.cerrar_vigencia"),
     (_PS, "PrevisionesService.generar_calendario"),
     (_PS, "PrevisionesService.recalcular_futuras"),
+    (_PS, "PrevisionesService.materializar_complementaria"),   # F06-04a A2-03 (RN-02b): solo prorroga.py
 }
 
 #: MATRIZ NOMINAL (Cons. §7, adenda T5 ronda 3 §2): modulo escritor -> objetivos que puede alcanzar.
@@ -111,7 +115,8 @@ MATRIZ_ESCRITORES_REGLAS: dict[str, frozenset] = {
     "app/alquileres/alta.py": frozenset({"ReglasService.crear_regla", "PrevisionesService.generar_calendario",
                                          "ReglasService.registrar_excepcion"}),
     "app/alquileres/prorroga.py": frozenset({"PrevisionesService.generar_calendario",
-                                             "ReglasService.corregir_excepcion"}),
+                                             "ReglasService.corregir_excepcion",
+                                             "PrevisionesService.materializar_complementaria"}),
     "app/alquileres/terminacion.py": frozenset({"ReglasService.cerrar_vigencia",
                                                 "PrevisionesService.recalcular_futuras",
                                                 "ReglasService.registrar_excepcion",

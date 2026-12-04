@@ -31,6 +31,17 @@
 #   sigue siendo ABIERTA: no hay estado PARCIAL persistido. Y el primer hecho
 #   ACTIVO congela la expectativa poniendo `recalculo_automatico=false`, de
 #   modo que una version posterior de la regla ya no reescribe ese importe.
+# Version: 0.17.0
+#   0.17.0 (F06-04a M2 B7, mandato 56f7f138…; adenda A2 r1 A2-03 (RN-02b, reapertura F04 acotada), T5 op 6,
+#   D-7q-14 a): metodo NUEVO `materializar_complementaria` (consumidor exclusivo: app.alquileres.prorroga, por la
+#   matriz RN-02/RN-03). Previsión complementaria de medio mes junto a la canonica CONGELADA de la misma regla y
+#   fecha objetivo: identidad uuid5(NS_COMPLEMENTARIA, "{regla_id}|{fecha ISO}|complementaria_medio_mes"),
+#   comprobada POR ESE ID bajo `bloquear_regla` (nunca con `prevision_por_identidad`, que sigue devolviendo la
+#   canonica: la complementaria nace en una transaccion posterior y `created_at` estrictamente mayor, que se
+#   exige bajo el lock: si no, ConjuntoCambiado y reintento completo); `recalculo_automatico = false` DESDE EL
+#   INSERT; vinculada a la regla (regla_version_id de la canonica y su fecha_objetivo_regla): sigue siendo
+#   prevision de renta y la protege GR. Ninguna otra escritura (sin hechos, tesoreria ni posiciones). Ninguna
+#   firma ni metodo existente cambia.
 # Version: 0.16.0
 #   0.16.0 (F06-04a M2 B6, mandato 56f7f138…; RN-16a/RN-16b, R-09 [E2]): `es_cobro_de_renta(hecho)`: el hecho
 #   esta vinculado a una prevision cuya regla clasifica como D1 (o fail-closed D3/D4/D5b) con la MISMA
@@ -239,6 +250,23 @@ from app.repositories import relaciones_repository as repo_rel
 from app.repositories import renta_gr_repository as repo_gr
 
 _MONEDA_VALIDA = re.compile(r"^[A-Z]{3}$")
+
+
+#: F06-04a A2-03: espacio de nombres FIJO de la identidad de la complementaria de medio mes (minusculas, canonico).
+NS_COMPLEMENTARIA = uuid.UUID("6f1d3c2a-8b4e-5a7f-9c0d-1e2f3a4b5c6d")
+MOTIVO_COMPLEMENTARIA = "Complementaria de medio mes (prorroga; RN-02b)"
+
+
+def id_complementaria(regla_id: uuid.UUID, fecha_objetivo: dt.date) -> uuid.UUID:
+    """A2-03: uuid5(NS, "{regla_id}|{fecha_objetivo ISO-8601}|complementaria_medio_mes")."""
+    return uuid.uuid5(NS_COMPLEMENTARIA, f"{regla_id}|{fecha_objetivo.isoformat()}|complementaria_medio_mes")
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoComplementaria:
+    prevision_id: uuid.UUID
+    canonica_id: uuid.UUID
+    idempotente: bool
 
 
 class ConjuntoCambiado(Exception):
@@ -513,6 +541,74 @@ class PrevisionesService:
             )
 
         return self._ejecutar(contexto, operacion, "generar_calendario")
+
+    def materializar_complementaria(
+        self,
+        contexto: ContextoOperacion,
+        *,
+        regla_id: uuid.UUID,
+        fecha_objetivo: dt.date,
+        importe: decimal.Decimal,
+    ) -> ResultadoComplementaria:
+        """F06-04a A2-03 (RN-02b): complementaria de medio mes junto a la canonica congelada. Ver cabecera."""
+        if (not isinstance(importe, decimal.Decimal) or importe <= CERO
+                or importe != importe.quantize(decimal.Decimal("0.01"))):
+            raise ErrorMotor(CodigoError.ENTRADA_INVALIDA,
+                             "La complementaria exige un importe positivo en centimos.")
+
+        def operacion(sesion: SesionMotor) -> ResultadoComplementaria:
+            repo_hechos.exigir_contexto(sesion)
+            if repo_reglas.bloquear_regla(sesion, regla_id) is None:        # PRIMERO el lock de la regla
+                raise ErrorMotor(CodigoError.REGLA_NO_ENCONTRADA,
+                                 "La regla indicada no existe o no es accesible.")
+            pid = id_complementaria(regla_id, fecha_objetivo)              # identidad TRAS el lock (G-06-a)
+            canonica = repo_prev.prevision_por_identidad(sesion, regla_id, fecha_objetivo)
+            if canonica is None or canonica["id"] == pid:
+                raise ErrorMotor(CodigoError.AGREGADO_NO_ENCONTRADO,
+                                 "La regla no tiene la ocurrencia canonica de esa fecha objetivo.")
+            existente = repo_prev.leer_prevision(sesion, pid)               # existencia POR EL ID (A2-03)
+            if existente is not None:
+                if (existente["regla_id"] != regla_id or existente["fecha_objetivo_regla"] != fecha_objetivo
+                        or decimal.Decimal(existente["importe_esperado"]) != importe):
+                    raise self._conflicto_identidad()
+                return ResultadoComplementaria(prevision_id=pid, canonica_id=canonica["id"], idempotente=True)
+            if canonica["recalculo_automatico"]:
+                raise ErrorMotor(CodigoError.ESTADO_PREVISION_INCOMPATIBLE,
+                                 "La ocurrencia canonica no esta congelada: no hay complementaria.",
+                                 contexto_extra={"motivo": "CANONICA_NO_CONGELADA"})
+            if not repo_prev.creada_antes_de_esta_transaccion(sesion, canonica["id"]):
+                raise ConjuntoCambiado()                                    # empate de created_at: imposible
+            fila = repo_prev.leer_prevision(sesion, canonica["id"])
+            version = repo_reglas.leer_version(sesion, fila["regla_version_id"])
+            if version is None:  # pragma: no cover - la canonica la referencia
+                raise ErrorMotor(CodigoError.REGLA_NO_ENCONTRADA, "La version no es accesible.")
+            snapshot = self._snapshot_de_version(version)
+            ventana = rec.ventana_de(fecha_objetivo, fecha_modo=version["fecha_modo"],
+                                     dia_desde=version["dia_desde"], dia_hasta=version["dia_hasta"],
+                                     fecha_override=None)
+            valores = {
+                "id": pid, "regla_version_id": fila["regla_version_id"], "fecha_objetivo_regla": fecha_objetivo,
+                "concepto": snapshot["concepto"], "tipo_hecho_id": snapshot["tipo_hecho_id"],
+                "categoria_id": snapshot["categoria_id"], "tercero_id": snapshot["tercero_id"],
+                "entidad_id": None, "fecha_esperada_desde": ventana.desde,
+                "fecha_esperada_hasta": ventana.hasta,
+                "flujo_tesoreria_esperado": snapshot["flujo_tesoreria_esperado"], "moneda": snapshot["moneda"],
+                "importe_esperado": importe, "importe_referencia_lado": snapshot["importe_referencia_lado"],
+                "cuenta_salida_esperada_id": snapshot["cuenta_salida_esperada_id"],
+                "cuenta_entrada_esperada_id": snapshot["cuenta_entrada_esperada_id"],
+                "presupuestable": snapshot["presupuestable"], "estado": ABIERTA,
+                "recalculo_automatico": False,                               # congelada DESDE el INSERT
+                "motivo_ajuste": MOTIVO_COMPLEMENTARIA,
+            }
+            creada = repo_prev.insertar_prevision(sesion, valores)
+            if creada is None:  # pragma: no cover - comprobada por id bajo el lock de la regla
+                raise self._conflicto_identidad()
+            auditoria.registrar(sesion, tabla=repo_prev.TABLA_PREVISIONES, registro_id=pid,
+                                accion=auditoria.ACCION_CREAR, datos_despues_json=creada[1],
+                                motivo=MOTIVO_COMPLEMENTARIA)
+            return ResultadoComplementaria(prevision_id=pid, canonica_id=canonica["id"], idempotente=False)
+
+        return self._ejecutar(contexto, operacion, "materializar_complementaria")
 
     def _generar_calendario(
         self,
