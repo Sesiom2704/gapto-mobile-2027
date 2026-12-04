@@ -44,6 +44,13 @@
 #   (row_version incluida); motivo y request_id comunes (REQUEST_ID_AUSENTE si
 #   falta). Idempotencia (§6.4): el mismo request_id sobre el hecho que ya anulo
 #   -> idempotente; con otra intencion -> IDENTIDAD_REUTILIZADA_CON_OTRA_INTENCION.
+# Version: 0.3.0 (F06-04a M2 B6, mandato 56f7f138…; paquete RN v1.1 RN-16a; contrato F06-04 E2 §5 GR V15)
+#   `exigir_no_cobro_de_renta`: un cobro de renta (cadena D1, `previsiones_service.es_cobro_de_renta`) no se
+#   anula por duplicado -> 409 COBRO_DE_RENTA_NO_ANULABLE, 0 escrituras, en W2 y en W3, con el contrato
+#   terminado, la categoria fuera de la rama o la obligacion liquidada/condonada. Se evalua bajo el lock del
+#   hecho (FNKU, primer lock de OP-03P: adquirir_raiz sin advisory), DESPUES de la identidad y ANTES de
+#   cualquier otra guarda de `_elegibilidad` (precedencia de V15: sustituye a COBRO_CON_OBLIGACION_NO_CORREGIBLE
+#   solo en esta ruta). El adaptador HTTP la evalua tambien, con el mismo lock, antes de su guarda POSICIONES.
 # Version: 0.2.0 (F06 T3-F06 · F04-R-HIP, literal F04 v1.1 A9; D-04 de la adenda v1.3)
 #   `_elegibilidad` evalua `exigir_anulacion_sin_financiacion` justo despues de
 #   la comprobacion de estado ACTIVO y antes de la de tipo: cubre Hd sea cual
@@ -66,10 +73,11 @@ from app.repositories import auditoria_repository as auditoria
 from app.repositories import correccion_tesoreria_repository as repo_lect
 from app.repositories import hechos_repository as repo_hechos
 from app.repositories import posiciones_repository as repo_pos
+from app.repositories import relaciones_repository as repo_rel
 from app.repositories import previsiones_repository as repo_prev
 from app.services import integridad_posicion
 from app.services.hechos_service import exigir_anulacion_sin_financiacion
-from app.services.previsiones_service import ConjuntoCambiado
+from app.services.previsiones_service import ConjuntoCambiado, es_cobro_de_renta
 
 TIPOS_ANULABLES = ("GASTO", "INGRESO", "TRANSFERENCIA")
 TIPO_TRANSFERENCIA = "TRANSFERENCIA"
@@ -121,6 +129,13 @@ def _estado(motivo: str, mensaje: str, **extra: Any) -> ErrorMotor:
 
 def _desfasada(que: str) -> ErrorMotor:
     return ErrorMotor(CodigoError.VERSION_DESFASADA, f"{que} ha cambiado desde la version que conoce el llamante.")
+
+
+def exigir_no_cobro_de_renta(sesion: SesionMotor, hecho_id: uuid.UUID) -> None:
+    """F06-04a RN-16a (V15). Se llama con el hecho ya bloqueado (FNKU)."""
+    if es_cobro_de_renta(sesion, hecho_id):
+        raise ErrorMotor(CodigoError.COBRO_DE_RENTA_NO_ANULABLE,
+                         "Un cobro de renta no se anula por duplicado.")
 
 
 def _validar_entrada(contexto: ContextoOperacion, datos: DatosAnulacionRegistro) -> str:
@@ -181,6 +196,14 @@ class AnulacionTesoreriaService:
         self._adquirir_impacto = adquirir_impacto
         self._aplicar_impacto = aplicar_impacto
         self.ultima_traza: Traza | None = None
+
+    @staticmethod
+    def proteger_cobro_de_renta(sesion: SesionMotor, hecho_id: uuid.UUID) -> None:
+        """F06-04a RN-16a (V15) para la entrada HTTP, ANTES de su guarda POSICIONES (que enmascararia W3): toma
+        el lock del hecho (FNKU; es el primer lock de OP-03P, reentrante en la transaccion: no hay arista nueva)
+        y exige que no sea un cobro de renta. Un hecho no visible no se decide aqui: lo decide el motor."""
+        if repo_rel.bloquear_hechos(sesion, [hecho_id]):
+            exigir_no_cobro_de_renta(sesion, hecho_id)
 
     def anular_registro(self, contexto: ContextoOperacion, datos: DatosAnulacionRegistro) -> ResultadoAnulacionRegistro:
         motivo = _validar_entrada(contexto, datos)
@@ -268,6 +291,7 @@ class AnulacionTesoreriaService:
     def _elegibilidad(self, sesion: SesionMotor, datos: DatosAnulacionRegistro, hecho: dict[str, Any],
                       previo: dict[str, Any], movimientos: list[dict[str, Any] | None]) -> None:
         hecho_id = datos.hecho_id
+        exigir_no_cobro_de_renta(sesion, hecho_id)                       # F06-04a RN-16a (V15): la primera
         # A-1
         if hecho["estado"] != ESTADO_ACTIVO:
             raise _estado("HECHO_ANULADO", "El hecho ya esta anulado.")

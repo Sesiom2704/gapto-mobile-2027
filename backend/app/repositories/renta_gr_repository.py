@@ -9,7 +9,9 @@
 #   regla y la prevision ya bloqueadas (regla FU -> prevision FU -> revalidar). El contrato se lee sin lock
 #   adicional (nunca se bloquea el contrato despues de la regla). Nunca por nombre, categoria, texto ni marca del DTO.
 #   El owner no se pasa: lo fijan RLS y la GUC (`current_setting`).
-# Version: 0.1.0 (F06-04a M2 B2, mandato 56f7f138…)
+# Version: 0.2.0 (F06-04a M2 B6, mandato 56f7f138…): `reglas_de_hecho` (cadena D1 desde el hecho:
+#   prevision_hechos -> previsiones.regla_version_id -> regla_versiones.regla_id), para RN-16a/RN-16b.
+#   0.1.0 (F06-04a M2 B2, mandato 56f7f138…)
 # ============================================================
 
 from __future__ import annotations
@@ -45,3 +47,14 @@ def contratos_con_regla_renta(sesion: SesionMotor, regla_id: uuid.UUID) -> list[
             "  LEFT JOIN gapto.entidades e ON e.id = c.entidad_id "
             " WHERE c.regla_renta_id = %s ORDER BY c.entidad_id", (regla_id,))
         return [tuple(f) for f in cursor.fetchall()]
+
+
+def reglas_de_hecho(sesion: SesionMotor, hecho_id: uuid.UUID) -> list[uuid.UUID]:
+    """Reglas (por UUID) de las previsiones a las que el hecho esta vinculado (prevision_hechos). Sin lock."""
+    with sesion.conexion.cursor() as cursor:
+        cursor.execute(
+            "SELECT DISTINCT v.regla_id FROM gapto.prevision_hechos ph "
+            "  JOIN gapto.previsiones p ON p.id = ph.prevision_id "
+            "  JOIN gapto.regla_versiones v ON v.id = p.regla_version_id "
+            " WHERE ph.hecho_id = %s ORDER BY v.regla_id", (hecho_id,))
+        return [f[0] for f in cursor.fetchall()]

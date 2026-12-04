@@ -31,6 +31,11 @@
 #   sigue siendo ABIERTA: no hay estado PARCIAL persistido. Y el primer hecho
 #   ACTIVO congela la expectativa poniendo `recalculo_automatico=false`, de
 #   modo que una version posterior de la regla ya no reescribe ese importe.
+# Version: 0.16.0
+#   0.16.0 (F06-04a M2 B6, mandato 56f7f138…; RN-16a/RN-16b, R-09 [E2]): `es_cobro_de_renta(hecho)`: el hecho
+#   esta vinculado a una prevision cuya regla clasifica como D1 (o fail-closed D3/D4/D5b) con la MISMA
+#   `clasificar_renta` de GR. No depende de la categoria, del concepto, del estado del contrato ni de las
+#   obligaciones. Solo lee; ningun comando cambia.
 # Version: 0.15.0
 #   0.15.0 (F06-04a M2 B4, mandato 56f7f138…; paquete RN v1.1 RN-04: «solo con al menos un cobro activo y un
 #   pendiente positivo»): en la entrada especializada `dar_por_realizada_renta` (y SOLO en ella), con la regla y
@@ -294,6 +299,17 @@ def clasificar_renta(sesion: SesionMotor, regla_id: uuid.UUID) -> tuple[str, uui
     if not regla["origen_es_contrato"]:
         return "D5b", None
     return "D5a", None
+
+
+def es_cobro_de_renta(sesion: SesionMotor, hecho_id: uuid.UUID) -> bool:
+    """F06-04a RN-16a (V15) / RN-16b (V18); R-09 [E2]: identidad del COBRO DE RENTA por la cadena D1 (hecho ->
+    prevision_hechos -> prevision -> version -> regla = contratos.regla_renta_id, con pertenencia y owner). Una
+    regla de renta incoherente (D3/D4/D5b) falla cerrado igual que en GR. Se llama con el hecho bloqueado (FNKU):
+    el unico writer que crea un vinculo sobre un hecho existente (OP-17) toma antes ese mismo lock, las vias que
+    lo retiran o reasignan son inalcanzables (VEDADOS_M5, A2-06) y `regla_renta_id` solo pasa de NULL a valor
+    (W1), de modo que la respuesta es estable mientras dure el lock."""
+    return any(clasificar_renta(sesion, regla_id)[0] not in CASOS_GENERICOS
+               for regla_id in repo_gr.reglas_de_hecho(sesion, hecho_id))
 
 
 def _bloquear_reglas(sesion: SesionMotor, reglas: Sequence[uuid.UUID]) -> None:
