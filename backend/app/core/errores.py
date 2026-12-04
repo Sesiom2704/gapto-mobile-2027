@@ -15,6 +15,10 @@
 #   operacion y reintentar no la hara posible". Fusionarlos haria que la UX
 #   reintentase indefinidamente algo imposible, o que abandonase algo que solo
 #   necesitaba otro intento.
+# Version: 0.28.0
+#   0.28.0 (F06-04a M2 B3; contrato F06-04 E2 §4 R-11, T5 op 1 (d)): `IMPORTE_SUPERA_PENDIENTE` (422). Un cobro de
+#   renta (W2/W3) que supera lo pendiente de la prevision, leido bajo su lock, se rechaza sin escrituras. Ningun
+#   codigo existente cambia de significado.
 # Version: 0.27.0
 #   0.27.0 (F06-04a M2 B2; contrato F06-04 E2 §5 GR, nombre propuesto): `PREVISION_DE_RENTA` (409). Una via
 #   generica sobre una prevision de renta (D1), o sobre una regla de renta incoherente (D3/D4/D5b, fail-closed),
@@ -408,6 +412,8 @@ class CodigoError(str, enum.Enum):
     ESTADO_PREVISION_INCOMPATIBLE = "ESTADO_PREVISION_INCOMPATIBLE"
     # F06-04a GR (RN-17): via generica sobre una prevision de renta o de una regla de renta incoherente.
     PREVISION_DE_RENTA = "PREVISION_DE_RENTA"
+    # F06-04a W2/W3 (R-11): cobro de renta por encima de lo pendiente de la prevision (bajo su lock).
+    IMPORTE_SUPERA_PENDIENTE = "IMPORTE_SUPERA_PENDIENTE"
     # F04-D065. Dar por cubierta exige al menos un hecho ACTIVO vinculado,
     # contado bajo bloqueo; sin realidad la via es omitir, nunca este comando.
     PREVISION_SIN_REALIDAD_ACTIVA = "PREVISION_SIN_REALIDAD_ACTIVA"

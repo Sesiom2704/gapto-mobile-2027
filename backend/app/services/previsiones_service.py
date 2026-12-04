@@ -31,6 +31,12 @@
 #   sigue siendo ABIERTA: no hay estado PARCIAL persistido. Y el primer hecho
 #   ACTIVO congela la expectativa poniendo `recalculo_automatico=false`, de
 #   modo que una version posterior de la regla ya no reescribe ese importe.
+# Version: 0.14.0
+#   0.14.0 (F06-04a M2 B3, mandato 56f7f138…; contrato F06-04 E2 §4 R-11 y §5 W2 [v0.4] (g); O-REN-08/08b;
+#   G-REN-08b): en la entrada especializada `vincular_realidad_renta` (y SOLO en ella), guarda
+#   IMPORTE_SUPERA_PENDIENTE (422): lo ya conciliado con hechos ACTIVOS + el importe nuevo no puede superar el
+#   importe esperado, leido con la regla y la prevision YA bloqueadas (regla FU -> prevision FU -> GR), antes de
+#   la guarda de version. La via generica no cambia (sigue con PORCION_DE_REALIDAD_EXCEDIDA y su guarda GR).
 # Version: 0.13.0
 #   0.13.0 (F06-04a M2 B2, mandato 56f7f138…; RN-17 opcion A minima, A2-04; contrato F06-04 E2 §5 GR v0.6.1):
 #   guarda GR en `vincular_realidad` (V1/V5, tambien por OP-22), `omitir` (V2), `dar_por_realizada` (V3) y
@@ -1136,6 +1142,9 @@ class PrevisionesService:
                 solicitado=(datos.importe_asignado, prevision["moneda"]),
             )
 
+            if renta is not None:                                   # F06-04a W2/W3 (R-11, G-REN-08b)
+                self._guarda_pendiente_renta(sesion, prevision_id, prevision, datos)
+
             # Guarda de version sobre la previsión RELEIDA, en el punto de la base
             # (justo antes de tocar). Toda transicion de estado incrementa
             # row_version (corr\estado_row_version.md): con la version igual, el
@@ -2162,6 +2171,21 @@ class PrevisionesService:
                 CodigoError.ESTADO_PREVISION_INCOMPATIBLE,
                 "La previsión no es la renta del contrato indicado.",
                 contexto_extra={"motivo": "PREVISION_NO_ES_DE_RENTA", "caso": caso},
+            )
+
+    @staticmethod
+    def _guarda_pendiente_renta(
+        sesion: SesionMotor, prevision_id: uuid.UUID, prevision: dict[str, Any], datos: DatosVinculo
+    ) -> None:
+        """F06-04a R-11 (W2/W3): conciliado ACTIVO + importe <= importe esperado. Precondicion: la regla y la
+        prevision estan bloqueadas y la prevision releida (el pendiente es el ACTUAL, no el de la pantalla)."""
+        conciliado = decimal.Decimal(repo_prev.resumen_realidad(sesion, prevision_id)["suma_asignada"])
+        esperado = decimal.Decimal(prevision["importe_esperado"])
+        if conciliado + decimal.Decimal(datos.importe_asignado) > esperado:
+            raise ErrorMotor(
+                CodigoError.IMPORTE_SUPERA_PENDIENTE,
+                "El cobro supera lo que falta por cobrar de esta renta.",
+                contexto_extra={"pendiente": str(esperado - conciliado)},
             )
 
     @staticmethod

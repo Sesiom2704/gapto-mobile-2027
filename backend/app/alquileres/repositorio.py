@@ -8,7 +8,9 @@
 #     fijado, 0 filas y W1 aborta). `regla_renta_id` es inmutable dentro del alcance (contrato E2 §5 GR v0.6.1).
 #   - Lecturas de las previsiones de una regla (verificacion del estado resultante de W1, paso 8).
 #   app.contratos no escribe renta (test_299); este modulo no es de app.contratos.
-# Version: 0.1.0 (F06-04a M2 B1, mandato 56f7f138…)
+# Version: 0.2.0 (F06-04a M2 B3, mandato 56f7f138…; 0.1.0 B1)
+#   0.2.0 F06-04a M2 B3: lecturas y locks de W2/W3 (prevision a cobrar con su categoria y lo conciliado, propiedad
+#   FOR SHARE, cuenta FOR NO KEY UPDATE y participaciones de la cuenta en una fecha). Sin escrituras.
 # ============================================================
 
 from __future__ import annotations
@@ -37,3 +39,44 @@ def previsiones_de_regla(sesion: SesionMotor, regla_id: uuid.UUID) -> list[tuple
             "FROM gapto.previsiones p JOIN gapto.regla_versiones v ON v.id = p.regla_version_id "
             "WHERE v.regla_id = %s ORDER BY p.fecha_objetivo_regla", (regla_id,))
         return [tuple(f) for f in cursor.fetchall()]
+
+
+# ------------------------------------------------------------------ W2/W3 (B3)
+def prevision_a_cobrar(sesion: SesionMotor, prevision_id: uuid.UUID) -> dict | None:
+    """Lectura SIN lock de la prevision a cobrar: version, estado, regla, fechas, importe esperado, moneda, la
+    categoria de su version de regla y lo ya conciliado con hechos ACTIVOS. La comprobacion vinculante del pendiente
+    se repite bajo el lock de la prevision (PrevisionesService.vincular_realidad_renta, R-11)."""
+    fila = sesion.uno(
+        "SELECT p.row_version, p.estado, v.regla_id, p.fecha_objetivo_regla, p.fecha_esperada_desde, "
+        "       p.importe_esperado, p.moneda, v.categoria_id, "
+        "       (SELECT COALESCE(sum(ph.importe_asignado), 0) FROM gapto.prevision_hechos ph "
+        "          JOIN gapto.hechos_financieros h ON h.id = ph.hecho_id "
+        "         WHERE ph.prevision_id = p.id AND h.estado = 'ACTIVO') "
+        "  FROM gapto.previsiones p LEFT JOIN gapto.regla_versiones v ON v.id = p.regla_version_id "
+        " WHERE p.id = %s", (prevision_id,))
+    if fila is None:
+        return None
+    return dict(zip(("row_version", "estado", "regla_id", "fecha_objetivo", "fecha_esperada", "importe_esperado",
+                     "moneda", "categoria_id", "conciliado"), fila))
+
+
+def bloquear_propiedad(sesion: SesionMotor, propiedad_id: uuid.UUID) -> bool:
+    """FOR SHARE de la entidad PROPIEDAD del owner (solo se vincula, como C-MEJ-01 nivel 2)."""
+    return sesion.uno(
+        "SELECT e.id FROM gapto.entidades e WHERE e.id = %s AND e.tipo_entidad = 'PROPIEDAD' "
+        "AND e.owner_user_id = current_setting('gapto.owner_user_id')::uuid FOR SHARE OF e", (propiedad_id,)) is not None
+
+
+def bloquear_cuenta(sesion: SesionMotor, cuenta_id: uuid.UUID) -> bool:
+    """FOR NO KEY UPDATE de la cuenta (como C-MEJ-01 nivel 3: serializa con el escritor de su titularidad)."""
+    return sesion.uno("SELECT id FROM gapto.cuentas WHERE id = %s FOR NO KEY UPDATE", (cuenta_id,)) is not None
+
+
+def participaciones_cuenta(sesion: SesionMotor, cuenta_id: uuid.UUID, fecha: dt.date) -> list[tuple[uuid.UUID, decimal.Decimal]]:
+    """(actor, porcentaje) vigentes de la cuenta en `fecha`, por actor (texto). Sin filas = titularidad no modelada."""
+    with sesion.conexion.cursor() as cursor:
+        cursor.execute(
+            "SELECT actor_id, porcentaje FROM gapto.cuenta_participaciones WHERE cuenta_id = %s "
+            "AND vigente_desde <= %s AND (vigente_hasta IS NULL OR vigente_hasta >= %s) ORDER BY actor_id::text",
+            (cuenta_id, fecha, fecha))
+        return [(f[0], decimal.Decimal(f[1]).quantize(decimal.Decimal("0.0001"))) for f in cursor.fetchall()]

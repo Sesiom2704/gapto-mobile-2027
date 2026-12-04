@@ -5,7 +5,9 @@
 # Descripcion: Codigos de rechazo de los writers de renta de F06-04a y su traduccion HTTP (contrato F06-04 E2 §4, §5 y
 #   §7; nombres «propuestos» del contrato y, donde se indica, propuestas de Code en M2). Mensajes en espanol para la
 #   persona usuaria; sin datos internos. Los rechazos de categoria (RN-14) se traducen con el mapa de categorias.
-# Version: 0.1.0 (F06-04a M2 B1, mandato 56f7f138…)
+# Version: 0.2.0 (F06-04a M2 B3, mandato 56f7f138…): codigos de W2/W3 (T5 op 1 (d) y op 2 (d); contrato E2 §4 R-08,
+#   R-09). IMPORTE_SUPERA_PENDIENTE es un CodigoError del motor (se comprueba bajo el lock de la prevision, en OP-17).
+#   0.1.0 (F06-04a M2 B1)
 # ============================================================
 
 from __future__ import annotations
@@ -26,6 +28,14 @@ CATEGORIA_FUERA_DE_RAMA = "CATEGORIA_FUERA_DE_RAMA_ALQUILER"  # la categoria de 
 MEDIO_MES_SIN_PROPUESTA = "MEDIO_MES_SIN_PROPUESTA"          # renta / 2 no cabe en dos decimales (O-REN-20)
 INICIO_NO_ADMITIDO = "INICIO_NO_ADMITIDO"                    # primer mes generado con inicio distinto de 1 o 15
 
+# ------------------------------------------------------------------ W2/W3 (contrato §4 R-07..R-10b, §5 W2/W3)
+CUENTA_REPARTO_DISTINTO = "CUENTA_REPARTO_DISTINTO"                # T5 op 1 (d); stash c1327303 (D-7q-02 a)
+REPARTO_PERIODO_DISTINTO = "REPARTO_PERIODO_DISTINTO"              # T5 op 1 (d), D-7q-38 a (propuesta de Code)
+TITULARIDAD_NO_DETERMINADA = "TITULARIDAD_NO_DETERMINADA"          # CONS §2
+OBLIGACION_COTITULAR_REQUERIDA = "OBLIGACION_COTITULAR_REQUERIDA"  # T5 op 2 (d) (propuesta de Code)
+CUENTA_DESCONOCIDA = "CUENTA_DESCONOCIDA"                          # cuenta ajena o sin capacidad de ingreso
+FECHA_FUTURA = "FECHA_FUTURA"
+
 _HTTP: dict[str, tuple[int, str]] = {
     RENTA_YA_EXISTE: (409, "Este contrato ya tiene renta. No se ha guardado nada."),
     FIN_DE_CONTRATO_REQUERIDO: (422, "Indica el último día previsto del contrato para poder calcular los cobros."),
@@ -37,6 +47,15 @@ _HTTP: dict[str, tuple[int, str]] = {
     MARCA_ALQUILER_REQUERIDA: (409, "Antes hay que elegir la categoría de los alquileres. No se ha guardado nada."),
     CATEGORIA_FUERA_DE_RAMA: (422, "La categoría de la renta tiene que estar dentro de la de alquileres."),
     MEDIO_MES_SIN_PROPUESTA: (422, "La mitad de la renta no cabe en céntimos: indica el importe del medio mes."),
+    CUENTA_REPARTO_DISTINTO: (422, "La cuenta no tiene el mismo reparto que la vivienda en la fecha del cobro. No se "
+                                   "ha guardado nada."),
+    REPARTO_PERIODO_DISTINTO: (422, "El reparto de la vivienda en el mes de esta renta no es el de la cuenta. Cóbrala "
+                                    "en una cuenta solo tuya. No se ha guardado nada."),
+    TITULARIDAD_NO_DETERMINADA: (422, "No consta de quién es la vivienda en esas fechas. No se ha guardado nada."),
+    OBLIGACION_COTITULAR_REQUERIDA: (422, "Falta indicar lo que debes a cada copropietario por su parte, o el importe "
+                                          "no es el de su parte. No se ha guardado nada."),
+    CUENTA_DESCONOCIDA: (422, "Esa cuenta no puede recibir este cobro. No se ha guardado nada."),
+    FECHA_FUTURA: (422, "La fecha del cobro no puede ser posterior a hoy."),
     INICIO_NO_ADMITIDO: (422, "El contrato tiene que empezar el día 1 o el día 15 para calcular el primer cobro."),
 }
 

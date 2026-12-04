@@ -452,6 +452,9 @@
 #     (un unico actualizar con la clave 'codigo') y `asociada_vivienda` la sigue ESCRIBIENDO solo marcar_vivienda
 #     (marcar_alquiler solo la LEE para validar la candidata y crea la raiz componiendo alta + marcar_vivienda).
 #     I1 registra SOLO las altas nuevas de M2 (bloque «F06-04a M2» al final). Ninguna otra regla ni entrada cambia.
+# Version: 0.48.0 (F06-04a M2 B3, mandato 56f7f138…; W2/W3): I1 registra las tres altas nuevas de app.alquileres.cobro y
+#     del repositorio de alquileres (categoria del INGRESO = la de la version de la regla). Ninguna otra regla ni entrada
+#     cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -2528,4 +2531,11 @@ REGISTRO.update({
         "A_MOTOR", "ruta W1 (no expuesta)", "DTO: categoria de la renta; la valida el servicio"),
     ("backend/app/alquileres/rutas.py", "registrar.alta_renta"): (
         "A_MOTOR", "ruta W1 (no expuesta)", "pasa la categoria del DTO al servicio W1"),
+    # W2/W3 (app.alquileres.cobro; RN-05b/RN-09/RN-17): la categoria del INGRESO es la de la version de la regla.
+    ("backend/app/alquileres/repositorio.py", "prevision_a_cobrar"): (
+        "R", "F06-04a W2/W3", "lee la categoria de la version de la regla de la prevision; no escribe"),
+    ("backend/app/alquileres/cobro.py", "componer_cobro"): (
+        "A_MOTOR", "F06-04a W2/W3 (OP-22 de renta)", "copia la categoria de la regla al efecto INGRESO; no la elige el DTO"),
+    ("backend/app/alquileres/cobro.py", "cobrar_renta"): (
+        "A_MOTOR", "F06-04a W2/W3 (OP-22 de renta)", "pasa la categoria leida de la regla a la composicion"),
 })

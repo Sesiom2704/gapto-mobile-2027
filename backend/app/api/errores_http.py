@@ -221,6 +221,8 @@
 #   ambos 503 y reintentables con la MISMA intencion: TIEMPO_AGOTADO (no guardado: solo si ninguna unidad de la
 #   peticion confirmo ni quedo indeterminada) y RESULTADO_NO_CONFIRMADO (puede haberse guardado; no afirma que la
 #   escritura fallara). Ningun codigo existente cambia de significado ni de status.
+# Version: 0.38.0 (F06-04a M2 B3; contrato F06-04 E2 §4 R-11): IMPORTE_SUPERA_PENDIENTE 422 en _MAPA (cobro de
+#   renta por encima de lo pendiente). Ningun codigo existente cambia de significado ni de status.
 # Version: 0.37.0 (F06-04a M2 B2; contrato F06-04 E2 §5 GR): PREVISION_DE_RENTA 409 en _MAPA y en los rechazos de
 #   prevision (rutas vincular, omitir, dar-por-realizada, reabrir y bloque `prevision` de los registros).
 # Version: 0.36.0 (F06-04a M2 B1; RN-14, T5 op 13 (d)): rechazos de categoria del escritor nominal del codigo ALQUILER
@@ -313,6 +315,8 @@ _MAPA: dict[CodigoError, tuple[int, str, bool]] = {
     CodigoError.ESTADO_PREVISION_INCOMPATIBLE: (
         409, "Esta previsión ya no está pendiente. No se ha guardado nada.", False),
     # F06-04a M2 B2 (GR, RN-17).
+    CodigoError.IMPORTE_SUPERA_PENDIENTE: (422, "Ese importe supera lo que falta por cobrar de esta renta. "
+                                                "No se ha guardado nada.", False),
     CodigoError.PREVISION_DE_RENTA: (409, "Esta previsión es la renta de un contrato: se cobra o se perdona desde el contrato, no desde aquí. No se ha guardado nada.", False),
     CodigoError.PREVISION_YA_MATERIALIZADA_POR_ESTA_REALIDAD: (
         409, "Ese registro ya está enlazado a esta previsión. No se ha guardado nada.", False),

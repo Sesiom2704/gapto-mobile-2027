@@ -8,6 +8,7 @@
 #   ni `main` las tienen (R19/R21 y #126 siguen vigentes).
 #   Modulos y matriz nominal (test_230 MATRIZ_ESCRITORES_REGLAS; RN-02/RN-03):
 #     alta.py        W1 (crear_regla, registrar_excepcion, generar_calendario)
+#     cobro.py       W2/W3 (OP-22 de renta -> OP-17 de renta: frontera nominal de RN-17, A2-04)
 #   Este paquete NUNCA se importa desde app.contratos (test_299).
-# Version: 0.1.0 (F06-04a M2 B1, mandato 56f7f138…)
+# Version: 0.2.0 (F06-04a M2 B3, mandato 56f7f138…): cobro.py (W2/W3). 0.1.0 (F06-04a M2 B1)
 # ============================================================
