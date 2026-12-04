@@ -18,6 +18,10 @@
 #                           rechaza PREVISION_DE_RENTA en los dos ordenes y W5 completa (190 -> 380).
 #     GR ∥ W6               omitir generico de una posterior ∥ W6 (retenido tras la regla FU): PREVISION_DE_RENTA en
 #                           los dos ordenes y W6 completa (la posterior, CANCELADA).
+#     F  (W6 ∥ W2)         caso F de A1-01 (R-M2-B8-02): terminacion ∥ cobro legitimo de una posterior. Cobro primero:
+#                           W6 espera en la regla FU, revalida el conjunto (ConjuntoCambiado, reintento completo) y
+#                           rechaza T-1; W6 primero: la posterior queda CANCELADA y el cobro se rechaza
+#                           (VERSION_DESFASADA bajo el lock de la prevision), sin hecho.
 #     W5 ∥ W5               dos prorrogas (M-06-a en carrera real), rama CONGELADO: la segunda espera en el contrato
 #                           FU y ya ve el nuevo fin: una sola complementaria en los dos ordenes (si gana la de 2029,
 #                           la de 2028 deja de ser posterior: PRORROGA_FIN_NO_POSTERIOR, 0 filas).
@@ -42,6 +46,7 @@ import test_345_f06_04a_m2_b6_v15_v18 as b6
 import test_352_f06_04a_m2_b8_terminacion as b8
 import test_355_f06_04a_m2_w5_prorroga as b5
 from app.alquileres import alta as w1
+from app.alquileres import cobro as w2
 from app.alquileres import prorroga as w5
 from app.alquileres import repositorio as repo_alq
 from app.alquileres import terminacion as w6
@@ -236,3 +241,24 @@ def test_dos_prorrogas_una_sola_complementaria(monkeypatch, caplog, orden):
     assert del_mes == [(b5.JUN, "ABIERTA", False, "190.00", 1)]                    # UNA sola complementaria
     assert b5.fin_previsto(m) == dt.date(2029, 6, 30)                              # la segunda amplia otro ano
     assert len([i for i in despues if i not in antes]) == 1 + 24
+
+
+# ------------------------------------------------------------------ caso F: W6 ∥ cobro legitimo de una posterior
+@pytest.mark.parametrize("orden", ORDENES)
+def test_f_terminacion_frente_a_cobro_de_una_posterior(monkeypatch, caplog, orden):
+    m = b3.M()
+    mar = dt.date(2027, 3, 1)
+    pid = m.prevision(mar)
+    c_ = ctx(m.owner)
+    datos = w2.DatosCobro(contrato_id=m.kid, prevision_id=pid, prevision_row_version=m.version(pid), cuenta_id=m.comp,
+                          fecha_cobro=mar, importe=D("100.00"), obligaciones=())
+    cobro = lambda: fh.unidad().ejecutar(c_, lambda s: w2.cobrar_renta(
+        s, c_, intencion_id=uuid.uuid4(), datos=datos, reloj=b3.x5.reloj("2027-03-01T10:00:00")), nombre="test W2")
+    t = correr(monkeypatch, caplog, "F-W6-W2", orden, ("A", cobro, PT_REGLA), ("B", _w6(m), PT_REGLA_FU))
+    hechos = c.uno(m.owner, "SELECT count(*) FROM gapto.prevision_hechos WHERE prevision_id = %s", (pid,))
+    if orden == "A-primero":
+        assert (t["A"], t["B"]) == (OK, "TERMINACION_CON_COBROS_POSTERIORES"), t
+        assert hechos == 1 and estado(m, pid) == "ABIERTA" and b8.fin_real(m) is None
+    else:
+        assert (t["A"], t["B"]) == ("VERSION_DESFASADA", OK), t           # la version que conocia el cobro ya no vale
+        assert hechos == 0 and estado(m, pid) == "CANCELADA" and b8.fin_real(m) == dt.date(2027, 2, 28)
