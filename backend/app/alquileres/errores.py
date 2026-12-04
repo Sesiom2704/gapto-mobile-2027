@@ -5,6 +5,8 @@
 # Descripcion: Codigos de rechazo de los writers de renta de F06-04a y su traduccion HTTP (contrato F06-04 E2 §4, §5 y
 #   §7; nombres «propuestos» del contrato y, donde se indica, propuestas de Code en M2). Mensajes en espanol para la
 #   persona usuaria; sin datos internos. Los rechazos de categoria (RN-14) se traducen con el mapa de categorias.
+# Version: 0.5.0 (F06-04a M2 W5, enmienda RN-02 b43fa0c7…): codigos de W5 (PRORROGA_FIN_NO_POSTERIOR,
+#   PRORROGA_FIN_15_PENDIENTE -duda D-M2-W5-01-, PRORROGA_NO_CLASIFICABLE -AJ-4: alcance adicional o ambiguo-).
 # Version: 0.4.0 (F06-04a M2 B8/B7, mandato 56f7f138…; T5 op 6 (d); A2-05; AJ-1): codigos de W6 y del lock de
 #   periodo (CONTRATO_PERIODO_CERRADO, TERMINACION_*, FIN_REAL_FUTURO, CONFIRMACION_REQUERIDA).
 #   0.3.0 (F06-04a M2 B4, mandato 56f7f138…): MOTIVO_AUSENTE de W4 (R-12: motivo obligatorio en las dos
@@ -49,6 +51,9 @@ TERMINACION_CON_VERSION_FUTURA = "TERMINACION_CON_VERSION_FUTURA"
 TERMINACION_NO_CLASIFICABLE = "TERMINACION_NO_CLASIFICABLE"     # A2-05: sin clasificacion inequivoca, rechazo seguro
 FIN_REAL_FUTURO = "FIN_REAL_FUTURO"
 CONFIRMACION_REQUERIDA = "CONFIRMACION_REQUERIDA"               # REN A10c: confirmacion expresa
+PRORROGA_FIN_NO_POSTERIOR = "PRORROGA_FIN_NO_POSTERIOR"         # W5: el nuevo ultimo dia no amplia el contrato
+PRORROGA_FIN_15_PENDIENTE = "PRORROGA_FIN_15_PENDIENTE"         # W5: nuevo medio mes final fuera de la matriz W5
+PRORROGA_NO_CLASIFICABLE = "PRORROGA_NO_CLASIFICABLE"           # W5 (AJ-4): alcance adicional o estado ambiguo
 
 _HTTP: dict[str, tuple[int, str]] = {
     RENTA_YA_EXISTE: (409, "Este contrato ya tiene renta. No se ha guardado nada."),
@@ -83,6 +88,11 @@ _HTTP: dict[str, tuple[int, str]] = {
                                        "nada."),
     FIN_REAL_FUTURO: (422, "La fecha de fin no puede ser posterior a hoy."),
     CONFIRMACION_REQUERIDA: (422, "Confirma que quieres terminar el contrato."),
+    PRORROGA_FIN_NO_POSTERIOR: (422, "El nuevo último día tiene que ser de un mes posterior al actual. No se ha "
+                                     "guardado nada."),
+    PRORROGA_FIN_15_PENDIENTE: (409, "Por ahora la prórroga tiene que terminar a fin de mes. No se ha guardado nada."),
+    PRORROGA_NO_CLASIFICABLE: (409, "No se puede prorrogar así: revisa los cobros del último mes. No se ha guardado "
+                                    "nada."),
 }
 
 

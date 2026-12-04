@@ -71,6 +71,11 @@
 #   recalcular_futuras` y `test_homonimo_de_contratos_no_alcanza_reglas` dejan de exigir inalcanzabilidad ABSOLUTA y
 #   exigen que todo camino desde una ruta pase por un modulo de MATRIZ_ESCRITORES_REGLAS que autorice ESE objetivo;
 #   el homonimo de app.contratos (repo.cerrar_vigencia) sigue sin llegar a ReglasService.cerrar_vigencia por si mismo.
+# Version: 0.7.0 (F06-04a M2 W5; INSTRUCCION_F06-04_M2_W5_ENMIENDA_RN02 b43fa0c7…; DICTAMEN_T4C_G8_Y_M2_W5 AJ-4/AJ-5):
+#   ENMIENDA NOMINAL de RN-02 (fila W5): app/alquileres/prorroga.py gana `PrevisionesService.recalcular_futuras`, SOLO
+#   para completar el antiguo ultimo medio mes NO congelado tras retirar su excepcion (la restriccion por ocurrencia
+#   la discriminan las pruebas dinamicas de W5, test_355). Nueva guarda G-W5-MAT: `recalcular_futuras` solo en sus
+#   DOS usos nominales de 04a (prorroga y terminacion). Mutante de alcance M-W5-MAT: anadirlo a alta.py.
 # ============================================================
 
 from __future__ import annotations
@@ -121,7 +126,10 @@ MATRIZ_ESCRITORES_REGLAS: dict[str, frozenset] = {
                                          "ReglasService.registrar_excepcion"}),
     "app/alquileres/prorroga.py": frozenset({"PrevisionesService.generar_calendario",
                                              "ReglasService.corregir_excepcion",
-                                             "PrevisionesService.materializar_complementaria"}),
+                                             "PrevisionesService.materializar_complementaria",
+                                             # enmienda nominal de RN-02 (W5, AJ-4): solo tras retirar la excepcion
+                                             # del antiguo ultimo medio mes NO congelado
+                                             "PrevisionesService.recalcular_futuras"}),
     "app/alquileres/terminacion.py": frozenset({"ReglasService.cerrar_vigencia",
                                                 "PrevisionesService.recalcular_futuras",
                                                 "ReglasService.registrar_excepcion",
@@ -578,6 +586,15 @@ def test_matriz_corregir_excepcion_solo_en_sus_dos_usos_nominales():
     assert usos == ["app/alquileres/terminacion.py"]
     assert all(m.startswith("app/alquileres/") for m in MATRIZ_ESCRITORES_REGLAS)
     assert all(q in {o[1] for o in OBJETIVOS_REGLAS} for objs in MATRIZ_ESCRITORES_REGLAS.values() for q in objs)
+
+
+def test_g_w5_mat_recalcular_futuras_solo_en_sus_dos_usos_nominales():
+    # G-W5-MAT (enmienda RN-02 de W5, AJ-4/AJ-5): recalcular_futuras solo en prorroga (antiguo ultimo medio mes no
+    # congelado) y terminacion (W6). Mutante de alcance M-W5-MAT: anadirlo a otro modulo (p. ej. alta.py).
+    usos = sorted(m for m, objs in MATRIZ_ESCRITORES_REGLAS.items() if "PrevisionesService.recalcular_futuras" in objs)
+    assert usos == ["app/alquileres/prorroga.py", "app/alquileres/terminacion.py"]
+    assert "ReglasService.crear_version" not in MATRIZ_ESCRITORES_REGLAS["app/alquileres/prorroga.py"]
+    assert "ReglasService.cerrar_vigencia" not in MATRIZ_ESCRITORES_REGLAS["app/alquileres/prorroga.py"]
 
 
 def test_g_ren_03_a_sin_autorizacion_anticipada_de_04b():

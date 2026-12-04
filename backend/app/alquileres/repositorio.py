@@ -8,6 +8,9 @@
 #     fijado, 0 filas y W1 aborta). `regla_renta_id` es inmutable dentro del alcance (contrato E2 §5 GR v0.6.1).
 #   - Lecturas de las previsiones de una regla (verificacion del estado resultante de W1, paso 8).
 #   app.contratos no escribe renta (test_299); este modulo no es de app.contratos.
+# Version: 0.5.0 (F06-04a M2 W5, INSTRUCCION_F06-04_M2_W5_ENMIENDA_RN02 b43fa0c7…; AJ-4): `vinculos_de_prevision`
+#   (TODAS las filas de prevision_hechos de una prevision, cualquier estado del hecho): la rama «no congelado» de W5
+#   exige 0 vinculos operativos.
 # Version: 0.4.0 (F06-04a M2 B8/B7, mandato 56f7f138…; DICTAMEN_M2_LOCK_PERIODO AJ-1): locks FOR UPDATE del contrato y
 #   de la regla para W5/W6 (orden contrato FU -> CIERRES -> regla FU), versiones de la regla, foto de sus previsiones
 #   (estado, congelacion, hechos ACTIVOS e importe) y excepcion por fecha objetivo. Solo SQL propio de alquileres; sin
@@ -133,3 +136,7 @@ def excepcion_de(sesion: SesionMotor, regla_id: uuid.UUID, fecha_objetivo: dt.da
                       "WHERE regla_id = %s AND fecha_objetivo = %s", (regla_id, fecha_objetivo))
     return None if fila is None else dict(zip(("id", "importe_override", "omitida"), fila))
 
+
+def vinculos_de_prevision(sesion: SesionMotor, prevision_id: uuid.UUID) -> int:
+    """W5 (AJ-4): numero de vinculos prevision-hecho, con el hecho en cualquier estado."""
+    return sesion.uno("SELECT count(*) FROM gapto.prevision_hechos WHERE prevision_id = %s", (prevision_id,))[0]
