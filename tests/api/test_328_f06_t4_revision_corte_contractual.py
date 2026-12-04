@@ -18,11 +18,19 @@
 #         transaccion cortada coherente con el estado persistido (aborted y huella sin cambio).
 #   Si la inyeccion no llega a ocurrir el test FALLA (NO EJERCITADO), nunca se omite. COMMIT real: base desechable.
 # Version: 0.1.0 (F06 T4 · test de corte de revision_1, mandato e15ccb5d…, decision b0dd817f… punto 2)
+# Version: 0.2.0 (F06 T4 · T4-CIERRE A1, mandato 1eaed211…; AJ-RC-T4-02): el objetivo de `pg_terminate_backend` se
+#   ACREDITA antes de terminar: en la MISMA conexion de la peticion (cursor base, sin gancho) se fija una marca unica
+#   del caso en `application_name` y se lee `pg_backend_pid()`; la conexion de control lee el `backend_start` de ese pid
+#   con esa marca (bajo SET LOCAL ROLE la propia sesion no lo ve) y termina CONDICIONALMENTE, en una sola sentencia, solo
+#   si coinciden pid, marca y ese `backend_start` (PID reutilizado -> nada). Si no se acredita: aborta SIN terminar
+#   nada (fail-closed; el recuento de backends antes y despues queda en el error) y el caso falla como NO EJERCITADO.
+#   `info.backend_pid` solo como evidencia. Oraculo de producto intacto.
 # ============================================================
 from __future__ import annotations
 
 import json
 import logging
+import uuid
 
 import psycopg
 import pytest
@@ -57,19 +65,40 @@ def _auditoria(request_id: str) -> int:
 
 
 class _Corte:
-    """Termina el backend de la peticion desde una conexion de control (no pasa por el proveedor de la app)."""
+    """Termina el backend de la peticion desde una conexion de control (no pasa por el proveedor de la app), solo si
+    el objetivo queda ACREDITADO como el de la peticion (A1, AJ-RC-T4-02)."""
 
     def __init__(self):
         self.hecho = False
+        self.marca = f"t328-{uuid.uuid4()}"
         self.pid: int | None = None
+        self.pid_driver: int | None = None
+        self.backend_start: str | None = None
         self.xid: str | None = None
+        self.vivos_antes: int | None = None
+        self.vivos_despues: int | None = None
 
     def matar(self, conexion) -> None:
-        self.pid = conexion.info.backend_pid
+        with psycopg.Cursor(conexion) as cur:                  # cursor base: no dispara el gancho del proveedor
+            cur.execute("SELECT set_config('application_name', %s, false)", (self.marca,))
+            self.pid = cur.execute("SELECT pg_backend_pid()").fetchone()[0]
+        self.pid_driver = conexion.info.backend_pid             # solo evidencia (tras un proxy es otra cosa)
         with psycopg.connect(h.dsn(), autocommit=True) as k:
-            fila = k.execute("SELECT backend_xid::text FROM pg_stat_activity WHERE pid = %s", (self.pid,)).fetchone()
-            self.xid = fila[0] if fila else None
-            assert k.execute("SELECT pg_terminate_backend(%s, 5000)", (self.pid,)).fetchone()[0], "terminate fallido"
+            vivos = "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+            self.vivos_antes = k.execute(vivos).fetchone()[0]
+            # Bajo SET LOCAL ROLE la propia sesion no ve su backend_start: lo lee la conexion de control.
+            fila = k.execute("SELECT backend_xid::text, application_name, backend_start FROM pg_stat_activity "
+                             "WHERE pid = %s AND datname = current_database()", (self.pid,)).fetchone()
+            if fila is None or fila[1] != self.marca or fila[2] is None:
+                self.vivos_despues = k.execute(vivos).fetchone()[0]
+                raise AssertionError(f"A1: objetivo no acreditado (pid {self.pid}); no se termina nada "
+                                     f"(backends antes {self.vivos_antes}, despues {self.vivos_despues})")
+            self.xid, self.backend_start = fila[0], fila[2]
+            # Terminacion CONDICIONAL en una sola sentencia: pid + marca + backend_start (PID reutilizado -> nada).
+            terminado = k.execute("SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE pid = %s "
+                                  "AND application_name = %s AND backend_start = %s",
+                                  (self.pid, self.marca, self.backend_start)).fetchone()
+            assert terminado is not None and terminado[0], "terminate fallido o objetivo ya no acreditado"
         self.hecho = True
 
 

@@ -10,6 +10,8 @@
 #       modo transaccion) -> STOP; conexion directa local -> OK con pid estable.
 #   Base DESECHABLE (crea y retira un rol LOGIN a nivel de cluster; requiere el superusuario del cluster de test).
 # Version: 0.1.0 (F06 T4 · refuerzos B3; mandato 7ed3a168… continuado por 5a4e2388…)
+# Version: 0.2.0 (F06 T4 · T4-CIERRE A2, mandato 1eaed211…): autotest de capacidad_set_role_efectiva (crear,
+#   conceder, asumir, verificar y limpiar EFECTIVOS; sin inferencia por atributos; 0 residuos).
 # ============================================================
 from __future__ import annotations
 
@@ -106,3 +108,14 @@ def test_conexion_directa_local_es_valida_y_estable():
     with psycopg.connect(h.dsn(), autocommit=True) as c:
         pid = g.exigir_topologia_directa(c, c.info.host)
         assert pid == c.info.backend_pid
+
+
+def test_capacidad_set_role_efectiva_crea_asume_verifica_y_limpia():
+    with psycopg.connect(h.dsn(), autocommit=True) as c:
+        r = g.capacidad_set_role_efectiva(c, uuid.uuid4().hex[:8])
+        assert r["creado"] and r["concedido"], r                      # se intento de verdad, no se infirio
+        assert r["asumido"] == r["rol"] and r["bypassrls"] is True, r   # SET ROLE efectivo verificado
+        assert r["residuos"] == (0, 0) and r["capaz"] is True, r
+        assert c.execute("SELECT current_user::text").fetchone()[0] != r["rol"]          # RESET ROLE hecho
+        assert g.residuos_roles_prueba(c) == (0, 0)
+

@@ -14,6 +14,12 @@
 #       entre tenants con privilegios es imposible.
 #   Base DESECHABLE (crea un rol temporal a nivel de cluster y lo retira; requiere el superusuario del cluster de test).
 # Version: 0.1.0 (F06 T4 · MANT rol runtime, mandato 5a4e2388…, decision 77fa78d9…)
+# Version: 0.2.0 (F06 T4 · T4-CIERRE A2, mandato 1eaed211…; AJ-RC-T4-03): `test_rol_con_bypassrls_no_arranca` concede
+#   el rol temporal al usuario del DSN (`GRANT … TO CURRENT_USER WITH SET TRUE`) y, ANTES de invocar la guarda,
+#   acredita la concesion (pg_auth_members.set_option) y el SET ROLE EFECTIVO (current_user = rol, rolbypassrls = true):
+#   la guarda RolRuntimeInseguro se alcanza y rechaza por BYPASSRLS, nunca por falta de permisos (Neon: el DSN no es
+#   superusuario). finally: RESET ROLE, REVOKE y DROP ROLE; postcheck: 0 roles gapto_t329_* y 0 membresias.
+#   test_rol_superusuario_no_arranca no cambia (A3: en Neon, NO EJERCITABLE POR TOPOLOGIA en la matriz v1.3).
 # ============================================================
 from __future__ import annotations
 
@@ -68,17 +74,45 @@ def test_rol_superusuario_no_arranca():
         create_app(cfg)
 
 
+PATRON_T329 = r"gapto\_t329\_%"
+
+
+def residuos_t329() -> tuple[int, int]:
+    """(roles gapto_t329_*, membresias de esos roles) en el cluster."""
+    with psycopg.connect(h.dsn(), autocommit=True) as c:
+        roles = c.execute("SELECT count(*) FROM pg_roles WHERE rolname LIKE %s", (PATRON_T329,)).fetchone()[0]
+        miembros = c.execute("SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid "
+                             "WHERE r.rolname LIKE %s", (PATRON_T329,)).fetchone()[0]
+    return roles, miembros
+
+
 def test_rol_con_bypassrls_no_arranca():
     rol = f"gapto_t329_bypass_{uuid.uuid4().hex[:8]}"
     with psycopg.connect(h.dsn(), autocommit=True) as c:
         c.execute(f"CREATE ROLE {rol} NOLOGIN NOSUPERUSER BYPASSRLS")
+        c.execute(f"GRANT {rol} TO CURRENT_USER WITH SET TRUE")
     try:
+        # Comprobacion previa (A2): concesion acreditada y SET ROLE EFECTIVO, no inferido de atributos.
+        with psycopg.connect(h.dsn(), autocommit=True) as c:
+            concesion = c.execute("SELECT m.set_option FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid "
+                                  "WHERE r.rolname = %s AND m.member = (SELECT oid FROM pg_roles "
+                                  "WHERE rolname = current_user)", (rol,)).fetchone()
+            assert concesion == (True,), f"A2: {rol} no esta concedido WITH SET TRUE al usuario del DSN ({concesion})"
+            c.execute(f"SET ROLE {rol}")
+            efectivo = c.execute("SELECT current_user::text, (SELECT rolbypassrls FROM pg_roles "
+                                 "WHERE rolname = current_user)").fetchone()
+            c.execute("RESET ROLE")
+        assert efectivo == (rol, True), f"A2: SET ROLE no efectivo: {efectivo}"
         cfg = h.configuracion(uuid.uuid4(), GAPTO_DB_RUNTIME_ROLE=rol)
         with pytest.raises(RolRuntimeInseguro, match="BYPASSRLS"):
             create_app(cfg)
     finally:
         with psycopg.connect(h.dsn(), autocommit=True) as c:
+            c.execute("RESET ROLE")
+            if c.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (rol,)).fetchone():
+                c.execute(f"REVOKE {rol} FROM CURRENT_USER")
             c.execute(f"DROP ROLE IF EXISTS {rol}")
+    assert residuos_t329() == (0, 0), "A2: quedan roles gapto_t329_* o membresias residuales"
 
 
 def test_gapto_runtime_arranca_con_rls_efectiva():

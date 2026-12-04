@@ -33,6 +33,12 @@
 #   intercalacion REFORZADOS: (a) se EXIGE que el segundo quede bloqueado POR el pid del primero (pg_blocking_pids,
 #   solo pids de esta base), no basta con que siga vivo; (b) el contador global de deadlocks solo vale si stats_reset de
 #   la base no cambia (si cambia, el caso NO es PASS); (c) ningun 40P01 propio (reintento o codigo del paso).
+# Version: 0.3.0 (F06 T4 · T4-CIERRE A1, mandato 1eaed211…; AJ-RC-T4-02): el pid del primero es el PID REAL del
+#   servidor, `SELECT pg_backend_pid()` leido en la MISMA conexion que retiene la transaccion y el lock (no
+#   `info.backend_pid` del driver: tras un proxy es la clave de cancelacion). Guardas POSITIVAS (fallo = FALLO del test):
+#   el pid existe en esta base con transaccion abierta y locks concedidos (pg_stat_activity/pg_locks), no es el de una
+#   conexion auxiliar del arnes, y el segundo queda bloqueado por el (pg_blocking_pids). `info.backend_pid` solo se
+#   guarda como evidencia. Alcanza tambien a test_208, test_213 y test_214, que importan este arnes.
 # ============================================================
 
 from __future__ import annotations
@@ -145,6 +151,7 @@ class Pausa:
     def __init__(self, monkeypatch, modulo, atributo: str, hilo: str) -> None:
         self.llego, self.sigue = threading.Event(), threading.Event()
         self.pid: int | None = None
+        self.pid_driver: int | None = None
         original = getattr(modulo, atributo)
 
         def envoltorio(*args, **kwargs):
@@ -153,13 +160,28 @@ class Pausa:
                 for x in (*args, *kwargs.values()):        # H-B3-06: pid de la conexion del primero (su sesion)
                     conexion = getattr(x, "conexion", None)
                     if conexion is not None:
-                        self.pid = conexion.info.backend_pid
+                        # A1: PID REAL, en la MISMA conexion que retiene la transaccion y el lock.
+                        self.pid = conexion.execute("SELECT pg_backend_pid()").fetchone()[0]
+                        self.pid_driver = conexion.info.backend_pid      # solo evidencia (clave del proxy)
                         break
                 self.llego.set()
                 self.sigue.wait(90)
             return resultado
 
         monkeypatch.setattr(modulo, atributo, envoltorio)
+
+
+def acreditar_retenedor(dsn: str, pid: int) -> dict:
+    """A1 (AJ-RC-T4-02): el pid es la sesion que RETIENE: existe en ESTA base con transaccion abierta y locks
+    concedidos, y no es la conexion auxiliar con la que se comprueba."""
+    with psycopg.connect(dsn, autocommit=True) as mon:
+        auxiliar = mon.execute("SELECT pg_backend_pid()").fetchone()[0]
+        fila = mon.execute("SELECT a.xact_start IS NOT NULL, a.state, (SELECT count(*) FROM pg_locks l "
+                           "WHERE l.pid = a.pid AND l.granted) FROM pg_stat_activity a "
+                           "WHERE a.pid = %s AND a.datname = current_database()", (pid,)).fetchone()
+    return {"pid": pid, "pid_auxiliar": auxiliar, "existe": fila is not None,
+            "transaccion_abierta": bool(fila and fila[0]), "estado": fila[1] if fila else None,
+            "locks_concedidos": fila[2] if fila else 0, "no_es_auxiliar": pid != auxiliar}
 
 
 def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple) -> dict:
@@ -177,6 +199,8 @@ def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple) -> 
         traza["primero_retenido"] = pausa.llego.wait(30)
         p2.start()
         traza["pid_primero"] = pausa.pid
+        traza["pid_driver_primero"] = pausa.pid_driver
+        traza["retenedor"] = acreditar_retenedor(dsn, pausa.pid) if pausa.pid is not None else None
         esperar(lambda: not p2.is_alive() or (pausa.pid is not None and len(bloqueados_por(dsn, pausa.pid)) >= 1), 30)
         traza["bloqueados_por_primero"] = bloqueados_por(dsn, pausa.pid) if pausa.pid is not None else []
         traza["segundo_bloqueado"] = p2.is_alive() and bool(traza["bloqueados_por_primero"])
@@ -191,6 +215,9 @@ def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple) -> 
                   "deadlocks_delta": deadlocks(dsn) - antes, "stats_reset_estable": stats_reset(dsn) == reset_antes})
     assert traza["primero_retenido"], traza
     assert traza["pid_primero"] is not None, ("sin pid del primero: la intercalacion no es verificable", traza)
+    r = traza["retenedor"]
+    assert r["existe"] and r["transaccion_abierta"] and r["locks_concedidos"] >= 1 and r["no_es_auxiliar"], (
+        "A1: el pid no acredita la sesion que retiene la transaccion y el lock", traza)
     assert traza["segundo_bloqueado"], ("el segundo no quedo bloqueado POR el primero (H-B3-06)", traza)
     assert traza["stats_reset_estable"], ("stats_reset cambio: contador de deadlocks contaminado, el caso no es PASS", traza)
     assert all("40P01" not in str(c) and "Deadlock" not in str(c) for c in (p1.codigo, p2.codigo)), traza
