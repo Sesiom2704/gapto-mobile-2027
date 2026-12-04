@@ -15,6 +15,10 @@
 #   Grafo de locks: advisory -> filas del catalogo en orden de id. El registro
 #   (S1) solo toma FOR SHARE de la categoria y nunca espera el advisory, de
 #   modo que no hay ciclo. STOP si aparece otra topologia (F05-01-R11).
+#   EXCEPCION NOMINAL (F06-04a RN-13; adenda A2 r1 A2-02, …03q D2): el ingreso cobrado
+#   (api/ejecucion_registro.registrar_ingreso_cobrado) SI toma el advisory, en el orden OP22 por raiz ->
+#   CATEGORIAS -> INVERSIONES -> cuenta -> capacidad -> categoria FS, siempre ANTES de cualquier lock de
+#   filas de categoria. Solo ese escritor; los demas conservan F05-01-R11.
 #
 #   Los rechazos de dominio se devuelven como `Rechazo` ANTES de escribir.
 #   Los rechazos fisicos (UNIQUE literal, FK, triggers 0280/0285) se
@@ -92,6 +96,8 @@
 #   - `mover` devuelve un aviso cuando la categoria entra o sale de la rama ALQUILER (G-13-h; efecto solo
 #     prospectivo: no reclasifica la historia). Campo aditivo `aviso` del Resultado (None en el resto).
 #   Sin DDL ni REVOKE (D-7q-23). La rama se identifica por codigo (lecturas.en_rama_alquiler), nunca por nombre.
+# Version: 0.9.0 (F06-04a M2 B5; A2-02): solo cabecera, excepcion nominal de F05-01-R11 para el ingreso
+#   cobrado. Ningun comando cambia.
 # Version: 0.8.0
 #   0.8.1 F06-04a M2 B1-fix (decision 2026-12-03u): la raiz ALQUILER creada por marcar_alquiler lleva
 #         presupuestable_default = true; una categoria existente marcada conserva el suyo (es del usuario).

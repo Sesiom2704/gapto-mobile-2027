@@ -221,6 +221,7 @@
 #   ambos 503 y reintentables con la MISMA intencion: TIEMPO_AGOTADO (no guardado: solo si ninguna unidad de la
 #   peticion confirmo ni quedo indeterminada) y RESULTADO_NO_CONFIRMADO (puede haberse guardado; no afirma que la
 #   escritura fallara). Ningun codigo existente cambia de significado ni de status.
+# Version: 0.39.0 (F06-04a M2 B5; RN-13, T5 op 3 (d)): INGRESO_ALQUILER_SIN_CONTRATO 422 en _RECHAZOS_INTEGRACION.
 # Version: 0.38.0 (F06-04a M2 B3; contrato F06-04 E2 §4 R-11): IMPORTE_SUPERA_PENDIENTE 422 en _MAPA (cobro de
 #   renta por encima de lo pendiente). Ningun codigo existente cambia de significado ni de status.
 # Version: 0.37.0 (F06-04a M2 B2; contrato F06-04 E2 §5 GR): PREVISION_DE_RENTA 409 en _MAPA y en los rechazos de
@@ -385,6 +386,8 @@ def interno() -> tuple[int, dict]:
 
 
 _RECHAZOS_INTEGRACION: dict[str, tuple[int, str]] = {
+    "INGRESO_ALQUILER_SIN_CONTRATO": (
+        422, "Falta el contrato: los cobros de alquiler se registran desde el contrato. No se ha guardado nada."),
     "TERCERO_NO_DISPONIBLE": (
         409, "Ese tercero ya no está disponible. Elige otro o quítalo: no se ha guardado nada."),
     "CONTEXTO_NO_DISPONIBLE": (
