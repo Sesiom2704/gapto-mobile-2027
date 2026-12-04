@@ -5,7 +5,9 @@
 # Descripcion: Codigos de rechazo de los writers de renta de F06-04a y su traduccion HTTP (contrato F06-04 E2 §4, §5 y
 #   §7; nombres «propuestos» del contrato y, donde se indica, propuestas de Code en M2). Mensajes en espanol para la
 #   persona usuaria; sin datos internos. Los rechazos de categoria (RN-14) se traducen con el mapa de categorias.
-# Version: 0.3.0 (F06-04a M2 B4, mandato 56f7f138…): MOTIVO_AUSENTE de W4 (R-12: motivo obligatorio en las dos
+# Version: 0.4.0 (F06-04a M2 B8/B7, mandato 56f7f138…; T5 op 6 (d); A2-05; AJ-1): codigos de W6 y del lock de
+#   periodo (CONTRATO_PERIODO_CERRADO, TERMINACION_*, FIN_REAL_FUTURO, CONFIRMACION_REQUERIDA).
+#   0.3.0 (F06-04a M2 B4, mandato 56f7f138…): MOTIVO_AUSENTE de W4 (R-12: motivo obligatorio en las dos
 #   ramas del perdon).
 #   0.2.0 (F06-04a M2 B3, mandato 56f7f138…): codigos de W2/W3 (T5 op 1 (d) y op 2 (d); contrato E2 §4 R-08,
 #   R-09). IMPORTE_SUPERA_PENDIENTE es un CodigoError del motor (se comprueba bajo el lock de la prevision, en OP-17).
@@ -39,6 +41,14 @@ CUENTA_DESCONOCIDA = "CUENTA_DESCONOCIDA"                          # cuenta ajen
 FECHA_FUTURA = "FECHA_FUTURA"
 # ------------------------------------------------------------------ W4 (contrato §4 R-12, §5 W4)
 MOTIVO_AUSENTE = "MOTIVO_AUSENTE"
+# ------------------------------------------------------------------ W5/W6 (T5 op 6 (d); A2-05; AJ-1)
+CONTRATO_PERIODO_CERRADO = "CONTRATO_PERIODO_CERRADO"
+TERMINACION_CON_COBROS_POSTERIORES = "TERMINACION_CON_COBROS_POSTERIORES"
+TERMINACION_MES_CONGELADO = "TERMINACION_MES_CONGELADO"
+TERMINACION_CON_VERSION_FUTURA = "TERMINACION_CON_VERSION_FUTURA"
+TERMINACION_NO_CLASIFICABLE = "TERMINACION_NO_CLASIFICABLE"     # A2-05: sin clasificacion inequivoca, rechazo seguro
+FIN_REAL_FUTURO = "FIN_REAL_FUTURO"
+CONFIRMACION_REQUERIDA = "CONFIRMACION_REQUERIDA"               # REN A10c: confirmacion expresa
 
 _HTTP: dict[str, tuple[int, str]] = {
     RENTA_YA_EXISTE: (409, "Este contrato ya tiene renta. No se ha guardado nada."),
@@ -62,6 +72,17 @@ _HTTP: dict[str, tuple[int, str]] = {
     MOTIVO_AUSENTE: (422, "Escribe el motivo. No se ha guardado nada."),
     FECHA_FUTURA: (422, "La fecha del cobro no puede ser posterior a hoy."),
     INICIO_NO_ADMITIDO: (422, "El contrato tiene que empezar el día 1 o el día 15 para calcular el primer cobro."),
+    CONTRATO_PERIODO_CERRADO: (409, "Algún mes afectado ya está cerrado. No se ha guardado nada."),
+    TERMINACION_CON_COBROS_POSTERIORES: (409, "Hay cobros registrados después de esa fecha. No se ha terminado el "
+                                              "contrato."),
+    TERMINACION_MES_CONGELADO: (409, "Un mes afectado ya tiene un cobro y no se puede ajustar: cóbralo o perdónalo "
+                                     "antes. No se ha terminado el contrato."),
+    TERMINACION_CON_VERSION_FUTURA: (409, "La renta tiene un cambio programado después de esa fecha. No se ha "
+                                          "terminado el contrato."),
+    TERMINACION_NO_CLASIFICABLE: (409, "No se puede terminar así: revisa los cobros de la renta. No se ha guardado "
+                                       "nada."),
+    FIN_REAL_FUTURO: (422, "La fecha de fin no puede ser posterior a hoy."),
+    CONFIRMACION_REQUERIDA: (422, "Confirma que quieres terminar el contrato."),
 }
 
 

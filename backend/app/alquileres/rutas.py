@@ -11,8 +11,10 @@
 #     POST /v1/contratos/{id}/renta           W1 alta de la renta (contrato F06-04 E2 §5 W1)
 #     POST /v1/alquileres/cobro               W2/W3 cobro de una renta (contrato F06-04 E2 §5 W2/W3)
 #     POST /v1/alquileres/perdon              W4 perdonar lo que falta (contrato F06-04 E2 §5 W4)
+#     POST /v1/alquileres/terminacion         W6 terminar el contrato con renta (contrato F06-04 E2 §5 W6; A2-05)
 #   La URL de W1 cuelga de /v1/contratos, pero su handler y su servicio viven fuera de app.contratos (test_299).
-# Version: 0.3.0 (F06-04a M2 B4, mandato 56f7f138…): POST /v1/alquileres/perdon (W4).
+# Version: 0.4.0 (F06-04a M2 B8, mandato 56f7f138…): POST /v1/alquileres/terminacion (W6).
+#   0.3.0 (F06-04a M2 B4, mandato 56f7f138…): POST /v1/alquileres/perdon (W4).
 #   0.2.0 (F06-04a M2 B3, mandato 56f7f138…): POST /v1/alquileres/cobro (W2/W3). Sin atribucion en el DTO
 #   (R-07); las obligaciones con los cotitulares las declara el cliente y el servidor las recalcula (P-4).
 #   0.1.0 (F06-04a M2 B1)
@@ -32,6 +34,7 @@ from pydantic import BaseModel, ConfigDict
 from app.alquileres import alta as w1
 from app.alquileres import cobro as w2
 from app.alquileres import perdon as w4
+from app.alquileres import terminacion as w6
 from app.alquileres import errores as e
 from app.api import errores_http as eh
 from app.core.contexto import ContextoOperacion
@@ -77,6 +80,14 @@ class PerdonRentaDto(_Estricto):
     prevision_id: uuid.UUID
     prevision_row_version: int
     motivo: str | None = None
+
+
+class TerminacionRentaDto(_Estricto):
+    intencion_id: uuid.UUID
+    contrato_id: uuid.UUID
+    fecha_fin_real: dt.date
+    motivo: str | None = None
+    confirmada: bool = False
 
 
 def _texto(valor: Any) -> Any:
@@ -145,3 +156,17 @@ def registrar(app: FastAPI, *, unidad, owner: Callable[[], uuid.UUID], autorizar
             return rechazo(salida.codigo, salida.detalle)
         return _texto({"prevision_id": salida.prevision_id, "estado": salida.estado,
                        "idempotente": salida.idempotente})
+
+    @app.post("/v1/alquileres/terminacion", dependencies=dep)
+    def terminacion_renta(c: TerminacionRentaDto):
+        ctx = ContextoOperacion.de_usuario(owner(), request_id=c.intencion_id)
+        datos = w6.DatosTerminacion(fecha_fin_real=c.fecha_fin_real, motivo=c.motivo, confirmada=c.confirmada)
+        salida = unidad.ejecutar(ctx, lambda s: w6.terminar(s, ctx, contrato_id=c.contrato_id,
+                                                            intencion_id=c.intencion_id, datos=datos, reloj=reloj),
+                                 nombre="F06-04a W6 terminar")
+        if isinstance(salida, w6.Rechazo):
+            return rechazo(salida.codigo, salida.detalle)
+        return _texto({"contrato_id": salida.contrato_id, "regla_id": salida.regla_id,
+                       "fecha_fin_real": salida.fecha_fin_real, "canceladas": list(salida.canceladas),
+                       "idempotente": salida.idempotente, "modificadas": list(salida.modificadas)})
+

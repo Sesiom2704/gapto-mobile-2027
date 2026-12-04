@@ -66,6 +66,11 @@
 # Version: 0.5.0 (F06-04a M2 B7, mandato 56f7f138…; adenda A2 r1 A2-03, RN-02b): ampliacion NOMINAL de RN-02 que
 #   autoriza A2-03: OBJETIVOS_REGLAS gana `PrevisionesService.materializar_complementaria` y su UNICO consumidor es
 #   app/alquileres/prorroga.py (W5). Ninguna otra entrada de la matriz cambia.
+# Version: 0.6.0 (F06-04a M2 B8, mandato 56f7f138…; paquete RN v1.1 §3 fila W6): con W6 (app/alquileres/terminacion.py)
+#   ya existe el consumidor nominal anticipado por la proyeccion 04a. `test_ninguna_ruta_alcanza_rvrx_regla_ni_
+#   recalcular_futuras` y `test_homonimo_de_contratos_no_alcanza_reglas` dejan de exigir inalcanzabilidad ABSOLUTA y
+#   exigen que todo camino desde una ruta pase por un modulo de MATRIZ_ESCRITORES_REGLAS que autorice ESE objetivo;
+#   el homonimo de app.contratos (repo.cerrar_vigencia) sigue sin llegar a ReglasService.cerrar_vigencia por si mismo.
 # ============================================================
 
 from __future__ import annotations
@@ -546,8 +551,15 @@ def test_control_positivo_el_grafo_alcanza_el_motor(g):
     assert any(fi == "app/services/previsiones_service.py" and q.startswith("PrevisionesService.") for fi, q in alc)
 
 
+def _por_la_matriz(camino: list[str], qualname: str) -> bool:
+    """El camino entra al objetivo desde un modulo de la matriz RN-02 que lo autoriza (B8: W6)."""
+    return any(any(paso.startswith(m + ":") for paso in camino) and qualname in objs
+               for m, objs in MATRIZ_ESCRITORES_REGLAS.items())
+
+
 def test_ninguna_ruta_alcanza_rvrx_regla_ni_recalcular_futuras(g):
-    malos = [f for f in g["alcanzables"] if f.nombre in OBJETIVOS and f.fichero == OBJETIVOS[f.nombre]]
+    malos = [f for f in g["alcanzables"] if f.nombre in OBJETIVOS and f.fichero == OBJETIVOS[f.nombre]
+             and not _por_la_matriz(g["camino"](f), f.qualname)]
     assert malos == [], "\n\n".join("ALCANZABLE " + f.qualname + ":\n  " + "\n  ".join(g["camino"](f)) for f in malos)
 
 
@@ -596,7 +608,11 @@ def test_homonimo_de_contratos_no_alcanza_reglas(g):
     # app.contratos usa `repo.cerrar_vigencia` (su repositorio): la arista cualificada no llega a ReglasService.
     alc = {(f.fichero, f.qualname) for f in g["alcanzables"]}
     assert ("app/contratos/repositorio.py", "cerrar_vigencia") in alc
-    assert ("app/services/reglas_service.py", "ReglasService.cerrar_vigencia") not in alc
+    for f in g["alcanzables"]:
+        if (f.fichero, f.qualname) == ("app/services/reglas_service.py", "ReglasService.cerrar_vigencia"):
+            camino = g["camino"](f)
+            assert _por_la_matriz(camino, f.qualname), camino            # solo W6 (terminacion.py), nunca contratos
+            assert not any(p.startswith("app/contratos/") for p in camino), camino
 
 
 # ------------------------------------------------------------------ controles sobre arbol sintetico (O-A36)

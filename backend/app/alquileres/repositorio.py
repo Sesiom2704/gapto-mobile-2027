@@ -8,6 +8,10 @@
 #     fijado, 0 filas y W1 aborta). `regla_renta_id` es inmutable dentro del alcance (contrato E2 §5 GR v0.6.1).
 #   - Lecturas de las previsiones de una regla (verificacion del estado resultante de W1, paso 8).
 #   app.contratos no escribe renta (test_299); este modulo no es de app.contratos.
+# Version: 0.4.0 (F06-04a M2 B8/B7, mandato 56f7f138…; DICTAMEN_M2_LOCK_PERIODO AJ-1): locks FOR UPDATE del contrato y
+#   de la regla para W5/W6 (orden contrato FU -> CIERRES -> regla FU), versiones de la regla, foto de sus previsiones
+#   (estado, congelacion, hechos ACTIVOS e importe) y excepcion por fecha objetivo. Solo SQL propio de alquileres; sin
+#   repositorios de previsiones.
 # Version: 0.3.0 (F06-04a M2 B4, mandato 56f7f138…; 0.2.0 B3; 0.1.0 B1)
 #   0.3.0 F06-04a M2 B4: `prevision_a_cobrar` devuelve tambien el numero de hechos ACTIVOS vinculados (rama de
 #   W4, decidida sin lock y revalidada bajo lock por el servicio) y `contrato_existe` (visible por RLS).
@@ -89,3 +93,43 @@ def participaciones_cuenta(sesion: SesionMotor, cuenta_id: uuid.UUID, fecha: dt.
             "AND vigente_desde <= %s AND (vigente_hasta IS NULL OR vigente_hasta >= %s) ORDER BY actor_id::text",
             (cuenta_id, fecha, fecha))
         return [(f[0], decimal.Decimal(f[1]).quantize(decimal.Decimal("0.0001"))) for f in cursor.fetchall()]
+
+
+# ------------------------------------------------------------------ W5/W6 (B7/B8)
+def bloquear_contrato_fu(sesion: SesionMotor, contrato_id: uuid.UUID) -> bool:
+    """AJ-1: contrato FOR UPDATE (la entidad raiz del contrato), primer lock de W5/W6. False si no es visible."""
+    return sesion.uno("SELECT 1 FROM gapto.entidades e JOIN gapto.contratos c ON c.entidad_id = e.id "
+                      "WHERE e.id = %s FOR UPDATE OF e", (contrato_id,)) is not None
+
+
+def bloquear_regla_fu(sesion: SesionMotor, regla_id: uuid.UUID) -> int | None:
+    """AJ-1: regla FOR UPDATE (mismo modo que reglas_repository.bloquear_regla), tras el advisory CIERRES."""
+    fila = sesion.uno("SELECT row_version FROM gapto.reglas_financieras WHERE id = %s FOR UPDATE", (regla_id,))
+    return None if fila is None else fila[0]
+
+
+def versiones_de_regla(sesion: SesionMotor, regla_id: uuid.UUID) -> list[dict]:
+    with sesion.conexion.cursor() as cur:
+        cur.execute("SELECT id, vigente_desde, vigente_hasta, importe_fijo FROM gapto.regla_versiones "
+                    "WHERE regla_id = %s ORDER BY vigente_desde", (regla_id,))
+        return [dict(zip(("id", "vigente_desde", "vigente_hasta", "importe_fijo"), f)) for f in cur.fetchall()]
+
+
+def foto_previsiones(sesion: SesionMotor, regla_id: uuid.UUID) -> list[dict]:
+    """Todas las previsiones de la regla (cualquier version), por fecha objetivo y id."""
+    with sesion.conexion.cursor() as cur:
+        cur.execute(
+            "SELECT p.id, p.fecha_objetivo_regla, p.estado, p.recalculo_automatico, p.importe_esperado, p.row_version, "
+            "       (SELECT count(*) FROM gapto.prevision_hechos ph JOIN gapto.hechos_financieros h "
+            "          ON h.id = ph.hecho_id WHERE ph.prevision_id = p.id AND h.estado = 'ACTIVO') "
+            "  FROM gapto.previsiones p JOIN gapto.regla_versiones v ON v.id = p.regla_version_id "
+            " WHERE v.regla_id = %s ORDER BY p.fecha_objetivo_regla, p.created_at, p.id", (regla_id,))
+        return [dict(zip(("id", "fecha_objetivo", "estado", "recalculo_automatico", "importe", "row_version",
+                          "hechos_activos"), f)) for f in cur.fetchall()]
+
+
+def excepcion_de(sesion: SesionMotor, regla_id: uuid.UUID, fecha_objetivo: dt.date) -> dict | None:
+    fila = sesion.uno("SELECT id, importe_override, omitida FROM gapto.regla_excepciones "
+                      "WHERE regla_id = %s AND fecha_objetivo = %s", (regla_id, fecha_objetivo))
+    return None if fila is None else dict(zip(("id", "importe_override", "omitida"), fila))
+
