@@ -33,6 +33,12 @@
 #   intercalacion REFORZADOS: (a) se EXIGE que el segundo quede bloqueado POR el pid del primero (pg_blocking_pids,
 #   solo pids de esta base), no basta con que siga vivo; (b) el contador global de deadlocks solo vale si stats_reset de
 #   la base no cambia (si cambia, el caso NO es PASS); (c) ningun 40P01 propio (reintento o codigo del paso).
+# Version: 0.2.1 (F06-04a M2 AJ-4, decision …04d; DICTAMEN_M2_LOCK_PERIODO afad59f8… AJ-4; R-M2-B9-01): SOLO la
+#   expectativa de P5 [A-primero]: cuando OP-10+OP-17 gana y deja la prevision REALIZADA, `omitir` (GR: regla FU ->
+#   prevision FU -> revalidar bajo los locks, E2 §5 GR) observa el estado confirmado y rechaza con
+#   ESTADO_PREVISION_INCOMPATIBLE (antes, con la lectura sin lock, VERSION_DESFASADA). Mismo oraculo de estado final.
+#   VERSION_DESFASADA con estado compatible sigue cubierto (test_204::test_omitir_version_desfasada_409). C1b no cambia.
+#   (En la rama t4-cierre este fichero va por 0.3.0, A1: divergencia a integrar.)
 # ============================================================
 
 from __future__ import annotations
@@ -388,7 +394,7 @@ def test_p5_op10_op17_frente_a_omitir(t, monkeypatch, caplog, orden):
     tr = correr(monkeypatch, caplog, "P5", orden, ("A", transferir, PT_OP17), ("B", omitir(owner, pid), PT_OMITIR))
     existe = m.uno(owner, "SELECT count(*) FROM gapto.hechos_financieros WHERE id = %s", (hid,))[0]
     if orden == "A-primero":
-        assert (tr["A"], tr["B"]) == (OK, "VERSION_DESFASADA"), tr
+        assert (tr["A"], tr["B"]) == (OK, "ESTADO_PREVISION_INCOMPATIBLE"), tr      # AJ-4 (…04d): revalidacion GR
         assert existe == 1 and m.estado(owner, pid) == "REALIZADA"
         assert (m.saldo(owner, cta) - s_cta, m.saldo(owner, ahorro) - s_aho) == (D(-500), D(500))
     else:
