@@ -13,10 +13,11 @@
 #     - reversion integra ante un fallo inyectado despues de escribir;
 #     - CONGELADO (cobro parcial del antiguo ultimo mes): la original y su excepcion intactas y complementaria aparte;
 #     - ambiguo (antiguo ultimo mes OMITIDA) -> PRORROGA_NO_CLASIFICABLE, 0 filas; periodo cerrado; R-06b; fin el 15
-#       (PRORROGA_FIN_15_PENDIENTE, duda D-M2-W5-01); fin no posterior.
+#       (PRORROGA_FIN_15_NO_ADMITIDO, decision 05b; AJ-M2C-05); fin no posterior.
 #   Los mutantes de AJ-5 (omite el recalculo, recalcula antes de retirar la excepcion, adelanta desde_fecha) los mata
 #   `test_no_congelado_190_a_380_misma_identidad_y_resto_intacto` (arnes mutantes_m2.py, evidencia w5/).
-# Version: 0.1.0 (F06-04a M2 W5)
+# Version: 0.2.0 (F06-04a M2-R1, mandato be1f2f4e…; AJ-M2C-05): PRORROGA_FIN_15_NO_ADMITIDO y su mensaje definitivo.
+#   0.1.0 (F06-04a M2 W5)
 # ============================================================
 
 from __future__ import annotations
@@ -170,12 +171,15 @@ def test_o_ren_12_fin_de_mes_un_ano_por_defecto():
 
 
 @pytest.mark.parametrize("fin, codigo", [("2028-06-20", "FIN_PREVISTO_NO_ADMITIDO"),     # O-REN-12b
-                                         ("2028-06-15", "PRORROGA_FIN_15_PENDIENTE"),    # D-M2-W5-01
+                                         ("2028-06-15", "PRORROGA_FIN_15_NO_ADMITIDO"),  # 05b; AJ-M2C-05
                                          ("2027-06-30", "PRORROGA_FIN_NO_POSTERIOR")])
 def test_rechazos_del_nuevo_ultimo_dia_sin_filas(fin, codigo):
     m, cli = escena()
     antes = c.huella()
-    b8.rechazo(prorrogar(cli, m, fin), codigo)
+    r = prorrogar(cli, m, fin)
+    b8.rechazo(r, codigo)
+    if codigo == "PRORROGA_FIN_15_NO_ADMITIDO":                                   # AJ-M2C-05: texto definitivo
+        assert r.json()["mensaje"] == "La prórroga debe terminar el último día del mes. No se ha guardado nada."
     assert c.huella() == antes
 
 

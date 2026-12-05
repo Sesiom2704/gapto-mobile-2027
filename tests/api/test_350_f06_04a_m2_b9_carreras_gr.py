@@ -25,7 +25,8 @@
 #     W5 ∥ W5               dos prorrogas (M-06-a en carrera real), rama CONGELADO: la segunda espera en el contrato
 #                           FU y ya ve el nuevo fin: una sola complementaria en los dos ordenes (si gana la de 2029,
 #                           la de 2028 deja de ser posterior: PRORROGA_FIN_NO_POSTERIOR, 0 filas).
-# Version: 0.1.0 (F06-04a M2 B9; GR ∥ W5/W6 y W5 ∥ W5 tras la enmienda RN-02 de W5)
+# Version: 0.1.1 (F06-04a M2-R1, mandato be1f2f4e…; AJ-M2C-05): comentario con el codigo PRORROGA_FIN_15_NO_ADMITIDO.
+#   0.1.0 (F06-04a M2 B9; GR ∥ W5/W6 y W5 ∥ W5 tras la enmienda RN-02 de W5)
 # ============================================================
 
 from __future__ import annotations
@@ -230,7 +231,7 @@ def test_dos_prorrogas_una_sola_complementaria(monkeypatch, caplog, orden):
     m, cli = b5.escena()
     b3.ok(m.cobrar(cli, m.prevision(b5.JUN), m.comp, "100.00", "2027-05-02"))      # rama CONGELADO
     antes = b5.foto(m)
-    # A pide 30-06-2028 y B 30-06-2029 (el fin por defecto, 15-06-2028, caeria en PRORROGA_FIN_15_PENDIENTE).
+    # A pide 30-06-2028 y B 30-06-2029 (el fin por defecto, 15-06-2028, caeria en PRORROGA_FIN_15_NO_ADMITIDO).
     t = correr(monkeypatch, caplog, "W5-W5", orden, ("A", _w5(m, dt.date(2028, 6, 30)), PT_CONTRATO_FU),
                ("B", _w5(m, dt.date(2029, 6, 30)), PT_CONTRATO_FU))
     esperado = (OK, OK) if orden == "A-primero" else ("PRORROGA_FIN_NO_POSTERIOR", OK)

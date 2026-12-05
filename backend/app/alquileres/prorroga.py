@@ -30,7 +30,8 @@
 #     7. verificacion final frente a la foto previa: las demas previsiones preexistentes (congeladas incluidas)
 #        intactas (id, estado, importe, recalculo, row_version).
 #   Nuevo ultimo dia el 15: su medio mes exigiria una excepcion nueva, que la matriz RN-02 de W5 no autoriza
-#   (registrar_excepcion no esta en la fila W5) -> PRORROGA_FIN_15_PENDIENTE, 0 filas (duda D-M2-W5-01 del handoff).
+#   (registrar_excepcion no esta en la fila W5) -> PRORROGA_FIN_15_NO_ADMITIDO, 0 filas (decision 05b: comportamiento
+#   definitivo del producto; AJ-M2C-05).
 #   Matriz RN-02 (test_230): generar_calendario, corregir_excepcion, materializar_complementaria y (enmienda W5)
 #   recalcular_futuras. Excluidos: crear_version, cerrar_vigencia.
 #   REPLAY (M2-R1, AJ-M2C-01): se separan (A) la intencion del usuario (nueva_fecha_fin tal cual, None = omitida o
@@ -40,7 +41,8 @@
 #   resuelve sobre ese fin sellado, NUNCA sobre el contrato actual (que puede haber evolucionado), y se devuelve el
 #   resultado sellado. El replay va antes de las validaciones de vigencia: una evolucion legitima posterior (otra
 #   prorroga, una terminacion) no impide recuperar una operacion ya confirmada. Sin DDL.
-# Version: 0.3.0 (F06-04a M2-R1, mandato be1f2f4e…; decision 05c §3): complementaria = renta - original congelada;
+# Version: 0.4.0 (F06-04a M2-R1, mandato be1f2f4e…; AJ-M2C-05): codigo PRORROGA_FIN_15_NO_ADMITIDO.
+#   0.3.0 (F06-04a M2-R1, mandato be1f2f4e…; decision 05c §3): complementaria = renta - original congelada;
 #   ninguna si la original >= renta (AJ-M2C-02).
 #   0.2.0 (F06-04a M2-R1, mandato be1f2f4e…; decision 05c): replay con el default resuelto sobre el fin
 #   anterior sellado y resultado durable (AJ-M2C-01).
@@ -234,7 +236,7 @@ def _prorrogar_contrato(sesion: SesionMotor, contexto: ContextoOperacion, *, con
     if _primero(nuevo_fin) <= _primero(fin):
         return Rechazo(e.PRORROGA_FIN_NO_POSTERIOR)
     if nuevo_fin.day == 15:
-        return Rechazo(e.PRORROGA_FIN_15_PENDIENTE)                             # D-M2-W5-01: fuera de la matriz W5
+        return Rechazo(e.PRORROGA_FIN_15_NO_ADMITIDO)                           # 05b / AJ-M2C-05 (D-M2-W5-01)
     mes_antiguo = _primero(fin)
     medio_mes = fin.day == 15
     tramo = _meses(_siguiente(mes_antiguo), nuevo_fin)
