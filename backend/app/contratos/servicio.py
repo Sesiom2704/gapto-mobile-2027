@@ -21,6 +21,10 @@
 #   Identidad: `intencion_id` = request_id (auditoria de la raiz con la intencion sellada); en el alta
 #   `intencion_id` = entidades.id del contrato.
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, paso 3)
+# Version: 0.2.0 (F06-04a M2 B1; contrato F06-04 E2 §5 GC (c-3), O-REN-33): guarda GC en C-CON-02 `editar`: con
+#   `regla_renta_id` no nulo, cambiar `fecha_fin_prevista` a un valor DISTINTO del actual -> 409
+#   FIN_PREVISTO_CON_RENTA, 0 filas, comprobado bajo el lock del contrato (el de `abrir`). Reenviar el mismo valor no
+#   es un cambio y no se rechaza. Solo LEE `regla_renta_id`: este modulo sigue sin escribir renta (test_299).
 # ============================================================
 
 from __future__ import annotations
@@ -423,6 +427,8 @@ def editar(sesion: SesionMotor, *, contrato_id: uuid.UUID, intencion_id: uuid.UU
     if c["estado_documental"] == "CANCELADO":
         return Rechazo(e.NO_PERMITIDA_EN_ESTADO)
     cambios = {k: v for k, v in nuevos.items() if k in c and c[k] != v}
+    if "fecha_fin_prevista" in cambios and c["regla_renta_id"] is not None:
+        return Rechazo(e.FIN_PREVISTO_CON_RENTA)                    # F06-04a GC (c-3): bajo el lock del contrato
     if "fecha_fin_prevista" in cambios:
         motivo_ok = exigir_motivo(motivo)
         if isinstance(motivo_ok, Rechazo):

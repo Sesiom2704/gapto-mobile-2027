@@ -32,7 +32,9 @@
 #   CategoriasSugeridas) y resultado del onboarding (ResultadoOnboarding).
 #   v0.7.0 (F06 T2-F06 CAT-VIV N1; C-CAT-VIV-01): `CategoriaNodo.asociada_vivienda` y DTO
 #   `ViviendaCategoria` ({asociada_vivienda, row_version}) de POST /v1/categorias/{id}/vivienda.
-# Version: 0.7.0
+#   v0.8.0 (F06-04a M2 B1; RN-14, G-13-h): `ResultadoComandoCategoria.aviso` (opcional, aditivo): texto del aviso al
+#   mover una categoria dentro o fuera de la rama ALQUILER; None en el resto de comandos.
+# Version: 0.8.0
 # ============================================================
 
 from __future__ import annotations
@@ -166,6 +168,7 @@ class ResultadoComandoCategoria(_Estricto):
     categoria: CategoriaNodo
     idempotente: bool
     modificadas: list[uuid.UUID]
+    aviso: str | None = None  # F06-04a G-13-h
 
 
 class HermanoOrden(_ConVersion):

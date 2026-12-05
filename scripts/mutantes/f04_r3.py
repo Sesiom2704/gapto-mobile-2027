@@ -24,6 +24,8 @@
 #   contextuales, que pasa a _retirar_vinculo_entidad (sangria de metodo).
 #   Mismo mutante y mismo discriminante.
 # Version: 0.1.0
+# Version: 0.2.1 (F06-04a M2 B2): R3-M5 y R3-M6 siguen la composicion de OP-22 con la entrada nominal de renta
+#   (`_datos_vinculo` y `_componer(..., paso_op17)`); la mutacion y el discriminante no cambian.
 # Version: 0.2.0 (F06 T3 · MANT N1 arneses, AJ-03 del 19-11; enmienda 01): base limpia por mutante (cada llamada a correr clona la plantilla de GAPTO_TEST_DATABASE_URL y la elimina al terminar) y clasificacion de la muerte, con scripts/dev/base_limpia_mutante.py; sin cambios en mutaciones, discriminantes ni restauracion.
 # ============================================================
 from __future__ import annotations
@@ -121,11 +123,11 @@ MUTANTES = (
               "            version = SuplementosService(adscrita).registrar(\n                contexto, dataclasses.replace(datos.suplemento, fecha_demostrada=True)\n"),),
             "test_i7_op22_conserva_el_contrato_de_op18"),
     Mutante("R3-M5", "REALIZADA solo por decision explicita",
-            ((CMP, "                    marcar_realizada=p.marcar_realizada,\n", "                    marcar_realizada=True,\n"),),
+            ((CMP, "        marcar_realizada=p.marcar_realizada,\n", "        marcar_realizada=True,\n"),),
             "test_i6_prevision_realidad_solo_por_decision_explicita"),
     Mutante("R3-M6", "Una sola transaccion: sin COMMIT parcial ante fallo tardio",
-            ((CMP, "            resultado = self._componer(contexto, adscrita, datos)\n",
-              "            try:\n                resultado = self._componer(contexto, adscrita, datos)\n"
+            ((CMP, "            resultado = self._componer(contexto, adscrita, datos, paso_op17)\n",
+              "            try:\n                resultado = self._componer(contexto, adscrita, datos, paso_op17)\n"
               "            except Exception:\n                resultado = ResultadoHechoCompuesto(hecho_id=raiz, hecho_row_version=0)\n"),),
             "test_fallo_tardio_no_deja_nada"),
     Mutante("R3-M7", "Identidad antes de validacion mutable (§14)",

@@ -435,6 +435,29 @@
 #     que trajo mant-n3-cliente (fc809be, D-C7-07, puntos de miles al teclear): funcion pura de formato del campo de
 #     importe, sin efecto en el camino categorial. La lista cerrada (igualdad exacta del conjunto de imports), el
 #     resto de entradas y las demas guardas no cambian.
+# Version: 0.46.0 (F06-04a M2 B0, mandato 56f7f138… §3 B0; paquete RN v1.1 §3 y RN-03: proyeccion 04a de E1 1db24bd, que la
+#     numeraba 0.48.0 sobre T6; aqui se renumera sobre la 0.45.0 vigente en H″ sin importar 0.46.0/0.47.0 de T6.
+#     Origen: F06 T5 E1 · RN-03, Cons. §7, A §3.1-3; mandato T5E1_HITO v1.0 P1.4, autorizacion de Moises del
+#     2026-11-24 SOLO para la matriz de Cons. §7 y la adenda 3): I3-REGLAS ADITIVA. Escaneo de TODO backend/app (no
+#     solo la frontera): toda referencia a un escritor de reglas/previsiones (crear_regla, crear_version,
+#     registrar_excepcion, corregir_excepcion, cerrar_vigencia, generar_calendario, recalcular_futuras) fuera de sus
+#     ficheros definidores solo puede estar en un modulo de la matriz nominal que lo permita (MATRIZ_ESCRITORES_REGLAS
+#     de test_230, fuente unica). Cubre llamada, referencia sin llamar (adaptador/callback), alias de import y
+#     cadena constante (getattr). `modulo.attr` sobre un modulo de app que define ese nombre (homonimo, p. ej.
+#     app.contratos.repositorio.cerrar_vigencia) no es referencia al escritor. Control positivo y negativo sobre
+#     texto sintetico (O-A36). Lo transitivo lo cubre test_230. Ninguna regla ni entrada previa cambia; test_299 intacto.
+# Version: 0.47.0 (F06-04a M2 B1, mandato 56f7f138… §3 B1; RN-14 del paquete RN v1.1 (D-7q-25 a): adaptacion declarada y
+#     minima de I1/I8 para el escritor nominal del codigo ALQUILER): I8 admite el comando `marcar_alquiler` (advisory
+#     primero) y COLUMNAS_EDITABLES `codigo`, con discriminantes nuevos: `codigo` SOLO lo escribe marcar_alquiler
+#     (un unico actualizar con la clave 'codigo') y `asociada_vivienda` la sigue ESCRIBIENDO solo marcar_vivienda
+#     (marcar_alquiler solo la LEE para validar la candidata y crea la raiz componiendo alta + marcar_vivienda).
+#     I1 registra SOLO las altas nuevas de M2 (bloque «F06-04a M2» al final). Ninguna otra regla ni entrada cambia.
+# Version: 0.48.0 (F06-04a M2 B3, mandato 56f7f138…; W2/W3): I1 registra las tres altas nuevas de app.alquileres.cobro y
+#     del repositorio de alquileres (categoria del INGRESO = la de la version de la regla). Ninguna otra regla ni entrada
+#     cambia.
+# Version: 0.49.0 (F06-04a M2 B7, mandato 56f7f138…; adenda A2 r1 A2-03, RN-02b): I1 registra el alta de la
+#     complementaria de medio mes (PrevisionesService.materializar_complementaria: categoria = snapshot de la version de
+#     la regla, como _materializar_ocurrencia). Ninguna otra regla ni entrada cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -607,6 +630,8 @@ REGISTRO: dict[tuple[str, str], tuple[str, str, str]] = {
         "B", "generacion", "snapshot de la version de regla ya configurada"),
     ("backend/app/services/previsiones_service.py", "PrevisionesService._regobernar"): (
         "B", "regobernanza", "snapshot de la version de regla ya configurada"),
+    ("backend/app/services/previsiones_service.py", "PrevisionesService.materializar_complementaria.operacion"): (
+        "B", "complementaria de medio mes (A2-03)", "snapshot de la version de regla ya configurada"),
     ("backend/app/services/previsiones_service.py", "PrevisionesService._snapshot_de_version"): (
         "R", "snapshot", "lectura de la version"),
     ("backend/app/repositories/previsiones_repository.py", "<modulo>"): ("R", "tipos SQL", "mapa de columnas"),
@@ -800,7 +825,8 @@ ESCRITORES_CATALOGO: dict[tuple[str, str], str] = {
 SERVICIO = "backend/app/categorias/servicio.py"
 PRIMITIVAS_ESCRITURA = {"insertar", "actualizar"}
 COMANDOS = ("alta", "renombrar", "mover", "ordenar", "cambiar_ambito", "desactivar", "reactivar", "cambiar_icono",
-            "reordenar", "marcar_vivienda")  # v0.40.0: T2-F06 CAT-VIV (C-CAT-VIV-01)
+            "reordenar", "marcar_vivienda",  # v0.40.0: T2-F06 CAT-VIV (C-CAT-VIV-01)
+            "marcar_alquiler")  # v0.47.0: F06-04a M2 B1 (RN-14, escritor nominal del codigo ALQUILER)
 ICONOS = "backend/app/categorias/iconos.py"
 
 
@@ -1302,18 +1328,32 @@ def test_i8_magnitudes_solo_advisory_y_lectura_bloqueante_de_categorias():
 def test_i8_columnas_editables_incluyen_icon_key():
     repo = importlib.import_module("app.categorias.repositorio")
     # v0.40.0 (T2-F06 CAT-VIV, 0353): asociada_vivienda, SOLO para marcar_vivienda (discriminante abajo).
+    # v0.47.0 (F06-04a M2 B1, RN-14): codigo, SOLO para marcar_alquiler (discriminante abajo).
     assert repo.COLUMNAS_EDITABLES == frozenset({"nombre", "parent_id", "orden", "enabled", "ambito", "icon_key",
-                                                 "asociada_vivienda"})
+                                                 "asociada_vivienda", "codigo"})
     texto = (RAIZ / SERVICIO).read_bytes().decode("utf-8")
     lineas = texto.splitlines()
     for q, n in _funciones(ast.parse(texto)):
         cuerpo = "\n".join(lineas[n.lineno - 1:n.end_lineno])
-        if q != "marcar_vivienda":
+        if q not in ("marcar_vivienda", "marcar_alquiler"):
             assert "asociada_vivienda" not in cuerpo, f"{q} toca asociada_vivienda (solo marcar_vivienda)"
     fn = _nodo(SERVICIO, "marcar_vivienda")
     escrituras = [c for c in ast.walk(fn) if isinstance(c, ast.Call) and _nombre_llamada(c) == "actualizar"]
     assert len(escrituras) == 1 and isinstance(escrituras[0].args[2], ast.Dict)
     assert [k.value for k in escrituras[0].args[2].keys] == ["asociada_vivienda"]
+    # v0.47.0: marcar_alquiler LEE asociada_vivienda (candidata) y escribe SOLO `codigo`, una vez; ninguna otra
+    # funcion del servicio escribe `codigo`.
+    fn = _nodo(SERVICIO, "marcar_alquiler")
+    escrituras = [c for c in ast.walk(fn) if isinstance(c, ast.Call) and _nombre_llamada(c) == "actualizar"]
+    assert len(escrituras) == 1 and isinstance(escrituras[0].args[2], ast.Dict)
+    assert [k.value for k in escrituras[0].args[2].keys] == ["codigo"]
+    for q, n in _funciones(ast.parse(texto)):
+        if q == "marcar_alquiler":
+            continue
+        for c in ast.walk(n):
+            if (isinstance(c, ast.Call) and _nombre_llamada(c) == "actualizar" and len(c.args) > 2
+                    and isinstance(c.args[2], ast.Dict)):
+                assert "codigo" not in [getattr(k, "value", None) for k in c.args[2].keys], f"{q} escribe codigo"
 
 
 # ------------------------------------------------------------------ I10
@@ -2402,3 +2442,105 @@ REGISTRO.update({
 # D-C7-07, puntos de miles al teclear; presentacion pura, sin efecto en el camino categorial (origen: fc809be,
 # mant-n3-cliente). Una sola alta; la igualdad exacta del conjunto de imports de I13a se conserva.
 IMPORTS_CAMINO[REG] = IMPORTS_CAMINO[REG] | {("../domain/importe", "formatearImporteAlTeclear")}
+
+# ------------------------------------------------------------------ I3-REGLAS (F06 T5 E1, RN-03; aditiva)
+import test_230_f05_d052_no_invocacion_f06 as _t230  # noqa: E402  (fuente unica de la matriz nominal)
+
+_ESCRITORES_REGLAS = {q.split(".", 1)[1]: (f, q) for f, q in _t230.OBJETIVOS_REGLAS}
+_DEFINIDORES_REGLAS = {"backend/" + f for f, _ in _t230.OBJETIVOS_REGLAS}
+
+
+def _refs_escritores_no_autorizadas(rel: str, texto: str, app_dir: pathlib.Path = APP,
+                                    base: pathlib.Path = BACKEND) -> list[str]:
+    """Nombres de escritores de reglas referenciados en `texto` (fichero `rel`, relativo a la raiz) sin permiso."""
+    if rel in _DEFINIDORES_REGLAS:
+        return []
+    arbol = ast.parse(texto)
+    alias_mod = _t230._alias_de_modulos(arbol, app_dir, base)
+
+    def define(fichero_mod: str, nombre: str) -> bool:
+        ruta = base / fichero_mod
+        return ruta.is_file() and any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == nombre
+                                      for n in ast.parse(ruta.read_text(encoding="utf-8")).body)
+
+    vistos: set[str] = set()
+    for n in ast.walk(arbol):
+        nombre = None
+        if isinstance(n, ast.Attribute) and n.attr in _ESCRITORES_REGLAS:
+            if isinstance(n.value, ast.Name) and n.value.id in alias_mod and define(alias_mod[n.value.id], n.attr):
+                continue                                   # homonimo en un modulo de app (no es el escritor)
+            nombre = n.attr
+        elif isinstance(n, ast.Name) and n.id in _ESCRITORES_REGLAS:
+            nombre = n.id
+        elif isinstance(n, ast.alias) and (n.name.split(".")[-1] in _ESCRITORES_REGLAS
+                                           or (n.asname or "") in _ESCRITORES_REGLAS):
+            nombre = n.name.split(".")[-1]
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value in _ESCRITORES_REGLAS:
+            nombre = n.value
+        if nombre:
+            vistos.add(nombre)
+    modulo = rel[len("backend/"):] if rel.startswith("backend/") else rel
+    permitidos = _t230.MATRIZ_ESCRITORES_REGLAS.get(modulo, frozenset())
+    return sorted(x for x in vistos if _ESCRITORES_REGLAS[x][1] not in permitidos)
+
+
+def test_i3_reglas_matriz_nominal_en_todo_backend_app():
+    malos = {}
+    for p in sorted(APP.rglob("*.py")):
+        rel = _rel(p)
+        nombres = _refs_escritores_no_autorizadas(rel, p.read_text(encoding="utf-8"))
+        if nombres:
+            malos[rel] = nombres
+    assert malos == {}, f"referencias a escritores de reglas fuera de la matriz nominal (Cons. §7): {malos}"
+
+
+def test_i3_reglas_controles_positivo_y_negativo():
+    llamada = "def f(svc):\n    return svc.cerrar_vigencia()\n"
+    adaptador = "def f(svc):\n    cb = svc.corregir_excepcion\n    return cb\n"
+    dinamico = "def f(svc):\n    return getattr(svc, 'recalcular_futuras')()\n"
+    alias = "from app.services.reglas_service import ReglasService as RS\ncrear_regla = RS.crear_regla\n"
+    # positivo: el modulo autorizado puede usar lo suyo
+    assert _refs_escritores_no_autorizadas("backend/app/alquileres/terminacion.py", llamada) == []
+    # negativo: el mismo texto en otro modulo, o un uso no autorizado en un modulo de la matriz
+    assert _refs_escritores_no_autorizadas("backend/app/contratos/x.py", llamada) == ["cerrar_vigencia"]
+    assert _refs_escritores_no_autorizadas("backend/app/alquileres/alta.py", adaptador) == ["corregir_excepcion"]  # 04a: alta no corrige excepciones
+    assert _refs_escritores_no_autorizadas("backend/app/api/x.py", dinamico) == ["recalcular_futuras"]
+    assert _refs_escritores_no_autorizadas("backend/app/api/x.py", alias) == ["crear_regla"]
+    # homonimo de app.contratos.repositorio: no es referencia al escritor
+    homonimo = "from app.contratos import repositorio as repo\ndef f(s):\n    return repo.cerrar_vigencia(s, 't', [], None)\n"
+    assert _refs_escritores_no_autorizadas("backend/app/contratos/x.py", homonimo) == []
+
+
+# ------------------------------------------------------------------ F06-04a M2 (mandato 56f7f138…; RN-14, RN-03, RN-13)
+# Solo altas de funciones NUEVAS de M2 que mencionan categoria_id; ninguna entrada previa cambia.
+REGISTRO.update({
+    ("backend/app/categorias/servicio.py", "marcar_alquiler"): (
+        "CATALOGO", "F06-04a RN-14 (T5 op 13)", "comando del arbol bajo advisory (I8); unico escritor de `codigo`"),
+    ("backend/app/categorias/lecturas.py", "en_rama_alquiler"): (
+        "R", "F06-04a RN-14/RN-13 rama ALQUILER por codigo", "lectura de la ascendencia; no escribe"),
+    ("backend/app/categorias/lecturas.py", "categoria_admite_renta"): (
+        "R", "F06-04a W1 categoria de la renta", "lectura bajo el advisory: habilitada, con INGRESO y en la rama"),
+    # W1 (app.alquileres.alta; RN-02/RN-03/RN-14): la categoria de la renta entra en la version de la regla.
+    ("backend/app/alquileres/alta.py", "MarcaAlquiler"): (
+        "CATALOGO", "F06-04a W1 marca ALQUILER", "declaracion de campo: categoria confirmada por el usuario"),
+    ("backend/app/alquileres/alta.py", "DatosAltaRenta"): (
+        "A_MOTOR", "F06-04a W1", "declaracion de campo: categoria de la renta (None = la raiz ALQUILER)"),
+    ("backend/app/alquileres/alta.py", "contenido_canonico"): (
+        "R", "F06-04a W1 replay", "copia la categoria al contenido sellado de la intencion; no lee ni escribe"),
+    ("backend/app/alquileres/alta.py", "_alta"): (
+        "A_MOTOR", "F06-04a W1 (crear_regla con categoria_id)",
+        "valida la categoria en servidor bajo el advisory (lecturas) y la pasa a la version de la regla"),
+    ("backend/app/alquileres/rutas.py", "MarcaAlquilerDto"): (
+        "CATALOGO", "ruta W1 (no expuesta)", "DTO: categoria que el usuario confirma como de alquileres"),
+    ("backend/app/alquileres/rutas.py", "AltaRentaDto"): (
+        "A_MOTOR", "ruta W1 (no expuesta)", "DTO: categoria de la renta; la valida el servicio"),
+    ("backend/app/alquileres/rutas.py", "registrar.alta_renta"): (
+        "A_MOTOR", "ruta W1 (no expuesta)", "pasa la categoria del DTO al servicio W1"),
+    # W2/W3 (app.alquileres.cobro; RN-05b/RN-09/RN-17): la categoria del INGRESO es la de la version de la regla.
+    ("backend/app/alquileres/repositorio.py", "prevision_a_cobrar"): (
+        "R", "F06-04a W2/W3", "lee la categoria de la version de la regla de la prevision; no escribe"),
+    ("backend/app/alquileres/cobro.py", "componer_cobro"): (
+        "A_MOTOR", "F06-04a W2/W3 (OP-22 de renta)", "copia la categoria de la regla al efecto INGRESO; no la elige el DTO"),
+    ("backend/app/alquileres/cobro.py", "cobrar_renta"): (
+        "A_MOTOR", "F06-04a W2/W3 (OP-22 de renta)", "pasa la categoria leida de la regla a la composicion"),
+})
