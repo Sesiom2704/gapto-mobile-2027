@@ -38,6 +38,11 @@
 #   adquisicion tardia; AJ-A1C-03 oraculo T2 completo, prevision intacta salvo la realizacion y CERO CAMBIO DE
 #   ESTADO por huella completa en T1/T3/T4; AJ-A1C-05 control de vinculo incompatible (409, sin cambio);
 #   AJ-A1C-06 limpieza de ambos proveedores aunque falle el cierre de hilos y STOP de la ejecucion con hilo vivo.
+# Version: 0.6.0 (F06 MANT-T204 N1, mandato e28d0e24…, decision 05e; origen HANDOFF_F06-04_M2-R1 §6): en la rama
+#   (ii) T1 (recuentos, huella completa, marcadora y auditoria de P2) ya no se calcula DENTRO de la ventana de
+#   retencion de P1: se fija una foto REPEATABLE READ con P1 retenida y P2 terminada, se libera P1 y T1 se calcula
+#   sobre esa foto. El estado observado y el oraculo no cambian; plazos y barreras, tampoco. _g_recuentos/_g_huella
+#   admiten una conexion opcional. PENDIENTE: llevar este mismo cambio a la integracion con H'''' (A1 de T4).
 # ============================================================
 
 from __future__ import annotations
@@ -793,22 +798,39 @@ _G_DELTA_T2 = {"hechos_financieros": 1, "hecho_efectos": 1, "efecto_atribuciones
                "hecho_movimientos_tesoreria": 1, "hecho_aportaciones_pago": 1, "prevision_hechos": 1, "auditoria": 9}
 
 
-def _g_recuentos() -> dict:
-    with psycopg.connect(h.dsn()) as c:
-        tablas = [r[0] for r in c.execute("SELECT tablename FROM pg_tables WHERE schemaname='gapto' ORDER BY 1")]
-        return {tb: c.execute(f"SELECT count(*) FROM gapto.{tb}").fetchone()[0] for tb in tablas}
+def _g_recuentos(c=None) -> dict:
+    """Recuento por tabla gapto. Con `c` (MANT-T204), sobre la foto de esa conexion; sin ella, conexion propia."""
+    if c is None:
+        with psycopg.connect(h.dsn()) as propia:
+            return _g_recuentos(propia)
+    tablas = [r[0] for r in c.execute("SELECT tablename FROM pg_tables WHERE schemaname='gapto' ORDER BY 1")]
+    return {tb: c.execute(f"SELECT count(*) FROM gapto.{tb}").fetchone()[0] for tb in tablas}
 
 
 def _g_delta(antes: dict, despues: dict) -> dict:
     return {k: despues[k] - antes.get(k, 0) for k in despues if despues[k] != antes.get(k, 0)}
 
 
-def _g_huella() -> dict:
-    """AJ-A1C-03: huella de ESTADO (filas completas, orden estable) de todas las tablas gapto de la base aislada."""
-    with psycopg.connect(h.dsn()) as c:
-        tablas = [r[0] for r in c.execute("SELECT tablename FROM pg_tables WHERE schemaname='gapto' ORDER BY 1")]
-        return {tb: sorted(r[0] for r in c.execute(f"SELECT row_to_json(z)::text FROM gapto.{tb} z").fetchall())
-                for tb in tablas}
+def _g_huella(c=None) -> dict:
+    """AJ-A1C-03: huella de ESTADO (filas completas, orden estable) de todas las tablas gapto de la base aislada.
+    Con `c` (MANT-T204), sobre la foto de esa conexion; sin ella, conexion propia."""
+    if c is None:
+        with psycopg.connect(h.dsn()) as propia:
+            return _g_huella(propia)
+    tablas = [r[0] for r in c.execute("SELECT tablename FROM pg_tables WHERE schemaname='gapto' ORDER BY 1")]
+    return {tb: sorted(r[0] for r in c.execute(f"SELECT row_to_json(z)::text FROM gapto.{tb} z").fetchall())
+            for tb in tablas}
+
+
+def _g_t1_owner(c, owner, hid, req_p2) -> tuple:
+    """MANT-T204: marcadora del hecho y auditoria de P2 como runtime del owner (RLS), en la MISMA foto que T1 (equivale
+    a aj.hechos y m.auditoria_de, que abren conexion propia). Va al final: el SET LOCAL ROLE no cambia la foto."""
+    c.execute("SET LOCAL ROLE gapto_runtime")
+    c.execute("SELECT set_config('gapto.owner_user_id', %s, true)", (str(owner),))
+    marcadora = c.execute("SELECT count(*) FROM gapto.hechos_financieros WHERE id = %s", (str(hid),)).fetchone()[0]
+    aud = (c.execute("SELECT count(*) FROM gapto.auditoria WHERE request_id = %s", (req_p2,)).fetchone()[0]
+           if req_p2 is not None else None)
+    return marcadora, aud
 
 
 def _g_sin_cambio_de_estado(antes: dict, contexto: str, despues: dict | None = None) -> None:
@@ -1085,12 +1107,22 @@ def _g_montaje(t, tmp_path, *, rama: str, sonda=None, lanzar_p2: bool = True, re
             with psycopg.connect(h.dsn(), autocommit=True, connect_timeout=2) as k:
                 fila = k.execute("SELECT state FROM pg_stat_activity WHERE pid = %s", (obs.get("pid2"),)).fetchone()
                 obs["p2_estado_backend"] = fila[0] if fila else "CERRADA"    # cierre o IDLE real (AJ-A1C-02)
-            obs["t1"] = _g_recuentos()                                   # T1 con P1 todavia retenida
-            obs["t1_huella"] = _g_huella()
-            obs["t1_marcadora"] = aj.hechos(owner, hid)
-            aud = [u["audit_request_id"] for u in obs["terminada_p2"].get("unidades", []) if not u["solo_lectura"]]
-            obs["t1_auditoria_p2"] = (m.auditoria_de(owner, aud[0]) if aud else None)
-            obs["liberar_p1"].set()
+            # MANT-T204: T1 se FIJA dentro de la ventana (foto REPEATABLE READ: P1 retenida sin confirmar y P2 ya
+            # terminada) y se CALCULA sobre esa misma foto despues de liberar P1. Asi el coste de la huella
+            # completa, que crece con el volumen de la base, no consume el plazo de P1; el estado observado es
+            # identico al de antes (T1 = estado con P1 retenida).
+            foto = psycopg.connect(h.dsn(), connect_timeout=2)
+            try:
+                foto.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+                foto.execute("SELECT 1")                                 # la foto de T1 queda fijada aqui
+                obs["t_foto_t1"] = time.monotonic()
+                obs["liberar_p1"].set()
+                obs["t1"] = _g_recuentos(foto)                           # T1 con P1 todavia retenida (foto)
+                obs["t1_huella"] = _g_huella(foto)
+                aud = [u["audit_request_id"] for u in obs["terminada_p2"].get("unidades", []) if not u["solo_lectura"]]
+                obs["t1_marcadora"], obs["t1_auditoria_p2"] = _g_t1_owner(foto, owner, hid, aud[0] if aud else None)
+            finally:
+                foto.close()
     finally:
         obs["liberar_p1"].set()
         try:
@@ -1108,7 +1140,7 @@ def _g_volcar(rama: str, obs: dict) -> None:
     import os
     destino = os.getenv("GAPTO_T204_EVIDENCIA")
     if destino:
-        claves = ("pid1", "pid2", "xid1", "t_barrera", "t_emision_p2", "t_acreditada", "p1_restante_en_barrera",
+        claves = ("pid1", "pid2", "xid1", "t_barrera", "t_emision_p2", "t_acreditada", "t_foto_t1", "p1_restante_en_barrera",
                   "p1_restante_al_liberar", "control", "sondeos", "errores_montaje", "errores_hilo", "terminada_p1",
                   "terminada_p2", "p2_estado_backend", "t1_marcadora", "t1_auditoria_p2", "ret_raiz_p2",
                   "req_p2")
