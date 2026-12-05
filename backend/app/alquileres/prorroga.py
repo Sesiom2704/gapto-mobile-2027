@@ -18,8 +18,10 @@
 #          (corregir_excepcion, importe_override -> NULL) y DESPUES recalcular_futuras con ese limite EXACTO; el
 #          resultado tiene que ser exactamente «objetivo regobernada» y su importe la renta completa, con la misma
 #          identidad fisica (id) y logica (regla, fecha objetivo);
-#        - CONGELADO (con hechos o REALIZADA sin recalculo): no se toca y se crea la complementaria de renta/2 exacta
-#          (materializar_complementaria, A2-03); la original y su excepcion se conservan;
+#        - CONGELADO (con hechos o REALIZADA sin recalculo): no se toca y se crea la complementaria por LO QUE FALTA
+#          = renta mensual - importe de la original congelada (decision 05c §3, AJ-M2C-02; sustituye a «renta/2» de
+#          R-18 solo en este calculo de W5; con la mitad exacta coincide); si la original >= renta, NO hay
+#          complementaria (materializar_complementaria, A2-03); la original y su excepcion se conservan;
 #        - cualquier otro estado (CANCELADA, OMITIDA, vinculos inactivos con recalculo, alcance adicional, ambiguo):
 #          PRORROGA_NO_CLASIFICABLE y ROLLBACK de toda la UdT;
 #     5. generar_calendario del tramo nuevo (mes siguiente al antiguo ultimo mes .. nuevo ultimo dia), uuid5 por
@@ -38,7 +40,9 @@
 #   resuelve sobre ese fin sellado, NUNCA sobre el contrato actual (que puede haber evolucionado), y se devuelve el
 #   resultado sellado. El replay va antes de las validaciones de vigencia: una evolucion legitima posterior (otra
 #   prorroga, una terminacion) no impide recuperar una operacion ya confirmada. Sin DDL.
-# Version: 0.2.0 (F06-04a M2-R1, mandato be1f2f4e…; decision 05c): replay con el default resuelto sobre el fin
+# Version: 0.3.0 (F06-04a M2-R1, mandato be1f2f4e…; decision 05c §3): complementaria = renta - original congelada;
+#   ninguna si la original >= renta (AJ-M2C-02).
+#   0.2.0 (F06-04a M2-R1, mandato be1f2f4e…; decision 05c): replay con el default resuelto sobre el fin
 #   anterior sellado y resultado durable (AJ-M2C-01).
 #   0.1.0 (F06-04a M2 W5, mandato 56f7f138…; INSTRUCCION_F06-04_M2_W5_ENMIENDA_RN02 b43fa0c7…)
 # ============================================================
@@ -293,11 +297,13 @@ def _prorrogar_contrato(sesion: SesionMotor, contexto: ContextoOperacion, *, con
                     or D(t["importe"]).quantize(CENTIMO) != renta):
                 return Rechazo(e.PRORROGA_NO_CLASIFICABLE, {"motivo": "el antiguo ultimo mes no quedo completo"})
         else:
-            mitad = renta / 2
-            if mitad != mitad.quantize(CENTIMO):
-                return Rechazo(e.MEDIO_MES_SIN_PROPUESTA)
-            complementaria = previsiones.materializar_complementaria(
-                contexto, regla_id=regla_id, fecha_objetivo=mes_antiguo, importe=mitad.quantize(CENTIMO)).prevision_id
+            # Decision 05c §3 (AJ-M2C-02 / D-M2-B7-01, opcion A): lo que falta = renta mensual - importe de la
+            # prevision original CONGELADA (medio mes editable, R-03). Resta exacta en centimos. Si la original ya
+            # cubre la renta (>=), NO hay complementaria (ni de cero ni negativa) y la original no se toca.
+            falta = (renta - D(objetivo["importe"])).quantize(CENTIMO)
+            if falta > 0:
+                complementaria = previsiones.materializar_complementaria(
+                    contexto, regla_id=regla_id, fecha_objetivo=mes_antiguo, importe=falta).prevision_id
 
     # 5. tramo nuevo.
     uuids = {f: identidad(intencion_id, f"prevision|{f}") for f in tramo}
