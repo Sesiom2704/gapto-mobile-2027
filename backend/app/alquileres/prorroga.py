@@ -31,7 +31,16 @@
 #   (registrar_excepcion no esta en la fila W5) -> PRORROGA_FIN_15_PENDIENTE, 0 filas (duda D-M2-W5-01 del handoff).
 #   Matriz RN-02 (test_230): generar_calendario, corregir_excepcion, materializar_complementaria y (enmienda W5)
 #   recalcular_futuras. Excluidos: crear_version, cerrar_vigencia.
-# Version: 0.1.0 (F06-04a M2 W5, mandato 56f7f138…; INSTRUCCION_F06-04_M2_W5_ENMIENDA_RN02 b43fa0c7…)
+#   REPLAY (M2-R1, AJ-M2C-01): se separan (A) la intencion del usuario (nueva_fecha_fin tal cual, None = omitida o
+#   null; motivo), (B) la resolucion inicial del default y (C) el resultado durable. La auditoria de la operacion
+#   original sella, ademas del contenido canonico (fecha RESUELTA + motivo, sin cambios: la equivalencia de intenciones
+#   es la misma), el fin previsto ANTERIOR (`fin_anterior`) y el resultado (`resultado`). En un replay el default se
+#   resuelve sobre ese fin sellado, NUNCA sobre el contrato actual (que puede haber evolucionado), y se devuelve el
+#   resultado sellado. El replay va antes de las validaciones de vigencia: una evolucion legitima posterior (otra
+#   prorroga, una terminacion) no impide recuperar una operacion ya confirmada. Sin DDL.
+# Version: 0.2.0 (F06-04a M2-R1, mandato be1f2f4e…; decision 05c): replay con el default resuelto sobre el fin
+#   anterior sellado y resultado durable (AJ-M2C-01).
+#   0.1.0 (F06-04a M2 W5, mandato 56f7f138…; INSTRUCCION_F06-04_M2_W5_ENMIENDA_RN02 b43fa0c7…)
 # ============================================================
 
 from __future__ import annotations
@@ -131,16 +140,39 @@ def contenido_canonico(datos: DatosProrroga, nuevo_fin: dt.date) -> dict[str, An
     return {"nueva_fecha_fin": nuevo_fin.isoformat(), "motivo": (datos.motivo or "").strip()}
 
 
-def _replay(sesion: SesionMotor, intencion_id: uuid.UUID, contrato_id: uuid.UUID,
-            contenido: dict[str, Any]) -> bool | Rechazo:
+def _uuid(valor: Any) -> uuid.UUID | None:
+    return uuid.UUID(valor) if valor else None
+
+
+def _replay(sesion: SesionMotor, intencion_id: uuid.UUID, contrato_id: uuid.UUID, contrato: dict[str, Any],
+            datos: DatosProrroga) -> ResultadoProrroga | Rechazo | None:
+    """None: la intencion no tiene operacion confirmada. Si la tiene: su resultado durable o IDENTIDAD_REUTILIZADA."""
     auditadas = repo_prop.auditorias_de_intencion(sesion, intencion_id)
     if not auditadas:
-        return False
+        return None
     for a in auditadas:
-        if a["tabla"] == base_con.TABLA and a["registro_id"] == contrato_id:
-            sellada = (json.loads(a["despues"]) or {}).get("intencion") or {}
-            if sellada.get("operacion") == OPERACION and sellada.get("contenido") == contenido:
-                return True
+        if a["tabla"] != base_con.TABLA or a["registro_id"] != contrato_id:
+            continue
+        sellada = (json.loads(a["despues"]) or {}).get("intencion") or {}
+        if sellada.get("operacion") != OPERACION:
+            continue
+        # (B) el default se resuelve sobre el fin previsto ANTERIOR sellado; sellos sin el (anteriores a M2-R1): el
+        # actual, que es el comportamiento de 0.1.0.
+        base = sellada.get("fin_anterior")
+        fin_ref = dt.date.fromisoformat(base) if base else contrato["fecha_fin_prevista"]
+        if datos.nueva_fecha_fin is None and fin_ref is None:
+            continue
+        resuelto = datos.nueva_fecha_fin or un_ano_despues(fin_ref)
+        if sellada.get("contenido") != contenido_canonico(datos, resuelto):
+            continue
+        # (C) resultado durable sellado
+        res = sellada.get("resultado") or {}
+        return ResultadoProrroga(
+            contrato_id=contrato_id, regla_id=_uuid(sellada.get("regla_id")) or contrato["regla_renta_id"],
+            fecha_fin_prevista=resuelto, rama=sellada.get("rama", SIN_MEDIO_MES),
+            completada=_uuid(res.get("completada")), complementaria=_uuid(res.get("complementaria")),
+            nuevas=tuple(uuid.UUID(x) for x in res.get("nuevas", ())), idempotente=True,
+            modificadas=(contrato_id, _uuid(sellada.get("regla_id")) or contrato["regla_renta_id"]))
     return Rechazo(e.IDENTIDAD_REUTILIZADA)
 
 
@@ -183,18 +215,16 @@ def _prorrogar_contrato(sesion: SesionMotor, contexto: ContextoOperacion, *, con
     if not repo_alq.bloquear_contrato_fu(sesion, contrato_id):
         return Rechazo(e.AGREGADO_NO_ENCONTRADO)
     c = repo_con.contrato(sesion, contrato_id)
+    # Replay ANTES de las validaciones de vigencia (M2-R1, AJ-M2C-01): resultado durable de la operacion confirmada.
+    previo = _replay(sesion, intencion_id, contrato_id, c, datos)
+    if previo is not None:
+        return previo
     fin: dt.date | None = c["fecha_fin_prevista"]
     regla_id = c["regla_renta_id"]
     if regla_id is None or c["estado_documental"] != "FORMALIZADO" or c["fecha_fin_real"] is not None or fin is None:
         return Rechazo(e.CONTRATO_NO_VIGENTE)
     nuevo_fin = datos.nueva_fecha_fin or un_ano_despues(fin)
     contenido = contenido_canonico(datos, nuevo_fin)
-    previo = _replay(sesion, intencion_id, contrato_id, contenido)
-    if previo is True:
-        return ResultadoProrroga(contrato_id=contrato_id, regla_id=regla_id, fecha_fin_prevista=nuevo_fin,
-                                 idempotente=True)
-    if isinstance(previo, Rechazo):
-        return previo
     if not (nuevo_fin == _fin_de_mes(nuevo_fin) or nuevo_fin.day == 15):
         return Rechazo(e.FIN_PREVISTO_NO_ADMITIDO)                              # R-06b; O-REN-12b
     if _primero(nuevo_fin) <= _primero(fin):
@@ -296,7 +326,11 @@ def _prorrogar_contrato(sesion: SesionMotor, contexto: ContextoOperacion, *, con
     repo_con.subir_version(sesion, contrato_id)
     base_con.auditar(sesion, contrato_id, operacion=OPERACION, motivo=MOTIVO, antes=foto_antes,
                      despues=repo_con.snapshot_contrato(sesion, contrato_id), contenido=contenido,
-                     motivo_usuario=datos.motivo.strip(), extra={"regla_id": str(regla_id), "rama": rama})
+                     motivo_usuario=datos.motivo.strip(),
+                     extra={"regla_id": str(regla_id), "rama": rama, "fin_anterior": fin.isoformat(),
+                            "resultado": {"completada": str(objetivo["id"]) if rama == NO_CONGELADO else None,
+                                          "complementaria": str(complementaria) if complementaria else None,
+                                          "nuevas": [str(uuids[f]) for f in tramo]}})
     return ResultadoProrroga(contrato_id=contrato_id, regla_id=regla_id, fecha_fin_prevista=nuevo_fin, rama=rama,
                              completada=objetivo["id"] if rama == NO_CONGELADO else None,
                              complementaria=complementaria, nuevas=tuple(uuids[f] for f in tramo),
