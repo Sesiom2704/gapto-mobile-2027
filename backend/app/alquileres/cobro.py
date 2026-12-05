@@ -23,6 +23,9 @@
 #     con AFECTA_A a la vivienda A NIVEL DE EFECTO (RN-09); 1 movimiento de entrada al 100 % en la cuenta y su
 #     conciliacion; 1 `prevision_hechos` (OP-17), REALIZADA si completa el esperado y ABIERTA congelada si no (R-11).
 #     La atribucion la calcula el servidor: el DTO no la lleva (R-07; AD2 §9).
+#   W3 con participacion propia del 0 % en el periodo de la renta (vivienda DE_OTROS): fuera de 04a, rechazo tipado
+#     COBRO_SIN_PARTICIPACION_PROPIA sin ninguna escritura (decision 05c §4, AJ-M2C-06; receptor de una ampliacion
+#     futura: arquitectura/F07). Sigue admitido cobrar en una cuenta propia la renta de una vivienda compartida.
 #   Locks (orden de C-MEJ-01, certificado; sin aristas nuevas): 0 advisory de la raiz OP-22 -> 1 INVERSIONES ->
 #     2 propiedad FOR SHARE -> 3 cuenta FOR NO KEY UPDATE (+ capacidad RECIBIR_INGRESO FOR SHARE) -> relectura de la
 #     titularidad de la vivienda y de la cuenta bajo esos locks (G-01-c) -> OP-22 (raiz e INVERSIONES reentrantes,
@@ -32,7 +35,9 @@
 #     compone desde la peticion y la titularidad historica y deja que OP-22 decida (igualdad exacta, F04-D050).
 #   No lee ni escribe repositorios de previsiones: la prevision se lee con SQL propio (alquileres.repositorio) y se
 #   vincula solo por OP-22 -> OP-17.
-# Version: 0.1.0 (F06-04a M2 B3, mandato 56f7f138…)
+# Version: 0.2.0 (F06-04a M2-R1, mandato be1f2f4e…; AJ-M2C-06, decision 05c §4): rechazo de W3 sin participacion
+#   propia en el periodo (COBRO_SIN_PARTICIPACION_PROPIA).
+#   0.1.0 (F06-04a M2 B3, mandato 56f7f138…)
 # ============================================================
 
 from __future__ import annotations
@@ -253,6 +258,9 @@ def cobrar_renta(sesion: SesionMotor, contexto: ContextoOperacion, *, intencion_
     x = d.importe.quantize(CENTIMO)
     if solo_mia:                                                        # W3 (T5 op 2)
         modo = "W3"
+        mia = sum((pct for actor, pct in viv_periodo if actor == yo), D(0))
+        if mia <= 0:                                                    # 05c §4 (AJ-M2C-06): fuera de 04a
+            return Rechazo(e.COBRO_SIN_PARTICIPACION_PROPIA)
         debidas = _obligaciones_debidas(reparto_del_periodo(x, viv_periodo), yo)
         declaradas = {o.actor_id: o.importe.quantize(CENTIMO) for o in d.obligaciones}
         if declaradas != debidas:                                       # G-02-a/b (P-4): nada se infiere

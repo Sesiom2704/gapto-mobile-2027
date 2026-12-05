@@ -5,7 +5,9 @@
 # Descripcion: Codigos de rechazo de los writers de renta de F06-04a y su traduccion HTTP (contrato F06-04 E2 §4, §5 y
 #   §7; nombres «propuestos» del contrato y, donde se indica, propuestas de Code en M2). Mensajes en espanol para la
 #   persona usuaria; sin datos internos. Los rechazos de categoria (RN-14) se traducen con el mapa de categorias.
-# Version: 0.6.0 (F06-04a M2-R1, mandato be1f2f4e…; AJ-M2C-05, DICTAMEN_CIERRE_F06-04a_M2 P5.2; decision 05b):
+# Version: 0.7.0 (F06-04a M2-R1, mandato be1f2f4e…; AJ-M2C-06, decision 05c §4): COBRO_SIN_PARTICIPACION_PROPIA (409):
+#   W3 sobre una vivienda en la que el usuario no participa en el periodo de la renta (DE_OTROS) queda fuera de 04a.
+#   0.6.0 (F06-04a M2-R1, mandato be1f2f4e…; AJ-M2C-05, DICTAMEN_CIERRE_F06-04a_M2 P5.2; decision 05b):
 #   PRORROGA_FIN_15_PENDIENTE pasa a PRORROGA_FIN_15_NO_ADMITIDO (comportamiento DEFINITIVO, no provisional), 409,
 #   «La prórroga debe terminar el último día del mes. No se ha guardado nada.».
 #   0.5.0 (F06-04a M2 W5, enmienda RN-02 b43fa0c7…): codigos de W5 (PRORROGA_FIN_NO_POSTERIOR,
@@ -42,6 +44,7 @@ CUENTA_REPARTO_DISTINTO = "CUENTA_REPARTO_DISTINTO"                # T5 op 1 (d)
 REPARTO_PERIODO_DISTINTO = "REPARTO_PERIODO_DISTINTO"              # T5 op 1 (d), D-7q-38 a (propuesta de Code)
 TITULARIDAD_NO_DETERMINADA = "TITULARIDAD_NO_DETERMINADA"          # CONS §2
 OBLIGACION_COTITULAR_REQUERIDA = "OBLIGACION_COTITULAR_REQUERIDA"  # T5 op 2 (d) (propuesta de Code)
+COBRO_SIN_PARTICIPACION_PROPIA = "COBRO_SIN_PARTICIPACION_PROPIA"  # W3 con participacion propia 0 % (05c §4)
 CUENTA_DESCONOCIDA = "CUENTA_DESCONOCIDA"                          # cuenta ajena o sin capacidad de ingreso
 FECHA_FUTURA = "FECHA_FUTURA"
 # ------------------------------------------------------------------ W4 (contrato §4 R-12, §5 W4)
@@ -74,6 +77,8 @@ _HTTP: dict[str, tuple[int, str]] = {
     REPARTO_PERIODO_DISTINTO: (422, "El reparto de la vivienda en el mes de esta renta no es el de la cuenta. Cóbrala "
                                     "en una cuenta solo tuya. No se ha guardado nada."),
     TITULARIDAD_NO_DETERMINADA: (422, "No consta de quién es la vivienda en esas fechas. No se ha guardado nada."),
+    COBRO_SIN_PARTICIPACION_PROPIA: (409, "No eres propietario de esta vivienda en el periodo de esta renta, así que "
+                                          "no se puede registrar su cobro. No se ha guardado nada."),
     OBLIGACION_COTITULAR_REQUERIDA: (422, "Falta indicar lo que debes a cada copropietario por su parte, o el importe "
                                           "no es el de su parte. No se ha guardado nada."),
     CUENTA_DESCONOCIDA: (422, "Esa cuenta no puede recibir este cobro. No se ha guardado nada."),
