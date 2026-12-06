@@ -42,6 +42,9 @@
 #   REVISION): C2a (reglas y previsiones disjuntas, no se esperan) falla desde H-B3-06 (52910ac) con su bandera
 #   GAPTO_F04R3_CONCURRENCIA=1, igual que C1b; c2() acepta `serializa` y C2a llama con serializa=False, con lo que
 #   el arnes exige la NO espera con la misma precision de pid. El resto de C2 sigue con serializa=True.
+# Version: 0.5.0 (PROPUESTA PC-C1b-1 r3, ajuste 1 de la sombra c r2 de5aff3e…; decision 06a §3 c; mandato 06-12 D4;
+#   CONDICIONADO A REVISION): la sonda de C2a es SOLO la cabeza (p1 / p2), la fila ya bloqueada y tocada en el punto de
+#   pausa (PT_REABRIR = primer tocar_prevision); el sucesor se toca despues y no se sondea en la pausa.
 # Version: 0.4.0 (PROPUESTA PC-C1b-1 r2, decision 05l; CONDICIONADO A REVISION): C2a pasa la sonda del recurso concreto
 #   de cada participante (sus filas de prevision cabeza y sucesor); c2() acepta `sondas_de(e)`.
 # Version: 0.2.0 (F05-D051 paso 1: C2-H1 corregido; xfail -> prueba ordinaria;
@@ -214,9 +217,9 @@ def test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho(monkeypatch, ca
     def construir(e):
         return (("A", reabrir(e, "p1", "s1"), PT_REABRIR), ("B", reabrir(e, "p2", "s2"), PT_REABRIR))
 
-    sonda = "SELECT 1 FROM gapto.previsiones WHERE id = ANY(%s::uuid[]) FOR UPDATE NOWAIT"
+    sonda = "SELECT 1 FROM gapto.previsiones WHERE id = %s::uuid FOR UPDATE NOWAIT"  # r3: solo la cabeza
     tr = c2(monkeypatch, caplog, "C2a", orden, construir, serializa=False,
-            sondas_de=lambda e: {"A": (sonda, ([e["p1"], e["s1"]],)), "B": (sonda, ([e["p2"], e["s2"]],))})
+            sondas_de=lambda e: {"A": (sonda, (e["p1"],)), "B": (sonda, (e["p2"],))})
     assert (tr["A"], tr["B"]) == (OK, OK), tr
     assert tr["segundo_bloqueado"] is False, tr  # reglas y previsiones disjuntas: no se esperan
     for cadena in ("cadena_r1", "cadena_r2"):
