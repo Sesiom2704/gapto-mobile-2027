@@ -16,7 +16,10 @@
 #       (PRORROGA_FIN_15_NO_ADMITIDO, decision 05b; AJ-M2C-05); fin no posterior.
 #   Los mutantes de AJ-5 (omite el recalculo, recalcula antes de retirar la excepcion, adelanta desde_fecha) los mata
 #   `test_no_congelado_190_a_380_misma_identidad_y_resto_intacto` (arnes mutantes_m2.py, evidencia w5/).
-# Version: 0.2.0 (F06-04a M2-R1, mandato be1f2f4e…; AJ-M2C-05): PRORROGA_FIN_15_NO_ADMITIDO y su mensaje definitivo.
+# Version: 0.3.0 (F06 06-12 D3, mandato a2dc7e75…; decision 06a §3 a.4; AJ-M2C-05): PRORROGA_FIN_15_NO_ADMITIDO exige
+#   409 de forma EXPLICITA (el helper b8.rechazo admite 409 o 422); se mantienen el mensaje y la huella sin cambios.
+#   Mutante M-AJ05-422 (el servidor devuelve 422) lo mata este caso.
+#   0.2.0 (F06-04a M2-R1, mandato be1f2f4e…; AJ-M2C-05): PRORROGA_FIN_15_NO_ADMITIDO y su mensaje definitivo.
 #   0.1.0 (F06-04a M2 W5)
 # ============================================================
 
@@ -179,6 +182,7 @@ def test_rechazos_del_nuevo_ultimo_dia_sin_filas(fin, codigo):
     r = prorrogar(cli, m, fin)
     b8.rechazo(r, codigo)
     if codigo == "PRORROGA_FIN_15_NO_ADMITIDO":                                   # AJ-M2C-05: texto definitivo
+        assert r.status_code == 409, r.text                                       # AJ-M2C-05: 409 explicito (06a §3 a.4)
         assert r.json()["mensaje"] == "La prórroga debe terminar el último día del mes. No se ha guardado nada."
     assert c.huella() == antes
 
