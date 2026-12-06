@@ -65,7 +65,8 @@
 #   serializa=False (la rama True no cambia): (1) ANTES de arrancar el segundo, una sonda CON ESPERA del recurso
 #   concreto (la de `sondas` sin NOWAIT, lock_timeout propio) identifica por pg_blocking_pids QUIEN lo retiene: debe
 #   ser exactamente el pid real del primero; despues de que el segundo termine, el primero sigue entre los que lo
-#   retienen; (2) la sesion del segundo se IDENTIFICA (pg_backend_pid de cada conexion que abre su hilo) y no es la
+#   retienen (cierre transitivo de pg_blocking_pids: si el segundo sigue en cola por esa fila, la sonda espera detras
+#   de el y el retenedor aparece un nivel mas arriba); (2) la sesion del segundo se IDENTIFICA (pg_backend_pid de cada conexion que abre su hilo) y no es la
 #   del primero; (3) el plazo de 30 s se cuenta desde el arranque del segundo y su terminacion se compara con ese
 #   limite (Paso.t_fin <= fin), no solo con la ultima observacion; (4) firmas SEPARADAS: retencion no acreditada,
 #   sesion no identificada, el segundo ESPERO, termino por PLAZO y TERMINACION TARDIA.
@@ -249,13 +250,26 @@ def retenedor_del_recurso(dsn: str, sonda: tuple, espera_s: float = 1.5) -> dict
         hilo = threading.Thread(target=lanzar, name="sonda-retenedor", daemon=True)
         hilo.start()
         vistos: set[int] = set()
+        cierre: set[int] = set()
         with psycopg.connect(dsn, autocommit=True) as mon:
             while hilo.is_alive():
-                vistos.update(mon.execute("SELECT pg_blocking_pids(%s)", (res["pid_sonda"],)).fetchone()[0] or [])
+                directos = mon.execute("SELECT pg_blocking_pids(%s)", (res["pid_sonda"],)).fetchone()[0] or []
+                vistos.update(directos)
+                # Cola de bloqueo de fila: si otra sesion ya espera ese recurso, la sonda espera detras de ELLA y el
+                # retenedor aparece un nivel mas arriba. El cierre transitivo (hasta 3 niveles) lo recoge.
+                frontera = set(directos)
+                for _ in range(3):
+                    nuevos = set()
+                    for pid in frontera - cierre:
+                        cierre.add(pid)
+                        nuevos.update(mon.execute("SELECT pg_blocking_pids(%s)", (pid,)).fetchone()[0] or [])
+                    frontera = nuevos - cierre
+                cierre.update(frontera)
                 time.sleep(0.02)
         hilo.join(espera_s + 10)
         c.rollback()
     res["bloqueadores"] = sorted(vistos)
+    res["bloqueadores_cierre"] = sorted(cierre)
     return res
 
 
@@ -389,7 +403,7 @@ def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple, ser
         ra, rd = traza["retenedor_antes_de_p2"], traza["retenedor_despues"]
         assert (traza["recurso_retenido_antes"] and traza["recurso_retenido_despues"] and not traza["pausa_expirada"]
                 and ra is not None and ra["sqlstate"] == "55P03" and ra["bloqueadores"] == [traza["pid_primero"]]
-                and rd["sqlstate"] == "55P03" and traza["pid_primero"] in rd["bloqueadores"]), (
+                and rd["sqlstate"] == "55P03" and traza["pid_primero"] in rd["bloqueadores_cierre"]), (
             "serializa=False: retencion del recurso del primero NO acreditada (PC-C1b-1 r2)", traza)
         assert traza["sesion_segundo_identificada"], ("serializa=False: sesion del segundo NO identificada (PC-C1b-1 r3)",
                                                       traza)
