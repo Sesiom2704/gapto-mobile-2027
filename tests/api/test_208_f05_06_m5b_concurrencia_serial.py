@@ -31,6 +31,10 @@
 # Version: 0.2.0 (PROPUESTA PC-C1b-1, rama propuesta-c1b; adenda N5 edb7c5f6…, decision 05k; CONDICIONADO A REVISION):
 #   C1b llama a `correr(..., serializa=False)`: el arnes exige ahora que dar y OP-03 NO se esperen (F04-D022), con la
 #   misma precision de pid que H-B3-06. Mismo oraculo de estado en los dos ordenes.
+# Version: 0.3.0 (PROPUESTA PC-C1b-1 r2: ajustes de la pre-revision sombra c, decision 05l; CONDICIONADO A REVISION):
+#   C1b pasa la sonda del recurso concreto de cada participante (A: su prevision; B: el hecho que anula). Dos
+#   METATESTS del arnes: C1b con serializa=True DEBE fallar por H-B3-06 (mata el mutante iv literal: quitar el aserto)
+#   y C3 (doble dar, que SI serializa) con serializa=False DEBE fallar por espera (el modo False detecta esperas).
 # ============================================================
 
 from __future__ import annotations
@@ -155,7 +159,7 @@ def test_c1b_dar_frente_a_op03_recuento_bajo_lock(t, monkeypatch, caplog, orden)
     _vincular_motor(owner, cabeza, hid, "20.00")
     # La version de dar es la vigente: solo el recuento posterior al lock puede rechazarlo.
     tr = correr(monkeypatch, caplog, "C1b", orden, ("A", dar(owner, cabeza), PT_DAR), ("B", op03(owner, hid), PT_OP03),
-                serializa=False)
+                serializa=False, sondas={"A": (SQL_SONDA_PREVISION, (cabeza,)), "B": (SQL_SONDA_HECHO, (hid,))})
     assert tr["B"] == OK and tr["segundo_bloqueado"] is False, tr  # no se serializan (F04-D022)
     d = m.detalle(cli, cabeza)
     if orden == "A-primero":
@@ -168,6 +172,34 @@ def test_c1b_dar_frente_a_op03_recuento_bajo_lock(t, monkeypatch, caplog, orden)
         assert (d["estado"], d["estado_derivado"]) == ("REALIZADA", "REALIZADA_SIN_REALIDAD_ACTIVA")
     assert _cadena_sana(owner, regla)
     evidencia(f"C1b_{orden}", {**tr, "estado": d["estado"], "estado_derivado": d["estado_derivado"]})
+
+
+# ------------------------------------------------------------------ PC-C1b-1 r2: metatests del arnes
+SQL_SONDA_PREVISION = "SELECT 1 FROM gapto.previsiones WHERE id = %s FOR UPDATE NOWAIT"
+SQL_SONDA_HECHO = "SELECT 1 FROM gapto.hechos_financieros WHERE id = %s FOR UPDATE NOWAIT"
+
+
+@pytest.mark.parametrize("orden", ORDENES)
+def test_arnes_c1b_con_serializa_true_falla_por_h_b3_06(t, monkeypatch, caplog, orden):
+    """El arnes con serializa=True RECHAZA un escenario que no serializa (C1b): el aserto H-B3-06 esta vivo."""
+    owner, cli, cta, _ = t
+    regla, cabeza = m.rodante(owner, cuenta_salida=cta, desde="2026-10-01", importe="74.00")
+    hid = _sin_pago(owner, "20.00")
+    _vincular_motor(owner, cabeza, hid, "20.00")
+    with pytest.raises(AssertionError, match="H-B3-06"):
+        correr(monkeypatch, caplog, "META-C1b-True", orden, ("A", dar(owner, cabeza), PT_DAR),
+               ("B", op03(owner, hid), PT_OP03))
+
+
+def test_arnes_c3_con_serializa_false_falla_por_espera(t, monkeypatch, caplog):
+    """El arnes con serializa=False RECHAZA un escenario que SI serializa (C3, doble dar): detecta la espera."""
+    owner, cli, cta, _ = t
+    regla, pid, _ = _parcial(owner, cli, cta, False)
+    v = m.version(owner, pid)
+    with pytest.raises(AssertionError, match="el segundo ESPERO al primero"):
+        correr(monkeypatch, caplog, "META-C3-False", "A-primero", ("A", dar(owner, pid, v), PT_DAR),
+               ("B", dar(owner, pid, v), PT_DAR), serializa=False,
+               sondas={"A": (SQL_SONDA_PREVISION, (pid,)), "B": (SQL_SONDA_PREVISION, (pid,))})
 
 
 # ------------------------------------------------------------------ C3: doble dar
