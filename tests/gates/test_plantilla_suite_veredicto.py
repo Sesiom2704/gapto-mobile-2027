@@ -12,6 +12,10 @@
 #   con fallos fuera de reserva, PASS CON RESERVAS rc 0) y guarda estatica de plantilla_suite_m2.sh. Sin base de
 #   datos. La prueba real contra un cluster desechable es scripts/gates/probar_plantilla_veredicto.sh.
 # Version: 0.1.0 (F06 06-12 D2, mandato a2dc7e75…, decision 06a §1)
+# Version: 0.2.0 (F06 06-12 U1, mandato 1aff709a…, decision 06e): los 13 casos sobre D2 v2: run_id, JUnit
+#   gapto_<run_id>, sellos de fase 1 y 2 y copia de fase 1 en los casos; cierre con veredicto de esta ejecucion
+#   y disposicion por fase; la prueba de reserva por nombre pasa a ser la del admisor (nodo + firma + admitida).
+#   Los casos nuevos de custodia y sus mutantes estan en test_plantilla_suite_custodia.py.
 # ============================================================
 from __future__ import annotations
 
@@ -29,6 +33,9 @@ VR = RAIZ / "scripts" / "gates" / "veredicto_replay.py"
 PLANTILLA = RAIZ / "scripts" / "gates" / "plantilla_suite_m2.sh"
 HEAD = "0356"
 COMMIT = "0" * 40
+RUN = "a" * 32
+RESERVAS = RAIZ / "scripts" / "gates" / "reservas_m2.json"
+NL, TAB = chr(10), chr(9)
 BASH = shutil.which("bash")
 
 pytestmark = pytest.mark.skipif(BASH is None, reason="sin bash en PATH")
@@ -52,7 +59,7 @@ def _junit(ruta: pathlib.Path, omitir: str | None = None, fallar: str | None = N
         cuerpo = '<failure message="x"/>' if mod == fallar else ""
         casos.append(f'<testcase classname="tests.database.{mod}" name="test_a" file="tests/database/{mod}.py">{cuerpo}</testcase>')
     fallos = 1 if fallar else 0
-    ruta.write_text('<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" '
+    ruta.write_text('<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="gapto_' + RUN + '" errors="0" '
                     f'failures="{fallos}" skipped="0" tests="{len(casos)}">' + "".join(casos) + "</testsuite></testsuites>",
                     encoding="utf-8")
     return ruta
@@ -66,7 +73,7 @@ def _manifest(ruta: pathlib.Path, junit: pathlib.Path | None, fase1: bool = Fals
         resultado, razones = RCR.veredicto(HEAD, "0001", "INSTANCE_BOOTSTRAP", [], j, True, None)
         razones = [r for r in razones if "D-111" not in r]  # sin catalogo: las huellas no son objeto de esta prueba
         resultado = RCR.etiqueta_veredicto("INSTANCE_BOOTSTRAP", "0001", HEAD, not razones)
-    observado = {"migrations_aplicadas": ["0001_x.sql", f"{HEAD}_y.sql"], "head_observado": HEAD,
+    observado = {"base": "lab", "migrations_aplicadas": ["0001_x.sql", f"{HEAD}_y.sql"], "head_observado": HEAD,
                  "roles_creados_en_esta_ejecucion": True, "base_virgen_al_empezar": True, "suite": j}
     declarado = {"head_declarado": HEAD, "proyecto": None, "commit": COMMIT,
                  "proyecto_nuevo_sin_roles_gapto_previos": False}
@@ -82,13 +89,40 @@ def _log(ruta: pathlib.Path, resultado: str | None, razones: list[str], contrato
     return ruta
 
 
+def _sellar(d: pathlib.Path, etapa: str, run: str = RUN, head: str = COMMIT, sysid: str = "7716118865428439144",
+            oid: str = "16400", base: str = "lab", limpio: str = "1", manifiesto: pathlib.Path | None = None,
+            junit: pathlib.Path | None = None) -> pathlib.Path:
+    import sys
+    salida = d / f"sello_{etapa}.json"
+    args = [sys.executable, "-I", str(VR), "sellar", "--etapa", etapa, "--salida", str(salida), "--run-id", run,
+            "--head-observado", head, "--arbol-limpio", limpio, "--instancia", f"127.0.0.1|5499|{sysid}",
+            "--base", base, "--oid", oid, "--herramientas", '{"runner": "x"}']
+    if manifiesto:
+        args += ["--manifiesto", str(manifiesto)]
+    if junit:
+        args += ["--junit", str(junit)]
+    subprocess.run(args, check=True, capture_output=True)
+    return salida
+
+
+def _custodia(d: pathlib.Path, junit: pathlib.Path | None) -> None:
+    """Copia de fase 1 y sellos 1 y 2 coherentes con una ejecucion RUN (lo que dejaria vr_fase1/vr_fase2)."""
+    if not (d / "02_manifest_fase1.json").exists():
+        _manifest(d / "02_manifest_fase1.json", None, fase1=True)
+    _sellar(d, "fase1", manifiesto=d / "02_manifest_fase1.json")
+    if junit is not None and junit.is_file():
+        _sellar(d, "fase2", junit=junit)
+
+
 def _bash(lib: pathlib.Path, g: pathlib.Path, orden: str) -> subprocess.CompletedProcess:
-    guion = (f'G="$(cygpath -u "{g.as_posix()}")"; VR="{VR.as_posix()}"; HEAD_MIG={HEAD}; HEAD_ESP={COMMIT}; WT=.; '
+    guion = (f'G="$(cygpath -u "{g.as_posix()}")"; VR="{VR.as_posix()}"; HEAD_MIG={HEAD}; HEAD_ESP={COMMIT}; WT=.; RUN_ID={RUN}; '
+             f'RESERVAS="{RESERVAS.as_posix()}"; '
              f'R="$G/resumen.txt"; anota(){{ echo "$*" >> "$R"; }}; source "$(cygpath -u "{lib.as_posix()}")"; {orden}')
     return subprocess.run([BASH, "-c", guion], capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 def _exige2(lib, g, log, rc, man, junit) -> int:
+    _custodia(g, junit)
     return _bash(lib, g, f'vr_exige_fase2 "{log.as_posix()}" {rc} "{man.as_posix()}" "{junit.as_posix()}"').returncode
 
 
@@ -161,6 +195,7 @@ def test_iv_conforme_pasa(tmp_path):
 
 def test_fase1_exige_pendiente_suite(tmp_path):
     _manifest(tmp_path / "02_manifest.json", None, fase1=True)
+    _sellar(tmp_path, "fase1", manifiesto=tmp_path / "02_manifest.json")
     log = _log(tmp_path / "02_replay.log", "PENDIENTE_SUITE", ["fase 1 completada"])
     assert _bash(LIB, tmp_path, f'vr_exige_fase1 "{log.as_posix()}" 0 "{(tmp_path / "02_manifest.json").as_posix()}"').returncode == 0
     # el patron antiguo (FALLO sin manifest) no es una fase 1 valida
@@ -183,34 +218,40 @@ def test_iii_mutante_resultado_ok_detectado(tmp_path):
 
 
 @pytest.mark.parametrize("estado,rc_esperado,texto", [
-    ("sin_veredicto", 5, "NO-PASS: VEREDICTO del replay"),
-    ("fuera_de_reserva", 4, "NO-PASS: fases con fallos fuera de reserva: 06_api"),
-    ("solo_reservas", 0, "PASS CON RESERVAS IDENTIFICADAS (no excluidas): 08b_test208 08c_test214"),
-    ("limpio", 0, "SUITE prueba PASS · VEREDICTO CONFORME"),
+    ("sin_veredicto", 5, "NO-PASS: VEREDICTO del replay de esta ejecucion"),
+    ("fuera_de_reserva", 4, "NO-PASS: fases sin disposicion admitida: 06_api"),
+    ("solo_reservas", 0, "PASS CON RESERVAS ADMITIDAS: 08b_test208 RESERVA ADMITIDA C1b"),
+    ("limpio", 0, "SUITE prueba PASS · run_id " + RUN),
 ])
 def test_cierre_de_la_suite(tmp_path, estado, rc_esperado, texto):
     if estado != "sin_veredicto":
         (tmp_path / "veredicto_replay_conforme.txt").write_text(
-            f"VEREDICTO CONFORME (fase2): PASS_INSTANCE_BOOTSTRAP_F03_0001_{HEAD} · {{}}\n", encoding="utf-8")
+            f'VEREDICTO CONFORME (fase2): PASS_INSTANCE_BOOTSTRAP_F03_0001_{HEAD} · {{"run_id": "{RUN}"}}' + NL,
+            encoding="utf-8")
     if estado in ("sin_veredicto", "fuera_de_reserva", "solo_reservas"):
-        fases = ["08b_test208", "08c_test214"] + (["06_api"] if estado == "fuera_de_reserva" else [])
-        (tmp_path / "fases_con_fallos.txt").write_text("\n".join(fases) + "\n", encoding="utf-8")
-        (tmp_path / "reservas_identificadas.txt").write_text("08b_test208\n08c_test214\n", encoding="utf-8")
+        (tmp_path / "fases_disposicion.tsv").write_text("08b_test208" + TAB + "RESERVA ADMITIDA C1b" + NL, encoding="utf-8")
+        (tmp_path / "reservas_admitidas.txt").write_text("08b_test208" + NL, encoding="utf-8")
+    if estado == "fuera_de_reserva":
+        (tmp_path / "fases_con_fallos.txt").write_text("06_api" + NL, encoding="utf-8")
     r = _bash(LIB, tmp_path, "vr_cierre prueba")
     assert r.returncode == rc_esperado
     assert texto in (tmp_path / "resumen.txt").read_text(encoding="utf-8")
 
 
-def test_reserva_solo_si_todos_los_fallos_casan(tmp_path):
-    f = tmp_path / "fallos.txt"
-    f.write_text("FAILED tests/api/test_214_x.py::test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho[A-primero]\n",
-                 encoding="utf-8")
-    pat = "::test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho\\["
-    assert _bash(LIB, tmp_path, f"vr_reserva '{f.as_posix()}' '{pat}'").returncode == 0
-    f.write_text(f.read_text(encoding="utf-8") + "FAILED tests/api/test_214_x.py::test_c2b_otro[A-primero-0]\n", encoding="utf-8")
-    assert _bash(LIB, tmp_path, f"vr_reserva '{f.as_posix()}' '{pat}'").returncode != 0
-    f.write_text("", encoding="utf-8")
-    assert _bash(LIB, tmp_path, f"vr_reserva '{f.as_posix()}' '{pat}'").returncode != 0
+def test_admisor_reserva_por_nodo_firma_y_admision(tmp_path):
+    """Sustituye a la reserva por nombre (R-INC-09): C1b con su firma se admite; C2a con su firma NO (06e.1)."""
+    firma = "AssertionError: ('el segundo no quedo bloqueado POR el primero (H-B3-06)', {{'escenario': '{}', 'orden': ['A', 'B']}})"
+    def junit(nombre, modulo, nodo, esc):
+        (tmp_path / f"{nombre}.xml").write_text(
+            f'<testsuites><testsuite name="gapto_{RUN}" tests="2" failures="1" errors="0" skipped="0">'
+            f'<testcase classname="{modulo}" name="otro"/><testcase classname="{modulo}" name="{nodo}">'
+            f'<failure message="{firma.format(esc).replace(chr(39), "&apos;")}"/></testcase></testsuite></testsuites>',
+            encoding="utf-8")
+    junit("f1", "test_208_f05_06_m5b_concurrencia_serial", "test_c1b_dar_frente_a_op03_recuento_bajo_lock[A-primero]", "C1b")
+    assert _bash(LIB, tmp_path, "vr_disposicion f1 1").returncode == 3
+    junit("f2", "test_214_f04_r3_c2_reabrir_serial", "test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho[A-primero]", "C2a")
+    assert _bash(LIB, tmp_path, "vr_disposicion f2 1").returncode == 1
+    assert "f2" in (tmp_path / "fases_con_fallos.txt").read_text(encoding="utf-8")
 
 
 def test_plantilla_no_se_conforma_con_resultado_ok():

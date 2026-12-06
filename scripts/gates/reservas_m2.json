@@ -1,0 +1,24 @@
+[
+ {
+  "id": "C1b",
+  "modulo": "test_208_f05_06_m5b_concurrencia_serial",
+  "nodos": ["test_c1b_dar_frente_a_op03_recuento_bajo_lock[A-primero]",
+            "test_c1b_dar_frente_a_op03_recuento_bajo_lock[B-primero]"],
+  "firma": "^AssertionError: \\('el segundo no quedo bloqueado POR el primero \\(H-B3-06\\)', \\{'escenario': 'C1b', ",
+  "causa": "DIAGNOSTICO_C1b_T208_v1.0.md (b903b829607a0af0fb51e32b44efed3bd66d09875b32d0783b3a1ffe5e456f8a): aserto generico H-B3-06 de correr() incompatible con el oraculo C1b (sin serializacion)",
+  "decision": "F06-00 06e.1 «Acepto C1b como reserva»",
+  "receptor": "PC-C1b-1",
+  "admitida": true
+ },
+ {
+  "id": "C2a",
+  "modulo": "test_214_f04_r3_c2_reabrir_serial",
+  "nodos": ["test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho[A-primero]",
+            "test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho[B-primero]"],
+  "firma": "^AssertionError: \\('el segundo no quedo bloqueado POR el primero \\(H-B3-06\\)', \\{'escenario': 'C2a', ",
+  "causa": null,
+  "decision": "F06-00 06e.1: NO admitida; FALLO IDENTIFICADO, HIPOTESIS DE DEFECTO INSTRUMENTAL PENDIENTE DE ACREDITACION",
+  "receptor": "PC-C1b-1 solo si se acredita la causa (AJ-M2R1-C-08)",
+  "admitida": false
+ }
+]
