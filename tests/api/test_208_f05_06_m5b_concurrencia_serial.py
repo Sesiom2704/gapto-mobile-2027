@@ -28,6 +28,9 @@
 #   nunca dos ABIERTAS en una cadena RODANTE; nunca un vinculo ACTIVO sobre una
 #   CANCELADA u OMITIDA.
 # Version: 0.1.0 (F05-06 M5-B)
+# Version: 0.2.0 (PROPUESTA PC-C1b-1, rama propuesta-c1b; adenda N5 edb7c5f6…, decision 05k; CONDICIONADO A REVISION):
+#   C1b llama a `correr(..., serializa=False)`: el arnes exige ahora que dar y OP-03 NO se esperen (F04-D022), con la
+#   misma precision de pid que H-B3-06. Mismo oraculo de estado en los dos ordenes.
 # ============================================================
 
 from __future__ import annotations
@@ -151,7 +154,8 @@ def test_c1b_dar_frente_a_op03_recuento_bajo_lock(t, monkeypatch, caplog, orden)
     hid = _sin_pago(owner, "20.00")
     _vincular_motor(owner, cabeza, hid, "20.00")
     # La version de dar es la vigente: solo el recuento posterior al lock puede rechazarlo.
-    tr = correr(monkeypatch, caplog, "C1b", orden, ("A", dar(owner, cabeza), PT_DAR), ("B", op03(owner, hid), PT_OP03))
+    tr = correr(monkeypatch, caplog, "C1b", orden, ("A", dar(owner, cabeza), PT_DAR), ("B", op03(owner, hid), PT_OP03),
+                serializa=False)
     assert tr["B"] == OK and tr["segundo_bloqueado"] is False, tr  # no se serializan (F04-D022)
     d = m.detalle(cli, cabeza)
     if orden == "A-primero":

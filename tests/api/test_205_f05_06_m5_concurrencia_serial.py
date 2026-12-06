@@ -46,6 +46,13 @@
 #   ESTADO_PREVISION_INCOMPATIBLE (antes, con la lectura sin lock, VERSION_DESFASADA). Mismo oraculo de estado final.
 #   VERSION_DESFASADA con estado compatible sigue cubierto (test_204::test_omitir_version_desfasada_409). C1b no cambia.
 #   (En la rama t4-cierre este fichero va por 0.3.0, A1: divergencia a integrar.)
+# Version: 0.4.0 (PROPUESTA PC-C1b-1, rama propuesta-c1b; adenda N5 edb7c5f6…, decision 05k; DIAGNOSTICO_C1b_T208
+#   b903b829… §5; CONDICIONADO A REVISION): `correr(..., serializa=True)`. Con True (todos los escenarios que
+#   serializan) la logica es la de 0.3.0 sin cambio: H-B3-06 sigue EXIGIENDO el bloqueo por el pid real del primero.
+#   Con False (escenarios disenados SIN serializacion: C1b de test_208, F04-D022; C2a de test_214) se exige lo
+#   CONTRARIO con la misma precision de pid: retenedor acreditado (A1), el segundo TERMINA con el primero retenido,
+#   en ninguna muestra de la ventana hay un pid de esta base bloqueado por el primero (pg_blocking_pids) y no hay
+#   ningun lock sin conceder en esta base (pg_locks); el resto (stats_reset, 40P01, deadlocks, vivos) igual.
 # ============================================================
 
 from __future__ import annotations
@@ -178,6 +185,15 @@ class Pausa:
         monkeypatch.setattr(modulo, atributo, envoltorio)
 
 
+def esperas_no_concedidas(dsn: str) -> list[list[str]]:
+    """PC-C1b-1: locks NO concedidos de ESTA base (cualquier pid salvo la propia conexion de control)."""
+    with psycopg.connect(dsn, autocommit=True) as mon:
+        return [list(map(str, f)) for f in mon.execute(
+            "SELECT l.pid, l.locktype, l.relation::regclass::text, l.mode FROM pg_locks l JOIN pg_stat_activity a "
+            "ON a.pid = l.pid WHERE NOT l.granted AND a.datname = current_database() "
+            "AND l.pid <> pg_backend_pid()").fetchall()]
+
+
 def acreditar_retenedor(dsn: str, pid: int) -> dict:
     """A1 (AJ-RC-T4-02): el pid es la sesion que RETIENE: existe en ESTA base con transaccion abierta y locks
     concedidos, y no es la conexion auxiliar con la que se comprueba."""
@@ -191,7 +207,7 @@ def acreditar_retenedor(dsn: str, pid: int) -> dict:
             "locks_concedidos": fila[2] if fila else 0, "no_es_auxiliar": pid != auxiliar}
 
 
-def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple) -> dict:
+def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple, serializa: bool = True) -> dict:
     primero, segundo = (a, b) if orden == "A-primero" else (b, a)
     dsn = h.dsn()
     caplog.clear()
@@ -200,7 +216,7 @@ def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple) -> 
     reset_antes = stats_reset(dsn)
     pausa = Pausa(monkeypatch, *primero[2], hilo=primero[0])
     p1, p2 = Paso(primero[0], primero[1]), Paso(segundo[0], segundo[1])
-    traza: dict = {"escenario": nombre, "orden": [primero[0], segundo[0]]}
+    traza: dict = {"escenario": nombre, "orden": [primero[0], segundo[0]], "serializa": serializa}
     try:
         p1.start()
         traza["primero_retenido"] = pausa.llego.wait(30)
@@ -208,9 +224,25 @@ def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple) -> 
         traza["pid_primero"] = pausa.pid
         traza["pid_driver_primero"] = pausa.pid_driver
         traza["retenedor"] = acreditar_retenedor(dsn, pausa.pid) if pausa.pid is not None else None
-        esperar(lambda: not p2.is_alive() or (pausa.pid is not None and len(bloqueados_por(dsn, pausa.pid)) >= 1), 30)
-        traza["bloqueados_por_primero"] = bloqueados_por(dsn, pausa.pid) if pausa.pid is not None else []
-        traza["segundo_bloqueado"] = p2.is_alive() and bool(traza["bloqueados_por_primero"])
+        if serializa:
+            esperar(lambda: not p2.is_alive() or (pausa.pid is not None and len(bloqueados_por(dsn, pausa.pid)) >= 1), 30)
+            traza["bloqueados_por_primero"] = bloqueados_por(dsn, pausa.pid) if pausa.pid is not None else []
+            traza["segundo_bloqueado"] = p2.is_alive() and bool(traza["bloqueados_por_primero"])
+        else:
+            # PC-C1b-1: con el primero RETENIDO se muestrea hasta que el segundo termine (o 30 s): ningun pid de esta
+            # base bloqueado por el primero y ningun lock sin conceder; el segundo debe terminar en la ventana.
+            vistos: set[int] = set()
+            esperas: list = []
+            fin = time.monotonic() + 30
+            while p2.is_alive() and time.monotonic() < fin:
+                if pausa.pid is not None:
+                    vistos.update(bloqueados_por(dsn, pausa.pid))
+                esperas += esperas_no_concedidas(dsn)
+                time.sleep(0.05)
+            traza["segundo_termino_con_primero_retenido"] = not p2.is_alive() and not pausa.sigue.is_set()
+            traza["bloqueados_por_primero"] = sorted(vistos)
+            traza["esperas_no_concedidas"] = esperas
+            traza["segundo_bloqueado"] = (not traza["segundo_termino_con_primero_retenido"]) or bool(vistos) or bool(esperas)
     finally:
         pausa.sigue.set()
         for p in (p1, p2):
@@ -225,7 +257,11 @@ def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple) -> 
     r = traza["retenedor"]
     assert r["existe"] and r["transaccion_abierta"] and r["locks_concedidos"] >= 1 and r["no_es_auxiliar"], (
         "A1: el pid no acredita la sesion que retiene la transaccion y el lock", traza)
-    assert traza["segundo_bloqueado"], ("el segundo no quedo bloqueado POR el primero (H-B3-06)", traza)
+    if serializa:
+        assert traza["segundo_bloqueado"], ("el segundo no quedo bloqueado POR el primero (H-B3-06)", traza)
+    else:
+        assert traza["segundo_termino_con_primero_retenido"] and traza["bloqueados_por_primero"] == [] and traza[
+            "esperas_no_concedidas"] == [], ("serializa=False: el segundo ESPERO al primero (PC-C1b-1)", traza)
     assert traza["stats_reset_estable"], ("stats_reset cambio: contador de deadlocks contaminado, el caso no es PASS", traza)
     assert all("40P01" not in str(c) and "Deadlock" not in str(c) for c in (p1.codigo, p2.codigo)), traza
     assert traza["vivos"] == [] and traza["reintentos_40P01"] == 0 and traza["deadlocks_delta"] == 0, traza
