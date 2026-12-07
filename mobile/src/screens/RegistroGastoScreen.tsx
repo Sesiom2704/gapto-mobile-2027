@@ -22,6 +22,7 @@
 // v0.16.0 (F06 T2-F06 CAT-VIV N1 (L-04, lámina SET-CAT/REG-CAT v1.0) R01–R05; OBL-VIV-01): con una categoría de GASTO «Asociada a vivienda» (la marca de ESA categoría) aparece el bloque obligatorio «Propiedad» (BloquePropiedad) y desaparece «¿De quién es este gasto?»: el reparto lo da la propiedad (titularidad en la fecha o «No lo sé»), con «¿Qué tipo de gasto es?» (Gasto corriente · Reparación; nunca Mejora) y «¿Quién pagó?» de PAG; no se ofrecen «Repartir», «Otra persona» ni «Me lo reembolsan» (si estaban, se quitan con aviso); «Pagado con» solo lista cuentas solo tuyas y no se pide si pagó todo un cotitular. Sin propiedad el registro se para con «Falta: la propiedad.». El envío lleva el bloque `propiedad` de VS-01. El éxito (R05) muestra la propiedad, el reparto, lo que cuenta en el mes y que no suma al coste de la vivienda. Sin marca, el formulario no cambia. Clientes de propiedades y de B3 por prop opcional (por defecto, los de `configApi`).
 // Versión: 0.16.0
 // Versión: 0.17.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
+// Versión: 0.18.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): A11/A11b. Con las rentas disponibles (sonda §9.7 y recursos asociados), un INGRESO cuya categoría es la raíz de alquileres o una subcategoría suya a cualquier profundidad (por código ALQUILER, nunca por nombre) no se registra: «Registrar ingreso» atenuado con «Falta: el contrato», el aviso de la lámina y solo navegación («Crear el contrato» y, por cada contrato con la tarea «Completa la renta», «Completar la renta · ‹contrato›» → A1). Sin escrituras nuevas. Con el flag apagado o sin recursos asociados, el registro no cambia.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -123,6 +124,8 @@ import {
   textoRepartoExito,
 } from '../domain/propiedad_registro';
 import { useEnvioGasto } from '../state/useEnvioGasto';
+import { rentasAsociadas, useRentasDisponiblesOpcional } from '../state/rentasApp';
+import { bloqueoAlquilerSinContrato as alquilerSinContrato_, textoA11b, TEXTO_A11, TEXTO_A11_FALTA } from '../domain/rentas';
 import { useTema } from '../theme/tema';
 import { espacio, importe, radio, TACTIL_MIN, tipo } from '../theme/tokens';
 
@@ -175,6 +178,9 @@ export function RegistroGastoScreen(p: {
   onPendienteCon?: (t: { terceroId: string; nombre: string }) => void;
   /** F05-D051 9.1 (G1 v2): hitos del ensayo G1; solo en `__DEV__` (en producción, undefined). Nunca valores. */
   traza?: (evento: string, extra?: { via?: string; n?: number }) => void;
+  /** F06-04a M3 · A11/A11b (solo con las rentas disponibles): «Crear el contrato» y «Completar la renta» (A1); solo navegan. */
+  onCrearContrato?: () => void;
+  onCompletarRenta?: (contratoId: string) => void;
   /** CAT-VIV: clientes de propiedades y de B3 para el bloque «Propiedad» (por defecto, los de `configApi`). */
   propiedades?: ClientePropiedades;
   patrimonio?: ClientePatrimonioB3;
@@ -474,6 +480,23 @@ export function RegistroGastoScreen(p: {
   const faltasProp = conVivienda ? faltasPropiedad(selProp, b.importeTexto, cuentaPropia).filter((x) => !(pendientes.cuenta && x === 'la cuenta')) : [];
   const listo = Object.keys(pendientes).length === 0 && faltasProp.length === 0;
   const faltan = conFaltasPropiedad(textoFaltan(pendientes, b, tipoReg), faltasProp);
+  // F06-04a M3 · A11/A11b: con las rentas disponibles, un ingreso de la rama de alquileres (por CÓDIGO, a cualquier
+  // profundidad) no se registra sin contrato: «Registrar» atenuado y solo navegación. Con el flag apagado, nada cambia.
+  const recA11 = rentasAsociadas(p.cliente);
+  const rentasA11 = useRentasDisponiblesOpcional(recA11?.rentas) && recA11 !== null;
+  const raizA11 = alquilerSinContrato_(rentasA11, tipoReg, arbol.fase === 'OK' ? arbol.arbol.porId : null, nodoElegido?.id ?? null);
+  const alquilerSinContrato = raizA11 !== null;
+  const [completables, setCompletables] = useState<{ contrato_id: string; contrato_nombre: string }[]>([]);
+  useEffect(() => {
+    if (!alquilerSinContrato || !recA11) return setCompletables([]);
+    let vivo = true;
+    void recA11.rentas.tareas().then((r) => {
+      if (vivo) setCompletables(r.tipo === 'OK' ? r.datos.tareas.filter((t) => t.tipo === 'COMPLETA_RENTA').map((t) => ({ contrato_id: t.contrato_id, contrato_nombre: t.contrato_nombre })) : []);
+    }).catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [alquilerSinContrato]); // eslint-disable-line react-hooks/exhaustive-deps
   // G1 v2: claves de lo que falta (nunca valores) cada vez que cambia el conjunto; y magnitudes visibles.
   const clavesFaltan = Object.keys(pendientes).join(',');
   useEffect(() => {
@@ -591,6 +614,7 @@ export function RegistroGastoScreen(p: {
   };
 
   const onRegistrar = async () => {
+    if (alquilerSinContrato) return; // F06-04a M3 · A11: sin contrato no se registra un alquiler
     p.traza?.('registrar_pulsado');
     // CAT-VIV: con categoría asociada a vivienda, la propiedad es obligatoria y viaja en el bloque `propiedad` de VS-01.
     let aEnviar: Borrador = b.propiedad ? { ...b, propiedad: null } : b;
@@ -1285,6 +1309,18 @@ export function RegistroGastoScreen(p: {
           </View>
         ) : null}
 
+        {alquilerSinContrato && raizA11 && nodoElegido ? (
+          <View testID="a11" style={{ gap: espacio.s }}>
+            <Text testID="a11-texto" accessibilityRole="alert" style={[tipo.footnote, { color: c.textPrimary }]}>
+              {raizA11.id === nodoElegido.id ? TEXTO_A11 : textoA11b(nodoElegido.nombre, raizA11.nombre)}
+            </Text>
+            {completables.map((k) => (
+              <BotonTexto key={k.contrato_id} testID={`a11-completar-${k.contrato_id}`} titulo={`Completar la renta · ${k.contrato_nombre}`} onPress={() => p.onCompletarRenta?.(k.contrato_id)} />
+            ))}
+            <BotonTexto testID="a11-crear" titulo="Crear el contrato" onPress={() => p.onCrearContrato?.()} />
+            <Text testID="a11-falta" style={[tipo.footnote, { color: c.warningText }]}>{TEXTO_A11_FALTA}</Text>
+          </View>
+        ) : null}
         {!listo && estado.fase !== 'INDETERMINADO' && estado.fase !== 'ENVIANDO' ? (
           <Text testID="faltan" accessibilityLiveRegion="polite" style={[tipo.footnote, { color: c.textSecondary }]}>
             {faltan}
@@ -1297,8 +1333,8 @@ export function RegistroGastoScreen(p: {
             testID="registrar"
             titulo={estado.fase === 'ENVIANDO' ? 'Guardando…' : esIngreso ? 'Registrar ingreso' : 'Registrar gasto'}
             cargando={estado.fase === 'ENVIANDO'}
-            deshabilitado={!listo}
-            ayuda={listo ? undefined : faltan}
+            deshabilitado={!listo || alquilerSinContrato}
+            ayuda={alquilerSinContrato ? TEXTO_A11_FALTA : listo ? undefined : faltan}
             onPress={onRegistrar}
           />
         )}

@@ -10,6 +10,7 @@
 // Versión: 0.5.0 (F05-06 M5-B v1.1; HANDOFF_M5BM1 §6): al final, «Resueltas este mes» con su recuento, plegado por defecto. Cada fila dice cómo se resolvió («Pagada», «Cobrada», «Cubierta», «No hubo») y cuándo, y al tocarla abre el detalle (desde ahí, «Más › Reabrir»). Sin swipe en estas filas. No suma a «Por pagar» ni a «Por cobrar».
 // Versión: 0.6.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): SOLO con las rentas disponibles (sonda §9.7 y recursos asociados): grupo «Tareas» (L1: «Termina el contrato» con su aviso, deslizar «Decidir» abre C3 y al otro lado «Más» abre C2; «Completa la renta» abre A1; el gesto o el toque solo navegan, nunca escriben) y gesto de cobro de las filas `PREVISION_DE_RENTA` (B1): decide L-REN-03 con la precedencia de §9.5 (admisiones leídas con las filas; si la de la caché es de otro día funcional, se vuelve a consultar antes de fijar, §9.6); solo la fila 7 va a la cola por `COBRO_RENTA` con «Deshacer» 5 s; el resto abre B3b/B5 sin escribir o, en la fila 2, deja el gesto deshabilitado y dice el estado. Sin «No hubo» en rentas. Tocar una fila de renta abre su detalle (B7). Las pantallas de rentas se abren encima (`RentasFlujo`). Con el flag apagado, nada cambia.
 // Versión: 0.7.0 (F06-04a M3 F3, laboratorio): las filas de renta se titulan «Renta <contrato> · <mes>» (`tituloFilaRenta`) con el nombre del contrato leído una vez por contrato; el servidor las manda con el concepto genérico «ocurrencia de regla». El aviso de la cola usa el mismo título.
+// Versión: 0.8.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): el gesto de las filas de renta pasa al hook común `useFilasRenta` (FilasRenta.ts), que también usa Inicio; mismas reglas y mismo comportamiento.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -20,10 +21,10 @@ import type { ClienteApi, FilaPrevision, FilaResuelta, PendientesPrevisiones } f
 import { CabeceraNavegacion, EstadoDato } from '../components/Basicos';
 import { FilaPrevisionVista } from '../components/Prevision';
 import { FilaDeslizable, propsScrollSwipe, propsZonaSwipe, type LadoSwipe } from '../components/AccionRapida';
-import type { AdmisionCobro, TareaAlquiler } from '../api/rentas';
-import { decidirGesto, textoAviso, textoEstadoObservado, tituloFilaRenta, tituloTarea } from '../domain/rentas';
-import { isoLocal, diaMesAnioIso } from '../domain/fechas';
-import { gestoCobroRenta } from '../state/gestoRenta';
+import type { TareaAlquiler } from '../api/rentas';
+import { useFilasRenta } from '../components/FilasRenta';
+import { textoAviso, tituloTarea } from '../domain/rentas';
+import { diaMesAnioIso } from '../domain/fechas';
 import { rentasAsociadas, useRentasDisponiblesOpcional } from '../state/rentasApp';
 import { HojaMasTareaFin, RentasFlujo, type DestinoRenta } from './RentasScreens';
 import { useSwipePrevision } from '../components/SwipePrevision';
@@ -54,11 +55,6 @@ export function PendientesScreen(p: {
   const [tareas, setTareas] = useState<TareaAlquiler[]>([]);
   const [rentaAbierta, setRentaAbierta] = useState<{ contratoId: string; inicial: DestinoRenta } | null>(null);
   const [masTarea, setMasTarea] = useState<Extract<TareaAlquiler, { tipo: 'FIN_CONTRATO' }> | null>(null);
-  const [avisoRenta, setAvisoRenta] = useState<string | null>(null);
-  const admisiones = useRef(new Map<string, AdmisionCobro>()).current;
-  const [, setVersionAdm] = useState(0);
-  /** Nombre del contrato de cada fila de renta (la fila trae un concepto genérico de la regla). */
-  const [nombres, setNombres] = useState<Record<string, string>>({});
   const [resueltasAbiertas, setResueltasAbiertas] = useState(false);
   const cargar = useCallback(async () => {
     setCarga({ fase: 'CARGANDO' });
@@ -85,56 +81,13 @@ export function PendientesScreen(p: {
     onFormularioCompleto: p.onFormularioCompleto,
   });
 
-  const esRenta = (f: FilaPrevision) => f.codigo === 'PREVISION_DE_RENTA';
-  /** La fila de renta con su título («Renta ALLE · diciembre») si se conoce el contrato. */
-  const vista = (f: FilaPrevision): FilaPrevision => (esRenta(f) && conRentas && f.contrato_id && nombres[f.contrato_id] ? { ...f, concepto: tituloFilaRenta(nombres[f.contrato_id], f.fecha_desde ?? f.fecha_hasta) } : f);
-  // B1 · admisiones leídas con las filas (sin escritura), nunca en el gesto salvo cambio de día (§9.6).
-  const clavesRenta = filas.filter((f) => esRenta(f) && f.estado === 'ABIERTA').map((f) => `${f.id}:${f.row_version}`).join('|');
-  useEffect(() => {
-    if (!conRentas || !rec) return;
-    let vivo = true;
-    void (async () => {
-      const ids = [...new Set(filas.filter((x) => esRenta(x) && x.contrato_id).map((x) => x.contrato_id as string))].filter((id) => !(id in nombres));
-      const leidos: Record<string, string> = {};
-      for (const id of ids) {
-        const r = await rec.contratos.contrato(id).catch(() => null);
-        if (r && r.tipo === 'OK') leidos[id] = r.datos.contrato.nombre;
-      }
-      if (!vivo) return;
-      if (ids.length > 0) setNombres((n) => ({ ...n, ...leidos }));
-      for (const f of filas.filter((x) => esRenta(x) && x.estado === 'ABIERTA')) {
-        const r = await rec.rentas.admisionCobro(f.id).catch(() => null);
-        if (!vivo) return;
-        if (r && r.tipo === 'OK') admisiones.set(f.id, r.datos);
-        else admisiones.delete(f.id);
-      }
-      if (vivo) setVersionAdm((n) => n + 1);
-    })();
-    return () => {
-      vivo = false;
-    };
-  }, [conRentas, clavesRenta]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const gestoRenta = async (f: FilaPrevision) => {
-    if (!rec || !f.contrato_id) return;
-    setAvisoRenta(null);
-    const d = await gestoCobroRenta({ fila: { id: f.id, concepto: vista(f).concepto }, cache: admisiones, diaActual: isoLocal(p.ahora()),
-      consultar: (id) => rec.rentas.admisionCobro(id), lanzar: swipe.lanzar });
-    if (d.accion === 'COBRAR') return;
-    if (d.accion === 'NINGUNA') {
-      if (d.estado === 'EN_CURSO') return;
-      return setAvisoRenta(`No se puede cobrar desde aquí: ${d.estado === 'INCONSISTENTE' ? 'la renta no cuadra con sus datos' : textoEstadoObservado({ estado: d.estado, rama_cierre: d.estado === 'ABIERTA' ? null : 'OTRA' }).toLowerCase()}.`);
-    }
-    setRentaAbierta({ contratoId: f.contrato_id, inicial: { t: 'COBRO', previsionId: f.id, decision: d } });
-  };
+  // B1 · gesto de las filas de renta, común con Inicio (FilasRenta): admisiones y nombres leídos con las filas.
+  const renta = useFilasRenta({ cliente: p.cliente, ahora: p.ahora, filas, lanzar: swipe.lanzar,
+    abrir: (contratoId, inicial) => setRentaAbierta({ contratoId, inicial }) });
+  const esRenta = renta.esRenta;
+  const vista = renta.vista;
   /** Lados de una fila: la renta tiene SOLO el gesto de cobro de B1 (sin «No hubo»); la fila 2 lo deshabilita. */
-  const ladosFila = (f: FilaPrevision): { principal?: LadoSwipe; alternativa?: LadoSwipe } => {
-    if (!esRenta(f)) return swipe.lados(f);
-    if (!conRentas || !f.contrato_id || f.estado !== 'ABIERTA') return {};
-    const a = admisiones.get(f.id);
-    if (a && decidirGesto({ tipo: 'OK', datos: a }).fila === 2) return {};
-    return { principal: { etiqueta: 'Cobrado', icono: 'checkmark', tono: 'confirmar', onEjecutar: () => void gestoRenta(f) } };
-  };
+  const ladosFila = (f: FilaPrevision): { principal?: LadoSwipe; alternativa?: LadoSwipe } => (esRenta(f) ? renta.lados(f) : swipe.lados(f));
   const abrirFila = (f: FilaPrevision) => {
     if (esRenta(f) && conRentas && f.contrato_id) return setRentaAbierta({ contratoId: f.contrato_id, inicial: { t: 'B7', previsionId: f.id } });
     p.onDetalle(f);
@@ -227,7 +180,7 @@ export function PendientesScreen(p: {
                 {tareas.map(tareaFila)}
               </View>
             ) : null}
-            {avisoRenta ? <Text testID="pendientes-aviso-renta" style={[tipo.footnote, { color: c.warningText }]}>{avisoRenta}</Text> : null}
+            {renta.aviso ? <Text testID="pendientes-aviso-renta" style={[tipo.footnote, { color: c.warningText }]}>{renta.aviso}</Text> : null}
             {carga.datos.n === 0 && carga.datos.secciones.sin_fecha.length === 0 ? (
               <Text testID="pendientes-vacio" style={[tipo.body, { color: c.textSecondary }]}>No hay nada pendiente.</Text>
             ) : null}

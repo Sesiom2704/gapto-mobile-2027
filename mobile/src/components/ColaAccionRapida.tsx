@@ -9,6 +9,7 @@
 // Versión: 0.5.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato): `ejecutorDe` envía `PAGO_CUOTA` a W-HIP-02 (`pagarCuotaHipoteca(financiación, número, payload)`, recurso «<financiación>/<número>») con los textos de rechazo de `hipoteca.ts`.
 // Versión: 0.6.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): `ejecutorDe` envía `COBRO_RENTA` a W2/W3 (`POST /v1/alquileres/cobro`, cliente de rentas asociado al de la app) con el payload congelado de la intención, y da `releerRenta` (L-REN-01 y el contrato) para la recuperación de §5.4. El aviso no cambia.
 // Versión: 0.4.0 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el ✓ del aviso flotante lleva un anillo de 2 px `onAccent` (opción C), igual que en AccionRapida.
+// Versión: 0.7.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): DES-M3-02. El aviso de `COBRO_RENTA` pasa a la píldora única P11 (`PildoraP11`, clara y con texto oscuro): «Cobrando… · Deshacer», «Comprobando el cobro…», «✓ … cobrada» tras el 2xx (DES-M3-03: con el mes) y «! …» si se rechaza (B10b y «No disponible»; tocarla la cierra). La pregunta «Enviar / Descartar» y NO_ENVIADA siguen en la caja. PAGO_CUOTA y el resto de rutas no cambian (deuda N3 fuera de M3).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -209,6 +210,10 @@ export function AvisosCola(p: { cola: ColaAccionRapida; global?: boolean }) {
     <View testID="avisos-rapida" pointerEvents="box-none" accessibilityLiveRegion="polite" style={s.avisos}>
       {lista.map((i) => {
         const k = i.clave;
+        // F06-04a M3 · DES-M3-02 (§9.12): el cobro de una renta usa la píldora única P11 (en plazo, comprobando, cobrada,
+        // rechazada y «No disponible»); la pregunta tras una ausencia y NO_ENVIADA siguen en la caja. Las demás rutas
+        // (también PAGO_CUOTA) no cambian.
+        if (usaPildoraP11(i)) return <PildoraP11 key={k} i={i} cola={p.cola} />;
         const confirmada = i.estado === 'CONFIRMADA';
         const final = confirmada || i.estado === 'RECHAZADA';
         const plazo = i.estado === 'EN_PLAZO' && !i.pregunta;
@@ -248,17 +253,61 @@ export function AvisosCola(p: { cola: ColaAccionRapida; global?: boolean }) {
   );
 }
 
+/** DES-M3-02: la píldora P11 solo para el cobro de una renta y fuera de la pregunta y de NO_ENVIADA. */
+export function usaPildoraP11(i: Pick<IntencionCola, 'ruta' | 'estado' | 'pregunta'>): boolean {
+  return i.ruta === 'COBRO_RENTA' && !i.pregunta && i.estado !== 'NO_ENVIADA';
+}
+
+/**
+ * Píldora única P11 v1.0 (B2–B3; REN B1, B1b y B10b): clara y con texto oscuro; primero «Cobrando… · Deshacer» con su
+ * anillo, «Comprobando el cobro…» mientras se reconcilia y, en la MISMA píldora, «✓ … cobrada» tras el 2xx o «! …»
+ * si se rechaza (tocarla la cierra). Sin caja ni «Cerrar».
+ */
+function PildoraP11(p: { i: IntencionCola; cola: ColaAccionRapida }) {
+  const { c } = useTema();
+  const { i } = p;
+  const k = i.clave;
+  const confirmada = i.estado === 'CONFIRMADA';
+  const rechazada = i.estado === 'RECHAZADA';
+  const plazo = i.estado === 'EN_PLAZO';
+  const contenido = (
+    <>
+      {confirmada ? (
+        <View testID={`aviso-rapida-${k}-ok`} style={[s.ok, { backgroundColor: c.accent }]}>
+          <Ionicons name="checkmark" size={15} color={c.onAccent} />
+        </View>
+      ) : null}
+      {rechazada ? (
+        <View testID={`aviso-rapida-${k}-rechazo`} style={[s.ok, { backgroundColor: c.warning }]}>
+          <Text style={[tipo.subheadline, { color: c.onAccent, fontWeight: '700' }]}>!</Text>
+        </View>
+      ) : null}
+      <Text testID={`aviso-rapida-${k}-texto`} numberOfLines={3} style={[tipo.subheadline, { color: c.textPrimary, flexShrink: 1 }]}>{textoAviso(i)}</Text>
+      {plazo ? <Deshacer k={k} vence={i.vence} claro onPress={() => p.cola.deshacer(k)} /> : null}
+    </>
+  );
+  const estilo = [s.pildoraP11, { backgroundColor: c.surfacePrimary, borderColor: c.borderDefault }];
+  if (rechazada) {
+    return (
+      <Pressable testID={`aviso-rapida-${k}`} accessibilityRole="alert" accessibilityHint="Toca para cerrar" onPress={() => p.cola.cerrar(k)} style={estilo}>
+        {contenido}
+      </Pressable>
+    );
+  }
+  return <View testID={`aviso-rapida-${k}`} style={estilo}>{contenido}</View>;
+}
+
 /** «Deshacer» con el anillo que se vacía en el tiempo RESTANTE (sigue tras navegar o volver a la app). */
-function Deshacer(p: { k: string; vence: number; onPress: () => void }) {
+function Deshacer(p: { k: string; vence: number; onPress: () => void; claro?: boolean }) {
   const { c } = useTema();
   const restante = Math.max(0, p.vence - Date.now());
   const segundos = Math.ceil(restante / 1000);
   return (
     <Pressable testID={`aviso-rapida-${p.k}-deshacer`} accessibilityRole="button" accessibilityLabel={`Deshacer, quedan ${segundos} segundos`}
       hitSlop={8} onPress={p.onPress} style={s.deshacer}>
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.deshacerFondo, { backgroundColor: c.background }]} />
-      <AnilloDeshacer restanteMs={restante} color={c.accentSurface} pista={c.textSecondary} />
-      <Text style={[tipo.subheadline, { color: c.background, fontWeight: '600' }]}>Deshacer</Text>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.deshacerFondo, { backgroundColor: p.claro ? c.accent : c.background }]} />
+      <AnilloDeshacer restanteMs={restante} color={p.claro ? c.accentText : c.accentSurface} pista={c.textSecondary} />
+      <Text style={[tipo.subheadline, { color: p.claro ? c.accentText : c.background, fontWeight: '600' }]}>Deshacer</Text>
     </Pressable>
   );
 }
@@ -304,6 +353,7 @@ const ANILLO_GROSOR = 2.5;
 const s = StyleSheet.create({
   avisos: { position: 'absolute', left: espacio.l, right: espacio.l, bottom: espacio.l, gap: espacio.s, alignItems: 'center' },
   pildora: { borderRadius: radio.pill, paddingVertical: 7, paddingLeft: 12, paddingRight: 7, maxWidth: '100%', overflow: 'hidden', opacity: 0.94 },
+  pildoraP11: { flexDirection: 'row', alignItems: 'center', gap: espacio.s, borderRadius: radio.pill, borderWidth: StyleSheet.hairlineWidth, paddingVertical: 7, paddingLeft: 12, paddingRight: 7, maxWidth: '100%', overflow: 'hidden' },
   caja: { alignSelf: 'stretch', borderRadius: radio.l, paddingHorizontal: espacio.l, paddingVertical: espacio.s, gap: espacio.xs, opacity: 0.96 },
   fila: { flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   ok: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },

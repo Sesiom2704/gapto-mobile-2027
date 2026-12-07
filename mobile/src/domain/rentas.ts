@@ -5,6 +5,7 @@
 // Descripción: Lógica pura de las rentas de F06-04a M3 (contrato v0.4; §9 prevalece). (a) `decidirGesto`: precedencia del gesto de cobro (§9.5), en este orden y con el PRIMERO que aplique: 1 L-REN-03 falla → B3b SIN datos propuestos y aviso «No se ha podido comprobar el cobro»; 2 previsión no abierta o INCONSISTENTE → ninguna acción (gesto deshabilitado, se muestra el estado); 3 `cubierto > 0` → B5; 4 `fecha_esperada > hoy` → B3b con la fecha de hoy editable (anticipo); 5 `obligaciones_previstas` no vacía → B3b con las obligaciones; 6 sin cuenta previa o cuenta no elegible → B3b con la cuenta por elegir y el motivo; 7 `admisible = true` → cobra. Cualquier otro caso abre B3b (§5.2). (b) Día funcional y congelación (§9.6): `admisionVigente` exige una admisión del día funcional actual (si la de la caché es de otro día, se vuelve a consultar ANTES de fijar la intención); `congelarCobro` fija la intención (fecha, importe, versión, cuenta e identidad) en un objeto inmutable que no cambia nunca: ni durante Deshacer, ni en la restauración, ni en un reenvío. (c) Recuperación (§5.4 y §9.8): A rechazo tipado 4xx (no se reenvía; con `VERSION_DESFASADA`, `ESTADO_PREVISION_INCOMPATIBLE` o `PREVISION_DE_RENTA` se relee y B10/B10b SOLO si la relectura da `CANCELADA_POR_TERMINACION` para esa previsión; si no, «No se ha registrado este cobro» con el estado observado y su acción; si la relectura falla, «Volver a cargar»); B resultado desconocido (misma intención y mismo payload, «Comprobando el cobro…», nunca «No se ha registrado»); C estado observado: informa, nunca confirma una intención; una cancelación nunca se presenta como perdón. (d) Estimación de A10/A12 (§9.1): «Podrían dejar de preverse: n meses» (solo abiertas con `cubierto = 0` y `fecha_esperada` posterior al nuevo fin) y «Con cobros: se revisarán» (parcialmente cubiertas), separada del resultado del servidor. (e) L2: «Lleva X / Duró X · desde el inicio». Textos de la sección D. Los textos nunca salen de `modo` (contrato §3). Sin estado ni red.
 // Versión: 0.1.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…))
 // Versión: 0.2.0 (F06-04a M3 F3, laboratorio): `tituloFilaRenta` («Renta ALLE · diciembre»): el servidor manda en la fila el concepto genérico de la regla («ocurrencia de regla»), que no dice de qué renta se trata.
+// Versión: 0.3.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): `esFilaRenta` y `ofreceGestoRenta` (el gesto B1 de una fila de renta, común a Pendientes e Inicio); `esRamaAlquiler` (A11/A11b: la categoría es la raíz de alquileres o está dentro, a cualquier profundidad, por su código y nunca por su nombre) y sus textos; A2 «Vivienda / Tu parte» (`textoRepartoVivienda`, `textoRepartoCuenta`, `textoTuParte`); B2/B3 «Parte de ‹persona›» con L-ACT (`partesCobroRenta`).
 // ============================================================
 
 import type {
@@ -386,6 +387,99 @@ export function textoTiempo(d: Pick<DuracionContrato, 'anios' | 'meses' | 'dias'
 export function textoDuracion(d: DuracionContrato | null | undefined): { etiqueta: string; valor: string } | null {
   if (!d) return null;
   return { etiqueta: d.modo === 'DURO' ? 'Duró' : 'Lleva', valor: `${textoTiempo(d)} · desde el inicio` };
+}
+
+// ================================================================ filas de renta, A11, A2 y B3 (D-M3-08)
+/** L-REN-02: la fila es la previsión de una renta. */
+export const esFilaRenta = (f: { codigo?: string | null }): boolean => f.codigo === 'PREVISION_DE_RENTA';
+
+/**
+ * B1 en Pendientes e Inicio: la fila de renta ofrece «Cobrado» solo con las rentas disponibles, el contrato conocido y la
+ * previsión abierta; si la admisión leída con las filas cae en la fila 2 de §9.5, el gesto queda deshabilitado. La
+ * decisión de lo que hace el gesto sigue siendo `decidirGesto` en el momento de deslizar.
+ */
+export function ofreceGestoRenta(f: { codigo?: string | null; contrato_id?: string | null; estado: string }, conRentas: boolean, cache?: AdmisionCobro): boolean {
+  if (!esFilaRenta(f)) return false;
+  if (!conRentas) return false;
+  if (!f.contrato_id) return false;
+  if (f.estado !== 'ABIERTA') return false;
+  if (cache && decidirGesto({ tipo: 'OK', datos: cache }).fila === 2) return false;
+  return true;
+}
+
+/** Código interno de la categoría fija de las rentas (G2): la app la reconoce por código, nunca por nombre. */
+export const CODIGO_ALQUILER = 'ALQUILER';
+
+/** A11/A11b: la categoría es la raíz de alquileres o está dentro de ella, a cualquier profundidad. */
+export function esRamaAlquiler(porId: ReadonlyMap<string, { id: string; parent_id: string | null; codigo: string | null }>, id: string): boolean {
+  return raizAlquiler(porId, id) !== null;
+}
+
+/** El nodo de la rama (la propia categoría o un antepasado) que lleva el código de alquileres; null si no lo hay. */
+export function raizAlquiler<N extends { id: string; parent_id: string | null; codigo: string | null }>(porId: ReadonlyMap<string, N>, id: string): N | null {
+  let n = porId.get(id);
+  for (let pasos = 0; n && pasos < 64; pasos += 1) {
+    if (n.codigo === CODIGO_ALQUILER) return n;
+    n = n.parent_id ? porId.get(n.parent_id) : undefined;
+  }
+  return null;
+}
+
+/**
+ * A11/A11b: con las rentas disponibles, un INGRESO cuya categoría es de la rama de alquileres no se registra sin contrato.
+ * Devuelve el nodo raíz de alquileres (para el texto de A11b) o null si no hay bloqueo. Con el flag apagado, nunca bloquea.
+ */
+export function bloqueoAlquilerSinContrato<N extends { id: string; parent_id: string | null; codigo: string | null }>(conRentas: boolean, tipo: string, porId: ReadonlyMap<string, N> | null, categoriaId: string | null): N | null {
+  if (!conRentas) return null;
+  if (tipo !== 'INGRESO') return null;
+  if (!porId || !categoriaId) return null;
+  return raizAlquiler(porId, categoriaId);
+}
+
+export const TEXTO_A11 = 'Un alquiler solo se registra con su contrato. Esta categoría es la de las rentas. Crea el contrato y el cobro saldrá en Pendientes.';
+export const TEXTO_A11_FALTA = 'Falta: el contrato';
+/** A11b: «“Habitaciones” está dentro de “Alquileres”, así que también es un alquiler.» */
+export function textoA11b(sub: string, raiz: string): string {
+  return `«${sub}» está dentro de «${raiz}», así que también es un alquiler. Un alquiler solo se registra con su contrato. Crea el contrato y el cobro saldrá en Pendientes.`;
+}
+
+/** La parte propia primero (como la lámina: «50 % tuya · 50 % Simón»); el resto en el orden del servidor. */
+const propioPrimero = <T extends { propio: boolean }>(partes: T[]): T[] => [...partes.filter((x) => x.propio), ...partes.filter((x) => !x.propio)];
+const pct = (v: string) => `${Number(v).toLocaleString('es-ES', { maximumFractionDigits: 2 })} %`;
+
+/** A2 · «50 % tuya · 50 % Simón» (titularidad de la vivienda). */
+export function textoRepartoVivienda(partes: { propio: boolean; nombre: string; porcentaje: string }[]): string {
+  return propioPrimero(partes).map((x) => `${pct(x.porcentaje)} ${x.propio ? 'tuya' : x.nombre}`).join(' · ');
+}
+
+/** A2 · «50 % tú · 50 % Simón» (participaciones de la cuenta); «solo tuya» si es toda tuya. */
+export function textoRepartoCuenta(partes: { propio: boolean; nombre: string; porcentaje: string }[] | null): string | null {
+  if (!partes || partes.length === 0) return null;
+  if (partes.length === 1 && partes[0].propio) return 'solo tuya';
+  return propioPrimero(partes).map((x) => `${pct(x.porcentaje)} ${x.propio ? 'tú' : x.nombre}`).join(' · ');
+}
+
+/** A2 · «190,00 € de 380,00 €»; null si el servidor no lo determina (la línea no se muestra). */
+export function textoTuParte(tuParte: string | null | undefined, esperado: string | null): string | null {
+  if (tuParte === null || tuParte === undefined || esperado === null) return null;
+  return `${eurTexto(tuParte)} de ${eurTexto(esperado)}`;
+}
+
+const eurTexto = (v: string) => `${Number(v).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+
+/**
+ * B2/B3 · partes de un cobro de renta en Día a día con L-ACT (`actores` del detalle) y la parte propia del detalle: «Tu
+ * parte» y «Parte de ‹nombre›». Con un solo cotitular su parte es el total menos la tuya (exacta al céntimo); con varios,
+ * el detalle no trae el reparto entre ellos y se da una sola línea «Parte de los demás». Sin `actores`, nada.
+ */
+export function partesCobroRenta(total: string | null, tuParte: string | null, actores: { propio: boolean; nombre: string }[] | undefined): { etiqueta: string; importe: string }[] {
+  if (!actores || actores.length === 0 || total === null || tuParte === null) return [];
+  const otros = [...new Map(actores.filter((a) => !a.propio).map((a) => [a.nombre, a])).values()];
+  const resto = ((Math.round(Number(total) * 100) - Math.round(Number(tuParte) * 100)) / 100).toFixed(2);
+  const filas = [{ etiqueta: 'Tu parte', importe: tuParte }];
+  if (otros.length === 1) filas.push({ etiqueta: `Parte de ${otros[0].nombre}`, importe: resto });
+  else if (otros.length > 1 && Number(resto) !== 0) filas.push({ etiqueta: 'Parte de los demás', importe: resto });
+  return filas;
 }
 
 // ================================================================ fechas de prórroga y terminación

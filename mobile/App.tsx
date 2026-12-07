@@ -22,7 +22,8 @@
 // v0.18.0 (F06 LOTE30 punto 1 b, observación de Moisés en ENV-DEV e1d2386; N3 de cliente): Patrimonio › Propiedades avisa con `onCambios` cuando guarda hechos (compra, gasto de la compra, obras y gastos) y la raíz sube `refresco`: Día a día (Actividad, montada de forma persistente) e Inicio vuelven a leer y la reforma aparece sin cambiar de periodo. Nada más cambia.
 // v0.19.0 (F06 T4 · token BETA_LOCAL, mandato 4f0e40af… §2.1–§2.3; dictamen AJ-TOK-01/02/06): la app por defecto lee primero la credencial del llavero (`proveedorCredencial.iniciar()`) y solo monta `Raiz` con la credencial CONECTADA; en cualquier otro estado muestra «Conectar con tu PC». Un 401 en uso o «Desconectar este iPhone» (Ajustes, `onDesconectar`, opcional en `Raiz`) vuelven a esa pantalla; el cliente y la cola de la app no cambian (misma instancia al reconectar: lo pendiente se conserva con su intención). `Raiz` y su uso en las pruebas no cambian.
 // v0.20.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): la app asocia a su cliente los de rentas y contratos (`asociarRentas`), que usan la cola (`COBRO_RENTA`) y las pantallas; lo que se ve de rentas depende de la sonda de §9.7. «Pendientes» recibe `onPendienteCon` para «Le debes a … ›» (B3c). `Raiz` no cambia para las pruebas existentes (sin recursos asociados, sin rentas).
-// Versión: 0.20.0
+// v0.21.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): capa de rentas de la raíz (`RentasFlujo`): la abre el gesto de una fila de renta de Inicio cuando no cobra directamente (B3b/B5) y «Completar la renta» de A11 en el registro de ingresos (A1). «Crear el contrato» de A11 cierra el registro y lleva a Patrimonio. Sin rentas asociadas o con el flag apagado nada de esto aparece.
+// Versión: 0.21.0
 // ============================================================
 
 import * as Crypto from 'expo-crypto';
@@ -35,7 +36,8 @@ import { ClienteApi, crearCliente } from './src/api/cliente';
 import { ClientePropiedades, crearClientePropiedades } from './src/api/propiedades';
 import { crearClienteContratos } from './src/api/contratos';
 import { crearClienteRentas } from './src/api/rentas';
-import { asociarRentas } from './src/state/rentasApp';
+import { asociarRentas, rentasAsociadas } from './src/state/rentasApp';
+import { RentasFlujo, type DestinoRenta } from './src/screens/RentasScreens';
 import { configApi, proveedorCredencial } from './src/api/config';
 import type { ProveedorCredencial } from './src/api/credencial';
 import { ConectarScreen } from './src/screens/ConectarScreen';
@@ -127,6 +129,10 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
   /** F05-06 M5: lista «Pendientes» y detalle de una previsión (con su registro, «Ya lo registré» y omitir). */
   const [pendientes, setPendientes] = useState(false);
   const [prevision, setPrevision] = useState<{ id: string; abrirRegistro: { importe: string | null } | null; desde: string; clave: number } | null>(null);
+  /** F06-04a M3 (D-M3-08): pantallas de rentas abiertas desde Inicio (gesto) o desde A11 (registro de ingresos). */
+  const [rentaApp, setRentaApp] = useState<{ contratoId: string; inicial: DestinoRenta; clave: number } | null>(null);
+  const abrirRenta = useCallback((contratoId: string, inicial: DestinoRenta) => setRentaApp({ contratoId, inicial, clave: Date.now() }), []);
+  const recRentas = rentasAsociadas(p.cliente);
   const abrirPrevision = useCallback((id: string, desde: string, abrirRegistro: { importe: string | null } | null = null) =>
     setPrevision({ id, abrirRegistro, desde, clave: Date.now() }), []);
 
@@ -162,6 +168,7 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
             onPendientes={() => setPendientes(true)}
             onPrevision={(f) => abrirPrevision(f.id, 'Inicio')}
             onFormularioCompleto={(f, importe) => abrirPrevision(f.id, 'Inicio', { importe })}
+            onRenta={recRentas ? abrirRenta : undefined}
           />
         </View>
         {/* Día a día: Actividad v0 montada de forma persistente (conserva periodo, filtros y scroll). */}
@@ -279,6 +286,8 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
               traza={trazaG1}
               onGastoCompartido={(base, inicial) => setCompartido({ base, inicial, clave: Date.now() })}
               onPendienteCon={abrirPendiente}
+              onCrearContrato={() => { setTarea(null); setDestino('PATRIMONIO'); }}
+              onCompletarRenta={(contratoId) => { setTarea(null); abrirRenta(contratoId, { t: 'A1' }); }}
             />
           </View>
         ) : null}
@@ -423,6 +432,13 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
             />
           </View>
         ) : null}
+        {rentaApp && recRentas ? (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
+            <RentasFlujo key={rentaApp.clave} cliente={p.cliente} rentas={recRentas.rentas} contratos={recRentas.contratos} contratoId={rentaApp.contratoId}
+              inicial={rentaApp.inicial} nuevoId={p.nuevoId} ahora={p.ahora} etiquetaOrigen="Inicio" onPendienteCon={abrirPendiente}
+              onSalir={(cambios) => { setRentaApp(null); if (cambios) setRefresco((n) => n + 1); }} />
+          </View>
+        ) : null}
         {hojaTipos ? (
           <HojaTipos
             onElegir={(t) => {
@@ -446,7 +462,7 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
         {/* COLA-AR: aviso global de las acciones rápidas financieras, encima de todo (§70.A.4). */}
         <AvisosCola cola={colaDe(p.cliente)} global />
       </View>
-      {tarea === null && devolucionDe === null && pendienteDe === null && corregirDe === null && corregirHecho === null && !pendientes && prevision === null && !hojaTipos && !(destino === 'MAS' && inmersivaMas) && !(destino === 'DIA' && inmersivaDia) && !(destino === 'PATRIMONIO' && inmersivaPat) ? <BarraInferior actual={destino} onCambiar={pulsarBarra} /> : null}
+      {tarea === null && devolucionDe === null && pendienteDe === null && corregirDe === null && corregirHecho === null && !pendientes && prevision === null && rentaApp === null && !hojaTipos && !(destino === 'MAS' && inmersivaMas) && !(destino === 'DIA' && inmersivaDia) && !(destino === 'PATRIMONIO' && inmersivaPat) ? <BarraInferior actual={destino} onCambiar={pulsarBarra} /> : null}
     </View>
   );
 }
