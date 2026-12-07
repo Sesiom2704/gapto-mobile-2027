@@ -35,6 +35,11 @@
 #     compone desde la peticion y la titularidad historica y deja que OP-22 decida (igualdad exacta, F04-D050).
 #   No lee ni escribe repositorios de previsiones: la prevision se lee con SQL propio (alquileres.repositorio) y se
 #   vincula solo por OP-22 -> OP-17.
+# Version: 0.3.0 (F06-04a M3, mandato 0e9c3045…, contrato v0.4 cc3e8185… §2 L-REN-03 y §9.9): NUCLEO COMUN de validacion
+#   `evaluar_cobro` extraido de `cobrar_renta` SIN cambiar el comportamiento del escritor (mismas comprobaciones, mismo
+#   orden, mismos codigos y detalles). Lo usan el escritor (bajo sus locks, bloquear=True) y la admision L-REN-03
+#   (app.alquileres.lecturas, sin locks, declaradas=None). Separa: evaluacion determinista (aqui), lectura del contexto
+#   (cada consumidor) y validacion vinculante y escritura bajo los locks (solo el escritor, OP-22 -> OP-17).
 # Version: 0.2.0 (F06-04a M2-R1, mandato be1f2f4e…; AJ-M2C-06, decision 05c §4): rechazo de W3 sin participacion
 #   propia en el periodo (COBRO_SIN_PARTICIPACION_PROPIA).
 #   0.1.0 (F06-04a M2 B3, mandato 56f7f138…)
@@ -99,6 +104,14 @@ class DatosCobro:
 class Rechazo:
     codigo: str
     detalle: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class EvaluacionCobro:
+    """Resultado del nucleo comun: modo, titularidad del periodo y obligaciones DEBIDAS (W3; vacio en W2)."""
+    modo: str                                   # "W2" o "W3"
+    viv_periodo: list[tuple[uuid.UUID, D]]
+    obligaciones: dict[uuid.UUID, D]
 
 
 @dataclass(frozen=True)
@@ -203,6 +216,51 @@ def _resultado(d: DatosHechoCompuesto, modo: str, idempotente: bool) -> Resultad
         obligaciones=tuple((p.contraparte_actor_id, p.importe_inicial) for p in d.posiciones))
 
 
+# ------------------------------------------------------------------ nucleo comun de validacion (W2/W3 y L-REN-03)
+def evaluar_cobro(sesion: SesionMotor, *, propiedad_id: uuid.UUID, cuenta_id: uuid.UUID, fecha_cobro: dt.date,
+                  fecha_ref: dt.date, importe: D, yo: uuid.UUID, declaradas: dict[uuid.UUID, D] | None,
+                  reloj: Reloj = reloj_sistema, bloquear: bool) -> EvaluacionCobro | Rechazo:
+    """NUCLEO COMUN de validacion de W2/W3 (contrato M3 v0.4 §2 L-REN-03, §9.9): fecha, elegibilidad de la cuenta,
+    titularidad de la vivienda en la fecha del cobro y en la del periodo, reparto de la cuenta, W3 (obligaciones
+    debidas, participacion propia) y W2 (las DOS igualdades). El escritor lo llama bajo sus locks (bloquear=True) con
+    las obligaciones DECLARADAS; la admision L-REN-03, sin locks y con `declaradas=None` (no compara: devuelve las
+    debidas). Ninguna otra copia de estas reglas existe (guarda estructural de test_366)."""
+    if es_futura(sesion, fecha_cobro, reloj):
+        return Rechazo(e.FECHA_FUTURA)
+    motivo = motivo_cuenta(sesion, cuenta_id, "INGRESO", fecha_cobro, bloquear=bloquear)
+    if motivo is not None:                                              # T5 op 1 (a) 6 (K1: capacidad actual)
+        return Rechazo(e.CUENTA_DESCONOCIDA, {"motivo": motivo})
+
+    # Relectura de titularidades (bajo los locks de la propiedad y de la cuenta en el escritor: G-01-b, G-01-c).
+    viv_cobro = _titularidad(sesion, propiedad_id, fecha_cobro)
+    viv_periodo = _titularidad(sesion, propiedad_id, fecha_ref)
+    if not _determinada(viv_cobro) or not _determinada(viv_periodo):
+        return Rechazo(e.TITULARIDAD_NO_DETERMINADA)                    # IC-3: nunca SOLO_MIO por defecto
+    cuenta = _conjunto(repo_alq.participaciones_cuenta(sesion, cuenta_id, fecha_cobro))
+    if not cuenta:
+        return Rechazo(e.CUENTA_REPARTO_DISTINTO)                       # G-01-e: sin filas nunca cumple
+    solo_mia = cuenta == [(yo, CIEN.quantize(D("0.0001")))]
+    x = importe.quantize(CENTIMO)
+    if solo_mia:                                                        # W3 (T5 op 2)
+        mia = sum((pct for actor, pct in viv_periodo if actor == yo), D(0))
+        if mia <= 0:                                                    # 05c §4 (AJ-M2C-06): fuera de 04a
+            return Rechazo(e.COBRO_SIN_PARTICIPACION_PROPIA)
+        debidas = _obligaciones_debidas(reparto_del_periodo(x, viv_periodo), yo)
+        if declaradas is not None and declaradas != debidas:            # G-02-a/b (P-4): nada se infiere
+            return Rechazo(e.OBLIGACION_COTITULAR_REQUERIDA,
+                           {"esperadas": [{"actor_id": a, "importe": v} for a, v in
+                                          sorted(debidas.items(), key=lambda kv: str(kv[0]))]})
+        return EvaluacionCobro(modo="W3", viv_periodo=viv_periodo, obligaciones=debidas)
+    # W2 (RN-05b)
+    if declaradas:
+        return Rechazo(e.ENTRADA_INVALIDA)
+    if viv_cobro != cuenta:                                             # G-01-a/d/j
+        return Rechazo(e.CUENTA_REPARTO_DISTINTO)
+    if viv_periodo != cuenta:                                           # G-01-i
+        return Rechazo(e.REPARTO_PERIODO_DISTINTO)
+    return EvaluacionCobro(modo="W2", viv_periodo=viv_periodo, obligaciones={})
+
+
 # ------------------------------------------------------------------ W2/W3
 def cobrar_renta(sesion: SesionMotor, contexto: ContextoOperacion, *, intencion_id: uuid.UUID, datos: DatosCobro,
                  reloj: Reloj = reloj_sistema) -> ResultadoCobro | Rechazo:
@@ -240,44 +298,13 @@ def cobrar_renta(sesion: SesionMotor, contexto: ContextoOperacion, *, intencion_
         r = _op22(sesion).registrar_hecho_compuesto_renta(contexto, datos_op22, renta=renta)
         return _resultado(datos_op22, "W3" if obligaciones else "W2", r.idempotente)
 
-    if es_futura(sesion, d.fecha_cobro, reloj):
-        return Rechazo(e.FECHA_FUTURA)
-    motivo = motivo_cuenta(sesion, d.cuenta_id, "INGRESO", d.fecha_cobro, bloquear=True)
-    if motivo is not None:                                              # T5 op 1 (a) 6 (K1: capacidad actual)
-        return Rechazo(e.CUENTA_DESCONOCIDA, {"motivo": motivo})
-
-    # Relectura de titularidades bajo los locks de la propiedad y de la cuenta (G-01-b, G-01-c).
-    viv_cobro = _titularidad(sesion, propiedad_id, d.fecha_cobro)
-    viv_periodo = _titularidad(sesion, propiedad_id, fecha_ref)
-    if not _determinada(viv_cobro) or not _determinada(viv_periodo):
-        return Rechazo(e.TITULARIDAD_NO_DETERMINADA)                    # IC-3: nunca SOLO_MIO por defecto
-    cuenta = _conjunto(repo_alq.participaciones_cuenta(sesion, d.cuenta_id, d.fecha_cobro))
-    if not cuenta:
-        return Rechazo(e.CUENTA_REPARTO_DISTINTO)                       # G-01-e: sin filas nunca cumple
-    solo_mia = cuenta == [(yo, CIEN.quantize(D("0.0001")))]
+    declaradas = {o.actor_id: o.importe.quantize(CENTIMO) for o in d.obligaciones}
+    ev = evaluar_cobro(sesion, propiedad_id=propiedad_id, cuenta_id=d.cuenta_id, fecha_cobro=d.fecha_cobro,
+                       fecha_ref=fecha_ref, importe=d.importe, yo=yo, declaradas=declaradas, reloj=reloj, bloquear=True)
+    if isinstance(ev, Rechazo):
+        return ev
+    modo, viv_periodo, obligaciones = ev.modo, ev.viv_periodo, ev.obligaciones
     x = d.importe.quantize(CENTIMO)
-    if solo_mia:                                                        # W3 (T5 op 2)
-        modo = "W3"
-        mia = sum((pct for actor, pct in viv_periodo if actor == yo), D(0))
-        if mia <= 0:                                                    # 05c §4 (AJ-M2C-06): fuera de 04a
-            return Rechazo(e.COBRO_SIN_PARTICIPACION_PROPIA)
-        debidas = _obligaciones_debidas(reparto_del_periodo(x, viv_periodo), yo)
-        declaradas = {o.actor_id: o.importe.quantize(CENTIMO) for o in d.obligaciones}
-        if declaradas != debidas:                                       # G-02-a/b (P-4): nada se infiere
-            return Rechazo(e.OBLIGACION_COTITULAR_REQUERIDA,
-                           {"esperadas": [{"actor_id": a, "importe": v} for a, v in
-                                          sorted(debidas.items(), key=lambda kv: str(kv[0]))]})
-        obligaciones = declaradas                                       # = debidas (comprobado arriba)
-    else:                                                               # W2 (RN-05b)
-        modo = "W2"
-        if d.obligaciones:
-            return Rechazo(e.ENTRADA_INVALIDA)
-        if viv_cobro != cuenta:                                         # G-01-a/d/j
-            return Rechazo(e.CUENTA_REPARTO_DISTINTO)
-        if viv_periodo != cuenta:                                       # G-01-i
-            return Rechazo(e.REPARTO_PERIODO_DISTINTO)
-        obligaciones = {}
-
     marcar = D(p["conciliado"]) + x == D(p["importe_esperado"])         # la vinculante va bajo lock (R-11)
     datos_op22 = componer_cobro(intencion_id=intencion_id, d=d, propiedad_id=propiedad_id, categoria_id=p["categoria_id"],
                           fecha_objetivo=fecha_ref, partes_periodo=viv_periodo, obligaciones=obligaciones,
