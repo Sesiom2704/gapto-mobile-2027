@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/m3_rentas_mutantes.test.ts
 // Descripción: F06-04a M3 · arnés de mutantes en Jest (contrato v0.4 §7.2 «mutantes de cada condición de §5.2», §9.5, §9.6 y §9.8). Para cada mutante: lee el fuente REAL (`src/domain/rentas.ts` o `src/state/colaAccionRapida.ts`), exige que el texto original aparezca EXACTAMENTE una vez, lo sustituye, transpila el módulo mutado con `typescript.transpileModule` y lo evalúa en memoria (los imports relativos se resuelven a los módulos reales); después ejecuta los oráculos discriminantes y exige que AL MENOS UNO falle (mutante muerto) e informa de cuáles. El original debe pasar todos. Nunca escribe en `src/`: la mutación vive solo en memoria, así que no hay nada que restaurar si la tirada se interrumpe.
 // Versión: 0.1.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…))
+// Versión: 0.2.0 (F06-04a M3 F3): el fuente se normaliza a LF antes de buscar los textos de los mutantes (con CRLF en el árbol, los textos de varias líneas no aparecían y el arnés fallaba sin que el mutante viviera).
 // ============================================================
 
 import { ORACULOS, type ModuloRentas } from './m3_rentas_oraculos';
@@ -112,6 +113,9 @@ const M: Mutante[] = [
     mutado: 'if (codigo === CODIGO_RUTA_NO_DISPONIBLE) { i.estado = \'RESULTADO_DESCONOCIDO\'; this.cambio(); return this.programarReconciliacion(i, 0); } else if (false) texto =' },
 ];
 
+/** Fuente con finales de línea LF: el repositorio conserva CRLF en el árbol y los textos de los mutantes van en LF. */
+const leerFuente = (f: string) => fs.readFileSync(f, 'utf8').split(String.fromCharCode(13) + String.fromCharCode(10)).join(String.fromCharCode(10));
+
 /** Carga en memoria el módulo `fichero` con el fuente dado; los imports relativos van a los módulos reales. */
 function cargar(fichero: string, fuente: string): Record<string, unknown> {
   const salida = ts.transpileModule(fuente, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2019, esModuleInterop: true } }).outputText;
@@ -153,7 +157,7 @@ const informe: { id: string; condicion: string; matan: string[] }[] = [];
 describe('originales: todos los oráculos pasan sobre el fuente sin mutar (cargado igual que los mutantes)', () => {
   for (const f of [DOMINIO, COLA]) {
     test(path.resolve(f).split(/[\\/]/).slice(-2).join('/'), async () => {
-      expect(await oraculosQueFallan(f, cargar(f, fs.readFileSync(f, 'utf8')))).toEqual([]);
+      expect(await oraculosQueFallan(f, cargar(f, leerFuente(f)))).toEqual([]);
     });
   }
 });
@@ -161,7 +165,7 @@ describe('originales: todos los oráculos pasan sobre el fuente sin mutar (carga
 describe('mutantes: texto único y muerto por al menos un oráculo', () => {
   for (const mu of M) {
     test(`${mu.id} · ${mu.condicion}`, async () => {
-      const fuente = fs.readFileSync(mu.fichero, 'utf8');
+      const fuente = leerFuente(mu.fichero);
       expect(fuente.split(mu.original).length - 1).toBe(1);
       const mutado = fuente.replace(mu.original, mu.mutado);
       expect(mutado).not.toBe(fuente);
