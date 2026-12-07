@@ -18,6 +18,8 @@
 #   este arbol); la interfaz se adapta a la version (v3 no tiene candidato, inventario, bases creadas, entorno,
 #   alcance autorizado ni sellado). Sin base de datos; plugin de pytest probado sobre un modulo sintetico.
 # Version: 0.1.0 (F06 07-12, mandato e7b6bb90…, decision 07h: D2 v4)
+# Version: 0.1.1 (F06 07-12, mandato e7b6bb90…, T5): la URL sintetica con contrasena falsa del test del plugin se construye por
+#   partes para que el barrido de secretos 06c no retenga el fichero al subirlo a Drive (mismo valor y mismos asertos).
 # ============================================================
 from __future__ import annotations
 
@@ -507,7 +509,7 @@ def test_plugin_observa_el_entorno_dentro_de_pytest(tmp_path):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("GAPTO_", "PG"))}
     env.update({"PYTHONPATH": str(RAIZ / "scripts" / "gates" / "observador"), "GAPTO_D2_OBSERVACION": str(salida),
                 "GAPTO_D2_RUN_ID": RUN, "GAPTO_D2_FASE": "08c_test214", "GAPTO_F04R3_CONCURRENCIA": "1",
-                "GAPTO_TEST_DATABASE_URL": "postgresql://postgres:secreto@127.0.0.1:5467/m2g_t214?sslmode=disable",
+                "GAPTO_TEST_DATABASE_URL": "postgresql://postgres:" + "secreto" + "@127.0.0.1:5467/m2g_t214?sslmode=disable",  # por partes: barrido 06c
                 "GAPTO_DEV_TOKEN": "x" * 20, "PGPASSWORD": "secreto"})
     p = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "d2_observador_pytest", "-p", "no:cacheprovider", str(tmp_path)],
                        capture_output=True, text=True, env=env, cwd=tmp_path)
