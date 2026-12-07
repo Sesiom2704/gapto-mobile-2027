@@ -10,6 +10,10 @@
 //   imposibles (31/02) rechazadas en adquisición y «Desde» (el servidor ya las rechaza: dto_propiedades, dt.date).
 //   Los 3 ficheros de Jest de B1 no se editan; estas pruebas son aditivas.
 // Versión: 0.1.0 (F06 T1 UX-1 · M-07, revalidación de B1)
+// Versión: 0.1.1 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): el test «A1/A2 … la petición lleva ISO»
+//   fija el reloj del sistema en el 6 nov 2026 (`jest.useFakeTimers({ now, advanceTimers: true })`). El fallo era PREVIO a
+//   M3: el calendario del alta abre en el mes actual del sistema y el test esperaba «Noviembre 2026», así que fallaba en
+//   cualquier otro mes (en diciembre de 2026 decía «Diciembre 2026»). El oráculo no cambia.
 // ============================================================
 
 import './tiempos_rn';
@@ -149,6 +153,9 @@ async function montarAlta(api: ClientePropiedades) {
 }
 
 test('A1/A2: adquisición y «Desde» con el calendario; «Desde» propuesta con la adquisición; la petición lleva ISO', async () => {
+  // Reloj fijado en el instante de las pruebas (6 nov 2026): el calendario del alta abre en el mes de HOY del sistema.
+  jest.useFakeTimers({ now: new Date(2026, 10, 6, 10), advanceTimers: true });
+  try {
   const srv = servidorAlta();
   await montarAlta(srv.api);
   await pulsar('prop-nueva');
@@ -167,6 +174,9 @@ test('A1/A2: adquisición y «Desde» con el calendario; «Desde» propuesta con
   await pulsar('tit-desde-cal-2026-10-20');
   await pulsar('prop-alta-guardar');
   expect(srv.llamadas[0]).toMatchObject({ fecha_adquisicion: '2026-10-15', titularidad: { modo: 'SOLO_MIA', desde: '2026-10-20' } });
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('A1: «No la sé» vacía la adquisición y viaja null (nunca 0); DESCONOCIDA sin «Desde» ni partes', async () => {
