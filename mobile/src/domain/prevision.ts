@@ -11,6 +11,7 @@
 // Versión: 0.6.0 (F05-06 M5-B cierre, AJ-M5BM1-CIERRE-02): procedencia de la fecha. Con `resuelta_por = OBJETIVO` (sin auditoría de la transición) la línea dice «prevista el …»: la fecha objetivo nunca se rotula como fecha de resolución.
 // Versión: 0.7.0 (F06 T3-F06 bloque 2 F06-01H; literal F05 Q3-Hd v1.1): Q3-C2/Q3-C3: `admiteSwipe` y `planRapidoPrevision` excluyen la fila marcada `codigo = PREVISION_DE_CUOTA` (sin gesto ni acción rápida).
 // Versión: 0.8.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato; opción A de Moisés: con dudas no hay gesto): la cuota tiene UN gesto, «Pagado» por W-HIP-02, solo si `gestoPagoCuota` (constante `PAGO_CUOTA_EXPUESTO`, `cuota.swipe_disponible`, `cuota.sin_dudas` y todos los datos del payload, sin inferir nada). `admiteSwipe` (Q3-C2) lo refleja; `planRapidoPrevision` (Q3-C3) sigue en null para la cuota: su acción rápida nunca es un registro por GASTO, es `payloadPagoCuotaSwipe` (fecha = vencimiento, versión de la FINANCIACIÓN, cuenta de cargo y propuesta del servidor).
+// Versión: 0.9.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): L-REN-02. `admiteSwipe` y `planRapidoPrevision` excluyen la fila marcada `codigo = PREVISION_DE_RENTA` (comprobación propia, como la cuota): una previsión de renta nunca tiene el swipe genérico ni su acción rápida; su gesto es el de B1 (§9.5).
 // ============================================================
 
 import type { BloquePrevisionWire, CuentaElegible, CuentaPago, DetallePrevision, FilaPrevision, FilaResuelta, ImportePorNaturaleza } from '../api/cliente';
@@ -207,6 +208,7 @@ export function textoEditable(decimal: string | null): string {
  *  Espejo de las acciones del detalle; la autoridad sigue siendo el servidor al registrar. */
 export function admiteSwipe(f: FilaPrevision): boolean {
   if (f.codigo === 'PREVISION_DE_CUOTA') return gestoPagoCuota(f); // Q3-C2 v1.2: solo el gesto «Pagado» sin dudas (D-C7-10)
+  if (f.codigo === 'PREVISION_DE_RENTA') return false; // F06-04a M3 (L-REN-02): ninguna acción genérica sobre una renta
   if (f.estado !== 'ABIERTA' || f.moneda !== 'EUR' || f.con_realidad || f.importe_esperado === null) return false;
   if (f.tipo === 'GASTO') return f.cuenta_salida !== null;
   if (f.tipo === 'INGRESO') return f.cuenta_entrada !== null;
@@ -250,6 +252,7 @@ export interface CapacidadesHoy {
  *  Comprueba cada condición por sí misma, sin apoyarse en `admiteSwipe`. */
 export function planRapidoPrevision(f: FilaPrevision, cap: CapacidadesHoy | null, hoy: string): FormularioDesdePrevision | null {
   if (f.codigo === 'PREVISION_DE_CUOTA') return null; // Q3-C3: comprobación propia, sin apoyarse en admiteSwipe
+  if (f.codigo === 'PREVISION_DE_RENTA') return null; // F06-04a M3 (L-REN-02): comprobación propia
   if (!cap || f.estado !== 'ABIERTA' || f.moneda !== 'EUR' || f.con_realidad || f.pagos > 0) return null;
   if (f.importe_esperado === null) return null;
   if (f.tipo !== 'GASTO' && f.tipo !== 'INGRESO') return null;

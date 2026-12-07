@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F05-06 M5-B; F04-D065, F05-D047; contrato M5-B §5): «Dar por cubierta» en una PARCIAL (hoja con Esperado / Registrado / Queda sin cubrir ±X €, motivo con sugerencias y confirmación explícita) y «Más» › «Reabrir» en REALIZADA, REALIZADA_SIN_REALIDAD_ACTIVA y OMITIDA (motivo obligatorio; envía la versión del sucesor cuando la lectura lo trae). Sin swipe. PREVISION_SIN_REALIDAD_ACTIVA y TRAMO_RODANTE_REQUIERE_REVISION se explican en la hoja con el texto del servidor (el primero informa de «No hubo este mes» sin ejecutarlo) y se relee el detalle; 409 de estado o versión y el reintento incierto acaban en el estado actual, como «No hubo». Un reintento tras un fallo de conexión usa la MISMA identidad.
 // Versión: 0.3.0 (F05-06 M1, ajuste de M5-B para las pruebas del iPhone): tras «No hubo este mes», «Dar por cubierta» o «Reabrir» el detalle NO se cierra: relee y enseña el estado nuevo con su confirmación, de modo que «Más › Reabrir» es alcanzable (las terminales no están en ninguna lista, DEU-M5-PREV-REVISION). «Atrás» cierra con cambios y las listas vuelven a leer.
 // Versión: 0.3.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
+// Versión: 0.4.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): una previsión marcada `codigo = PREVISION_DE_RENTA` con su `contrato_id`, con las rentas disponibles (sonda §9.7 y recursos asociados), se abre en el detalle de la renta (B7, `RentasFlujo`): ninguna acción genérica sobre una renta. Con el flag apagado, nada cambia.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -16,6 +17,8 @@ import type { CandidatoPrevision, CandidatosPrevision, ClienteApi, DetallePrevis
 import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
 import { estilosFormulario } from '../components/Formulario';
 import { Ionicons } from '@expo/vector-icons';
+import { rentasAsociadas, useRentasDisponiblesOpcional } from '../state/rentasApp';
+import { RentasFlujo } from './RentasScreens';
 
 import {
   AccionPrevision,
@@ -90,6 +93,13 @@ export function PrevisionDetalleScreen(p: {
   }, [cargar]);
 
   const cerrar = () => p.onCerrar(cambios);
+  // F06-04a M3: la renta se gestiona en sus pantallas (B7), nunca con las acciones genéricas.
+  const rec = rentasAsociadas(p.cliente);
+  const conRentas = useRentasDisponiblesOpcional(rec?.rentas) && rec !== null;
+  if (conRentas && rec && carga.fase === 'OK' && carga.d.codigo === 'PREVISION_DE_RENTA' && carga.d.contrato_id) {
+    return <RentasFlujo cliente={p.cliente} rentas={rec.rentas} contratos={rec.contratos} contratoId={carga.d.contrato_id} inicial={{ t: 'B7', previsionId: carga.d.id }}
+      nuevoId={p.nuevoId} ahora={p.ahora} etiquetaOrigen={p.etiquetaAtras ?? 'Inicio'} onSalir={(c2) => p.onCerrar(c2 || cambios)} />;
+  }
 
   if (carga.fase !== 'OK') {
     return (

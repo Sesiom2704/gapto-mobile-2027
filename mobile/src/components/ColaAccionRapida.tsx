@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (pre-S2, AJ-F0507G8-02): el ejecutor da la IDENTIDAD de la cola, `<URL base>|<nombre del owner servido>` de `GET /v1/yo` (la misma lectura que antes hacía de comprobación de conexión; el servidor no expone otro identificador del owner), y el almacén guarda con la clave de esa identidad. Residuo documentado: dos owners con el mismo nombre en el mismo backend compartirían cola (la RLS sigue impidiendo escribir en el de otro).
 // Versión: 0.3.0 (pre-S2, AJ-F0507G8-13): `manejarEstadoApp` trata «inactive» de iOS como ausencia, igual que «background».
 // Versión: 0.5.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato): `ejecutorDe` envía `PAGO_CUOTA` a W-HIP-02 (`pagarCuotaHipoteca(financiación, número, payload)`, recurso «<financiación>/<número>») con los textos de rechazo de `hipoteca.ts`.
+// Versión: 0.6.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): `ejecutorDe` envía `COBRO_RENTA` a W2/W3 (`POST /v1/alquileres/cobro`, cliente de rentas asociado al de la app) con el payload congelado de la intención, y da `releerRenta` (L-REN-01 y el contrato) para la recuperación de §5.4. El aviso no cambia.
 // Versión: 0.4.0 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el ✓ del aviso flotante lleva un anillo de 2 px `onAccent` (opción C), igual que en AccionRapida.
 // ============================================================
 
@@ -19,6 +20,8 @@ import type { ClienteApi, Respuesta } from '../api/cliente';
 import { configApi } from '../api/config';
 import { textoErrorHipoteca } from '../domain/hipoteca';
 import { motivoRechazoPosicion } from '../domain/reparto';
+import type { PayloadCobroRenta } from '../api/rentas';
+import { recursosRentas, releerRenta } from '../state/rentasApp';
 import {
   ColaAccionRapida,
   type AlmacenCola,
@@ -65,10 +68,14 @@ export function ejecutorDe(cliente: ClienteApi, base: string = configApi.baseUrl
           const r = await cliente.pagarCuotaHipoteca(fid, numero, p);
           return r.tipo === 'RECHAZADO' ? { ...r, mensaje: textoErrorHipoteca(r.codigo) ?? r.mensaje } : r;
         }
+        case 'COBRO_RENTA':
+          // F06-04a M3: W2/W3 con la intención y el payload congelados al deslizar; la misma en todo reenvío.
+          return recursosRentas(cliente).rentas.cobrar(i.payload as unknown as PayloadCobroRenta);
         default:
           return { tipo: 'RECHAZADO', codigo: 'RUTA_DESCONOCIDA', mensaje: 'Esta acción no se puede enviar.' };
       }
     },
+    releerRenta: (contratoId: string) => releerRenta(recursosRentas(cliente), contratoId),
     identidad: async () => {
       const r = await cliente.yo();
       return r.tipo === 'OK' ? `${base}|${r.datos.nombre ?? ''}` : null;

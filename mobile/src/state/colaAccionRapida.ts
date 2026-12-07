@@ -9,10 +9,14 @@
 // Versión: 0.5.0 (pre-S2, dictamen de la consulta 10, AJ-F0507G10-01; enmienda prospectiva de §70.A.4, decisión de Moisés del 2026-10-29): toda intención cargada del almacén (de una instancia anterior de la app o de otro owner) y aún no enviada —EN_PLAZO, con o sin plazo, y PENDIENTE_DE_ENVIO, que nunca llegó al POST porque ENVIADA se guarda antes— queda como pregunta «Enviar / Descartar»: nunca reanuda la cuenta atrás ni sale sola. Así, un «Deshacer» cuyo guardado se perdió al morir la app solo hace reaparecer la pregunta. «Enviar» sobre una restaurada que aún conserva plazo reanuda la cuenta atrás (con «Deshacer») y sale al vencer, nunca antes. ENVIADA (pudo salir) sigue como RESULTADO_DESCONOCIDO y se reconcilia. El retorno desde segundo plano en la misma instancia no cambia.
 // Versión: 0.4.0 (pre-S2, dictamen de la consulta 9, AJ-F0507G9-01, BLOQUEANTE; hallazgos del explorador de intercalaciones de la consulta 10): (1) una reconciliación nunca se queda sin temporizador: si la app volvió durante una espera, el temporizador que programó `alPrimerPlano()` podía vencer con la reconciliación anterior aún en vuelo y perderse; ahora, al terminar cada `reconciliar()`, si la intención sigue en RESULTADO_DESCONOCIDO con la app delante, sin temporizador y sin nada en vuelo, se vuelve a programar (`seguirSiParada`). (2) La identidad se adopta SOLO tras leer lo guardado: si la lectura falla no se adopta (antes se tomaba por lista vacía y la siguiente escritura borraba lo guardado), y mientras se lee no se escribe nada con esa identidad. (3) Al cargar lo guardado, una intención viva guardada prevalece sobre una de la misma fila lanzada antes de la carga y aún sin enviar (antes se saltaba la guardada y la siguiente escritura la borraba). (4) «En vuelo» es por intención, no por fila: un envío de la intención desplazada en (3) que aún espera no bloquea el plazo, la pregunta ni la reconciliación de la guardada (nunca sale: su guarda previa al POST ve que ya no es la vigente). (5) Un cambio de owner servido interrumpe desde su primera línea, como una ausencia, todo envío o reconciliación en curso: antes, un envío que esperaba el guardado de PENDIENTE_DE_ENVIO seguía (la identidad aún no se había soltado), guardaba ENVIADA con la pregunta puesta y, al volver con el owner, se reconciliaba y salía sin preguntar.
 // Versión: 0.6.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato): ruta `PAGO_CUOTA` (W-HIP-02). Se reconcilia SOLO por identidad: el reenvío con la misma intención y el mismo payload confirma con el 2xx propio (`idempotente: true`); un rechazo (`CUOTA_NO_PENDIENTE`, `VERSION_DESFASADA`…) es RECHAZADA con su texto aunque la cuota conste pagada por otra intención; nunca se lee la previsión para confirmar (AJ-DC710-03).
+// Versión: 0.7.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): ruta `COBRO_RENTA` (W2/W3, cola exclusiva de X-02) que sigue a `PAGO_CUOTA`: misma intención y mismo payload congelados en todo reenvío; se reconcilia SOLO por identidad (un 2xx, también `idempotente: true`, confirma). Un rechazo tipado es la situación A de §9.8: nunca se reenvía ni se crea otra intención; ante `VERSION_DESFASADA`, `ESTADO_PREVISION_INCOMPATIBLE` o `PREVISION_DE_RENTA` se relee la renta y el contrato (`ejecutor.releerRenta`) y el aviso dice lo de §5.4 (B10b SOLO con `CANCELADA_POR_TERMINACION` de esa previsión; si no, «No se ha registrado este cobro» con el estado observado, que nunca confirma la intención; relectura fallida: «Volver a cargar»). `RUTA_NO_DISPONIBLE` (ruta inexistente con el flag apagado, §9.7.5): «No disponible», sin reintento. Un resultado desconocido sigue siendo RESULTADO_DESCONOCIDO («Comprobando el cobro…»), nunca «No se ha registrado».
 // Versión: 0.3.0 (pre-S2, dictamen de la consulta 8 v1.1, AJ-F0507G8-13, BLOQUEANTE; cumplimiento de §70.A.4): corrige la carrera reproducida por la revisora (vence el plazo en primer plano → `enviar()` espera la identidad → la app pasa a segundo plano → la identidad llega → se enviaba igual). Ahora se cuentan las ausencias (`alSegundoPlano`, también «inactive» de iOS en el adaptador) y, tras CADA espera (identidad, guardado de PENDIENTE_DE_ENVIO, guardado de ENVIADA) y justo ANTES del POST, se recomprueban primer plano, que no haya habido ausencia desde que empezó el envío, la vigencia de la intención y la identidad. Si hubo ausencia antes de enviar, la intención se conserva y queda como pregunta «Enviar / Descartar» al volver; nunca se envía en segundo plano. La reconciliación hace lo mismo antes de cada reenvío y, si hubo ausencia, espera a volver a primer plano.
 // ============================================================
 
 import type { Respuesta } from '../api/cliente';
+import { CODIGO_RUTA_NO_DISPONIBLE, TEXTO_NO_DISPONIBLE } from '../api/rentas';
+import { diaMesAnioIso } from '../domain/fechas';
+import { exigeRelectura, recuperarTrasRechazo, textoRechazo, type Relectura } from '../domain/rentas';
 
 /** Plazo de «Deshacer» (SWIPE-RULE, F05 §60.4: 5 s). */
 export const PLAZO_DESHACER_MS = 5000;
@@ -33,7 +37,7 @@ export type EstadoCola =
   | 'RESULTADO_DESCONOCIDO';
 
 /** Ruta de escritura de una acción financiera (A.1: F1–F5 del inventario del paso 1). */
-export type RutaCola = 'COBRO_POSICION' | 'PAGO_POSICION' | 'ABONO' | 'GASTO' | 'INGRESO' | 'TRANSFERENCIA' | 'NO_HUBO' | 'PAGO_CUOTA';
+export type RutaCola = 'COBRO_POSICION' | 'PAGO_POSICION' | 'ABONO' | 'GASTO' | 'INGRESO' | 'TRANSFERENCIA' | 'NO_HUBO' | 'PAGO_CUOTA' | 'COBRO_RENTA';
 
 /** Textos de la intención, fijados al soltar (A.5). */
 export interface TextosCola {
@@ -84,6 +88,8 @@ export interface EjecutorCola {
   identidad(): Promise<string | null>;
   /** Estado actual de una previsión (reconciliación de «No hubo»); null si no se pudo leer. */
   estadoPrevision(previsionId: string): Promise<string | null>;
+  /** F06-04a M3 · §5.4: relectura de la renta (L-REN-01) y del contrato tras un rechazo A de `COBRO_RENTA`. */
+  releerRenta?(contratoId: string): Promise<Relectura>;
 }
 
 export interface AlmacenCola {
@@ -448,11 +454,37 @@ export class ColaAccionRapida {
       this.cambio();
       return this.programarReconciliacion(i, 0);
     }
+    // F06-04a M3 · COBRO_RENTA: todo rechazo tipado es A (§9.8): no se reenvía; con los códigos de §5.4 se relee.
+    if (i.ruta === 'COBRO_RENTA') return this.rechazoCobroRenta(i, r.codigo, r.mensaje, r.detalle);
     // «No hubo»: el 409 de un reintento (reenvío de una reconciliación o «Reintentar») se reconcilia LEYENDO.
     const reintento = i.envios > 1 || i.intentos > 1;
     if (i.ruta === 'NO_HUBO' && reintento && CODIGOS_409_OMITIR.includes(r.codigo)) return this.leerPrevision(i);
     i.estado = 'RECHAZADA';
     i.mensaje = r.mensaje;
+    this.cambio();
+  }
+
+  /**
+   * F06-04a M3 · situación A de §9.8 en `COBRO_RENTA`: RECHAZADA y nunca otro envío ni otra intención. Con
+   * `VERSION_DESFASADA`, `ESTADO_PREVISION_INCOMPATIBLE` o `PREVISION_DE_RENTA` se relee y se aplica §5.4 (el estado
+   * observado informa; nunca convierte el rechazo en una confirmación). `RUTA_NO_DISPONIBLE`: «No disponible» (§9.7.5).
+   */
+  private async rechazoCobroRenta(i: IntencionCola, codigo: string, mensaje: string, detalle?: Record<string, unknown>): Promise<void> {
+    let texto: string;
+    if (codigo === CODIGO_RUTA_NO_DISPONIBLE) texto = `${TEXTO_NO_DISPONIBLE} · el cobro de rentas no está activo. No se ha guardado nada.`;
+    else if (exigeRelectura(codigo)) {
+      const p = i.payload as { contrato_id?: string; prevision_id?: string };
+      let rl: Relectura = { tipo: 'FALLO' };
+      try {
+        if (this.ejecutor.releerRenta && p.contrato_id) rl = await this.ejecutor.releerRenta(p.contrato_id);
+      } catch {
+        rl = { tipo: 'FALLO' };
+      }
+      if (this.lista.get(i.clave) !== i) return;
+      texto = recuperarTrasRechazo(p.prevision_id ?? '', rl, diaMesAnioIso).pildora;
+    } else texto = textoRechazo('COBRO', codigo, mensaje, detalle).caja;
+    i.estado = 'RECHAZADA';
+    i.mensaje = texto;
     this.cambio();
   }
 

@@ -21,7 +21,8 @@
 // v0.17.0 (F06 T1 UX-1 · M-03 y M-09): la barra inferior pasa por `accionBarra`: «Más» estando en «Más» vuelve al menú, o pregunta «¿Descartar cambios?» (Descartar / Seguir editando) si un formulario de la pila de «Más» publica cambios sin guardar (Q-UX-06); cambiar de pestaña conserva la pila. El registro recibe `onPendienteCon`: «Pendiente con X» se abre ENCIMA del formulario, que sigue montado.
 // v0.18.0 (F06 LOTE30 punto 1 b, observación de Moisés en ENV-DEV e1d2386; N3 de cliente): Patrimonio › Propiedades avisa con `onCambios` cuando guarda hechos (compra, gasto de la compra, obras y gastos) y la raíz sube `refresco`: Día a día (Actividad, montada de forma persistente) e Inicio vuelven a leer y la reforma aparece sin cambiar de periodo. Nada más cambia.
 // v0.19.0 (F06 T4 · token BETA_LOCAL, mandato 4f0e40af… §2.1–§2.3; dictamen AJ-TOK-01/02/06): la app por defecto lee primero la credencial del llavero (`proveedorCredencial.iniciar()`) y solo monta `Raiz` con la credencial CONECTADA; en cualquier otro estado muestra «Conectar con tu PC». Un 401 en uso o «Desconectar este iPhone» (Ajustes, `onDesconectar`, opcional en `Raiz`) vuelven a esa pantalla; el cliente y la cola de la app no cambian (misma instancia al reconectar: lo pendiente se conserva con su intención). `Raiz` y su uso en las pruebas no cambian.
-// Versión: 0.19.0
+// v0.20.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): la app asocia a su cliente los de rentas y contratos (`asociarRentas`), que usan la cola (`COBRO_RENTA`) y las pantallas; lo que se ve de rentas depende de la sonda de §9.7. «Pendientes» recibe `onPendienteCon` para «Le debes a … ›» (B3c). `Raiz` no cambia para las pruebas existentes (sin recursos asociados, sin rentas).
+// Versión: 0.20.0
 // ============================================================
 
 import * as Crypto from 'expo-crypto';
@@ -32,6 +33,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ClienteApi, crearCliente } from './src/api/cliente';
 import { ClientePropiedades, crearClientePropiedades } from './src/api/propiedades';
+import { crearClienteContratos } from './src/api/contratos';
+import { crearClienteRentas } from './src/api/rentas';
+import { asociarRentas } from './src/state/rentasApp';
 import { configApi, proveedorCredencial } from './src/api/config';
 import type { ProveedorCredencial } from './src/api/credencial';
 import { ConectarScreen } from './src/screens/ConectarScreen';
@@ -398,6 +402,7 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
               onDetalle={(f) => abrirPrevision(f.id, 'Pendientes')}
               onFormularioCompleto={(f, importe) => abrirPrevision(f.id, 'Pendientes', { importe })}
               onCambios={() => setRefresco((n) => n + 1)}
+              onPendienteCon={(t) => { setPendientes(false); abrirPendiente(t); }}
             />
           </View>
         ) : null}
@@ -487,7 +492,12 @@ export function AppConCredencial(p: {
 }
 
 export default function App() {
-  const cliente = useMemo(() => crearCliente(configApi, g1Fetch(fetch)), []);
+  const cliente = useMemo(() => {
+    const cl = crearCliente(configApi, g1Fetch(fetch));
+    // F06-04a M3: rentas y contratos del mismo servidor; lo visible depende de la sonda (§9.7).
+    asociarRentas(cl, { rentas: crearClienteRentas(configApi, g1Fetch(fetch)), contratos: crearClienteContratos(configApi, g1Fetch(fetch)) });
+    return cl;
+  }, []);
   // G1 v2: teclado y AppState como hitos del ensayo abierto; fuera de `__DEV__` no se suscribe a nada.
   useEffect(() => g1Suscribir({ Keyboard, AppState }), []);
   return (
