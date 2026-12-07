@@ -47,6 +47,15 @@
 #     (skipped con failure o error, o dos elementos del mismo estado) -> incoherente.
 #   - CONEXION DE PYTEST (AJ-P1B-07): el ENTORNO se OBSERVA dentro del proceso de pytest (plugin); la conexion de
 #     los tests sigue siendo PROCEDIMIENTO (no se observa la sesion de los tests; ver el diseno en el handoff).
+#   v0.4.1 · D2 v4.1 (dictamen P1c AJ-P1C-01..03; decision 07i):
+#   - ALCANCE AUTORIZADO INMUTABLE (AJ-P1C-03): en v4, «disposicion» y «cierre» exigen --autorizado y --autorizado-sha
+#     (SHA del alcance tomado al empezar la ejecucion) y comprueban EN CADA FASE que el fichero de alcance es ese y que el
+#     fichero de fases y el de reservas CONSUMIDOS tienen el SHA autorizado; cualquier cambio durante la ejecucion -> NO-PASS.
+#   - RESULTADO FINAL UNICO (AJ-P1C-02): «cierre» es PROVISIONAL (99_veredicto.txt lo dice); «resultado-final» escribe FUERA
+#     de la carpeta sellada 99z_resultado_final.txt, el UNICO vinculante: run_id, veredicto provisional de la suite, parada
+#     del cluster, SHA-256 del manifest, su verificacion (recalculada aqui) y rc definitivo. PASS solo si el cierre es PASS
+#     (rc 0), la parada esta ACREDITADA y el manifest verifica; si no, NO-PASS. No modifica el manifest sellado.
+#   - La parada (AJ-P1C-01) la acredita la libreria (vr_parar_cluster) y se pasa con --parada / --rc-parada.
 #   Cualquier discrepancia: «VEREDICTO NO CONFORME» y rc 1. Uso incorrecto: rc 2. Sin base de datos.
 # Uso: veredicto_replay.py fase1 --log L --rc N --manifiesto M --head 0356 --commit SHA --run-id R --sello S1
 #      veredicto_replay.py fase2 --log L --rc N --manifiesto M --head 0356 --commit SHA --junit J.xml
@@ -65,10 +74,14 @@
 #      veredicto_replay.py cierre --g G --nombre N --run-id R --fases FASES.json --autorizado A.json
 #           [--convencion v4|v3|v2]
 #      veredicto_replay.py sellar-manifiesto --g G      veredicto_replay.py verificar-manifiesto --g G
+#      veredicto_replay.py resultado-final --g G --nombre N --run-id R --rc-cierre N --rc-parada N --parada P.txt
+#           --rc-sellado N --salida 99z_resultado_final.txt
+#      (disposicion y cierre v4: ademas --autorizado A.json --autorizado-sha SHA)
 # Version: 0.1.0 (F06 06-12 D2, mandato a2dc7e75…, decision 06a §1: plantilla corregida del script de suite)
 # Version: 0.2.0 (F06 06-12 U1, mandato 1aff709a…, decision 06e: D2 v2, cadena de custodia y admisor de reservas)
 # Version: 0.3.0 (F06 07-12, mandato ab324972…, decision 07e: D2 v3, AJ-P1-01..04, 06 y 07)
 # Version: 0.4.0 (F06 07-12, mandato e7b6bb90…, decision 07h: D2 v4, AJ-P1B-01..04, 06, 07 y 08)
+# Version: 0.4.1 (F06 07-12, mandato 0e54e4e7…, decision 07i: D2 v4.1, AJ-P1C-01..03)
 # ============================================================
 from __future__ import annotations
 
@@ -557,7 +570,8 @@ def _bases_creadas(ruta: pathlib.Path | None) -> dict[str, list[str]]:
 def disposicion(fase: str, rc: int, junit: pathlib.Path, run_id: str, reservas: pathlib.Path,
                 fases: pathlib.Path | None = None, sello_fase: pathlib.Path | None = None,
                 convencion: str = "v4", candidato: str | None = None, sello_replay: pathlib.Path | None = None,
-                inventario_json: pathlib.Path | None = None, bases_creadas: pathlib.Path | None = None) -> tuple[str, list[str]]:
+                inventario_json: pathlib.Path | None = None, bases_creadas: pathlib.Path | None = None,
+                autorizado: pathlib.Path | None = None, autorizado_sha: str | None = None) -> tuple[str, list[str]]:
     """(estado, detalle): estado PASS | RESERVA ADMITIDA <ids> | NO-PASS."""
     det: list[str] = []
     v4 = convencion == "v4"
@@ -584,6 +598,10 @@ def disposicion(fase: str, rc: int, junit: pathlib.Path, run_id: str, reservas: 
     if not v4:  # retrospectiva: lo que la evidencia anterior no trae se informa, no se exige
         sello_replay = sello_replay if sello_replay is not None and sello_replay.is_file() else None
         inventario_json = inventario_json if inventario_json is not None and inventario_json.is_file() else None
+    if v4:  # AJ-P1C-03: el alcance consumido en ESTA fase es el autorizado al empezar
+        r = alcance_consumido(autorizado, autorizado_sha, fases, reservas)
+        if r:
+            return "NO-PASS", r
     if v4 and (not candidato or not COMMIT_RE.match(candidato)):
         return "NO-PASS", [f"sin --candidato (SHA de 40) declarado por el mandato: {candidato}"]
     tot, incoherencias = coherencia_junit(junit)
@@ -814,6 +832,27 @@ def _reconciliar_inventario(fase: str, testcases: list, s: dict | None, convenci
     return []
 
 
+def alcance_consumido(autorizado: pathlib.Path | None, autorizado_sha: str | None, fases: pathlib.Path | None,
+                      reservas: pathlib.Path | None) -> list[str]:
+    """AJ-P1C-03: el alcance consumido AHORA es el autorizado al empezar (SHA del fichero de alcance, de fases y de reservas)."""
+    if autorizado is None or not autorizado.is_file():
+        return [f"sin fichero de alcance autorizado: {autorizado}"]
+    if not autorizado_sha or not SHA_RE.match(autorizado_sha):
+        return ["sin SHA del alcance autorizado tomado al empezar la ejecucion (--autorizado-sha)"]
+    if _sha(autorizado) != autorizado_sha:
+        return ["el fichero de alcance autorizado ha cambiado durante la ejecucion (SHA distinto del inicial)"]
+    try:
+        aut = json.loads(autorizado.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return [f"alcance autorizado ilegible: {exc}"]
+    r = []
+    for clave, f in (("fases", fases), ("reservas", reservas)):
+        esperado = (aut.get(clave) or {}).get("sha256")
+        if f is None or not f.is_file() or _sha(f) != esperado:
+            r.append(f"el fichero de {clave} consumido ({getattr(f, 'name', f)}) no es el autorizado (SHA distinto: cambiado durante la ejecucion o ajeno)")
+    return r
+
+
 def _leer_autorizado(ruta: pathlib.Path | None, g: pathlib.Path, fases: pathlib.Path, problemas: list[str]) -> None:
     """AJ-P1B-03: fichero de fases, de reservas, inventario y candidato AUTORIZADOS por el mandato (SHA-256)."""
     aut = _cargar(ruta, "el fichero de alcance autorizado (--autorizado)", problemas)
@@ -842,7 +881,7 @@ def _leer_autorizado(ruta: pathlib.Path | None, g: pathlib.Path, fases: pathlib.
 
 
 def cierre(g: pathlib.Path, nombre: str, run_id: str, fases: pathlib.Path, autorizado: pathlib.Path | None = None,
-           convencion: str = "v4") -> tuple[int, str, list[str]]:
+           convencion: str = "v4", autorizado_sha: str | None = None) -> tuple[int, str, list[str]]:
     """AJ-P1-03 y AJ-P1B-02/03: veredicto unico con completitud y rc reconciliado. (rc, linea final, tabla)."""
     pre = "" if convencion == "v4" else f"[RETROSPECTIVA {convencion}] "
     tabla: list[str] = [f"run_id {run_id}"] + ([f"convencion RETROSPECTIVA {convencion}"] if pre else [])
@@ -858,6 +897,8 @@ def cierre(g: pathlib.Path, nombre: str, run_id: str, fases: pathlib.Path, autor
     problemas: list[str] = []
     if convencion == "v4":
         _leer_autorizado(autorizado, g, fases, problemas)
+        if autorizado is not None and autorizado.is_file() and (not autorizado_sha or _sha(autorizado) != autorizado_sha):
+            problemas.append("el fichero de alcance autorizado no es el tomado al empezar la ejecucion (--autorizado-sha)")
     tsv = g / "fases_disposicion.tsv"
     filas = []
     if tsv.is_file():
@@ -940,6 +981,42 @@ def verificar_manifiesto(g: pathlib.Path) -> tuple[int, list[str]]:
                                                  f"distintos {len(distintos)} · faltan {len(faltan)} · nuevos {len(nuevos)}"]
 
 
+def resultado_final(g: pathlib.Path, nombre: str, run_id: str, rc_cierre: int, rc_parada: int, parada: pathlib.Path | None,
+                    rc_sellado: int, salida: pathlib.Path) -> tuple[int, str]:
+    """AJ-P1C-02: resultado FINAL unico y vinculante, FUERA de la carpeta sellada. No toca el manifest."""
+    if salida.resolve().is_relative_to(g.resolve()):
+        return 2, f"RESULTADO FINAL NO EMITIDO: la salida {salida} esta dentro de la carpeta sellada"
+    vered = g / "99_veredicto.txt"
+    provisional = vered.read_text(encoding="utf-8").splitlines()[-1] if vered.is_file() and vered.stat().st_size else ""
+    texto_parada = parada.read_text(encoding="utf-8").strip() if parada is not None and parada.is_file() else ""
+    rc_ver, lineas_ver = verificar_manifiesto(g)
+    man = g / MANIFIESTO
+    problemas = []
+    if not run_id or f"run_id {run_id}" not in provisional:
+        problemas.append("el veredicto provisional no es de esta ejecucion (run_id)")
+    if rc_cierre != 0 or not re.search(rf"SUITE {re.escape(nombre)} PASS( |$)", provisional):
+        problemas.append(f"cierre provisional no PASS (rc {rc_cierre})")
+    if rc_parada != 0 or not texto_parada.startswith("PARADA ACREDITADA"):
+        problemas.append(f"parada del cluster no acreditada (rc {rc_parada}: {texto_parada[:160] or 'sin registro'})")
+    if rc_sellado != 0:
+        problemas.append(f"sellado final no conforme (rc {rc_sellado})")
+    if rc_ver != 0:
+        problemas.append("verificacion del manifest NO CONFORME: " + "; ".join(lineas_ver[:3]))
+    estado = "NO-PASS" if problemas else ("PASS CON RESERVAS ADMITIDAS" if "PASS CON RESERVAS ADMITIDAS" in provisional else "PASS")
+    rc = 0 if not problemas else (5 if rc_cierre == 5 else 4)
+    doc = [f"RESULTADO FINAL VINCULANTE: SUITE {nombre} {estado} · rc definitivo {rc}",
+           f"run_id: {run_id}",
+           f"veredicto provisional de la suite (99_veredicto.txt, rc {rc_cierre}): {provisional}",
+           f"parada del cluster (rc {rc_parada}): {texto_parada or 'sin registro'}",
+           f"manifest {MANIFIESTO}: sha256 {_sha(man) if man.is_file() else 'AUSENTE'}",
+           f"verificacion del manifest: {'CONFORME' if rc_ver == 0 else 'NO CONFORME'} · {lineas_ver[-1] if lineas_ver else ''}",
+           f"sellado final (rc {rc_sellado})",
+           "motivos: " + ("; ".join(problemas) if problemas else "ninguno"),
+           f"utc: {datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}"]
+    salida.write_text("\n".join(doc) + "\n", encoding="utf-8", newline="\n")
+    return rc, doc[0]
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Comprobador del VEREDICTO de run_clean_room.py (fase 1 y fase 2)")
     sub = p.add_subparsers(dest="orden", required=True)
@@ -990,14 +1067,23 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--sello-replay", default=None)
     d.add_argument("--inventario", default=None)
     d.add_argument("--bases-creadas", default=None)
+    d.add_argument("--autorizado", default=None)
+    d.add_argument("--autorizado-sha", default=None)
     d.add_argument("--convencion", default="v4", choices=("v4", "v3", "v2", "v1"))
     c = sub.add_parser("cierre")
     for arg in ("--g", "--nombre", "--run-id", "--fases"):
         c.add_argument(arg, required=True)
     c.add_argument("--autorizado", default=None)
+    c.add_argument("--autorizado-sha", default=None)
     c.add_argument("--convencion", default="v4", choices=("v4", "v3", "v2"))
     for orden in ("sellar-manifiesto", "verificar-manifiesto"):
         sub.add_parser(orden).add_argument("--g", required=True)
+    rf = sub.add_parser("resultado-final")
+    for arg in ("--g", "--nombre", "--run-id", "--salida"):
+        rf.add_argument(arg, required=True)
+    for arg in ("--rc-cierre", "--rc-parada", "--rc-sellado"):
+        rf.add_argument(arg, required=True, type=int)
+    rf.add_argument("--parada", default=None)
     a = p.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")  # python -I ignora PYTHONIOENCODING; la salida va a ficheros
     ruta = lambda x: pathlib.Path(x) if x else None  # noqa: E731
@@ -1022,15 +1108,22 @@ def main(argv: list[str] | None = None) -> int:
     if a.orden == "disposicion":
         estado, det = disposicion(a.fase, a.rc, pathlib.Path(a.junit), a.run_id, pathlib.Path(a.reservas),
                                   ruta(a.fases), ruta(a.sello_fase), a.convencion, a.candidato, ruta(a.sello_replay),
-                                  ruta(a.inventario), ruta(a.bases_creadas))
+                                  ruta(a.inventario), ruta(a.bases_creadas), ruta(a.autorizado), a.autorizado_sha)
         print(f"FASE {a.fase}: {estado}")
         for x in det:
             print(f"  - {x}")
         return 0 if estado == "PASS" else (3 if estado.startswith("RESERVA") else 1)
     if a.orden == "cierre":
         g = pathlib.Path(a.g)
-        rc, linea, tabla = cierre(g, a.nombre, a.run_id, pathlib.Path(a.fases), ruta(a.autorizado), a.convencion)
-        (g / "99_veredicto.txt").write_text("\n".join(tabla + [linea]) + "\n", encoding="utf-8")
+        rc, linea, tabla = cierre(g, a.nombre, a.run_id, pathlib.Path(a.fases), ruta(a.autorizado), a.convencion, a.autorizado_sha)
+        aviso = ["PROVISIONAL: veredicto de las fases ANTES de la parada y del sellado; el UNICO vinculante es "
+                 "99z_resultado_final.txt, fuera de la carpeta sellada (AJ-P1C-02)"] if a.convencion == "v4" else []
+        (g / "99_veredicto.txt").write_text("\n".join(aviso + tabla + [linea]) + "\n", encoding="utf-8")
+        print(("[PROVISIONAL] " if aviso else "") + linea)
+        return rc
+    if a.orden == "resultado-final":
+        rc, linea = resultado_final(pathlib.Path(a.g), a.nombre, a.run_id, a.rc_cierre, a.rc_parada, ruta(a.parada), a.rc_sellado,
+                                    pathlib.Path(a.salida))
         print(linea)
         return rc
     if a.orden == "fase2" and not a.junit:

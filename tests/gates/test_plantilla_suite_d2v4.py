@@ -20,6 +20,9 @@
 # Version: 0.1.0 (F06 07-12, mandato e7b6bb90…, decision 07h: D2 v4)
 # Version: 0.1.1 (F06 07-12, mandato e7b6bb90…, T5): la URL sintetica con contrasena falsa del test del plugin se construye por
 #   partes para que el barrido de secretos 06c no retenga el fichero al subirlo a Drive (mismo valor y mismos asertos).
+# Version: 0.2.0 (F06 07-12, mandato 0e54e4e7…, decision 07i: D2 v4.1): contra la 0.4.1 el escenario pasa tambien el alcance
+#   autorizado de la fase (--autorizado con el SHA de sus fases y reservas, --autorizado-sha) y la libreria VR_AUTORIZADO_SHA
+#   (AJ-P1C-03); el control del historico en prospectiva autoriza el fichero historico que consume. Mismos asertos.
 # ============================================================
 from __future__ import annotations
 
@@ -38,6 +41,7 @@ RAIZ = pathlib.Path(os.environ.get("GAPTO_D2_RAIZ") or RAIZ_REPO)
 VR = RAIZ / "scripts" / "gates" / "veredicto_replay.py"
 LIB = RAIZ / "scripts" / "gates" / "plantilla_suite_lib.sh"
 ES_V4 = "Version: 0.4.0" in VR.read_text(encoding="utf-8")
+ES_V41 = "Version: 0.4.1" in VR.read_text(encoding="utf-8")
 BASH = shutil.which("bash")
 RUN = "a" * 32
 CAND = "39d51823730f7d575781536490cb2bfbd78fe3cd"
@@ -143,6 +147,11 @@ class Escenario:
                    "--entorno", d / f"{fase}.entorno.json", "--inventario", d / "00_inventario.json").returncode == 0
         args += ["--candidato", self.candidato, "--sello-replay", d / "sello_fase1.json", "--inventario", d / "00_inventario.json",
                  "--bases-creadas", d / "bases_creadas.tsv"]
+        if ES_V41:
+            h = lambda f: __import__("hashlib").sha256(f.read_bytes()).hexdigest()  # noqa: E731
+            (d / "autorizado.json").write_text(json.dumps({"fases": {"sha256": h(d / "fases.json")}, "reservas": {"sha256": h(d / "reservas.json")},
+                                                           "candidato": CAND}), encoding="utf-8")
+            args += ["--autorizado", d / "autorizado.json", "--autorizado-sha", h(d / "autorizado.json")]
         return [str(a) for a in args]
 
     def disponer(self, vr: pathlib.Path = VR, extra: list[str] | None = None) -> tuple[int, str]:
@@ -292,6 +301,7 @@ def _cierre_dir(d: pathlib.Path, filas: list[tuple[str, str, int]]) -> None:
 def _bash(d: pathlib.Path, orden: str, lib: pathlib.Path = LIB, vr: pathlib.Path = VR) -> subprocess.CompletedProcess:
     guion = (f'G="$(cygpath -u "{d.as_posix()}")"; VR="{vr.as_posix()}"; FASES="{(d / "fases.json").as_posix()}"; '
              f'RESERVAS="{(d / "reservas.json").as_posix()}"; AUTORIZADO="{(d / "autorizado.json").as_posix()}"; HEAD_ESP={CAND}; '
+             f'VR_AUTORIZADO_SHA="$(sha256sum "$(cygpath -u "{(d / "autorizado.json").as_posix()}")" | cut -c1-64)"; '
              f'RUN_ID={RUN}; R="$G/resumen.txt"; anota(){{ echo "$*" >> "$R"; }}; source "$(cygpath -u "{lib.as_posix()}")"; {orden}')
     return subprocess.run([BASH, "-c", guion], capture_output=True, text=True, encoding="utf-8", errors="replace")
 
@@ -446,8 +456,7 @@ def test_control_rev_d2v3_02_historico_en_convencion_retrospectiva(tmp_path, fas
 @v4
 @pytest.mark.parametrize("fase", ["08b_test208", "08c_test214"])
 def test_control_historico_en_prospectiva_es_no_pass(tmp_path, fase):
-    e = Escenario(tmp_path, fase); args = e.preparar()
-    shutil.copy(HISTORICO, tmp_path / "reservas.json")
+    e = Escenario(tmp_path, fase); e.reservas = json.loads(HISTORICO.read_text(encoding="utf-8")); args = e.preparar()
     p = _py(VR, "disposicion", *args)
     assert p.returncode == 1 and "no se extiende" in p.stdout, p.stdout
 

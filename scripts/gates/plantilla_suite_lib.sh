@@ -46,6 +46,13 @@
 #     salida del lanzador no esta dentro de $G y verifica el manifest; cualquier discrepancia -> NO-PASS (AJ-P1B-06).
 #   - VR_CONVENCION (por defecto v4) solo para reprocesado RETROSPECTIVO; el cierre lo marca «[RETROSPECTIVA …]».
 #   Variables nuevas que debe fijar el script: AUTORIZADO (alcance autorizado JSON) y, en G, el inventario.
+# Version: 0.4.1 (F06 07-12, mandato 0e54e4e7…, decision 07i: D2 v4.1, dictamen P1c):
+#   - vr_parar_cluster (AJ-P1C-01): rc de «pg_ctl stop» comprobado y parada ACREDITADA («pg_ctl status» = 3 y el puerto $P sin
+#     escucha); resultado FUERA de $G ($G.parada.txt); rc 0 solo si acreditada.
+#   - vr_resultado_final (AJ-P1C-02): 99z_resultado_final.txt FUERA de $G, unico resultado vinculante (run_id, veredicto
+#     provisional, parada, SHA y verificacion del manifest, rc definitivo); 99_veredicto.txt pasa a ser PROVISIONAL.
+#   - vr_disposicion y vr_cierre pasan --autorizado y --autorizado-sha ($VR_AUTORIZADO_SHA, tomado al empezar): el
+#     comprobador verifica EN CADA FASE que el alcance, las fases y las reservas consumidos son los autorizados (AJ-P1C-03).
 # ============================================================
 
 # _vr_w RUTA -> ruta en forma Windows (C:/...) para python.exe, venga en forma /c/... o C:\...
@@ -181,6 +188,7 @@ vr_disposicion() {
     --reservas "$(_vr_w "$RESERVAS")" --fases "$(_vr_w "${FASES:-/sin_fichero_de_fases}")" \
     --sello-fase "$(_vr_w "$G/$1.sello.json")" --candidato "${HEAD_ESP:-}" --sello-replay "$(_vr_w "$G/sello_fase1.json")" \
     --inventario "$(_vr_w "$G/00_inventario.json")" --bases-creadas "$(_vr_w "$G/bases_creadas.tsv")" \
+    --autorizado "$(_vr_w "${AUTORIZADO:-/sin_alcance_autorizado}")" --autorizado-sha "${VR_AUTORIZADO_SHA:-}" \
     --convencion "${VR_CONVENCION:-v4}" > "$G/$1.disposicion.txt" 2>&1; r=$?
   l="$(head -1 "$G/$1.disposicion.txt" | tr -d '\r')"
   case $r in
@@ -202,7 +210,7 @@ vr_cierre() {
   local v r
   v="$(python -I "$(_vr_w "$VR")" cierre --g "$(_vr_w "$G")" --nombre "$1" --run-id "${RUN_ID:-}" \
        --fases "$(_vr_w "${FASES:-/sin_fichero_de_fases}")" --autorizado "$(_vr_w "${AUTORIZADO:-/sin_alcance_autorizado}")" \
-       --convencion "${VR_CONVENCION:-v4}")"; r=$?
+       --autorizado-sha "${VR_AUTORIZADO_SHA:-}" --convencion "${VR_CONVENCION:-v4}")"; r=$?
   [ -n "$v" ] || v="SUITE $1 NO-PASS: el cierre no produjo veredicto (rc $r)"
   [ $r -eq 0 ] || [ $r -eq 4 ] || [ $r -eq 5 ] || r=4
   anota "$v"; return $r
@@ -225,4 +233,25 @@ vr_sellado_final() {
   python -I "$(_vr_w "$VR")" verificar-manifiesto --g "$(_vr_w "$G")" >> "$out" 2>&1 || r=1
   cat "$out"
   return $r
+}
+
+# vr_parar_cluster -> AJ-P1C-01: para el cluster ($PG/pg_ctl, $D, $P) comprobando el rc de «pg_ctl stop» y ACREDITA la parada:
+#   «pg_ctl status» = 3 (no hay servidor) y ningun LISTENING en el puerto $P. Resultado FUERA de $G ($G.parada.txt).
+#   rc 0 solo si la parada queda acreditada; en otro caso no puede haber resultado final PASS.
+vr_parar_cluster() {
+  local rs rst esc out="$G.parada.txt"
+  "$PG/pg_ctl" stop -D "$D" -m fast -w > /dev/null 2>&1; rs=$?
+  "$PG/pg_ctl" status -D "$D" > /dev/null 2>&1; rst=$?
+  esc="$(netstat -ano 2>/dev/null | grep LISTENING | grep -c ":$P ")"
+  if [ "$rs" -eq 0 ] && [ "$rst" -eq 3 ] && [ "$esc" = "0" ]; then
+    echo "PARADA ACREDITADA: pg_ctl stop rc 0; pg_ctl status rc 3 (sin servidor); puerto $P sin escucha" > "$out"; return 0
+  fi
+  echo "PARADA NO ACREDITADA: pg_ctl stop rc $rs; pg_ctl status rc $rst (3 = parado); escuchas en el puerto $P: $esc" > "$out"; return 1
+}
+
+# vr_resultado_final NOMBRE RC_CIERRE RC_PARADA RC_SELLADO -> AJ-P1C-02: escribe $(dirname $G)/99z_resultado_final.txt, FUERA
+#   de la carpeta sellada y UNICO resultado vinculante; recalcula la verificacion del manifest; devuelve el rc definitivo.
+vr_resultado_final() {
+  python -I "$(_vr_w "$VR")" resultado-final --g "$(_vr_w "$G")" --nombre "$1" --run-id "${RUN_ID:-}" --rc-cierre "$2" \
+    --rc-parada "$3" --parada "$(_vr_w "$G.parada.txt")" --rc-sellado "$4" --salida "$(_vr_w "$(dirname "$G")/99z_resultado_final.txt")"
 }

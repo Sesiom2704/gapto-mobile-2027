@@ -44,6 +44,16 @@
 #   - Al final, con el cluster parado y tras la ultima anotacion, vr_sellado_final sella y verifica
 #     99_manifest_sha256.txt; la salida del lanzador NO puede estar dentro de $G; cualquier discrepancia -> rc 4
 #     NO-PASS, anotado FUERA de $G (suite.sellado.txt) (AJ-P1B-06).
+# Version: 0.4.1 (F06 07-12, mandato 0e54e4e7…, decision 07i: D2 v4.1, dictamen P1c):
+#   - Tras copiarlos a $G, FASES, RESERVAS y AUTORIZADO apuntan a las COPIAS selladas (solo lectura) y VR_AUTORIZADO_SHA fija
+#     el SHA del alcance al empezar; el comprobador lo verifica en cada fase (AJ-P1C-03).
+#   - Parada del cluster con vr_parar_cluster (rc comprobado y parada acreditada) ANTES del sellado (AJ-P1C-01), y resultado
+#     final unico 99z_resultado_final.txt FUERA de $G (AJ-P1C-02); 99_veredicto.txt es PROVISIONAL. Tambien en el STOP de la
+#     fase 1. Sin 99z_resultado_final.txt (STOP de preparacion, rc 3/4) no hay PASS.
+#   - AJ-P1C-04 (se acredita en el PRIMER GATE INTEGRAL, no aqui): (a) equivalencia relevante entre el entorno de la coleccion
+#     (PASO=inventario: sin PYTEST_ADDOPTS de la fase ni PYTHONPATH del plugin) y el de la ejecucion: los nodos del inventario
+#     deben ser los ejecutados, y el junit_suite_name y el plugin no alteran la coleccion; (b) que cada fase real escribe su
+#     <fase>.entorno.json con el run_id y la fase, y que las variables vinculantes observadas son las de su linea.
 # ============================================================
 set -u
 [ $# -eq 1 ] && [ -f "$1" ] || { echo "uso: $0 CONFIG"; exit 2; }
@@ -66,6 +76,9 @@ G="$E/suite"; PG="/c/Program Files/PostgreSQL/17/bin"; D="$(cygpath -w "$DU")"; 
 source "$AQUI/plantilla_suite_lib.sh"
 vr_inicio "$G" || exit 3
 cp "$1" "$G/00_config.sh"; cp "$RESERVAS" "$G/00_reservas.json"; cp "$FASES" "$G/00_fases.json"; cp "$AUTORIZADO" "$G/00_autorizado.json"
+# AJ-P1C-03: desde aqui solo se consumen las COPIAS (solo lectura); su SHA se fija ahora y se comprueba en cada fase
+FASES="$G/00_fases.json"; RESERVAS="$G/00_reservas.json"; AUTORIZADO="$G/00_autorizado.json"; chmod a-w "$FASES" "$RESERVAS" "$AUTORIZADO"
+VR_AUTORIZADO_SHA="$(sha256sum "$AUTORIZADO" | cut -c1-64)"; export VR_AUTORIZADO_SHA
 R="$G/resumen.txt"; anota(){ echo "$(date -u +%FT%TZ) $*" >> "$R"; }
 anota "run_id $RUN_ID · herramientas $VR_HERR"
 anota "plantilla $(sha256sum "$AQUI/plantilla_suite_m2.sh" | cut -c1-16) lib $(sha256sum "$AQUI/plantilla_suite_lib.sh" | cut -c1-16) vr $(sha256sum "$VR" | cut -c1-16)"
@@ -103,7 +116,7 @@ psq "select name||'='||setting||'|'||source from pg_settings where name in ('Tim
 # 02 replay, FASE 1 del runner (manifest PENDIENTE_SUITE exigido)
 psq "CREATE DATABASE gapto2027_gate_plantilla" > /dev/null && vr_base_creada gapto2027_gate_plantilla || { anota "STOP: base del replay no creada"; exit 3; }
 if vr_fase1 "$(url gapto2027_gate_plantilla)"; then anota "02 replay fase 1: $(head -1 "$G/02_veredicto_fase1.txt")"
-else anota "STOP: 02 replay fase 1 NO CONFORME (rc runner $(cat "$G/02_replay.rc")): $(paste -sd' ' "$G/02_veredicto_fase1.txt")"; vr_cierre "$NOMBRE"; "$PG/pg_ctl" stop -D "$D" -m fast -w > /dev/null 2>&1; exit 5; fi
+else anota "STOP: 02 replay fase 1 NO CONFORME (rc runner $(cat "$G/02_replay.rc")): $(paste -sd' ' "$G/02_veredicto_fase1.txt")"; vr_cierre "$NOMBRE"; rcs=$?; vr_parar_cluster; rp=$?; anota "parada: $(cat "$G.parada.txt")"; vr_sellado_final > /dev/null; rsel=$?; vr_resultado_final "$NOMBRE" "$rcs" "$rp" "$rsel"; exit $?; fi
 psq "CREATE DATABASE gapto2027_gate_fuente TEMPLATE gapto2027_gate_plantilla" > /dev/null || { anota "STOP: copia fuente no creada"; exit 3; }
 ENV_U=(-u PGPASSWORD -u PGPASSFILE -u GAPTO_NEON_TEST_URL -u GAPTO_DB_RUNTIME_ROLE -u GAPTO_F06HIP_BARRERA_LLEGADA_S -u GAPTO_F06HIP_RETENCION_S -u GAPTO_F06HIP_CONTENCION_S -u GAPTO_F06HIP_FIN_S -u GAPTO_F06HIP_LIMPIEZA_S -u B3_LIBRE_REGISTRO -u AJ05_PLAZO_C02 -u GAPTO_M2_CONCURRENCIA -u GAPTO_M5_CONCURRENCIA -u GAPTO_F04R3_CONCURRENCIA -u GAPTO_T204_EVIDENCIA)
 # fase(): PASO=inventario -> solo la coleccion (misma orden y entorno, sin crear bases); PASO=ejecucion -> la fase
@@ -135,7 +148,7 @@ fase 12_m2_serial m2g_serial env GAPTO_TEST_DATABASE_URL="$(url m2g_serial)" GAP
 }
 # AJ-P1B-03: inventario de nodos de TODAS las fases pytest, sellado ANTES de ejecutar ninguna
 PASO=inventario; fases_pytest
-vr_inventario_cerrar > "$G/00_inventario.txt" 2>&1 || { anota "STOP: $(cat "$G/00_inventario.txt")"; "$PG/pg_ctl" stop -D "$D" -m fast -w > /dev/null 2>&1; exit 3; }
+vr_inventario_cerrar > "$G/00_inventario.txt" 2>&1 || { anota "STOP: $(cat "$G/00_inventario.txt")"; vr_parar_cluster; exit 3; }
 anota "$(cat "$G/00_inventario.txt")"
 PASO=ejecucion; fases_pytest
 # 13 mutantes de M2-R1 (despues de la fase api; un solo operador)
@@ -151,8 +164,10 @@ anota "13b_mutantes_a1 rc=$rc ($t0-$(date -u +%T) UTC) MUERTO=$nm NO_REPRESENTAB
 if [ $rc -eq 0 ] && [ "$nm" = "8" ] && [ "$nr" = "1" ]; then vr_registra 13b_mutantes_a1 PASS; else anota "NO-PASS: 13b_mutantes_a1"; vr_registra 13b_mutantes_a1 NO-PASS; fi
 ( cd "$WT"; git rev-parse HEAD; git status --porcelain ) > "$G/99_identidad_final.txt"; identidad final
 vr_cierre "$NOMBRE"; rcs=$?
-"$PG/pg_ctl" stop -D "$D" -m fast -w > /dev/null 2>&1
-anota "FIN cluster parado (rc de la suite $rcs); a continuacion, sellado final (fuera de $G: $G.sellado.txt)"
+# AJ-P1C-01: parada comprobada y acreditada ANTES del sellado
+vr_parar_cluster; rp=$?
+anota "FIN cierre PROVISIONAL rc $rcs; parada: $(cat "$G.parada.txt"); a continuacion, sellado final y resultado final (fuera de $G)"
 # AJ-P1B-06: nada escribe ya en $G; sellado y verificacion final del manifest
-if ! vr_sellado_final; then echo "SUITE $NOMBRE NO-PASS: sellado final no conforme (ver $G.sellado.txt)" | tee -a "$G.sellado.txt"; rcs=4; fi
-exit $rcs
+vr_sellado_final; rsel=$?
+# AJ-P1C-02: resultado final UNICO y vinculante, fuera de la carpeta sellada
+vr_resultado_final "$NOMBRE" "$rcs" "$rp" "$rsel"; exit $?
