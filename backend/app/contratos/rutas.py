@@ -29,6 +29,9 @@
 #   V-ter reutiliza GET /v1/terceros/candidatos y POST /v1/terceros/{id}/reactivar de F05, sin cambios.
 #   Las rutas de DIRECCIONES de terceros (C-TER-02) NO existen en este bloque.
 #   (Rutas del arbol de clasificaciones: el contrato v1.1 no fija su ruta; esta es una propuesta a confirmar.)
+# Version: 0.2.0 (F06-04a M3, mandato 0e9c3045…, contrato v0.4 §2 L2 y §9.4): parametro `l2` (False por defecto; el
+#   adaptador lo pasa con el flag de rentas): L-CON-02 anade `duracion` y `fin_actual` (lecturas.duracion_contrato).
+#   Sin el flag la respuesta no cambia ni un byte. app.contratos sigue sin importar app.alquileres (test_299).
 # Version: 0.1.1 (F06 T3-F06 Bloque 3, pasos 3-4 con base): L-TER-01 devuelve la ficha sin doble envoltorio
 #   («tercero» dentro de «tercero»), con la forma FichaTercero del cliente.
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, pasos 3 y 4)
@@ -98,7 +101,7 @@ def _datos_sucesor(n: dto.NuevoContratoSucesor) -> servicio.DatosContrato:
 
 
 def registrar(app: FastAPI, *, unidad, owner: Callable[[], uuid.UUID], contexto: Callable[[], ContextoOperacion],
-              autorizar, reloj) -> None:
+              autorizar, reloj, l2: bool = False) -> None:
     dep = [Depends(autorizar)]
 
     def _comando(nombre: str, intencion_id: uuid.UUID, clave: str, operacion) -> Any:
@@ -281,8 +284,14 @@ def registrar(app: FastAPI, *, unidad, owner: Callable[[], uuid.UUID], contexto:
 
     @app.get("/v1/contratos/{contrato_id}", dependencies=dep)
     def detalle_contrato(contrato_id: uuid.UUID):
-        vista = unidad.ejecutar(contexto(), lambda s: lecturas.detalle_contrato(s, contrato_id, hoy_owner(s, reloj)),
-                                nombre="F06-02/03 L-CON-02")
+        def op(s):
+            hoy = hoy_owner(s, reloj)
+            v = lecturas.detalle_contrato(s, contrato_id, hoy)
+            if v is not None and l2:                            # F06-04a M3 L2 (solo con el flag de rentas)
+                v = {**v, **lecturas.duracion_contrato(v, hoy)}
+            return v
+
+        vista = unidad.ejecutar(contexto(), op, nombre="F06-02/03 L-CON-02")
         return _no_encontrado() if vista is None else _texto({"contrato": vista})
 
     @app.get("/v1/propiedades/{propiedad_id}/contratos", dependencies=dep)

@@ -14,6 +14,14 @@
 #     POST /v1/alquileres/prorroga            W5 prorrogar el contrato con renta (contrato F06-04 E2 §5 W5; enmienda RN-02)
 #     POST /v1/alquileres/terminacion         W6 terminar el contrato con renta (contrato F06-04 E2 §5 W6; A2-05)
 #   La URL de W1 cuelga de /v1/contratos, pero su handler y su servicio viven fuera de app.contratos (test_299).
+# Version: 0.6.0 (F06-04a M3, mandato 0e9c3045…, contrato v0.4 §2, §4 y §9.7): lecturas de rentas (sin escritura), solo
+#   registradas con el flag de exposicion (rentas_04a; en uvicorn, GAPTO_RENTAS_04A=1 en el laboratorio):
+#     GET /v1/alquileres/estado                         sonda del cliente: {"rentas": true}
+#     GET /v1/contratos/{id}/renta                      L-REN-01
+#     GET /v1/previsiones/{id}/cobro-renta/admision     L-REN-03 (nucleo comun de W2/W3)
+#     GET /v1/alquileres/tareas                         L1
+#     GET /v1/cuentas/{id}/reparto?fecha=               L-CTA
+#   y la ampliacion aditiva L-ACT (`actores`) de la respuesta de W2/W3. W1-W6 no cambian de semantica.
 # Version: 0.5.0 (F06-04a M2 W5, enmienda RN-02 b43fa0c7…): POST /v1/alquileres/prorroga (W5).
 #   0.4.0 (F06-04a M2 B8, mandato 56f7f138…): POST /v1/alquileres/terminacion (W6).
 #   0.3.0 (F06-04a M2 B4, mandato 56f7f138…): POST /v1/alquileres/perdon (W4).
@@ -29,7 +37,7 @@ import decimal
 import uuid
 from typing import Any, Callable
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -38,7 +46,9 @@ from app.alquileres import cobro as w2
 from app.alquileres import perdon as w4
 from app.alquileres import prorroga as w5
 from app.alquileres import terminacion as w6
+from app.alquileres import actores as act
 from app.alquileres import errores as e
+from app.alquileres import lecturas as lect
 from app.api import errores_http as eh
 from app.core.contexto import ContextoOperacion
 
@@ -121,6 +131,35 @@ def rechazo(codigo: str, detalle: dict[str, Any] | None = None) -> JSONResponse:
 def registrar(app: FastAPI, *, unidad, owner: Callable[[], uuid.UUID], autorizar, reloj) -> None:
     dep = [Depends(autorizar)]
 
+    def _lectura(nombre: str, operacion, *, codigo_404: str = e.AGREGADO_NO_ENCONTRADO):
+        ctx = ContextoOperacion.de_usuario(owner(), request_id=uuid.uuid4())
+        salida = unidad.ejecutar(ctx, operacion, nombre=f"F06-04a M3 {nombre}")
+        if salida is None:                              # ajeno = inexistente: mismo HTTP, codigo, mensaje y detalle
+            return JSONResponse({"codigo": codigo_404, "mensaje": "No encontrado.", "reintentable": False},
+                                status_code=404)
+        return _texto(salida)
+
+    # ---------------------------------------------------------------- M3: lecturas (sin escritura)
+    @app.get("/v1/alquileres/estado", dependencies=dep)
+    def estado_rentas():
+        return {"rentas": True}
+
+    @app.get("/v1/contratos/{contrato_id}/renta", dependencies=dep)
+    def renta_de_contrato(contrato_id: uuid.UUID):
+        return _lectura("L-REN-01", lambda s: lect.renta_de_contrato(s, contrato_id, reloj))
+
+    @app.get("/v1/previsiones/{prevision_id}/cobro-renta/admision", dependencies=dep)
+    def admision_cobro(prevision_id: uuid.UUID):
+        return _lectura("L-REN-03", lambda s: lect.admision_cobro(s, prevision_id, reloj))
+
+    @app.get("/v1/alquileres/tareas", dependencies=dep)
+    def tareas_alquiler():
+        return _lectura("L1", lambda s: lect.tareas(s, reloj))
+
+    @app.get("/v1/cuentas/{cuenta_id}/reparto", dependencies=dep)
+    def reparto_cuenta(cuenta_id: uuid.UUID, fecha: dt.date = Query(...)):
+        return _lectura("L-CTA", lambda s: lect.reparto_cuenta(s, cuenta_id, fecha), codigo_404=e.CUENTA_DESCONOCIDA)
+
     @app.post("/v1/contratos/{contrato_id}/renta", dependencies=dep)
     def alta_renta(contrato_id: uuid.UUID, c: AltaRentaDto):
         ctx = ContextoOperacion.de_usuario(owner(), request_id=c.intencion_id)
@@ -145,15 +184,21 @@ def registrar(app: FastAPI, *, unidad, owner: Callable[[], uuid.UUID], autorizar
                               prevision_row_version=c.prevision_row_version, cuenta_id=c.cuenta_id,
                               fecha_cobro=c.fecha_cobro, importe=c.importe,
                               obligaciones=tuple(w2.ObligacionDeclarada(o.actor_id, o.importe) for o in c.obligaciones))
-        salida = unidad.ejecutar(ctx, lambda s: w2.cobrar_renta(s, ctx, intencion_id=c.intencion_id, datos=datos,
-                                                                reloj=reloj),
-                                 nombre="F06-04a W2/W3 cobrar_renta")
+        def operacion(s):
+            r = w2.cobrar_renta(s, ctx, intencion_id=c.intencion_id, datos=datos, reloj=reloj)
+            if isinstance(r, w2.Rechazo):
+                return r, []
+            # L-ACT (M3): actores del cobro visible, lectura en la MISMA transaccion (no cambia la escritura)
+            return r, act.actores_vista(s, [a for a, _ in r.atribuciones] + [a for a, _ in r.obligaciones])
+
+        salida, actores = unidad.ejecutar(ctx, operacion, nombre="F06-04a W2/W3 cobrar_renta")
         if isinstance(salida, w2.Rechazo):
             return rechazo(salida.codigo, salida.detalle)
         return _texto({"hecho_id": salida.hecho_id, "prevision_id": salida.prevision_id, "modo": salida.modo,
                        "idempotente": salida.idempotente,
                        "atribuciones": [{"actor_id": a, "importe": v} for a, v in salida.atribuciones],
-                       "obligaciones": [{"actor_id": a, "importe": v} for a, v in salida.obligaciones]})
+                       "obligaciones": [{"actor_id": a, "importe": v} for a, v in salida.obligaciones],
+                       "actores": actores})
 
     @app.post("/v1/alquileres/perdon", dependencies=dep)
     def perdon_renta(c: PerdonRentaDto):

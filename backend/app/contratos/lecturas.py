@@ -12,11 +12,15 @@
 #     V-bis     selector de terceros del ASISTENTE (naturaleza + uso derivado, UNA consulta, sin N+1);
 #               lectura NUEVA: no cambia TerceroLista ni el writer de F05.
 #   La situacion y la ocupacion se DERIVAN al leer: ninguna columna (INV-ALQ-12).
+# Version: 0.2.0 (F06-04a M3, mandato 0e9c3045…, contrato v0.4 §2 L2 y §9.4): `duracion_contrato` (pura, sin consulta):
+#   «Lleva» desde fecha_inicio hasta hoy (vigente) o «Duró» hasta el fin real; null si el inicio falta o es futuro;
+#   fin_actual = fin real o, si no hay, el previsto. Solo la usa L-CON-02 con el flag de rentas.
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, paso 4)
 # ============================================================
 
 from __future__ import annotations
 
+import calendar
 import datetime as dt
 import uuid
 from typing import Any
@@ -133,6 +137,36 @@ def tratamiento_vista(t: dict[str, Any]) -> dict[str, Any]:
             "actor_repercusion_id": t["actor_repercusion_id"], "porcentaje": t["porcentaje_repercutible"],
             "texto": TEXTO_POR_FACTURA if modo == "POR_FACTURA" else None,
             "vigente_desde": t["vigente_desde"], "vigente_hasta": t["vigente_hasta"]}
+
+
+def _anadir_meses(fecha: dt.date, meses: int) -> dt.date:
+    a, m = divmod(fecha.month - 1 + meses, 12)
+    anio, mes = fecha.year + a, m + 1
+    return dt.date(anio, mes, min(fecha.day, calendar.monthrange(anio, mes)[1]))
+
+
+def diferencia(desde: dt.date, hasta: dt.date) -> tuple[int, int, int]:
+    """(anios, meses, dias) de calendario de `desde` a `hasta` (>= desde), con desbordamiento al ultimo dia del mes."""
+    meses = (hasta.year - desde.year) * 12 + hasta.month - desde.month
+    if _anadir_meses(desde, meses) > hasta:
+        meses -= 1
+    dias = (hasta - _anadir_meses(desde, meses)).days
+    return meses // 12, meses % 12, dias
+
+
+def duracion_contrato(c: dict[str, Any], hoy: dt.date) -> dict[str, Any]:
+    """F06-04a M3 L2 (§9.4): {"duracion": {...} | None, "fin_actual": fecha | None}. Nunca cuenta tiempo posterior al fin."""
+    inicio, fin_real = c.get("fecha_inicio"), c.get("fecha_fin_real")
+    fin_actual = fin_real if fin_real is not None else c.get("fecha_fin_prevista")
+    if inicio is None or inicio > hoy:
+        return {"duracion": None, "fin_actual": fin_actual}
+    if fin_real is not None and fin_real <= hoy:
+        modo, hasta = "DURO", max(fin_real, inicio)
+    else:
+        modo, hasta = "LLEVA", hoy
+    anios, meses, dias = diferencia(inicio, hasta)
+    return {"duracion": {"modo": modo, "desde": inicio, "hasta": hasta, "anios": anios, "meses": meses, "dias": dias},
+            "fin_actual": fin_actual}
 
 
 def detalle_contrato(sesion: SesionMotor, contrato_id: uuid.UUID, hoy: dt.date) -> dict[str, Any] | None:
