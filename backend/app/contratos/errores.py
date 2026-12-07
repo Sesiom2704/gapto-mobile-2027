@@ -16,6 +16,8 @@
 #   (P0001) y se traduce por la firma de gapto.fn_check_jerarquia_aciclica(),
 #   como en categorias/servicio.py.
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, paso 3)
+# Version: 0.2.0 (F06-04a M2 B1; contrato F06-04 E2 §5 GC (c-3), O-REN-33): FIN_PREVISTO_CON_RENTA (409, nombre
+#   propuesto en el contrato): con renta, `fecha_fin_prevista` solo cambia por la prorroga (W5) o la terminacion (W6).
 # ============================================================
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ ENTRADA_INVALIDA = "ENTRADA_INVALIDA"
 TERCERO_NO_DISPONIBLE = "TERCERO_NO_DISPONIBLE"
 PARTICIPANTE_DUPLICADO = "PARTICIPANTE_DUPLICADO"
 FECHA_ANTERIOR_INICIO = "FECHA_ANTERIOR_INICIO"
+FIN_PREVISTO_CON_RENTA = "FIN_PREVISTO_CON_RENTA"  # F06-04a GC (c-3)
 MOTIVO_AUSENTE = "MOTIVO_AUSENTE"
 CAMPO_INMUTABLE = "CAMPO_INMUTABLE"
 NO_PERMITIDA_EN_ESTADO = "OPERACION_NO_PERMITIDA_EN_ESTADO"
@@ -90,6 +93,8 @@ RECHAZOS: dict[str, tuple[int, str]] = {
     TERCERO_NO_DISPONIBLE: (409, "Esa persona o empresa ya no está disponible. Elige otra: no se ha guardado nada."),
     PARTICIPANTE_DUPLICADO: (422, "La misma persona aparece dos veces en el mismo papel del contrato."),
     FECHA_ANTERIOR_INICIO: (422, "La fecha no puede ser anterior al inicio."),
+    FIN_PREVISTO_CON_RENTA: (409, "Este contrato tiene renta: el último día solo cambia al prorrogarlo o al terminarlo. "
+                                  "No se ha guardado nada."),
     MOTIVO_AUSENTE: (422, "Indica el motivo del cambio."),
     CAMPO_INMUTABLE: (422, "Ese dato no se puede cambiar una vez creado el contrato."),
     NO_PERMITIDA_EN_ESTADO: (409, "No se puede hacer en el estado actual."),

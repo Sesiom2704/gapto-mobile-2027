@@ -221,6 +221,16 @@
 #   ambos 503 y reintentables con la MISMA intencion: TIEMPO_AGOTADO (no guardado: solo si ninguna unidad de la
 #   peticion confirmo ni quedo indeterminada) y RESULTADO_NO_CONFIRMADO (puede haberse guardado; no afirma que la
 #   escritura fallara). Ningun codigo existente cambia de significado ni de status.
+# Version: 0.40.0 (F06-04a M2 B6; RN-16a/RN-16b): COBRO_DE_RENTA_NO_ANULABLE y COBRO_DE_RENTA_NO_DEVOLVIBLE,
+#   409 en _MAPA. Ningun codigo existente cambia de significado ni de status.
+# Version: 0.39.0 (F06-04a M2 B5; RN-13, T5 op 3 (d)): INGRESO_ALQUILER_SIN_CONTRATO 422 en _RECHAZOS_INTEGRACION.
+# Version: 0.38.0 (F06-04a M2 B3; contrato F06-04 E2 §4 R-11): IMPORTE_SUPERA_PENDIENTE 422 en _MAPA (cobro de
+#   renta por encima de lo pendiente). Ningun codigo existente cambia de significado ni de status.
+# Version: 0.37.0 (F06-04a M2 B2; contrato F06-04 E2 §5 GR): PREVISION_DE_RENTA 409 en _MAPA y en los rechazos de
+#   prevision (rutas vincular, omitir, dar-por-realizada, reabrir y bloque `prevision` de los registros).
+# Version: 0.36.0 (F06-04a M2 B1; RN-14, T5 op 13 (d)): rechazos de categoria del escritor nominal del codigo ALQUILER
+#   y de las protecciones de su raiz: CATEGORIA_FIJA_PROTEGIDA (422), CODIGO_YA_ASIGNADO (409), CATEGORIA_EN_CONFLICTO
+#   (409) y CATEGORIA_ALQUILER_NO_ADMITIDA (422, propuesta de Code). Ningun codigo existente cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -307,6 +317,15 @@ _MAPA: dict[CodigoError, tuple[int, str, bool]] = {
     # F05-06 M5 (confirmacion de previsiones; lamina PREV v0.2).
     CodigoError.ESTADO_PREVISION_INCOMPATIBLE: (
         409, "Esta previsión ya no está pendiente. No se ha guardado nada.", False),
+    # F06-04a M2 B2 (GR, RN-17).
+    CodigoError.IMPORTE_SUPERA_PENDIENTE: (422, "Ese importe supera lo que falta por cobrar de esta renta. "
+                                                "No se ha guardado nada.", False),
+    # F06-04a M2 B6 (RN-16a V15 / RN-16b V18).
+    CodigoError.COBRO_DE_RENTA_NO_ANULABLE: (409, "Este cobro es la renta de un contrato: no se anula por "
+                                                  "duplicado. No se ha guardado nada.", False),
+    CodigoError.COBRO_DE_RENTA_NO_DEVOLVIBLE: (409, "Este cobro es la renta de un contrato: todavía no se "
+                                                    "puede devolver. No se ha guardado nada.", False),
+    CodigoError.PREVISION_DE_RENTA: (409, "Esta previsión es la renta de un contrato: se cobra o se perdona desde el contrato, no desde aquí. No se ha guardado nada.", False),
     CodigoError.PREVISION_YA_MATERIALIZADA_POR_ESTA_REALIDAD: (
         409, "Ese registro ya está enlazado a esta previsión. No se ha guardado nada.", False),
     # F05-06 M5-B (F04-D065).
@@ -374,6 +393,8 @@ def interno() -> tuple[int, dict]:
 
 
 _RECHAZOS_INTEGRACION: dict[str, tuple[int, str]] = {
+    "INGRESO_ALQUILER_SIN_CONTRATO": (
+        422, "Falta el contrato: los cobros de alquiler se registran desde el contrato. No se ha guardado nada."),
     "TERCERO_NO_DISPONIBLE": (
         409, "Ese tercero ya no está disponible. Elige otro o quítalo: no se ha guardado nada."),
     "CONTEXTO_NO_DISPONIBLE": (
@@ -517,6 +538,8 @@ _RECHAZOS_PREVISION: dict[str, tuple[int, str]] = {
     # T3-F06 F04-R-HIP, subhito F05 (D-08): S7 y S10.
     "HECHO_DE_FINANCIACION": (409, "Es el pago de una cuota o el dinero recibido de una financiación (hipoteca o préstamo): no se cambia desde aquí. No se ha guardado nada."),
     "PREVISION_DE_CUOTA": (409, "Esta previsión es una cuota de una financiación (hipoteca o préstamo): se paga desde la financiación, no desde aquí. No se ha guardado nada."),
+    # F06-04a M2 B2 (GR, RN-17).
+    "PREVISION_DE_RENTA": (409, "Esta previsión es la renta de un contrato: se cobra o se perdona desde el contrato, no desde aquí. No se ha guardado nada."),
 }
 _PORCION_NO_DETERMINABLE = ("El importe de ese registro no se puede comparar con lo ya enlazado: "
                             "no se puede enlazar así. No se ha guardado nada.")
@@ -612,6 +635,14 @@ _RECHAZOS_CATEGORIA: dict[str, tuple[int, str]] = {
     "ICONO_CATEGORIA_NO_VALIDO": (422, "Ese icono no está disponible. Elige otro o «Sin icono»."),
     "CONJUNTO_HERMANOS_DESFASADO": (409, "Las categorías de este nivel han cambiado. Vuelve a cargarlas."),
     "ONBOARDING_NO_APLICABLE": (409, "Ya tienes categorías: las sugeridas solo se ofrecen si aún no tienes ninguna."),
+    # F06-04a M2 B1 (RN-14; T5 op 13 (d)): raiz de renta.
+    "CATEGORIA_FIJA_PROTEGIDA": (422, "Esta es la categoría de los alquileres: no se puede desactivar, sacar de los "
+                                      "ingresos ni desmarcar de vivienda."),
+    "CODIGO_YA_ASIGNADO": (409, "Esa categoría ya tiene otro uso fijo, o ya hay otra categoría de alquileres. No se ha "
+                                "cambiado nada."),
+    "CATEGORIA_EN_CONFLICTO": (409, "Otra operación ha marcado a la vez la categoría de alquileres. Vuelve a intentarlo."),
+    "CATEGORIA_ALQUILER_NO_ADMITIDA": (422, "Para los alquileres hace falta una categoría activa de ingresos y "
+                                            "asociada a vivienda."),
 }
 
 

@@ -15,6 +15,24 @@
 #   operacion y reintentar no la hara posible". Fusionarlos haria que la UX
 #   reintentase indefinidamente algo imposible, o que abandonase algo que solo
 #   necesitaba otro intento.
+# Version: 0.29.0
+#   0.29.0 (F06-04a M2 B6; paquete RN v1.1 RN-16a/RN-16b, contrato F06-04 E2 §5 GR V15/V18):
+#   `COBRO_DE_RENTA_NO_ANULABLE` (409, OP-03P sobre un cobro de renta, cadena D1) y
+#   `COBRO_DE_RENTA_NO_DEVOLVIBLE` (409, OP-13 sobre un cobro de renta; deuda DT-REN-V18). Ningun codigo
+#   existente cambia de significado.
+# Version: 0.28.0
+#   0.28.0 (F06-04a M2 B3; contrato F06-04 E2 §4 R-11, T5 op 1 (d)): `IMPORTE_SUPERA_PENDIENTE` (422). Un cobro de
+#   renta (W2/W3) que supera lo pendiente de la prevision, leido bajo su lock, se rechaza sin escrituras. Ningun
+#   codigo existente cambia de significado.
+# Version: 0.27.0
+#   0.27.0 (F06-04a M2 B2; contrato F06-04 E2 §5 GR, nombre propuesto): `PREVISION_DE_RENTA` (409). Una via
+#   generica sobre una prevision de renta (D1), o sobre una regla de renta incoherente (D3/D4/D5b, fail-closed),
+#   se rechaza sin escrituras. Ningun codigo existente cambia de significado.
+# Version: 0.26.0
+#   0.26.0 (F06 T5 E1 · adenda T5 ronda 3 §2, AJ-T5-R3-02): `VERSION_YA_CERRADA`.
+#   `ReglasService.cerrar_vigencia` solo cierra una version ABIERTA; cerrar una
+#   ya cerrada (acortar o ampliar su vigencia) se rechaza con este codigo, sin
+#   cambios. Ningun codigo existente cambia de significado.
 # Version: 0.25.0
 #   0.25.0 (F06 T3-F06 · F04-R-HIP, literal F04 v1.1 A9; adenda v1.3 del
 #   mandato, D-04/D-08): `ANULACION_FINANCIACION_SIN_REVERSION`. OP-03 y OP-03P
@@ -306,6 +324,8 @@ class CodigoError(str, enum.Enum):
     # --- F04-05 · reglas y versionado -------------------------------------
     REGLA_NO_ENCONTRADA = "REGLA_NO_ENCONTRADA"
     VERSION_REGLA_SOLAPADA = "VERSION_REGLA_SOLAPADA"
+    # F06 T5 E1 (adenda ronda 3 §2.3): cerrar_vigencia sobre una version ya cerrada.
+    VERSION_YA_CERRADA = "VERSION_YA_CERRADA"
     CADENCIA_INVALIDA = "CADENCIA_INVALIDA"
     ANCLAJE_INVALIDO = "ANCLAJE_INVALIDO"
     CALENDARIO_ENTIDAD_NO_SOPORTADO = "CALENDARIO_ENTIDAD_NO_SOPORTADO"
@@ -395,6 +415,13 @@ class CodigoError(str, enum.Enum):
     PORCION_DE_REALIDAD_EXCEDIDA = "PORCION_DE_REALIDAD_EXCEDIDA"
     REALIZACION_SIN_HECHO_ACTIVO = "REALIZACION_SIN_HECHO_ACTIVO"
     ESTADO_PREVISION_INCOMPATIBLE = "ESTADO_PREVISION_INCOMPATIBLE"
+    # F06-04a GR (RN-17): via generica sobre una prevision de renta o de una regla de renta incoherente.
+    PREVISION_DE_RENTA = "PREVISION_DE_RENTA"
+    # F06-04a W2/W3 (R-11): cobro de renta por encima de lo pendiente de la prevision (bajo su lock).
+    IMPORTE_SUPERA_PENDIENTE = "IMPORTE_SUPERA_PENDIENTE"
+    # F06-04a RN-16a (V15) / RN-16b (V18): el cobro de renta (cadena D1) no se anula por duplicado ni se devuelve.
+    COBRO_DE_RENTA_NO_ANULABLE = "COBRO_DE_RENTA_NO_ANULABLE"
+    COBRO_DE_RENTA_NO_DEVOLVIBLE = "COBRO_DE_RENTA_NO_DEVOLVIBLE"
     # F04-D065. Dar por cubierta exige al menos un hecho ACTIVO vinculado,
     # contado bajo bloqueo; sin realidad la via es omitir, nunca este comando.
     PREVISION_SIN_REALIDAD_ACTIVA = "PREVISION_SIN_REALIDAD_ACTIVA"

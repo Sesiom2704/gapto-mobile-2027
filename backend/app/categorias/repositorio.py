@@ -30,7 +30,12 @@
 #
 #   v0.4.0 (F06 T2-F06 CAT-VIV N1; 0353): `leer` devuelve `asociada_vivienda`; la columna entra en
 #   COLUMNAS_EDITABLES SOLO para `servicio.marcar_vivienda` (el inventario I8 de test_154 lo comprueba).
-# Version: 0.4.0
+#
+#   v0.5.0 (F06-04a M2 B1; RN-14, T5 op 13, D-7q-25 a): `codigo` entra en COLUMNAS_EDITABLES SOLO para el escritor
+#   nominal `servicio.marcar_alquiler` (NULL -> 'ALQUILER'; I8 de test_154 lo comprueba). Lecturas nuevas
+#   `por_codigo` (la categoria del owner con ese codigo) y `codigos` (codigo de cada id, para las protecciones de la
+#   raiz en `desactivar`). Ningun escritor nuevo: I5 intacta (solo INSERT/UPDATE en `insertar`/`actualizar`).
+# Version: 0.5.0
 # ============================================================
 
 from __future__ import annotations
@@ -69,6 +74,26 @@ def leer(sesion: SesionMotor, categoria_id: uuid.UUID, *, bloquear: bool = False
     claves = ("id", "owner_user_id", "parent_id", "nombre", "codigo", "ambito",
               "presupuestable_default", "orden", "enabled", "icon_key", "row_version", "asociada_vivienda")
     return dict(zip(claves, fila))
+
+
+def por_codigo(sesion: SesionMotor, codigo: str) -> dict[str, Any] | None:
+    """Categoria del owner con ese `codigo` (unica por uq_categorias_financieras__owner_codigo). Sin lock."""
+    fila = sesion.uno(
+        "SELECT id FROM gapto.categorias_financieras "
+        "WHERE codigo = %s AND owner_user_id = current_setting('gapto.owner_user_id')::uuid", (codigo,))
+    return None if fila is None else leer(sesion, fila[0])
+
+
+def codigos(sesion: SesionMotor, ids: list[uuid.UUID]) -> dict[uuid.UUID, str | None]:
+    """`codigo` de cada categoria del owner indicada (las ausentes no figuran). Lectura sin lock: se usa con las
+    filas ya bloqueadas por el comando (`desactivar`)."""
+    if not ids:
+        return {}
+    with sesion.conexion.cursor() as cursor:
+        cursor.execute(
+            "SELECT id, codigo FROM gapto.categorias_financieras WHERE id = ANY(%s) "
+            "AND owner_user_id = current_setting('gapto.owner_user_id')::uuid", (list(ids),))
+        return {f[0]: f[1] for f in cursor.fetchall()}
 
 
 def snapshot(sesion: SesionMotor, categoria_id: uuid.UUID) -> str:
@@ -173,7 +198,9 @@ def insertar(
 #: Columnas que los comandos pueden modificar. icon_key SI desde S6-ICONO
 #: (F05-D013 supera F05-D010 Q4); presupuestable_default NO (Q6: no editable).
 #: T2-F06 CAT-VIV (0353): asociada_vivienda, editable SOLO por servicio.marcar_vivienda.
-COLUMNAS_EDITABLES = frozenset({"nombre", "parent_id", "orden", "enabled", "ambito", "icon_key", "asociada_vivienda"})
+#: F06-04a M2 B1 (RN-14): codigo, editable SOLO por servicio.marcar_alquiler (de NULL a 'ALQUILER').
+COLUMNAS_EDITABLES = frozenset({"nombre", "parent_id", "orden", "enabled", "ambito", "icon_key", "asociada_vivienda",
+                                "codigo"})
 
 
 def actualizar(sesion: SesionMotor, categoria_id: uuid.UUID, cambios: dict[str, Any]) -> None:

@@ -31,6 +31,45 @@
 #   sigue siendo ABIERTA: no hay estado PARCIAL persistido. Y el primer hecho
 #   ACTIVO congela la expectativa poniendo `recalculo_automatico=false`, de
 #   modo que una version posterior de la regla ya no reescribe ese importe.
+# Version: 0.17.0
+#   0.17.0 (F06-04a M2 B7, mandato 56f7f138…; adenda A2 r1 A2-03 (RN-02b, reapertura F04 acotada), T5 op 6,
+#   D-7q-14 a): metodo NUEVO `materializar_complementaria` (consumidor exclusivo: app.alquileres.prorroga, por la
+#   matriz RN-02/RN-03). Previsión complementaria de medio mes junto a la canonica CONGELADA de la misma regla y
+#   fecha objetivo: identidad uuid5(NS_COMPLEMENTARIA, "{regla_id}|{fecha ISO}|complementaria_medio_mes"),
+#   comprobada POR ESE ID bajo `bloquear_regla` (nunca con `prevision_por_identidad`, que sigue devolviendo la
+#   canonica: la complementaria nace en una transaccion posterior y `created_at` estrictamente mayor, que se
+#   exige bajo el lock: si no, ConjuntoCambiado y reintento completo); `recalculo_automatico = false` DESDE EL
+#   INSERT; vinculada a la regla (regla_version_id de la canonica y su fecha_objetivo_regla): sigue siendo
+#   prevision de renta y la protege GR. Ninguna otra escritura (sin hechos, tesoreria ni posiciones). Ninguna
+#   firma ni metodo existente cambia.
+# Version: 0.16.0
+#   0.16.0 (F06-04a M2 B6, mandato 56f7f138…; RN-16a/RN-16b, R-09 [E2]): `es_cobro_de_renta(hecho)`: el hecho
+#   esta vinculado a una prevision cuya regla clasifica como D1 (o fail-closed D3/D4/D5b) con la MISMA
+#   `clasificar_renta` de GR. No depende de la categoria, del concepto, del estado del contrato ni de las
+#   obligaciones. Solo lee; ningun comando cambia.
+# Version: 0.15.0
+#   0.15.0 (F06-04a M2 B4, mandato 56f7f138…; paquete RN v1.1 RN-04: «solo con al menos un cobro activo y un
+#   pendiente positivo»): en la entrada especializada `dar_por_realizada_renta` (y SOLO en ella), con la regla y
+#   la prevision bloqueadas, se rechaza la prevision sin pendiente positivo (conciliado ACTIVO >= esperado):
+#   ESTADO_PREVISION_INCOMPATIBLE con motivo RENTA_SIN_PENDIENTE, 0 escrituras. La via generica no cambia.
+# Version: 0.14.0
+#   0.14.0 (F06-04a M2 B3, mandato 56f7f138…; contrato F06-04 E2 §4 R-11 y §5 W2 [v0.4] (g); O-REN-08/08b;
+#   G-REN-08b): en la entrada especializada `vincular_realidad_renta` (y SOLO en ella), guarda
+#   IMPORTE_SUPERA_PENDIENTE (422): lo ya conciliado con hechos ACTIVOS + el importe nuevo no puede superar el
+#   importe esperado, leido con la regla y la prevision YA bloqueadas (regla FU -> prevision FU -> GR), antes de
+#   la guarda de version. La via generica no cambia (sigue con PORCION_DE_REALIDAD_EXCEDIDA y su guarda GR).
+# Version: 0.13.0
+#   0.13.0 (F06-04a M2 B2, mandato 56f7f138…; RN-17 opcion A minima, A2-04; contrato F06-04 E2 §5 GR v0.6.1):
+#   guarda GR en `vincular_realidad` (V1/V5, tambien por OP-22), `omitir` (V2), `dar_por_realizada` (V3) y
+#   `corregir_estado_terminal` (V4): con la regla y la prevision bloqueadas (regla FU -> prevision FU -> revalidar
+#   que la prevision sigue en la regla bloqueada -> contrato SIN lock), una prevision de renta (D1: la regla es la
+#   `regla_renta_id` de un contrato con pertenencia coherente) se rechaza con 409 PREVISION_DE_RENTA, 0 escrituras;
+#   las incoherencias D3/D4/D5b, fail-closed con el mismo codigo y `caso` en el contexto. D2, D5a y D6 siguen igual.
+#   `cancelar` NO cambia (sin consumidor en app; disposicion del inventario). Entradas especializadas, SOLO estas:
+#   `vincular_realidad_renta` (W2/W3, por la composicion nominal de OP-22), `omitir_renta` y
+#   `dar_por_realizada_renta` (W4): exigen D1 con la identidad (contrato, regla) que declara el writer; si no, 409
+#   ESTADO_PREVISION_INCOMPATIBLE con motivo PREVISION_NO_ES_DE_RENTA. Sin flag en las entradas genericas ni en DTOs.
+#   Su alcance lo fija el BFS de la frontera (test_230, RN-03): solo app.alquileres.cobro / app.alquileres.perdon.
 # Version: 0.12.0
 #   0.12.0 (F06 T3-F06 bloque 2 F06-01H, paso 7; contrato v0.4 §3.5.2-6; I3 por el D-200 de F05 0.74; Q-T3D-09):
 #   metodo nuevo `ajustar_importe_cuota_hipoteca`: solo prevision MANUAL, ABIERTA y vinculada a una cuota de la
@@ -208,8 +247,26 @@ from app.repositories import hechos_repository as repo_hechos
 from app.repositories import previsiones_repository as repo_prev
 from app.repositories import reglas_repository as repo_reglas
 from app.repositories import relaciones_repository as repo_rel
+from app.repositories import renta_gr_repository as repo_gr
 
 _MONEDA_VALIDA = re.compile(r"^[A-Z]{3}$")
+
+
+#: F06-04a A2-03: espacio de nombres FIJO de la identidad de la complementaria de medio mes (minusculas, canonico).
+NS_COMPLEMENTARIA = uuid.UUID("6f1d3c2a-8b4e-5a7f-9c0d-1e2f3a4b5c6d")
+MOTIVO_COMPLEMENTARIA = "Complementaria de medio mes (prorroga; RN-02b)"
+
+
+def id_complementaria(regla_id: uuid.UUID, fecha_objetivo: dt.date) -> uuid.UUID:
+    """A2-03: uuid5(NS, "{regla_id}|{fecha_objetivo ISO-8601}|complementaria_medio_mes")."""
+    return uuid.uuid5(NS_COMPLEMENTARIA, f"{regla_id}|{fecha_objetivo.isoformat()}|complementaria_medio_mes")
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoComplementaria:
+    prevision_id: uuid.UUID
+    canonica_id: uuid.UUID
+    idempotente: bool
 
 
 class ConjuntoCambiado(Exception):
@@ -220,6 +277,67 @@ class ConjuntoCambiado(Exception):
     COMPLETA, que vuelve a leer el conjunto y a adquirirlo en el orden global."""
 
     sqlstate = "40001"
+
+
+# ==================================================================
+# F06-04a M2 B2 · GR (RN-17; contrato F06-04 E2 §5 GR, tabla de coherencia D1-D6 v0.6.1)
+# ==================================================================
+
+@dataclass(frozen=True)
+class IdentidadRenta:
+    """Identidad que declara el writer de renta (W2/W3/W4): el contrato y su regla de renta."""
+
+    contrato_id: uuid.UUID
+    regla_id: uuid.UUID
+
+
+#: Casos de la tabla de coherencia. D6 (prevision manual, sin regla) no llega a clasificarse.
+CASO_RENTA = "D1"
+CASOS_GENERICOS = frozenset({"D2", "D5a"})
+CASOS_FAIL_CLOSED = frozenset({"D3", "D4", "D5b"})
+
+
+def clasificar_renta(sesion: SesionMotor, regla_id: uuid.UUID) -> tuple[str, uuid.UUID | None]:
+    """(caso, contrato) de la regla segun la cadena fisica y la pertenencia. Se llama con la regla YA bloqueada.
+
+    D1  regla_renta_id de UN contrato, con entidad_origen_id = ese contrato y mismo owner -> renta.
+    D3  regla_renta_id de un contrato con otro origen u otro owner                       -> fail-closed.
+    D4  regla_renta_id de varios contratos                                               -> fail-closed.
+    D2  sin origen o con origen que no es un contrato                                    -> generica.
+    D5a origen en un contrato visible del owner, sin ser su regla_renta_id               -> generica.
+    D5b origen no determinable (entidad no visible, otro owner o contrato sin fila)      -> fail-closed.
+    """
+    regla = repo_gr.regla_y_origen(sesion, regla_id)
+    if regla is None or regla["owner_regla"] != regla["owner_sesion"]:
+        return "D5b", None
+    contratos = repo_gr.contratos_con_regla_renta(sesion, regla_id)
+    if len(contratos) > 1:
+        return "D4", None
+    if len(contratos) == 1:
+        contrato_id, owner_contrato = contratos[0]
+        if regla["origen_id"] == contrato_id and owner_contrato == regla["owner_regla"]:
+            return CASO_RENTA, contrato_id
+        return "D3", contrato_id
+    if regla["origen_id"] is None:
+        return "D2", None
+    if regla["origen_tipo"] is None or regla["origen_owner"] != regla["owner_regla"]:
+        return "D5b", None
+    if regla["origen_tipo"] != "CONTRATO":
+        return "D2", None
+    if not regla["origen_es_contrato"]:
+        return "D5b", None
+    return "D5a", None
+
+
+def es_cobro_de_renta(sesion: SesionMotor, hecho_id: uuid.UUID) -> bool:
+    """F06-04a RN-16a (V15) / RN-16b (V18); R-09 [E2]: identidad del COBRO DE RENTA por la cadena D1 (hecho ->
+    prevision_hechos -> prevision -> version -> regla = contratos.regla_renta_id, con pertenencia y owner). Una
+    regla de renta incoherente (D3/D4/D5b) falla cerrado igual que en GR. Se llama con el hecho bloqueado (FNKU):
+    el unico writer que crea un vinculo sobre un hecho existente (OP-17) toma antes ese mismo lock, las vias que
+    lo retiran o reasignan son inalcanzables (VEDADOS_M5, A2-06) y `regla_renta_id` solo pasa de NULL a valor
+    (W1), de modo que la respuesta es estable mientras dure el lock."""
+    return any(clasificar_renta(sesion, regla_id)[0] not in CASOS_GENERICOS
+               for regla_id in repo_gr.reglas_de_hecho(sesion, hecho_id))
 
 
 def _bloquear_reglas(sesion: SesionMotor, reglas: Sequence[uuid.UUID]) -> None:
@@ -423,6 +541,74 @@ class PrevisionesService:
             )
 
         return self._ejecutar(contexto, operacion, "generar_calendario")
+
+    def materializar_complementaria(
+        self,
+        contexto: ContextoOperacion,
+        *,
+        regla_id: uuid.UUID,
+        fecha_objetivo: dt.date,
+        importe: decimal.Decimal,
+    ) -> ResultadoComplementaria:
+        """F06-04a A2-03 (RN-02b): complementaria de medio mes junto a la canonica congelada. Ver cabecera."""
+        if (not isinstance(importe, decimal.Decimal) or importe <= CERO
+                or importe != importe.quantize(decimal.Decimal("0.01"))):
+            raise ErrorMotor(CodigoError.ENTRADA_INVALIDA,
+                             "La complementaria exige un importe positivo en centimos.")
+
+        def operacion(sesion: SesionMotor) -> ResultadoComplementaria:
+            repo_hechos.exigir_contexto(sesion)
+            if repo_reglas.bloquear_regla(sesion, regla_id) is None:        # PRIMERO el lock de la regla
+                raise ErrorMotor(CodigoError.REGLA_NO_ENCONTRADA,
+                                 "La regla indicada no existe o no es accesible.")
+            pid = id_complementaria(regla_id, fecha_objetivo)              # identidad TRAS el lock (G-06-a)
+            canonica = repo_prev.prevision_por_identidad(sesion, regla_id, fecha_objetivo)
+            if canonica is None or canonica["id"] == pid:
+                raise ErrorMotor(CodigoError.AGREGADO_NO_ENCONTRADO,
+                                 "La regla no tiene la ocurrencia canonica de esa fecha objetivo.")
+            existente = repo_prev.leer_prevision(sesion, pid)               # existencia POR EL ID (A2-03)
+            if existente is not None:
+                if (existente["regla_id"] != regla_id or existente["fecha_objetivo_regla"] != fecha_objetivo
+                        or decimal.Decimal(existente["importe_esperado"]) != importe):
+                    raise self._conflicto_identidad()
+                return ResultadoComplementaria(prevision_id=pid, canonica_id=canonica["id"], idempotente=True)
+            if canonica["recalculo_automatico"]:
+                raise ErrorMotor(CodigoError.ESTADO_PREVISION_INCOMPATIBLE,
+                                 "La ocurrencia canonica no esta congelada: no hay complementaria.",
+                                 contexto_extra={"motivo": "CANONICA_NO_CONGELADA"})
+            if not repo_prev.creada_antes_de_esta_transaccion(sesion, canonica["id"]):
+                raise ConjuntoCambiado()                                    # empate de created_at: imposible
+            fila = repo_prev.leer_prevision(sesion, canonica["id"])
+            version = repo_reglas.leer_version(sesion, fila["regla_version_id"])
+            if version is None:  # pragma: no cover - la canonica la referencia
+                raise ErrorMotor(CodigoError.REGLA_NO_ENCONTRADA, "La version no es accesible.")
+            snapshot = self._snapshot_de_version(version)
+            ventana = rec.ventana_de(fecha_objetivo, fecha_modo=version["fecha_modo"],
+                                     dia_desde=version["dia_desde"], dia_hasta=version["dia_hasta"],
+                                     fecha_override=None)
+            valores = {
+                "id": pid, "regla_version_id": fila["regla_version_id"], "fecha_objetivo_regla": fecha_objetivo,
+                "concepto": snapshot["concepto"], "tipo_hecho_id": snapshot["tipo_hecho_id"],
+                "categoria_id": snapshot["categoria_id"], "tercero_id": snapshot["tercero_id"],
+                "entidad_id": None, "fecha_esperada_desde": ventana.desde,
+                "fecha_esperada_hasta": ventana.hasta,
+                "flujo_tesoreria_esperado": snapshot["flujo_tesoreria_esperado"], "moneda": snapshot["moneda"],
+                "importe_esperado": importe, "importe_referencia_lado": snapshot["importe_referencia_lado"],
+                "cuenta_salida_esperada_id": snapshot["cuenta_salida_esperada_id"],
+                "cuenta_entrada_esperada_id": snapshot["cuenta_entrada_esperada_id"],
+                "presupuestable": snapshot["presupuestable"], "estado": ABIERTA,
+                "recalculo_automatico": False,                               # congelada DESDE el INSERT
+                "motivo_ajuste": MOTIVO_COMPLEMENTARIA,
+            }
+            creada = repo_prev.insertar_prevision(sesion, valores)
+            if creada is None:  # pragma: no cover - comprobada por id bajo el lock de la regla
+                raise self._conflicto_identidad()
+            auditoria.registrar(sesion, tabla=repo_prev.TABLA_PREVISIONES, registro_id=pid,
+                                accion=auditoria.ACCION_CREAR, datos_despues_json=creada[1],
+                                motivo=MOTIVO_COMPLEMENTARIA)
+            return ResultadoComplementaria(prevision_id=pid, canonica_id=canonica["id"], idempotente=False)
+
+        return self._ejecutar(contexto, operacion, "materializar_complementaria")
 
     def _generar_calendario(
         self,
@@ -833,6 +1019,30 @@ class PrevisionesService:
             motivo=motivo,
             uuid_sucesor=uuid_sucesor,
             nombre="omitir_prevision",
+            gr=True,                                                    # F06-04a GR (V2)
+        )
+
+    def omitir_renta(
+        self,
+        contexto: ContextoOperacion,
+        *,
+        renta: IdentidadRenta,
+        prevision_id: uuid.UUID,
+        row_version_esperada: int,
+        motivo: str | None = None,
+        uuid_sucesor: uuid.UUID | None = None,
+    ) -> ResultadoPrevision:
+        """F06-04a RN-17 (A2-04): `omitir` para W4 (app.alquileres.perdon), solo sobre una prevision D1 de `renta`."""
+        return self._terminar(
+            contexto,
+            renta=renta,
+            gr=True,
+            prevision_id=prevision_id,
+            row_version_esperada=row_version_esperada,
+            estado_destino=OMITIDA,
+            motivo=motivo,
+            uuid_sucesor=uuid_sucesor,
+            nombre="omitir_prevision_renta",
         )
 
     def cancelar(
@@ -868,6 +1078,8 @@ class PrevisionesService:
         motivo: str | None,
         uuid_sucesor: uuid.UUID | None,
         nombre: str,
+        gr: bool = False,
+        renta: IdentidadRenta | None = None,
     ) -> ResultadoPrevision:
         def operacion(sesion: SesionMotor) -> ResultadoPrevision:
             repo_hechos.exigir_contexto(sesion)
@@ -875,6 +1087,10 @@ class PrevisionesService:
             regla_id = prevision["regla_id"]
             if regla_id is not None:
                 repo_reglas.bloquear_regla(sesion, regla_id)
+            if gr:
+                # F06-04a GR: regla FU -> prevision FU -> revalidar -> contrato sin lock (solo omitir/omitir_renta).
+                prevision = self._bloquear_y_revalidar(sesion, prevision_id, regla_id)
+                self._guarda_gr(sesion, regla_id, renta)
 
             if prevision["estado"] != ABIERTA:
                 raise ErrorMotor(
@@ -919,6 +1135,37 @@ class PrevisionesService:
         datos: DatosVinculo,
         uuid_sucesor: uuid.UUID | None = None,
     ) -> ResultadoPrevision:
+        """OP-17 generico (V1; V5 por OP-22). Con la guarda GR: una prevision de renta se rechaza."""
+        return self._vincular_realidad(
+            contexto, prevision_id=prevision_id, row_version_esperada=row_version_esperada,
+            datos=datos, uuid_sucesor=uuid_sucesor, renta=None)
+
+    def vincular_realidad_renta(
+        self,
+        contexto: ContextoOperacion,
+        *,
+        renta: IdentidadRenta,
+        prevision_id: uuid.UUID,
+        row_version_esperada: int,
+        datos: DatosVinculo,
+        uuid_sucesor: uuid.UUID | None = None,
+    ) -> ResultadoPrevision:
+        """F06-04a RN-17 (A2-04): OP-17 para W2/W3, SOLO por la composicion nominal de OP-22
+        (app.alquileres.cobro -> HechosCompuestosService.registrar_hecho_compuesto_renta), sobre una prevision D1."""
+        return self._vincular_realidad(
+            contexto, prevision_id=prevision_id, row_version_esperada=row_version_esperada,
+            datos=datos, uuid_sucesor=uuid_sucesor, renta=renta)
+
+    def _vincular_realidad(
+        self,
+        contexto: ContextoOperacion,
+        *,
+        prevision_id: uuid.UUID,
+        row_version_esperada: int,
+        datos: DatosVinculo,
+        uuid_sucesor: uuid.UUID | None,
+        renta: IdentidadRenta | None,
+    ) -> ResultadoPrevision:
         """OP-17. Vincula una realidad YA EXISTENTE a una expectativa.
 
         No crea efecto, ni gasto, ni ingreso, ni deuda, ni derecho, ni
@@ -951,6 +1198,7 @@ class PrevisionesService:
             prevision = self._exigir_prevision(sesion, prevision_id)
             if prevision["regla_id"] != regla_id:  # pragma: no cover - la version es inmutable
                 raise ConjuntoCambiado()
+            self._guarda_gr(sesion, regla_id, renta)                    # F06-04a GR (V1/V5)
 
             # Reintento exacto antes de la guarda de version, igual que en
             # F04-04: si el COMMIT confirmo y el cliente perdio la respuesta,
@@ -1010,6 +1258,9 @@ class PrevisionesService:
                 {datos.vinculo_id: (datos.importe_asignado, prevision["moneda"])},
                 solicitado=(datos.importe_asignado, prevision["moneda"]),
             )
+
+            if renta is not None:                                   # F06-04a W2/W3 (R-11, G-REN-08b)
+                self._guarda_pendiente_renta(sesion, prevision_id, prevision, datos)
 
             # Guarda de version sobre la previsión RELEIDA, en el punto de la base
             # (justo antes de tocar). Toda transicion de estado incrementa
@@ -1096,6 +1347,36 @@ class PrevisionesService:
         motivo: str | None,
         uuid_sucesor: uuid.UUID | None = None,
     ) -> ResultadoPrevision:
+        """F04-D065 generico (V3). Con la guarda GR: una prevision de renta se rechaza."""
+        return self._dar_por_realizada(
+            contexto, prevision_id=prevision_id, row_version_esperada=row_version_esperada,
+            motivo=motivo, uuid_sucesor=uuid_sucesor, renta=None)
+
+    def dar_por_realizada_renta(
+        self,
+        contexto: ContextoOperacion,
+        *,
+        renta: IdentidadRenta,
+        prevision_id: uuid.UUID,
+        row_version_esperada: int,
+        motivo: str | None,
+        uuid_sucesor: uuid.UUID | None = None,
+    ) -> ResultadoPrevision:
+        """F06-04a RN-17 (A2-04): «dar por cubierta» para W4 (app.alquileres.perdon), sobre una prevision D1."""
+        return self._dar_por_realizada(
+            contexto, prevision_id=prevision_id, row_version_esperada=row_version_esperada,
+            motivo=motivo, uuid_sucesor=uuid_sucesor, renta=renta)
+
+    def _dar_por_realizada(
+        self,
+        contexto: ContextoOperacion,
+        *,
+        prevision_id: uuid.UUID,
+        row_version_esperada: int,
+        motivo: str | None,
+        uuid_sucesor: uuid.UUID | None,
+        renta: IdentidadRenta | None,
+    ) -> ResultadoPrevision:
         """ABIERTA con realidad ACTIVA -> REALIZADA, sin realidad nueva.
 
         Cierra una expectativa ya satisfecha en parte cuando el usuario declara
@@ -1128,6 +1409,7 @@ class PrevisionesService:
             prevision = self._exigir_prevision(sesion, prevision_id)
             if prevision["regla_id"] != regla_id:  # pragma: no cover - la version es inmutable
                 raise ConjuntoCambiado()
+            self._guarda_gr(sesion, regla_id, renta)                    # F06-04a GR (V3)
 
             if prevision["estado"] != ABIERTA:
                 raise ErrorMotor(
@@ -1148,6 +1430,13 @@ class PrevisionesService:
                     CodigoError.PREVISION_SIN_REALIDAD_ACTIVA,
                     "La previsión no tiene realidad ACTIVA vinculada: no hay nada "
                     "que dar por cubierto.",
+                )
+            if renta is not None and decimal.Decimal(realidad["suma_asignada"]) >= decimal.Decimal(
+                    prevision["importe_esperado"]):                       # F06-04a W4 (RN-04)
+                raise ErrorMotor(
+                    CodigoError.ESTADO_PREVISION_INCOMPATIBLE,
+                    "La renta no tiene nada pendiente: no hay nada que perdonar.",
+                    contexto_extra={"motivo": "RENTA_SIN_PENDIENTE"},
                 )
             if regla_id is not None and uuid_sucesor is None:
                 versiones = repo_reglas.listar_versiones(sesion, regla_id)
@@ -1697,6 +1986,9 @@ class PrevisionesService:
             regla_id = prevision["regla_id"]
             if regla_id is not None:
                 repo_reglas.bloquear_regla(sesion, regla_id)
+            # F06-04a GR (V4; A2-04: sin entrada especializada): regla FU -> prevision FU -> revalidar.
+            prevision = self._bloquear_y_revalidar(sesion, prevision_id, regla_id)
+            self._guarda_gr(sesion, regla_id, None)
 
             if sesion.uno(
                 "SELECT 1 FROM gapto.financiacion_cuotas WHERE prevision_id = %s", (prevision_id,)
@@ -1958,6 +2250,67 @@ class PrevisionesService:
             recalculo_automatico=prevision["recalculo_automatico"],
             idempotente=idempotente,
         )
+
+    def _bloquear_y_revalidar(
+        self, sesion: SesionMotor, prevision_id: uuid.UUID, regla_id: uuid.UUID | None
+    ) -> dict[str, Any]:
+        """F06-04a GR: prevision FU (con la regla ya bloqueada) y relectura; sigue en la regla bloqueada."""
+        repo_prev.bloquear_prevision(sesion, prevision_id)
+        prevision = self._exigir_prevision(sesion, prevision_id)
+        if prevision["regla_id"] != regla_id:  # pragma: no cover - la version es inmutable
+            raise ConjuntoCambiado()
+        return prevision
+
+    @staticmethod
+    def _guarda_gr(
+        sesion: SesionMotor, regla_id: uuid.UUID | None, renta: IdentidadRenta | None
+    ) -> None:
+        """F06-04a GR (RN-17). Precondicion: regla FU -> prevision FU -> revalidada. El contrato se lee sin lock.
+
+        Via generica (`renta` None): D1 -> PREVISION_DE_RENTA; D3/D4/D5b -> PREVISION_DE_RENTA fail-closed (la
+        prevision nunca se trata como generica); D2, D5a y D6 siguen igual. Entrada especializada: exige D1 con la
+        identidad (contrato, regla) que declara el writer; si no, ESTADO_PREVISION_INCOMPATIBLE
+        (PREVISION_NO_ES_DE_RENTA) o el fail-closed.
+        """
+        if regla_id is None:                                            # D6: prevision manual
+            caso, contrato_id = "D6", None
+        else:
+            caso, contrato_id = clasificar_renta(sesion, regla_id)
+        if caso in CASOS_FAIL_CLOSED:
+            raise ErrorMotor(
+                CodigoError.PREVISION_DE_RENTA,
+                "La previsión pertenece a una regla de renta incoherente: no se trata como genérica.",
+                contexto_extra={"caso": caso, "motivo": "INCOHERENCIA_DE_RENTA"},
+            )
+        if renta is None:
+            if caso == CASO_RENTA:
+                raise ErrorMotor(
+                    CodigoError.PREVISION_DE_RENTA,
+                    "La previsión es de una renta: solo se cobra, se perdona o se cancela desde el contrato.",
+                    contexto_extra={"caso": caso},
+                )
+            return
+        if caso != CASO_RENTA or contrato_id != renta.contrato_id or regla_id != renta.regla_id:
+            raise ErrorMotor(
+                CodigoError.ESTADO_PREVISION_INCOMPATIBLE,
+                "La previsión no es la renta del contrato indicado.",
+                contexto_extra={"motivo": "PREVISION_NO_ES_DE_RENTA", "caso": caso},
+            )
+
+    @staticmethod
+    def _guarda_pendiente_renta(
+        sesion: SesionMotor, prevision_id: uuid.UUID, prevision: dict[str, Any], datos: DatosVinculo
+    ) -> None:
+        """F06-04a R-11 (W2/W3): conciliado ACTIVO + importe <= importe esperado. Precondicion: la regla y la
+        prevision estan bloqueadas y la prevision releida (el pendiente es el ACTUAL, no el de la pantalla)."""
+        conciliado = decimal.Decimal(repo_prev.resumen_realidad(sesion, prevision_id)["suma_asignada"])
+        esperado = decimal.Decimal(prevision["importe_esperado"])
+        if conciliado + decimal.Decimal(datos.importe_asignado) > esperado:
+            raise ErrorMotor(
+                CodigoError.IMPORTE_SUPERA_PENDIENTE,
+                "El cobro supera lo que falta por cobrar de esta renta.",
+                contexto_extra={"pendiente": str(esperado - conciliado)},
+            )
 
     @staticmethod
     def _exigir_prevision(

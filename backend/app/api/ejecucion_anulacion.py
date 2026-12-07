@@ -29,6 +29,10 @@
 # Version: 0.4.0 (F06 T3-F06 · F04-R-HIP, subhito F05; literal F05 v1.2; D-08 de la adenda v1.3):
 #   S3: «Anular por duplicado» rechaza el hecho de financiacion con HECHO_DE_FINANCIACION antes del
 #   motor (la guarda de motor A9 de OP-03P se prueba aparte por servicio).
+# Version: 0.5.0 (F06-04a M2 B6, mandato 56f7f138…; RN-16a, contrato F06-04 E2 §5 GR V15): la entrada HTTP
+#   evalua V15 (`AnulacionTesoreriaService.proteger_cobro_de_renta`: lock FNKU del hecho, el primero de OP-03P,
+#   y cadena D1) tras S3 y ANTES de la guarda POSICIONES, que si no enmascararia el cobro W3 con
+#   HECHO_CON_REALIDAD_ASOCIADA. Misma excepcion I3 (solo AnulacionTesoreriaService); el motor la repite.
 # ============================================================
 
 from __future__ import annotations
@@ -77,6 +81,7 @@ def anular_duplicado_http(unidad: UnidadDeTrabajo, contexto: ContextoOperacion, 
         rechazo = gf.rechazo_hecho(sesion, hecho_id)  # F04-R-HIP S3: frontera, antes del motor (A9 aparte)
         if rechazo is not None:
             return RechazoRegistro(rechazo)
+        AnulacionTesoreriaService.proteger_cobro_de_renta(sesion, hecho_id)  # F06-04a RN-16a (V15)
         activo = sesion.uno("SELECT estado = 'ACTIVO' FROM gapto.hechos_financieros WHERE id = %s", (hecho_id,))
         if activo is not None and activo[0] and con_posiciones(sesion, hecho_id):
             raise ErrorMotor(CodigoError.HECHO_CON_REALIDAD_ASOCIADA,
