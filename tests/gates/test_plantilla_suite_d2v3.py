@@ -15,6 +15,11 @@
 # Version: 0.2.0 (F06 07-12, mandato 5149ce2b…, decision 07e; AJ-P2-03): reservas_m2_v2.json (C1b y C2a admitidas) cumple
 #   el admisor estricto: solo dos entradas, nodos exactos (2 cada una), firma anclada, causa, decision, receptor y
 #   condicion de retirada; y el admisor real admite con ella los fallos C1b y C2a con su firma.
+# Version: 0.3.0 (F06 07-12, mandato e7b6bb90…, decision 07h: D2 v4): contra la v4 los casos se ejecutan en la
+#   convencion RETROSPECTIVA v3 («--convencion v3», VR_CONVENCION=v3), con los mismos asertos. Correccion: el control
+#   de reservas_m2_v2.json evaluaba C2a en la fase 08b_test208 (el defecto REV-D2V3-03 que la v4 corrige: la reserva
+#   de 08c no se extiende a 08b); ahora cada reserva se evalua en SU fase (C1b 08b, C2a 08c). _reserva_valida de la v4
+#   devuelve (faltas, notas).
 # ============================================================
 from __future__ import annotations
 
@@ -32,6 +37,8 @@ RAIZ = pathlib.Path(os.environ.get("GAPTO_D2_RAIZ") or RAIZ_REPO)
 VR = RAIZ / "scripts" / "gates" / "veredicto_replay.py"
 LIB = RAIZ / "scripts" / "gates" / "plantilla_suite_lib.sh"
 ES_V3 = "Version: 0.3.0" in VR.read_text(encoding="utf-8")
+ES_V4 = "Version: 0.4.0" in VR.read_text(encoding="utf-8")
+CONV = ["--convencion", "v3"] if ES_V4 else []
 BASH = shutil.which("bash")
 RUN = "a" * 32
 HEAD = "0356"
@@ -101,7 +108,7 @@ def _disp(d: pathlib.Path, fase: str, junit: pathlib.Path, rc: int, reservas: li
     if ES_V3:
         s = _sellar_fase(d, fase, junit, seleccion, vr) if sellar else d / f"{fase}.sello.json"
         args += ["--fases", str(f), "--sello-fase", str(s)]
-    p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8")
+    p = subprocess.run(args + CONV, capture_output=True, text=True, encoding="utf-8")
     return p.returncode, p.stdout
 
 
@@ -116,7 +123,7 @@ def _cierre(d: pathlib.Path, filas: list[tuple[str, str]], lib: pathlib.Path = L
         elif b != "PASS":
             with open(d / "fases_con_fallos.txt", "a", encoding="utf-8") as h: h.write(a + "\n")
     guion = (f'G="$(cygpath -u "{d.as_posix()}")"; VR="{vr.as_posix()}"; FASES="{f.as_posix()}"; RESERVAS="{r.as_posix()}"; '
-             f'RUN_ID={RUN}; R="$G/resumen.txt"; anota(){{ echo "$*" >> "$R"; }}; source "$(cygpath -u "{lib.as_posix()}")"; vr_cierre prueba')
+             f'RUN_ID={RUN}; VR_CONVENCION=v3; R="$G/resumen.txt"; anota(){{ echo "$*" >> "$R"; }}; source "$(cygpath -u "{lib.as_posix()}")"; vr_cierre prueba')
     p = subprocess.run([BASH, "-c", guion], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return p.returncode, (d / "resumen.txt").read_text(encoding="utf-8") if (d / "resumen.txt").exists() else ""
 
@@ -315,7 +322,7 @@ def test_reservas_v2_solo_c1b_y_c2a_completas():
     d = json.loads(RESERVAS_V2.read_text(encoding="utf-8"))
     assert [e["id"] for e in d] == ["C1b", "C2a"]
     for e in d:
-        assert m._reserva_valida(e) == [], e["id"]
+        assert (m._reserva_valida(e, "v3")[0] if ES_V4 else m._reserva_valida(e)) == [], e["id"]
         assert len(e["nodos"]) == 2 and all(n.endswith(("[A-primero]", "[B-primero]")) for n in e["nodos"])
         assert e["condicion_retirada"].strip() and e["receptor"] == "PC-C1b-1"
     c2a = d[1]
@@ -324,23 +331,23 @@ def test_reservas_v2_solo_c1b_y_c2a_completas():
 
 
 @v3
-@pytest.mark.parametrize("esc,mod,nodo", [
-    ("C1b", C1B_MOD, C1B_NODO),
-    ("C2a", "test_214_f04_r3_c2_reabrir_serial", "test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho[B-primero]")])
-def test_reservas_v2_admiten_por_firma_exacta(tmp_path, esc, mod, nodo):
-    d = json.loads(RESERVAS_V2.read_text(encoding="utf-8"))
-    j = _xml(tmp_path, "08b_test208", _tc(mod, "ok") + _tc(mod, nodo, f'<failure message="{_esc(FIRMA.format(esc))}"/>'), 2, failures=1)
-    fases = dict(FASES); fases["fases"] = [dict(f, modulos=None) if f["fase"] == "08b_test208" else f for f in FASES["fases"]]
+@pytest.mark.parametrize("esc,fase,mod,nodo", [
+    ("C1b", "08b_test208", C1B_MOD, C1B_NODO),
+    ("C2a", "08c_test214", "test_214_f04_r3_c2_reabrir_serial", "test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho[B-primero]")])
+def test_reservas_v2_admiten_por_firma_exacta(tmp_path, esc, fase, mod, nodo):
+    sel = [f"tests/api/{mod}.py"]
+    j = _xml(tmp_path, fase, _tc(mod, "ok") + _tc(mod, nodo, f'<failure message="{_esc(FIRMA.format(esc))}"/>'), 2, failures=1)
+    fases = dict(FASES); fases["fases"] = FASES["fases"] + [{"fase": "08c_test214", "tipo": "pytest", "seleccion": sel, "skipped": "ninguno"}]
     (tmp_path / "f.json").write_text(json.dumps(fases), encoding="utf-8")
-    s = _sellar_fase(tmp_path, "08b_test208", j, SEL_208)
-    p = subprocess.run([sys.executable, "-I", str(VR), "disposicion", "--fase", "08b_test208", "--rc", "1", "--junit", str(j),
-                        "--run-id", RUN, "--reservas", str(RESERVAS_V2), "--fases", str(tmp_path / "f.json"), "--sello-fase", str(s)],
+    s = _sellar_fase(tmp_path, fase, j, sel)
+    p = subprocess.run([sys.executable, "-I", str(VR), "disposicion", "--fase", fase, "--rc", "1", "--junit", str(j),
+                        "--run-id", RUN, "--reservas", str(RESERVAS_V2), "--fases", str(tmp_path / "f.json"), "--sello-fase", str(s)] + CONV,
                        capture_output=True, text=True, encoding="utf-8")
     assert p.returncode == 3 and f"RESERVA ADMITIDA {esc}" in p.stdout
     # nombre parcial del nodo: no se admite
-    j2 = _xml(tmp_path, "08b_test208", _tc(mod, nodo.split("[")[0], f'<failure message="{_esc(FIRMA.format(esc))}"/>'), 1, failures=1)
-    s2 = _sellar_fase(tmp_path, "08b_test208", j2, SEL_208)
-    p2 = subprocess.run([sys.executable, "-I", str(VR), "disposicion", "--fase", "08b_test208", "--rc", "1", "--junit", str(j2),
-                         "--run-id", RUN, "--reservas", str(RESERVAS_V2), "--fases", str(tmp_path / "f.json"), "--sello-fase", str(s2)],
+    j2 = _xml(tmp_path, fase, _tc(mod, nodo.split("[")[0], f'<failure message="{_esc(FIRMA.format(esc))}"/>'), 1, failures=1)
+    s2 = _sellar_fase(tmp_path, fase, j2, sel)
+    p2 = subprocess.run([sys.executable, "-I", str(VR), "disposicion", "--fase", fase, "--rc", "1", "--junit", str(j2),
+                         "--run-id", RUN, "--reservas", str(RESERVAS_V2), "--fases", str(tmp_path / "f.json"), "--sello-fase", str(s2)] + CONV,
                         capture_output=True, text=True, encoding="utf-8")
     assert p2.returncode == 1

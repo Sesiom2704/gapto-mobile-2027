@@ -17,6 +17,9 @@
 #   gapto_<run_id>__<fase>, fichero de fases y sello de fase en el admisor, cierre con completitud); textos de los
 #   mutantes M-CUS y M-ADM actualizados al codigo v3; M-ADM-02 se prueba con una reserva COMPLETA no admitida
 #   (la de C2a de reservas_m2.json ya es NO-PASS por causa vacia).
+# Version: 0.3.0 (F06 07-12, mandato e7b6bb90…, decision 07h: D2 v4): mismos casos con «--convencion v3»
+#   (convencion RETROSPECTIVA v3 del comprobador 0.4.0; la prospectiva v4 exige ademas el sello de 04_database, el
+#   candidato, el inventario y el alcance autorizado, probados en test_plantilla_suite_d2v4.py). Asertos sin cambios.
 # ============================================================
 from __future__ import annotations
 
@@ -37,6 +40,7 @@ pytestmark = pytest.mark.skipif(B.BASH is None, reason="sin bash en PATH")
 FIRMA = "AssertionError: ('el segundo no quedo bloqueado POR el primero (H-B3-06)', {{'escenario': '{}', 'orden': ['A', 'B']}})"
 C1B = ("test_208_f05_06_m5b_concurrencia_serial", "test_c1b_dar_frente_a_op03_recuento_bajo_lock[A-primero]")
 C2A = ("test_214_f04_r3_c2_reabrir_serial", "test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho[A-primero]")
+CONV = ["--convencion", "v3"] if "Version: 0.4.0" in VR.read_text(encoding="utf-8") else []
 
 
 # ---------- escenario conforme completo y sus alteraciones ----------
@@ -56,7 +60,7 @@ def _fase2(c: dict, vr: pathlib.Path = VR) -> int:
     args = [sys.executable, "-I", str(vr), "fase2", "--log", str(c["log"]), "--rc", str(c["rc"]), "--manifiesto",
             str(c["man"]), "--head", HEAD, "--commit", COMMIT, "--junit", str(c["junit"]), "--run-id", c["run"],
             "--sello-fase1", str(c["s1"]), "--sello-fase2", str(c["s2"]), "--manifiesto-fase1", str(c["m1"])]
-    return subprocess.run(args, capture_output=True, text=True).returncode
+    return subprocess.run(args + CONV, capture_output=True, text=True).returncode
 
 
 def _junit_nombre(j: pathlib.Path, nombre: str) -> None:
@@ -220,7 +224,7 @@ def _disp(j: pathlib.Path, rc: int = 1, vr: pathlib.Path = VR, reservas: pathlib
                     "--base", "m2g", "--oid", "16500", "--rc-sql", "0", "--junit", str(j), "--seleccion", "tests/api/x.py"],
                    check=True, capture_output=True)
     return subprocess.run([sys.executable, "-I", str(vr), "disposicion", "--fase", "x", "--rc", str(rc), "--junit", str(j),
-                           "--run-id", RUN, "--reservas", str(reservas or B.RESERVAS), "--fases", str(f), "--sello-fase", str(s)],
+                           "--run-id", RUN, "--reservas", str(reservas or B.RESERVAS), "--fases", str(f), "--sello-fase", str(s)] + CONV,
                           capture_output=True, text=True).returncode
 
 

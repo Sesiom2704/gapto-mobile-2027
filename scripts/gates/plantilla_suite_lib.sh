@@ -31,6 +31,21 @@
 #   las fases que no son pytest; vr_fase1/vr_fase2 registran 02_replay_fase1 y 04c_veredicto; vr_cierre delega
 #   en «veredicto_replay.py cierre» la completitud: cada fase obligatoria con UNA disposicion valida (AJ-P1-03).
 #   Variable nueva que debe fijar el script: FASES (fichero JSON de fases declaradas).
+# Version: 0.4.0 (F06 07-12, mandato e7b6bb90…, decision 07h: D2 v4, dictamen P1b):
+#   - vr_disposicion escribe la fila del TSV A PARTIR DEL RC del comprobador (rc 0 <-> PASS, rc 3 <-> RESERVA
+#     ADMITIDA, cualquier otro <-> NO-PASS), con el rc en una tercera columna; una primera linea aparente de exito con
+#     un rc incompatible queda NO-PASS (AJ-P1B-02). vr_registra tambien registra el rc (0 PASS, 1 NO-PASS).
+#   - vr_disposicion pasa al admisor el candidato ($HEAD_ESP), el sello del replay, el inventario y bases_creadas.tsv
+#     (AJ-P1B-01/03/04); vr_cierre pasa el alcance AUTORIZADO por el mandato ($AUTORIZADO: SHA de fases, reservas,
+#     inventario y candidato) (AJ-P1B-03); vr_exige_fase2 pasa el sello de 04_database (AJ-P1B-04).
+#   - vr_inventario FASE ORDEN… (pytest --collect-only -q con la misma orden y entorno de la fase, ANTES de la suite)
+#     y vr_inventario_cerrar (00_inventario.json) (AJ-P1B-03); vr_base_creada NOMBRE (OID al crear la base).
+#   - vr_sellar_fase observa tambien HEAD, arbol e instancia y sella el entorno observado por el plugin
+#     d2_observador_pytest (vr_addopts lo carga con -p; vr_pythonpath) y el SHA del inventario (AJ-P1B-01/07).
+#   - vr_sellado_final: con el cluster parado y sin escritores, sella 99_manifest_sha256.txt, comprueba que la
+#     salida del lanzador no esta dentro de $G y verifica el manifest; cualquier discrepancia -> NO-PASS (AJ-P1B-06).
+#   - VR_CONVENCION (por defecto v4) solo para reprocesado RETROSPECTIVO; el cierre lo marca «[RETROSPECTIVA …]».
+#   Variables nuevas que debe fijar el script: AUTORIZADO (alcance autorizado JSON) y, en G, el inventario.
 # ============================================================
 
 # _vr_w RUTA -> ruta en forma Windows (C:/...) para python.exe, venga en forma /c/... o C:\...
@@ -64,28 +79,59 @@ _vr_observa() {
 }
 
 # vr_addopts FASE -> PYTEST_ADDOPTS de la fase: testsuite gapto_<run_id>__<fase> (AJ-P1-06)
-vr_addopts() { echo "-o junit_suite_name=gapto_${RUN_ID}__$1"; }
+vr_addopts() { echo "-o junit_suite_name=gapto_${RUN_ID}__$1 -p d2_observador_pytest"; }
+
+# vr_pythonpath -> PYTHONPATH de las fases: la carpeta del plugin d2_observador_pytest (instrumento, no producto)
+vr_pythonpath() { local o; o="$(cygpath -w "$(dirname "${BASH_SOURCE[0]}")/observador")"; echo "$o${PYTHONPATH:+;$PYTHONPATH}"; }
+
+# vr_base_creada NOMBRE -> registra en $G/bases_creadas.tsv el OID de la base recien creada (OID esperado de su fase)
+vr_base_creada() {
+  local oid
+  oid="$(env -u PGPASSWORD -u PGPASSFILE "$PG/psql" -h 127.0.0.1 -p "$P" -U postgres -d postgres -Atc "select oid from pg_database where datname = '$1'")" || return 1
+  [ -n "$oid" ] || return 1
+  printf '%s\t%s\n' "$1" "$oid" >> "$G/bases_creadas.tsv"
+}
+
+# vr_inventario FASE ORDEN... -> $G/00_inv_FASE.txt con los nodeids de «pytest --collect-only -q» de la MISMA orden
+#   (sin --junitxml ni -v/-q de la fase); rc != 0 o coleccion vacia -> rc 1
+vr_inventario() {
+  local f="$1" x r; local a=(); shift
+  for x in "$@"; do case "$x" in --junitxml=*|-v|-vv|-q|-qq) ;; *) a+=("$x");; esac; done
+  ( cd "$WT" && "${a[@]}" --collect-only -q ) > "$G/00_inv_$f.salida" 2>&1; r=$?
+  grep -a '::' "$G/00_inv_$f.salida" | tr -d '\r' > "$G/00_inv_$f.txt"
+  [ $r -eq 0 ] && [ -s "$G/00_inv_$f.txt" ]
+}
+
+# vr_inventario_cerrar -> $G/00_inventario.json (nodos esperados de cada fase pytest, sellado ANTES de la suite)
+vr_inventario_cerrar() {
+  python -I "$(_vr_w "$VR")" inventario --g "$(_vr_w "$G")" --fases "$(_vr_w "$FASES")" --run-id "$RUN_ID" --head "$HEAD_ESP"
+}
 
 # vr_sellar_fase FASE URL SELECCION... -> $G/FASE.sello.json (run_id, fase, seleccion, base y OID observados,
 #   rc de esa observacion SQL y SHA del JUnit). La conexion de pytest queda como garantia de PROCEDIMIENTO.
 vr_sellar_fase() {
-  local f="$1" u="$2" base oid r; shift 2
-  base="$(env -u PGPASSWORD -u PGPASSFILE "$PG/psql" "$u" -Atc "select current_database()")"; r=$?
+  local f="$1" u="$2" inst base oid head limpio=0 r=0; shift 2
+  inst="$(env -u PGPASSWORD -u PGPASSFILE "$PG/psql" "$u" -Atc "select coalesce(host(inet_server_addr()),'local')||'|'||inet_server_port()||'|'||(select system_identifier from pg_control_system())")" || r=1
+  base="$(env -u PGPASSWORD -u PGPASSFILE "$PG/psql" "$u" -Atc "select current_database()")" || r=1
   oid="$(env -u PGPASSWORD -u PGPASSFILE "$PG/psql" "$u" -Atc "select oid from pg_database where datname = current_database()")" || r=1
+  head="$(git -C "$WT" rev-parse HEAD)"; [ -z "$(git -C "$WT" status --porcelain)" ] && limpio=1
   python -I "$(_vr_w "$VR")" sellar-fase --salida "$(_vr_w "$G/$f.sello.json")" --run-id "$RUN_ID" --fase "$f" \
-    --base "${base:-}" --oid "${oid:-}" --rc-sql "$r" --junit "$(_vr_w "$G/$f.xml")" --seleccion "$@" >> "$G/sellos.log" 2>&1
+    --base "${base:-}" --oid "${oid:-}" --rc-sql "$r" --junit "$(_vr_w "$G/$f.xml")" --head-observado "$head" \
+    --arbol-limpio "$limpio" --instancia "${inst:-}" --entorno "$(_vr_w "$G/$f.entorno.json")" \
+    --inventario "$(_vr_w "$G/00_inventario.json")" --seleccion "$@" >> "$G/sellos.log" 2>&1
 }
 
 # vr_registra FASE ESTADO -> disposicion de una fase que no es pytest (control, replay, mutantes)
 vr_registra() {
-  printf '%s\t%s\n' "$1" "$2" >> "$G/fases_disposicion.tsv"
+  local r=1; [ "$2" = "PASS" ] && r=0
+  printf '%s\t%s\t%s\n' "$1" "$2" "$r" >> "$G/fases_disposicion.tsv"
   [ "$2" = "PASS" ] || echo "$1" >> "$G/fases_con_fallos.txt"
 }
 
 # vr_exige_fase1 LOG RC MANIFIESTO -> rc del comprobador; deja la salida en $G/02_veredicto_fase1.txt
 vr_exige_fase1() {
   python -I "$(_vr_w "$VR")" fase1 --log "$(_vr_w "$1")" --rc "$2" --manifiesto "$(_vr_w "$3")" --head "$HEAD_MIG" --commit "$HEAD_ESP" \
-    --run-id "${RUN_ID:-}" --sello "$(_vr_w "$G/sello_fase1.json")" > "$G/02_veredicto_fase1.txt" 2>&1
+    --run-id "${RUN_ID:-}" --sello "$(_vr_w "$G/sello_fase1.json")" --convencion "${VR_CONVENCION:-v4}" > "$G/02_veredicto_fase1.txt" 2>&1
 }
 
 # vr_exige_fase2 LOG RC MANIFIESTO JUNIT -> rc del comprobador; deja la salida en $G/04c_veredicto.txt
@@ -93,7 +139,8 @@ vr_exige_fase2() {
   python -I "$(_vr_w "$VR")" fase2 --log "$(_vr_w "$1")" --rc "$2" --manifiesto "$(_vr_w "$3")" --junit "$(_vr_w "$4")" --head "$HEAD_MIG" \
     --commit "$HEAD_ESP" --alcance "${VR_ALCANCE:-INSTANCE_BOOTSTRAP}" --primera "${VR_PRIMERA:-0001}" --run-id "${RUN_ID:-}" \
     --sello-fase1 "$(_vr_w "$G/sello_fase1.json")" --sello-fase2 "$(_vr_w "$G/sello_fase2.json")" \
-    --manifiesto-fase1 "$(_vr_w "$G/02_manifest_fase1.json")" > "$G/04c_veredicto.txt" 2>&1
+    --manifiesto-fase1 "$(_vr_w "$G/02_manifest_fase1.json")" --sello-database "$(_vr_w "$G/04_database.sello.json")" \
+    --convencion "${VR_CONVENCION:-v4}" > "$G/04c_veredicto.txt" 2>&1
 }
 
 # vr_fase1 URL_BASE -> lanza el runner (fase 1), copia y sella; exige PENDIENTE_SUITE; rc 0 solo si conforme
@@ -125,17 +172,27 @@ vr_fase2() {
   rm -f "$G/veredicto_replay_conforme.txt"; vr_registra 04c_veredicto NO-PASS; return 1
 }
 
-# vr_disposicion FASE RC -> resultado por fase con el admisor (JUnit $G/FASE.xml); rc 0 PASS, 3 reserva, 1 NO-PASS
+# vr_disposicion FASE RC -> resultado por fase con el admisor (JUnit $G/FASE.xml); rc 0 PASS, 3 reserva, 1 NO-PASS.
+#   El estado del TSV se deriva del RC del comprobador (AJ-P1B-02): rc 0 exige la linea «FASE <f>: PASS»; rc 3 exige
+#   «FASE <f>: RESERVA ADMITIDA …»; cualquier otro rc, o una linea que no corresponde a su rc, es NO-PASS.
 vr_disposicion() {
-  local r
+  local r l e
   python -I "$(_vr_w "$VR")" disposicion --fase "$1" --rc "$2" --junit "$(_vr_w "$G/$1.xml")" --run-id "${RUN_ID:-}" \
     --reservas "$(_vr_w "$RESERVAS")" --fases "$(_vr_w "${FASES:-/sin_fichero_de_fases}")" \
-    --sello-fase "$(_vr_w "$G/$1.sello.json")" > "$G/$1.disposicion.txt" 2>&1; r=$?
-  printf '%s\t%s\n' "$1" "$(head -1 "$G/$1.disposicion.txt" | sed 's/^FASE [^:]*: //')" >> "$G/fases_disposicion.tsv"
+    --sello-fase "$(_vr_w "$G/$1.sello.json")" --candidato "${HEAD_ESP:-}" --sello-replay "$(_vr_w "$G/sello_fase1.json")" \
+    --inventario "$(_vr_w "$G/00_inventario.json")" --bases-creadas "$(_vr_w "$G/bases_creadas.tsv")" \
+    --convencion "${VR_CONVENCION:-v4}" > "$G/$1.disposicion.txt" 2>&1; r=$?
+  l="$(head -1 "$G/$1.disposicion.txt" | tr -d '\r')"
   case $r in
-    0) ;;
-    3) echo "$1" >> "$G/reservas_admitidas.txt" ;;
-    *) echo "$1" >> "$G/fases_con_fallos.txt" ;;
+    0) [ "$l" = "FASE $1: PASS" ] && e=PASS || e=NO-PASS ;;
+    3) case "$l" in "FASE $1: RESERVA ADMITIDA "*) e="${l#FASE "$1": }" ;; *) e=NO-PASS ;; esac ;;
+    *) e=NO-PASS ;;
+  esac
+  printf '%s\t%s\t%s\n' "$1" "$e" "$r" >> "$G/fases_disposicion.tsv"
+  case $e in
+    PASS) ;;
+    RESERVA*) echo "$1" >> "$G/reservas_admitidas.txt" ;;
+    *) echo "$1" >> "$G/fases_con_fallos.txt"; [ $r -eq 0 ] || [ $r -eq 3 ] && r=1 ;;
   esac
   return $r
 }
@@ -144,8 +201,28 @@ vr_disposicion() {
 vr_cierre() {
   local v r
   v="$(python -I "$(_vr_w "$VR")" cierre --g "$(_vr_w "$G")" --nombre "$1" --run-id "${RUN_ID:-}" \
-       --fases "$(_vr_w "${FASES:-/sin_fichero_de_fases}")")"; r=$?
+       --fases "$(_vr_w "${FASES:-/sin_fichero_de_fases}")" --autorizado "$(_vr_w "${AUTORIZADO:-/sin_alcance_autorizado}")" \
+       --convencion "${VR_CONVENCION:-v4}")"; r=$?
   [ -n "$v" ] || v="SUITE $1 NO-PASS: el cierre no produjo veredicto (rc $r)"
   [ $r -eq 0 ] || [ $r -eq 4 ] || [ $r -eq 5 ] || r=4
   anota "$v"; return $r
+}
+
+# vr_sellado_final -> AJ-P1B-06. Se llama al FINAL, con el cluster parado y despues de la ultima anotacion en $G:
+#   1) la salida estandar y de errores del proceso (la del lanzador) no puede estar dentro de $G;
+#   2) sella $G/99_manifest_sha256.txt; 3) verifica cada entrada y que no haya ficheros nuevos.
+#   El resultado va FUERA de $G ($G.sellado.txt) y solo DESPUES de verificar se copia a la salida estandar (si esa
+#   salida estuviera dentro de $G, esa copia seria precisamente la escritura posterior que la guarda 1 impide).
+#   rc 0 conforme; 1 -> la suite es NO-PASS.
+vr_sellado_final() {
+  local gw fd p r=0 out="$G.sellado.txt"
+  gw="$(cd "$G" && pwd -P)"
+  for fd in 1 2; do
+    p="$(readlink "/proc/$$/fd/$fd" 2>/dev/null)"
+    case "$p" in "$gw"/*|"$G"/*) echo "SELLADO NO CONFORME: la salida $fd del lanzador ($p) esta dentro de $G" >> "$out"; r=1 ;; esac
+  done
+  python -I "$(_vr_w "$VR")" sellar-manifiesto --g "$(_vr_w "$G")" >> "$out" 2>&1 || r=1
+  python -I "$(_vr_w "$VR")" verificar-manifiesto --g "$(_vr_w "$G")" >> "$out" 2>&1 || r=1
+  cat "$out"
+  return $r
 }

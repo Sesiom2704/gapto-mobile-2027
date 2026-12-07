@@ -21,6 +21,10 @@
 #   en el entorno de la libreria; el cierre exige la disposicion de TODAS las fases declaradas (completitud) y el
 #   admisor, el fichero de fases y el sello de fase. Los casos REV-D2-01..04 y los nuevos mutantes estan en
 #   test_plantilla_suite_d2v3.py.
+# Version: 0.4.0 (F06 07-12, mandato e7b6bb90…, decision 07h: D2 v4): la libreria v4 pasa el alcance prospectivo
+#   (candidato, inventario, bases creadas, alcance autorizado); estos casos, escritos para la interfaz v3, se
+#   conservan con VR_CONVENCION=v3 (convencion RETROSPECTIVA v3 del comprobador 0.4.0) y sus asertos sin cambios.
+#   Los casos prospectivos v4 estan en test_plantilla_suite_d2v4.py.
 # ============================================================
 from __future__ import annotations
 
@@ -122,7 +126,7 @@ def _custodia(d: pathlib.Path, junit: pathlib.Path | None) -> None:
 
 
 def _bash(lib: pathlib.Path, g: pathlib.Path, orden: str) -> subprocess.CompletedProcess:
-    guion = (f'G="$(cygpath -u "{g.as_posix()}")"; VR="{VR.as_posix()}"; HEAD_MIG={HEAD}; HEAD_ESP={COMMIT}; WT=.; RUN_ID={RUN}; '
+    guion = (f'G="$(cygpath -u "{g.as_posix()}")"; VR="{VR.as_posix()}"; HEAD_MIG={HEAD}; HEAD_ESP={COMMIT}; WT=.; RUN_ID={RUN}; VR_CONVENCION=v3; '
              f'FASES="{(g / "fases.json").as_posix()}"; '
              f'RESERVAS="{RESERVAS.as_posix()}"; '
              f'R="$G/resumen.txt"; anota(){{ echo "$*" >> "$R"; }}; source "$(cygpath -u "{lib.as_posix()}")"; {orden}')
