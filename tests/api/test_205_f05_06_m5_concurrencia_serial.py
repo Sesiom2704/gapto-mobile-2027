@@ -45,6 +45,30 @@
 #   el pid existe en esta base con transaccion abierta y locks concedidos (pg_stat_activity/pg_locks), no es el de una
 #   conexion auxiliar del arnes, y el segundo queda bloqueado por el (pg_blocking_pids). `info.backend_pid` solo se
 #   guarda como evidencia. Alcanza tambien a test_208, test_213 y test_214, que importan este arnes.
+# Version: 0.4.0 (PROPUESTA PC-C1b-1, rama propuesta-c1b; adenda N5 edb7c5f6…, decision 05k; DIAGNOSTICO_C1b_T208
+#   b903b829… §5; CONDICIONADO A REVISION): `correr(..., serializa=True)`. Con True (todos los escenarios que
+#   serializan) la logica es la de 0.3.0 sin cambio: H-B3-06 sigue EXIGIENDO el bloqueo por el pid real del primero.
+#   Con False (escenarios disenados SIN serializacion: C1b de test_208, F04-D022; C2a de test_214) se exige lo
+#   CONTRARIO con la misma precision de pid: retenedor acreditado (A1), el segundo TERMINA con el primero retenido,
+#   en ninguna muestra de la ventana hay un pid de esta base bloqueado por el primero (pg_blocking_pids) y no hay
+#   ningun lock sin conceder en esta base (pg_locks); el resto (stats_reset, 40P01, deadlocks, vivos) igual.
+# Version: 0.5.0 (PROPUESTA PC-C1b-1 r2: ajustes de la pre-revision sombra c, PREREV-C1b-PROPUESTA_r1, dictamen
+#   2f7e2c99…; decision 05l; CONDICIONADO A REVISION). Solo la rama serializa=False se endurece (la rama True no
+#   cambia): (1) `sondas` obligatoria: sonda determinista FOR UPDATE NOWAIT del recurso CONCRETO del primero, que
+#   debe dar 55P03 (retenido por otra sesion) ANTES y DESPUES de que el segundo termine; si el primero no lo retiene
+#   (p. ej. pausa antes de su lock), falla; (2) al menos una muestra; (3) Paso.t_fin: el segundo termino ANTES de la
+#   ultima observacion; (4) Pausa.expiro: una retencion caducada (90 s) no cuenta; (5) el codigo del segundo no es
+#   de plazo (TIEMPO_AGOTADO/55P03); (6) se registran las sesiones con transaccion de la base (evidencia).
+# Version: 0.6.0 (PROPUESTA PC-C1b-1 r3: ajustes 1 y 2 de la ronda 2 de la sombra c, PREREV-C1b-PROPUESTA_r2,
+#   dictamen de5aff3e…; decision 06a §3 c; mandato 06-12 D4; CONDICIONADO A REVISION). Solo la rama
+#   serializa=False (la rama True no cambia): (1) ANTES de arrancar el segundo, una sonda CON ESPERA del recurso
+#   concreto (la de `sondas` sin NOWAIT, lock_timeout propio) identifica por pg_blocking_pids QUIEN lo retiene: debe
+#   ser exactamente el pid real del primero; despues de que el segundo termine, el primero sigue entre los que lo
+#   retienen (cierre transitivo de pg_blocking_pids: si el segundo sigue en cola por esa fila, la sonda espera detras
+#   de el y el retenedor aparece un nivel mas arriba); (2) la sesion del segundo se IDENTIFICA (pg_backend_pid de cada conexion que abre su hilo) y no es la
+#   del primero; (3) el plazo de 30 s se cuenta desde el arranque del segundo y su terminacion se compara con ese
+#   limite (Paso.t_fin <= fin), no solo con la ultima observacion; (4) firmas SEPARADAS: retencion no acreditada,
+#   sesion no identificada, el segundo ESPERO, termino por PLAZO y TERMINACION TARDIA.
 # ============================================================
 
 from __future__ import annotations
@@ -139,6 +163,7 @@ class Paso(threading.Thread):
     def __init__(self, nombre: str, fn) -> None:
         super().__init__(name=nombre, daemon=True)
         self.fn, self.resultado, self.codigo = fn, None, None
+        self.t_fin: float | None = None  # PC-C1b-1 r2: instante (monotonic) en que termino
 
     def run(self) -> None:
         try:
@@ -149,6 +174,8 @@ class Paso(threading.Thread):
             self.codigo = exc.codigo.value
         except Exception as exc:  # pragma: no cover - se registra
             self.codigo = f"{type(exc).__name__}: {exc}"
+        finally:
+            self.t_fin = time.monotonic()
 
 
 class Pausa:
@@ -158,6 +185,7 @@ class Pausa:
         self.llego, self.sigue = threading.Event(), threading.Event()
         self.pid: int | None = None
         self.pid_driver: int | None = None
+        self.expiro = False  # PC-C1b-1 r2: la retencion caduco (sigue.wait(90) sin senal)
         original = getattr(modulo, atributo)
 
         def envoltorio(*args, **kwargs):
@@ -171,10 +199,102 @@ class Pausa:
                         self.pid_driver = conexion.info.backend_pid      # solo evidencia (clave del proxy)
                         break
                 self.llego.set()
-                self.sigue.wait(90)
+                self.expiro = not self.sigue.wait(90)
             return resultado
 
         monkeypatch.setattr(modulo, atributo, envoltorio)
+
+
+def esperas_no_concedidas(dsn: str) -> list[list[str]]:
+    """PC-C1b-1: locks NO concedidos de ESTA base (cualquier pid salvo la propia conexion de control)."""
+    with psycopg.connect(dsn, autocommit=True) as mon:
+        return [list(map(str, f)) for f in mon.execute(
+            "SELECT l.pid, l.locktype, l.relation::regclass::text, l.mode FROM pg_locks l JOIN pg_stat_activity a "
+            "ON a.pid = l.pid WHERE NOT l.granted AND a.datname = current_database() "
+            "AND l.pid <> pg_backend_pid()").fetchall()]
+
+
+def recurso_retenido(dsn: str, sonda: tuple) -> bool:
+    """PC-C1b-1 r2: sonda DETERMINISTA del recurso concreto. `sonda` = (SQL ... FOR UPDATE NOWAIT, params).
+    True si OTRA sesion lo retiene (55P03); False si se pudo bloquear (y se suelta con ROLLBACK)."""
+    with psycopg.connect(dsn) as c:
+        try:
+            c.execute(sonda[0], sonda[1])
+        except psycopg.errors.LockNotAvailable:
+            return True
+        finally:
+            c.rollback()
+    return False
+
+
+def retenedor_del_recurso(dsn: str, sonda: tuple, espera_s: float = 1.5) -> dict:
+    """PC-C1b-1 r3: sonda CON ESPERA del recurso concreto (la SQL de `sondas` sin NOWAIT y con lock_timeout propio).
+    Mientras la sonda espera, pg_blocking_pids de SU pid dice que sesiones retienen ESE recurso. Nunca lo adquiere
+    si alguien lo retiene (sale por 55P03 y ROLLBACK); si lo adquiriese, se suelta con ROLLBACK."""
+    sql = sonda[0].replace(" NOWAIT", "")
+    res: dict = {"pid_sonda": None, "bloqueadores": [], "sqlstate": None}
+    with psycopg.connect(dsn) as c:
+        res["pid_sonda"] = c.execute("SELECT pg_backend_pid()").fetchone()[0]
+        c.execute(f"SET LOCAL lock_timeout = '{int(espera_s * 1000)}ms'")
+
+        def lanzar() -> None:
+            try:
+                c.execute(sql, sonda[1])
+                res["sqlstate"] = "CONCEDIDO"
+            except psycopg.errors.LockNotAvailable:
+                res["sqlstate"] = "55P03"
+            except Exception as exc:  # pragma: no cover - se registra
+                res["sqlstate"] = f"{type(exc).__name__}: {exc}"
+
+        hilo = threading.Thread(target=lanzar, name="sonda-retenedor", daemon=True)
+        hilo.start()
+        vistos: set[int] = set()
+        cierre: set[int] = set()
+        with psycopg.connect(dsn, autocommit=True) as mon:
+            while hilo.is_alive():
+                directos = mon.execute("SELECT pg_blocking_pids(%s)", (res["pid_sonda"],)).fetchone()[0] or []
+                vistos.update(directos)
+                # Cola de bloqueo de fila: si otra sesion ya espera ese recurso, la sonda espera detras de ELLA y el
+                # retenedor aparece un nivel mas arriba. El cierre transitivo (hasta 3 niveles) lo recoge.
+                frontera = set(directos)
+                for _ in range(3):
+                    nuevos = set()
+                    for pid in frontera - cierre:
+                        cierre.add(pid)
+                        nuevos.update(mon.execute("SELECT pg_blocking_pids(%s)", (pid,)).fetchone()[0] or [])
+                    frontera = nuevos - cierre
+                cierre.update(frontera)
+                time.sleep(0.02)
+        hilo.join(espera_s + 10)
+        c.rollback()
+    res["bloqueadores"] = sorted(vistos)
+    res["bloqueadores_cierre"] = sorted(cierre)
+    return res
+
+
+class PidsDelHilo:
+    """PC-C1b-1 r3: PID REAL (pg_backend_pid) de cada conexion que abre el hilo `hilo` (identifica al segundo)."""
+
+    def __init__(self, monkeypatch, hilo: str) -> None:
+        self.pids: list[int] = []
+        original = psycopg.connect
+
+        def conectar(*args, **kwargs):
+            conexion = original(*args, **kwargs)
+            if threading.current_thread().name == hilo:
+                self.pids.append(conexion.execute("SELECT pg_backend_pid()").fetchone()[0])
+                conexion.rollback()  # la unidad de trabajo empieza su transaccion limpia
+            return conexion
+
+        monkeypatch.setattr(psycopg, "connect", conectar)
+
+
+def sesiones_con_transaccion(dsn: str, excluir: int | None) -> list[int]:
+    """PC-C1b-1 r2 (evidencia): pids de ESTA base con transaccion abierta, salvo el primero y la propia sonda."""
+    with psycopg.connect(dsn, autocommit=True) as mon:
+        return [f[0] for f in mon.execute("SELECT pid FROM pg_stat_activity WHERE datname = current_database() "
+                                          "AND xact_start IS NOT NULL AND pid <> pg_backend_pid() "
+                                          "AND pid IS DISTINCT FROM %s", (excluir,)).fetchall()]
 
 
 def acreditar_retenedor(dsn: str, pid: int) -> dict:
@@ -190,7 +310,8 @@ def acreditar_retenedor(dsn: str, pid: int) -> dict:
             "locks_concedidos": fila[2] if fila else 0, "no_es_auxiliar": pid != auxiliar}
 
 
-def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple) -> dict:
+def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple, serializa: bool = True,
+           sondas: dict | None = None) -> dict:
     primero, segundo = (a, b) if orden == "A-primero" else (b, a)
     dsn = h.dsn()
     caplog.clear()
@@ -199,17 +320,68 @@ def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple) -> 
     reset_antes = stats_reset(dsn)
     pausa = Pausa(monkeypatch, *primero[2], hilo=primero[0])
     p1, p2 = Paso(primero[0], primero[1]), Paso(segundo[0], segundo[1])
-    traza: dict = {"escenario": nombre, "orden": [primero[0], segundo[0]]}
+    traza: dict = {"escenario": nombre, "orden": [primero[0], segundo[0]], "serializa": serializa}
+    if not serializa:  # r3: identifica la sesion del segundo (la rama True no cambia)
+        assert sondas is not None and primero[0] in sondas, ("serializa=False exige la sonda del recurso del primero",
+                                                             nombre)
+        pids_segundo = PidsDelHilo(monkeypatch, segundo[0])
     try:
         p1.start()
         traza["primero_retenido"] = pausa.llego.wait(30)
+        if not serializa:  # r3: QUIEN retiene el recurso concreto, ANTES de arrancar el segundo
+            traza["retenedor_antes_de_p2"] = (retenedor_del_recurso(dsn, sondas[primero[0]])
+                                              if traza["primero_retenido"] else None)
+        t_ini_p2 = time.monotonic()
         p2.start()
         traza["pid_primero"] = pausa.pid
         traza["pid_driver_primero"] = pausa.pid_driver
         traza["retenedor"] = acreditar_retenedor(dsn, pausa.pid) if pausa.pid is not None else None
-        esperar(lambda: not p2.is_alive() or (pausa.pid is not None and len(bloqueados_por(dsn, pausa.pid)) >= 1), 30)
-        traza["bloqueados_por_primero"] = bloqueados_por(dsn, pausa.pid) if pausa.pid is not None else []
-        traza["segundo_bloqueado"] = p2.is_alive() and bool(traza["bloqueados_por_primero"])
+        if serializa:
+            esperar(lambda: not p2.is_alive() or (pausa.pid is not None and len(bloqueados_por(dsn, pausa.pid)) >= 1), 30)
+            traza["bloqueados_por_primero"] = bloqueados_por(dsn, pausa.pid) if pausa.pid is not None else []
+            traza["segundo_bloqueado"] = p2.is_alive() and bool(traza["bloqueados_por_primero"])
+        else:
+            # PC-C1b-1: con el primero RETENIDO se muestrea hasta que el segundo termine (o 30 s): ningun pid de esta
+            # base bloqueado por el primero y ningun lock sin conceder; el segundo debe terminar en la ventana.
+            # r2: la sonda del recurso CONCRETO del primero es el discriminante determinista: si el segundo
+            # TERMINA mientras ese recurso sigue retenido (sonda antes y despues), no necesito nada en conflicto.
+            # r3: el plazo de 30 s cuenta desde el ARRANQUE del segundo (t_ini_p2), y su fin se compara con el.
+            sonda = sondas[primero[0]]
+            traza["recurso_retenido_antes"] = recurso_retenido(dsn, sonda)
+            vistos: set[int] = set()
+            esperas: list = []
+            sesiones: set[int] = set()
+            muestras = 0
+            fin = t_ini_p2 + 30
+            while True:  # al menos UNA muestra
+                if pausa.pid is not None:
+                    vistos.update(bloqueados_por(dsn, pausa.pid))
+                esperas += esperas_no_concedidas(dsn)
+                sesiones.update(sesiones_con_transaccion(dsn, pausa.pid))
+                muestras += 1
+                if not p2.is_alive() or time.monotonic() >= fin:
+                    break
+                time.sleep(0.05)
+            t_obs = time.monotonic()
+            traza["recurso_retenido_despues"] = recurso_retenido(dsn, sonda)
+            traza["retenedor_despues"] = retenedor_del_recurso(dsn, sonda)   # r3: el primero sigue reteniendo
+            traza["pausa_expirada"] = pausa.expiro
+            traza["muestras"] = muestras
+            traza["sesiones_observadas"] = sorted(sesiones)
+            traza["pids_segundo"] = list(pids_segundo.pids)
+            traza["codigo_segundo"] = p2.codigo
+            traza["segundo_duracion_s"] = None if p2.t_fin is None else round(p2.t_fin - t_ini_p2, 3)
+            traza["segundo_dentro_del_plazo"] = p2.t_fin is not None and p2.t_fin <= fin
+            traza["segundo_termino_con_primero_retenido"] = (
+                not p2.is_alive() and p2.t_fin is not None and p2.t_fin <= t_obs and p2.t_fin <= fin
+                and not pausa.sigue.is_set() and not pausa.expiro)
+            traza["segundo_sin_plazo"] = all(x not in str(p2.codigo) for x in ("TIEMPO_AGOTADO", "55P03",
+                                                                               "LockNotAvailable"))
+            traza["bloqueados_por_primero"] = sorted(vistos)
+            traza["esperas_no_concedidas"] = esperas
+            traza["sesion_segundo_identificada"] = bool(pids_segundo.pids) and pausa.pid not in pids_segundo.pids
+            traza["segundo_bloqueado"] = (not traza["segundo_termino_con_primero_retenido"]) or bool(vistos) or bool(
+                esperas) or not traza["segundo_sin_plazo"] or bool(set(pids_segundo.pids) & vistos)
     finally:
         pausa.sigue.set()
         for p in (p1, p2):
@@ -224,7 +396,22 @@ def correr(monkeypatch, caplog, nombre: str, orden: str, a: tuple, b: tuple) -> 
     r = traza["retenedor"]
     assert r["existe"] and r["transaccion_abierta"] and r["locks_concedidos"] >= 1 and r["no_es_auxiliar"], (
         "A1: el pid no acredita la sesion que retiene la transaccion y el lock", traza)
-    assert traza["segundo_bloqueado"], ("el segundo no quedo bloqueado POR el primero (H-B3-06)", traza)
+    if serializa:
+        assert traza["segundo_bloqueado"], ("el segundo no quedo bloqueado POR el primero (H-B3-06)", traza)
+    else:
+        ra, rd = traza["retenedor_antes_de_p2"], traza["retenedor_despues"]
+        assert (traza["recurso_retenido_antes"] and traza["recurso_retenido_despues"] and not traza["pausa_expirada"]
+                and ra is not None and ra["sqlstate"] == "55P03" and ra["bloqueadores"] == [traza["pid_primero"]]
+                and rd["sqlstate"] == "55P03" and traza["pid_primero"] in rd["bloqueadores_cierre"]), (
+            "serializa=False: retencion del recurso del primero NO acreditada (PC-C1b-1 r2)", traza)
+        assert traza["sesion_segundo_identificada"], ("serializa=False: sesion del segundo NO identificada (PC-C1b-1 r3)",
+                                                      traza)
+        assert (traza["bloqueados_por_primero"] == [] and traza["esperas_no_concedidas"] == [] and traza["muestras"] >= 1
+                and not set(traza["pids_segundo"]) & set(traza["bloqueados_por_primero"])), (
+            "serializa=False: el segundo ESPERO al primero (PC-C1b-1)", traza)
+        assert traza["segundo_sin_plazo"], ("serializa=False: el segundo termino por PLAZO (PC-C1b-1 r3)", traza)
+        assert traza["segundo_termino_con_primero_retenido"] and traza["segundo_dentro_del_plazo"], (
+            "serializa=False: TERMINACION TARDIA del segundo (PC-C1b-1 r3)", traza)
     assert traza["stats_reset_estable"], ("stats_reset cambio: contador de deadlocks contaminado, el caso no es PASS", traza)
     assert all("40P01" not in str(c) and "Deadlock" not in str(c) for c in (p1.codigo, p2.codigo)), traza
     assert traza["vivos"] == [] and traza["reintentos_40P01"] == 0 and traza["deadlocks_delta"] == 0, traza

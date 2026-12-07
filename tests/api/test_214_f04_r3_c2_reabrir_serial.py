@@ -38,6 +38,15 @@
 #      ultimo terminal de la cadena SI se reabre). C2b B-primero pasa a ese
 #      rechazo; C2b se repite GAPTO_F04R3_VUELTAS_C2 veces por orden (y C2d,
 #      «Reabrir» P1 x «Omitir» S1, igual) para la serie de concurrencia.
+# Version: 0.3.0 (PROPUESTA PC-C1b-1b, rama propuesta-c1b; adenda N5 edb7c5f6…, decision 05k; CONDICIONADO A
+#   REVISION): C2a (reglas y previsiones disjuntas, no se esperan) falla desde H-B3-06 (52910ac) con su bandera
+#   GAPTO_F04R3_CONCURRENCIA=1, igual que C1b; c2() acepta `serializa` y C2a llama con serializa=False, con lo que
+#   el arnes exige la NO espera con la misma precision de pid. El resto de C2 sigue con serializa=True.
+# Version: 0.5.0 (PROPUESTA PC-C1b-1 r3, ajuste 1 de la sombra c r2 de5aff3e…; decision 06a §3 c; mandato 06-12 D4;
+#   CONDICIONADO A REVISION): la sonda de C2a es SOLO la cabeza (p1 / p2), la fila ya bloqueada y tocada en el punto de
+#   pausa (PT_REABRIR = primer tocar_prevision); el sucesor se toca despues y no se sondea en la pausa.
+# Version: 0.4.0 (PROPUESTA PC-C1b-1 r2, decision 05l; CONDICIONADO A REVISION): C2a pasa la sonda del recurso concreto
+#   de cada participante (sus filas de prevision cabeza y sucesor); c2() acepta `sondas_de(e)`.
 # Version: 0.2.0 (F05-D051 paso 1: C2-H1 corregido; xfail -> prueba ordinaria;
 #   casos de conservacion, terminal intermedio + cabeza abierta, cadena de
 #   tres terminales, rechazo por HTTP y serie C2b/C2d en los dos ordenes)
@@ -188,11 +197,12 @@ def desenlace(codigo: str) -> str:
     return OK if codigo == OK else "RECHAZO"
 
 
-def c2(monkeypatch, caplog, nombre: str, orden: str, construir) -> dict:
+def c2(monkeypatch, caplog, nombre: str, orden: str, construir, serializa: bool = True, sondas_de=None) -> dict:
     ref = serial(construir, orden)
     e = _escenario()
     a, b = construir(e)
-    tr = correr(monkeypatch, caplog, nombre, orden, a, b)  # nadie colgado, 0 40P01, 0 deadlocks
+    tr = correr(monkeypatch, caplog, nombre, orden, a, b, serializa=serializa,
+                sondas=sondas_de(e) if sondas_de else None)  # nadie colgado, 0 40P01, 0 deadlocks
     tr["huella"] = huella(e)
     tr["serial"] = ref
     evidencia(f"{nombre}_{orden}", tr)
@@ -207,7 +217,9 @@ def test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho(monkeypatch, ca
     def construir(e):
         return (("A", reabrir(e, "p1", "s1"), PT_REABRIR), ("B", reabrir(e, "p2", "s2"), PT_REABRIR))
 
-    tr = c2(monkeypatch, caplog, "C2a", orden, construir)
+    sonda = "SELECT 1 FROM gapto.previsiones WHERE id = %s::uuid FOR UPDATE NOWAIT"  # r3: solo la cabeza
+    tr = c2(monkeypatch, caplog, "C2a", orden, construir, serializa=False,
+            sondas_de=lambda e: {"A": (sonda, (e["p1"],)), "B": (sonda, (e["p2"],))})
     assert (tr["A"], tr["B"]) == (OK, OK), tr
     assert tr["segundo_bloqueado"] is False, tr  # reglas y previsiones disjuntas: no se esperan
     for cadena in ("cadena_r1", "cadena_r2"):
