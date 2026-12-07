@@ -53,6 +53,15 @@
 #     provisional, parada, SHA y verificacion del manifest, rc definitivo); 99_veredicto.txt pasa a ser PROVISIONAL.
 #   - vr_disposicion y vr_cierre pasan --autorizado y --autorizado-sha ($VR_AUTORIZADO_SHA, tomado al empezar): el
 #     comprobador verifica EN CADA FASE que el alcance, las fases y las reservas consumidos son los autorizados (AJ-P1C-03).
+# Version: 0.4.2 (F06 07-12, mandato fef3026e…, decision 07k: D2 v4.2, dictamen P1d):
+#   - vr_observar_puerto P (AJ-P1D-01): rc de netstat comprobado y salida interpretable; cuatro estados (SIN_ESCUCHA,
+#     CON_ESCUCHA, ERROR_OBSERVADOR, NO_INTERPRETABLE); solo SIN_ESCUCHA acredita. vr_parar_cluster lo usa y anota el run_id.
+#   - vr_retirar_residuos E G (AJ-P1D-03): al EMPEZAR, un 99z_resultado_final.txt, $G.parada.txt o $G.sellado.txt de otra
+#     ejecucion se mueve a $E/_to_delete_residuo_<utc>_<n>/ (si el movimiento falla, STOP); nunca se acepta un residuo.
+#   - vr_copiar_alcance (AJ-P1D-02): copia fases, reservas y alcance a $G comprobando el rc de cada copia y verifica las COPIAS
+#     contra VR_AUTORIZADO_SHA, fijado por el MANDATO antes de copiar (comprobar-alcance del comprobador).
+#   - vr_resultado_final pasa el candidato y la identidad del instrumento; vr_verificar_resultado_final (consumidor) comprueba
+#     la identidad del 99z (run_id, candidato, instrumento, rc, manifest y parada de ESTA ejecucion), no solo que exista.
 # ============================================================
 
 # _vr_w RUTA -> ruta en forma Windows (C:/...) para python.exe, venga en forma /c/... o C:\...
@@ -235,23 +244,93 @@ vr_sellado_final() {
   return $r
 }
 
-# vr_parar_cluster -> AJ-P1C-01: para el cluster ($PG/pg_ctl, $D, $P) comprobando el rc de «pg_ctl stop» y ACREDITA la parada:
-#   «pg_ctl status» = 3 (no hay servidor) y ningun LISTENING en el puerto $P. Resultado FUERA de $G ($G.parada.txt).
-#   rc 0 solo si la parada queda acreditada; en otro caso no puede haber resultado final PASS.
+# vr_observar_puerto P -> AJ-P1D-01: observa las escuchas TCP del puerto P con «netstat -ano» y ACREDITA positivamente el estado.
+#   Imprime UNO de cuatro estados y devuelve su rc:
+#     SIN_ESCUCHA (rc 0)       netstat rc 0, salida interpretable (cabecera «Proto» y al menos una fila TCP con direccion:puerto)
+#                              y ninguna fila LISTENING cuya direccion local termine en :P;
+#     CON_ESCUCHA (rc 1)       salida interpretable con alguna fila LISTENING en :P;
+#     ERROR_OBSERVADOR (rc 2)  netstat no se pudo ejecutar o devolvio rc != 0;
+#     NO_INTERPRETABLE (rc 3)  rc 0 pero la salida no tiene la forma esperada (vacia, sin cabecera o sin filas TCP).
+#   Solo SIN_ESCUCHA acredita la ausencia de escuchas; los otros tres nunca producen PASS.
+vr_observar_puerto() {
+  local s r n e
+  s="$(netstat -ano 2>&1)"; r=$?
+  if [ $r -ne 0 ]; then echo "ERROR_OBSERVADOR (netstat rc $r)"; return 2; fi
+  s="$(printf '%s\n' "$s" | tr -d '\r')"
+  n="$(printf '%s\n' "$s" | awk '$1 == "TCP" && $2 ~ /:[0-9]+$/ { k++ } END { print k + 0 }')"
+  if ! printf '%s\n' "$s" | grep -qE '^[[:space:]]*Proto[[:space:]]' || [ "$n" -eq 0 ]; then
+    echo "NO_INTERPRETABLE (netstat rc 0; filas TCP reconocibles: $n)"; return 3
+  fi
+  e="$(printf '%s\n' "$s" | awk -v p=":$1" '$1 == "TCP" && $4 == "LISTENING" && substr($2, length($2) - length(p) + 1) == p { k++ } END { print k + 0 }')"
+  if [ "$e" -ne 0 ]; then echo "CON_ESCUCHA ($e filas LISTENING en el puerto $1)"; return 1; fi
+  echo "SIN_ESCUCHA (netstat rc 0; $n filas TCP interpretadas; ninguna LISTENING en el puerto $1)"; return 0
+}
+
+# vr_parar_cluster -> AJ-P1C-01 / AJ-P1D-01: para el cluster ($PG/pg_ctl, $D, $P) comprobando el rc de «pg_ctl stop» y ACREDITA la
+#   parada: «pg_ctl status» = 3 (no hay servidor) y vr_observar_puerto = SIN_ESCUCHA (observacion positiva, no la mera falta de
+#   lineas). Resultado FUERA de $G ($G.parada.txt), con el run_id de ESTA ejecucion. rc 0 solo si la parada queda acreditada.
 vr_parar_cluster() {
-  local rs rst esc out="$G.parada.txt"
+  local rs rst obs ro out="$G.parada.txt"
   "$PG/pg_ctl" stop -D "$D" -m fast -w > /dev/null 2>&1; rs=$?
   "$PG/pg_ctl" status -D "$D" > /dev/null 2>&1; rst=$?
-  esc="$(netstat -ano 2>/dev/null | grep LISTENING | grep -c ":$P ")"
-  if [ "$rs" -eq 0 ] && [ "$rst" -eq 3 ] && [ "$esc" = "0" ]; then
-    echo "PARADA ACREDITADA: pg_ctl stop rc 0; pg_ctl status rc 3 (sin servidor); puerto $P sin escucha" > "$out"; return 0
+  obs="$(vr_observar_puerto "$P")"; ro=$?
+  if [ "$rs" -eq 0 ] && [ "$rst" -eq 3 ] && [ "$ro" -eq 0 ]; then
+    echo "PARADA ACREDITADA: run_id ${RUN_ID:-}; pg_ctl stop rc 0; pg_ctl status rc 3 (sin servidor); puerto $P: $obs" > "$out"; return 0
   fi
-  echo "PARADA NO ACREDITADA: pg_ctl stop rc $rs; pg_ctl status rc $rst (3 = parado); escuchas en el puerto $P: $esc" > "$out"; return 1
+  echo "PARADA NO ACREDITADA: run_id ${RUN_ID:-}; pg_ctl stop rc $rs; pg_ctl status rc $rst (3 = parado); observador del puerto $P rc $ro: $obs" > "$out"; return 1
+}
+
+# vr_retirar_residuos E G -> AJ-P1D-03: al EMPEZAR, antes de cualquier STOP posible, retira los resultados residuales de OTRA
+#   ejecucion que estan fuera de la carpeta sellada ($E/99z_resultado_final.txt, $G.parada.txt y $G.sellado.txt) moviendolos a
+#   $E/_to_delete_residuo_<utc>_<pid>/. Nunca se borran ni se aceptan. rc != 0 (la plantilla para) si alguno no se puede mover.
+vr_retirar_residuos() {
+  local e="$1" g="$2" f dst="" r=0
+  for f in "$e/99z_resultado_final.txt" "$g.parada.txt" "$g.sellado.txt"; do
+    [ -e "$f" ] || continue
+    [ -n "$dst" ] || { dst="$e/_to_delete_residuo_$(date -u +%Y%m%dT%H%M%SZ)_$$"; mkdir -p "$dst" || return 1; }
+    chmod u+w "$f" 2>/dev/null
+    if mv "$f" "$dst/" && [ ! -e "$f" ]; then echo "residuo de otra ejecucion retirado: $f -> $dst/"; else echo "STOP: residuo no retirado: $f"; r=1; fi
+  done
+  return $r
+}
+
+# vr_copiar_alcance -> AJ-P1D-02: copia a $G el fichero de fases, el de reservas y el de alcance (rc de CADA copia comprobado),
+#   apunta FASES, RESERVAS y AUTORIZADO a las copias (solo lectura) y verifica las COPIAS contra VR_AUTORIZADO_SHA, que fijo el
+#   MANDATO antes de copiar (comprobar-alcance: SHA del alcance, SHA de fases y reservas segun el alcance, candidato). rc != 0 -> STOP.
+vr_copiar_alcance() {
+  local r=0
+  cp "$RESERVAS" "$G/00_reservas.json" || r=1
+  cp "$FASES" "$G/00_fases.json" || r=1
+  cp "$AUTORIZADO" "$G/00_autorizado.json" || r=1
+  [ $r -eq 0 ] || { echo "STOP: copia del alcance autorizado fallida (rc de cp)"; return 1; }
+  FASES="$G/00_fases.json"; RESERVAS="$G/00_reservas.json"; AUTORIZADO="$G/00_autorizado.json"
+  chmod a-w "$FASES" "$RESERVAS" "$AUTORIZADO"
+  python -I "$(_vr_w "$VR")" comprobar-alcance --autorizado "$(_vr_w "$AUTORIZADO")" --autorizado-sha "${VR_AUTORIZADO_SHA:-}" \
+    --fases "$(_vr_w "$FASES")" --reservas "$(_vr_w "$RESERVAS")" --candidato "${HEAD_ESP:-}" --etapa copias
 }
 
 # vr_resultado_final NOMBRE RC_CIERRE RC_PARADA RC_SELLADO -> AJ-P1C-02: escribe $(dirname $G)/99z_resultado_final.txt, FUERA
 #   de la carpeta sellada y UNICO resultado vinculante; recalcula la verificacion del manifest; devuelve el rc definitivo.
+#   AJ-P1D-03/04: el 99z vincula run_id, candidato, identidad del instrumento, rc, manifest y parada; escritura atomica sin sobrescribir.
 vr_resultado_final() {
   python -I "$(_vr_w "$VR")" resultado-final --g "$(_vr_w "$G")" --nombre "$1" --run-id "${RUN_ID:-}" --rc-cierre "$2" \
-    --rc-parada "$3" --parada "$(_vr_w "$G.parada.txt")" --rc-sellado "$4" --salida "$(_vr_w "$(dirname "$G")/99z_resultado_final.txt")"
+    --rc-parada "$3" --parada "$(_vr_w "$G.parada.txt")" --rc-sellado "$4" --salida "$(_vr_w "$(dirname "$G")/99z_resultado_final.txt")" \
+    --candidato "${HEAD_ESP:-}" --herramientas "${VR_HERR:-}"
+}
+
+# vr_verificar_resultado_final NOMBRE -> AJ-P1D-03 (consumidor): el 99z es de ESTA ejecucion (run_id, candidato, instrumento, manifest
+#   y parada) y su resultado; rc 0 solo si es un PASS valido de esta ejecucion; 4 si es un NO-PASS valido; 1 si no es valido.
+vr_verificar_resultado_final() {
+  python -I "$(_vr_w "$VR")" verificar-resultado-final --resultado "$(_vr_w "$(dirname "$G")/99z_resultado_final.txt")" --g "$(_vr_w "$G")" \
+    --nombre "$1" --run-id "${RUN_ID:-}" --candidato "${HEAD_ESP:-}" --herramientas "${VR_HERR:-}"
+}
+
+# vr_rc_final NOMBRE RC_RESULTADO -> AJ-P1D-03: rc de salida de la plantilla. 0 solo si resultado-final dio 0 Y el consumidor valida un
+#   PASS de ESTA ejecucion; si el resultado no fue 0, su rc; si el consumidor no lo valida, 4 (NO-PASS).
+vr_rc_final() {
+  local rv
+  vr_verificar_resultado_final "$1"; rv=$?
+  if [ "$2" -eq 0 ] && [ $rv -eq 0 ]; then return 0; fi
+  [ "$2" -ne 0 ] && return "$2"
+  return 4
 }

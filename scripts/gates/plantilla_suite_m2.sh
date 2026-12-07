@@ -21,6 +21,7 @@
 # Uso: bash scripts/gates/plantilla_suite_m2.sh CONFIG
 #   CONFIG (bash) fija: NOMBRE E WT P DU HEAD_ESP BASE PERMITIDOS INS MUT_SPEC MUT_ESPERADO TMPDIR_W
 #   (opcional) HEAD_MIG (0356 por defecto) y VR (por defecto, veredicto_replay.py junto a esta plantilla).
+#   (v0.4.2) AUTORIZADO y AUTORIZADO_SHA (SHA-256 del fichero de alcance, fijado por el mandato del gate).
 # Version: 0.1.0 (F06 06-12 D2, mandato a2dc7e75…, decision 06a §1)
 # Version: 0.2.0 (F06 06-12 U1, mandato 1aff709a…, decision 06e): cadena de custodia (vr_inicio: G vacio, run_id,
 #   JUnit gapto_<run_id>; sellos de fase 1 y 2 con HEAD observado, instancia, base y OID); resultado POR FASE con el
@@ -54,6 +55,15 @@
 #     (PASO=inventario: sin PYTEST_ADDOPTS de la fase ni PYTHONPATH del plugin) y el de la ejecucion: los nodos del inventario
 #     deben ser los ejecutados, y el junit_suite_name y el plugin no alteran la coleccion; (b) que cada fase real escribe su
 #     <fase>.entorno.json con el run_id y la fase, y que las variables vinculantes observadas son las de su linea.
+# Version: 0.4.2 (F06 07-12, mandato fef3026e…, decision 07k: D2 v4.2, dictamen P1d):
+#   - AJ-P1D-02: AUTORIZADO_SHA (obligatorio en el CONFIG, lo fija el MANDATO del gate) es el SHA-256 del fichero de alcance; se fija
+#     en VR_AUTORIZADO_SHA ANTES de leer o copiar nada; el preflight (originales) y vr_copiar_alcance (COPIAS, rc de cada cp) se
+#     comprueban contra el; la copia del CONFIG tambien comprueba su rc. Ya no se calcula el SHA sobre la copia.
+#   - AJ-P1D-03: al empezar, antes de cualquier STOP, vr_retirar_residuos mueve a _to_delete_ un 99z, parada o sellado de otra
+#     ejecucion; el rc de salida exige que el consumidor (vr_verificar_resultado_final) valide un PASS de ESTA ejecucion.
+#   - AJ-P1D-01: el puerto libre (01) y la parada se acreditan con vr_observar_puerto (rc y salida de netstat comprobados).
+#   - AJ-P1D-05 / AJ-P1C-04 siguen para el primer gate integral.
+#   Variable nueva que debe fijar el CONFIG: AUTORIZADO_SHA.
 # ============================================================
 set -u
 [ $# -eq 1 ] && [ -f "$1" ] || { echo "uso: $0 CONFIG"; exit 2; }
@@ -62,23 +72,23 @@ source "$1"
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VR="${VR:-$AQUI/veredicto_replay.py}"; HEAD_MIG="${HEAD_MIG:-0356}"
 RESERVAS="${RESERVAS:-$AQUI/reservas_m2_v3.json}"; FASES="${FASES:-$AQUI/fases_m2_v4.json}"; PLANTILLA="$AQUI/$(basename "${BASH_SOURCE[0]}")"
-[ -n "${AUTORIZADO:-}" ] && [ -f "$AUTORIZADO" ] || { echo "STOP: el CONFIG no fija AUTORIZADO (alcance autorizado por el mandato)"; exit 3; }
-python -I - "$(cygpath -m "$AUTORIZADO")" "$(cygpath -m "$FASES")" "$(cygpath -m "$RESERVAS")" "$HEAD_ESP" <<'PYA' || exit 3
-import hashlib, json, sys
-a = json.load(open(sys.argv[1], encoding="utf-8")); sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()
-mal = [k for k, f in (("fases", sys.argv[2]), ("reservas", sys.argv[3])) if (a.get(k) or {}).get("sha256") != sha(f)]
-mal += ["candidato"] if a.get("candidato") != sys.argv[4] else []
-print("STOP: alcance no autorizado: " + ", ".join(mal)) if mal else None
-sys.exit(1 if mal else 0)
-PYA
-G="$E/suite"; PG="/c/Program Files/PostgreSQL/17/bin"; D="$(cygpath -w "$DU")"; S="$TMPDIR_W"
+G="$E/suite"
 # shellcheck disable=SC1091
 source "$AQUI/plantilla_suite_lib.sh"
+# AJ-P1D-03: ningun resultado residual de otra ejecucion queda junto a esta, ni siquiera si la ejecucion para en la preparacion
+vr_retirar_residuos "$E" "$G" || exit 3
+[ -n "${AUTORIZADO:-}" ] && [ -f "$AUTORIZADO" ] || { echo "STOP: el CONFIG no fija AUTORIZADO (alcance autorizado por el mandato)"; exit 3; }
+# AJ-P1D-02: el SHA vinculante del alcance lo fija el MANDATO (AUTORIZADO_SHA) ANTES de leer o copiar nada; no se calcula sobre la copia
+case "${AUTORIZADO_SHA:-}" in ""|*[!0-9a-f]*) echo "STOP: el CONFIG no fija AUTORIZADO_SHA (SHA-256 del alcance, del mandato)"; exit 3;; esac
+[ ${#AUTORIZADO_SHA} -eq 64 ] || { echo "STOP: AUTORIZADO_SHA no es un SHA-256"; exit 3; }
+VR_AUTORIZADO_SHA="$AUTORIZADO_SHA"
+python -I "$(_vr_w "$VR")" comprobar-alcance --autorizado "$(_vr_w "$AUTORIZADO")" --autorizado-sha "$VR_AUTORIZADO_SHA"   --fases "$(_vr_w "$FASES")" --reservas "$(_vr_w "$RESERVAS")" --candidato "$HEAD_ESP" --etapa originales || exit 3
+PG="/c/Program Files/PostgreSQL/17/bin"; D="$(cygpath -w "$DU")"; S="$TMPDIR_W"
 vr_inicio "$G" || exit 3
-cp "$1" "$G/00_config.sh"; cp "$RESERVAS" "$G/00_reservas.json"; cp "$FASES" "$G/00_fases.json"; cp "$AUTORIZADO" "$G/00_autorizado.json"
-# AJ-P1C-03: desde aqui solo se consumen las COPIAS (solo lectura); su SHA se fija ahora y se comprueba en cada fase
-FASES="$G/00_fases.json"; RESERVAS="$G/00_reservas.json"; AUTORIZADO="$G/00_autorizado.json"; chmod a-w "$FASES" "$RESERVAS" "$AUTORIZADO"
-VR_AUTORIZADO_SHA="$(sha256sum "$AUTORIZADO" | cut -c1-64)"; export VR_AUTORIZADO_SHA
+cp "$1" "$G/00_config.sh" || { echo "STOP: copia del CONFIG fallida"; exit 3; }
+# AJ-P1C-03 / AJ-P1D-02: desde aqui solo se consumen las COPIAS (solo lectura), comprobadas contra el SHA fijado antes de copiar
+vr_copiar_alcance || exit 3
+export VR_AUTORIZADO_SHA
 R="$G/resumen.txt"; anota(){ echo "$(date -u +%FT%TZ) $*" >> "$R"; }
 anota "run_id $RUN_ID · herramientas $VR_HERR"
 anota "plantilla $(sha256sum "$AQUI/plantilla_suite_m2.sh" | cut -c1-16) lib $(sha256sum "$AQUI/plantilla_suite_lib.sh" | cut -c1-16) vr $(sha256sum "$VR" | cut -c1-16)"
@@ -106,7 +116,7 @@ if [ -s "$L" ]; then
 else anota "STOP-FASE 00c: no existe la lista A2-07 ($L); la suite sigue"; vr_registra 00c_a2_07 NO-PASS; fi
 # 01 cluster nuevo, solo loopback, UTC
 [ -e "$DU" ] && { anota "STOP: el directorio del cluster ya existe"; exit 3; }
-netstat -ano | grep LISTENING | grep -q ":$P " && { anota "STOP: puerto $P ocupado"; exit 3; }
+vr_observar_puerto "$P" > "$G/01_puerto.txt" || { anota "STOP: puerto $P no acreditado libre: $(cat "$G/01_puerto.txt")"; exit 3; }
 "$PG/initdb" -D "$D" -U postgres -A trust -E UTF8 --locale=C > "$G/01_initdb.log" 2>&1 || { anota "STOP initdb"; exit 3; }
 printf "\n# %s: desechable, solo loopback\nport = %s\nlisten_addresses = '127.0.0.1'\ntimezone = 'UTC'\nlog_timezone = 'UTC'\n" "$NOMBRE" "$P" >> "$DU/postgresql.conf"
 "$PG/pg_ctl" start -D "$D" -l "$(cygpath -w "$G")\\pg_$P.log" -w -t 60 < /dev/null > "$G/01_pgctl.txt" 2>&1 || { anota "STOP pg_ctl"; exit 3; }
@@ -116,7 +126,7 @@ psq "select name||'='||setting||'|'||source from pg_settings where name in ('Tim
 # 02 replay, FASE 1 del runner (manifest PENDIENTE_SUITE exigido)
 psq "CREATE DATABASE gapto2027_gate_plantilla" > /dev/null && vr_base_creada gapto2027_gate_plantilla || { anota "STOP: base del replay no creada"; exit 3; }
 if vr_fase1 "$(url gapto2027_gate_plantilla)"; then anota "02 replay fase 1: $(head -1 "$G/02_veredicto_fase1.txt")"
-else anota "STOP: 02 replay fase 1 NO CONFORME (rc runner $(cat "$G/02_replay.rc")): $(paste -sd' ' "$G/02_veredicto_fase1.txt")"; vr_cierre "$NOMBRE"; rcs=$?; vr_parar_cluster; rp=$?; anota "parada: $(cat "$G.parada.txt")"; vr_sellado_final > /dev/null; rsel=$?; vr_resultado_final "$NOMBRE" "$rcs" "$rp" "$rsel"; exit $?; fi
+else anota "STOP: 02 replay fase 1 NO CONFORME (rc runner $(cat "$G/02_replay.rc")): $(paste -sd' ' "$G/02_veredicto_fase1.txt")"; vr_cierre "$NOMBRE"; rcs=$?; vr_parar_cluster; rp=$?; anota "parada: $(cat "$G.parada.txt")"; vr_sellado_final > /dev/null; rsel=$?; vr_resultado_final "$NOMBRE" "$rcs" "$rp" "$rsel"; rf=$?; vr_rc_final "$NOMBRE" "$rf"; exit $?; fi
 psq "CREATE DATABASE gapto2027_gate_fuente TEMPLATE gapto2027_gate_plantilla" > /dev/null || { anota "STOP: copia fuente no creada"; exit 3; }
 ENV_U=(-u PGPASSWORD -u PGPASSFILE -u GAPTO_NEON_TEST_URL -u GAPTO_DB_RUNTIME_ROLE -u GAPTO_F06HIP_BARRERA_LLEGADA_S -u GAPTO_F06HIP_RETENCION_S -u GAPTO_F06HIP_CONTENCION_S -u GAPTO_F06HIP_FIN_S -u GAPTO_F06HIP_LIMPIEZA_S -u B3_LIBRE_REGISTRO -u AJ05_PLAZO_C02 -u GAPTO_M2_CONCURRENCIA -u GAPTO_M5_CONCURRENCIA -u GAPTO_F04R3_CONCURRENCIA -u GAPTO_T204_EVIDENCIA)
 # fase(): PASO=inventario -> solo la coleccion (misma orden y entorno, sin crear bases); PASO=ejecucion -> la fase
@@ -169,5 +179,7 @@ vr_parar_cluster; rp=$?
 anota "FIN cierre PROVISIONAL rc $rcs; parada: $(cat "$G.parada.txt"); a continuacion, sellado final y resultado final (fuera de $G)"
 # AJ-P1B-06: nada escribe ya en $G; sellado y verificacion final del manifest
 vr_sellado_final; rsel=$?
-# AJ-P1C-02: resultado final UNICO y vinculante, fuera de la carpeta sellada
-vr_resultado_final "$NOMBRE" "$rcs" "$rp" "$rsel"; exit $?
+# AJ-P1C-02 / AJ-P1D-03: resultado final UNICO y vinculante, fuera de la carpeta sellada; el rc de salida exige que el
+#   consumidor valide un PASS de ESTA ejecucion (run_id, candidato, instrumento, manifest y parada)
+vr_resultado_final "$NOMBRE" "$rcs" "$rp" "$rsel"; rf=$?
+vr_rc_final "$NOMBRE" "$rf"; exit $?

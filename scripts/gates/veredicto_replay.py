@@ -56,6 +56,15 @@
 #     del cluster, SHA-256 del manifest, su verificacion (recalculada aqui) y rc definitivo. PASS solo si el cierre es PASS
 #     (rc 0), la parada esta ACREDITADA y el manifest verifica; si no, NO-PASS. No modifica el manifest sellado.
 #   - La parada (AJ-P1C-01) la acredita la libreria (vr_parar_cluster) y se pasa con --parada / --rc-parada.
+#   v0.4.2 · D2 v4.2 (dictamen P1d AJ-P1D-01..04; decision 07k):
+#   - ALCANCE FIJADO ANTES DE COPIAR (AJ-P1D-02): «comprobar-alcance» verifica un juego alcance/fases/reservas/candidato contra
+#     el SHA del alcance que fija el MANDATO (--autorizado-sha); la plantilla lo aplica a los originales (preflight) y a las COPIAS.
+#   - IDENTIDAD DEL RESULTADO FINAL (AJ-P1D-03): «resultado-final» vincula en el 99z el run_id (= 00_run_id.txt de la carpeta
+#     sellada), el candidato (= 00_identidad.txt), la identidad del instrumento (= 00_herramientas.json), el rc definitivo, el
+#     SHA del manifest y la parada de ESTA ejecucion (su run_id); cualquier discrepancia -> NO-PASS. «verificar-resultado-final»
+#     es el CONSUMIDOR: comprueba esa identidad contra la ejecucion esperada; sin un 99z valido de esta ejecucion no hay PASS.
+#   - ESCRITURA ATOMICA (AJ-P1D-04): el 99z se escribe en un temporal y se enlaza con su nombre sin sobrescribir (un 99z
+#     existente -> rc 2, no se toca) y queda en solo lectura.
 #   Cualquier discrepancia: «VEREDICTO NO CONFORME» y rc 1. Uso incorrecto: rc 2. Sin base de datos.
 # Uso: veredicto_replay.py fase1 --log L --rc N --manifiesto M --head 0356 --commit SHA --run-id R --sello S1
 #      veredicto_replay.py fase2 --log L --rc N --manifiesto M --head 0356 --commit SHA --junit J.xml
@@ -77,11 +86,16 @@
 #      veredicto_replay.py resultado-final --g G --nombre N --run-id R --rc-cierre N --rc-parada N --parada P.txt
 #           --rc-sellado N --salida 99z_resultado_final.txt
 #      (disposicion y cierre v4: ademas --autorizado A.json --autorizado-sha SHA)
+#      (v0.4.2) resultado-final: ademas --candidato SHA --herramientas JSON
+#      veredicto_replay.py comprobar-alcance --autorizado A.json --autorizado-sha SHA --fases F --reservas R --candidato SHA
+#           [--etapa originales|copias]
+#      veredicto_replay.py verificar-resultado-final --resultado 99z --g G --nombre N --run-id R --candidato SHA --herramientas JSON
 # Version: 0.1.0 (F06 06-12 D2, mandato a2dc7e75…, decision 06a §1: plantilla corregida del script de suite)
 # Version: 0.2.0 (F06 06-12 U1, mandato 1aff709a…, decision 06e: D2 v2, cadena de custodia y admisor de reservas)
 # Version: 0.3.0 (F06 07-12, mandato ab324972…, decision 07e: D2 v3, AJ-P1-01..04, 06 y 07)
 # Version: 0.4.0 (F06 07-12, mandato e7b6bb90…, decision 07h: D2 v4, AJ-P1B-01..04, 06, 07 y 08)
 # Version: 0.4.1 (F06 07-12, mandato 0e54e4e7…, decision 07i: D2 v4.1, AJ-P1C-01..03)
+# Version: 0.4.2 (F06 07-12, mandato fef3026e…, decision 07k: D2 v4.2, AJ-P1D-02..04)
 # ============================================================
 from __future__ import annotations
 
@@ -89,8 +103,10 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 import pathlib
 import re
+import stat
 import sys
 import xml.etree.ElementTree as ET
 
@@ -981,31 +997,90 @@ def verificar_manifiesto(g: pathlib.Path) -> tuple[int, list[str]]:
                                                  f"distintos {len(distintos)} · faltan {len(faltan)} · nuevos {len(nuevos)}"]
 
 
+def _leer(ruta: pathlib.Path) -> str:
+    return ruta.read_text(encoding="utf-8").strip() if ruta.is_file() else ""
+
+
+def _herramientas(texto: str | None) -> dict | None:
+    """Identidad del instrumento: JSON con el SHA-256 de plantilla, lib, veredicto y runner (VR_HERR)."""
+    try:
+        h = json.loads(texto or "")
+    except ValueError:
+        return None
+    if not isinstance(h, dict) or set(h) != set(HERRAMIENTAS) or not all(isinstance(v, str) and SHA_RE.match(v) for v in h.values()):
+        return None
+    return h
+
+
+def identidad_ejecucion(g: pathlib.Path, run_id: str, candidato: str, herramientas: str | None) -> list[str]:
+    """AJ-P1D-03: run_id, candidato e instrumento declarados = los que la propia ejecucion dejo en la carpeta sellada."""
+    p = []
+    if not run_id or _leer(g / "00_run_id.txt") != run_id:
+        p.append(f"run_id {run_id or '(vacio)'} distinto del de la carpeta sellada (00_run_id.txt)")
+    ident = _leer(g / "00_identidad.txt").splitlines()
+    if not candidato or not COMMIT_RE.match(candidato) or not ident or ident[0].strip() != candidato:
+        p.append(f"candidato {candidato or '(vacio)'} distinto del HEAD registrado en 00_identidad.txt")
+    h = _herramientas(herramientas)
+    if h is None:
+        p.append("identidad del instrumento ausente o mal formada (--herramientas)")
+    elif _herramientas(_leer(g / "00_herramientas.json")) != h:
+        p.append("identidad del instrumento distinta de la de 00_herramientas.json")
+    return p
+
+
+def _escribir_sin_sobrescribir(salida: pathlib.Path, texto: str, run_id: str) -> str | None:
+    """AJ-P1D-04: temporal + enlace con el nombre definitivo (falla si ya existe: nunca sobrescribe) + solo lectura."""
+    tmp = salida.parent / f".{salida.name}.{run_id or 'sin_run_id'}.{os.getpid()}.tmp"
+    try:
+        with open(tmp, "x", encoding="utf-8", newline="\n") as fh:
+            fh.write(texto)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.link(tmp, salida)
+    except FileExistsError:
+        return f"{salida} ya existe: no se sobrescribe"
+    except OSError as exc:
+        return f"no se pudo escribir {salida}: {exc}"
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    os.chmod(salida, stat.S_IREAD)
+    return None
+
+
 def resultado_final(g: pathlib.Path, nombre: str, run_id: str, rc_cierre: int, rc_parada: int, parada: pathlib.Path | None,
-                    rc_sellado: int, salida: pathlib.Path) -> tuple[int, str]:
-    """AJ-P1C-02: resultado FINAL unico y vinculante, FUERA de la carpeta sellada. No toca el manifest."""
+                    rc_sellado: int, salida: pathlib.Path, candidato: str = "", herramientas: str | None = None) -> tuple[int, str]:
+    """AJ-P1C-02 / AJ-P1D-03/04: resultado FINAL unico y vinculante, FUERA de la carpeta sellada. No toca el manifest."""
     if salida.resolve().is_relative_to(g.resolve()):
         return 2, f"RESULTADO FINAL NO EMITIDO: la salida {salida} esta dentro de la carpeta sellada"
+    if salida.exists():
+        return 2, f"RESULTADO FINAL NO EMITIDO: {salida} ya existe (residuo de otra ejecucion o segunda escritura): no se sobrescribe"
     vered = g / "99_veredicto.txt"
     provisional = vered.read_text(encoding="utf-8").splitlines()[-1] if vered.is_file() and vered.stat().st_size else ""
     texto_parada = parada.read_text(encoding="utf-8").strip() if parada is not None and parada.is_file() else ""
     rc_ver, lineas_ver = verificar_manifiesto(g)
     man = g / MANIFIESTO
-    problemas = []
+    problemas = identidad_ejecucion(g, run_id, candidato, herramientas)
     if not run_id or f"run_id {run_id}" not in provisional:
         problemas.append("el veredicto provisional no es de esta ejecucion (run_id)")
     if rc_cierre != 0 or not re.search(rf"SUITE {re.escape(nombre)} PASS( |$)", provisional):
         problemas.append(f"cierre provisional no PASS (rc {rc_cierre})")
     if rc_parada != 0 or not texto_parada.startswith("PARADA ACREDITADA"):
         problemas.append(f"parada del cluster no acreditada (rc {rc_parada}: {texto_parada[:160] or 'sin registro'})")
+    elif not run_id or f"run_id {run_id};" not in texto_parada:
+        problemas.append("la parada registrada no es de esta ejecucion (run_id)")
     if rc_sellado != 0:
         problemas.append(f"sellado final no conforme (rc {rc_sellado})")
     if rc_ver != 0:
         problemas.append("verificacion del manifest NO CONFORME: " + "; ".join(lineas_ver[:3]))
     estado = "NO-PASS" if problemas else ("PASS CON RESERVAS ADMITIDAS" if "PASS CON RESERVAS ADMITIDAS" in provisional else "PASS")
     rc = 0 if not problemas else (5 if rc_cierre == 5 else 4)
+    h = _herramientas(herramientas)
     doc = [f"RESULTADO FINAL VINCULANTE: SUITE {nombre} {estado} · rc definitivo {rc}",
            f"run_id: {run_id}",
+           f"candidato: {candidato}",
+           f"instrumento: {json.dumps(h, sort_keys=True) if h else 'AUSENTE'}",
+           f"carpeta sellada: {g.name}",
            f"veredicto provisional de la suite (99_veredicto.txt, rc {rc_cierre}): {provisional}",
            f"parada del cluster (rc {rc_parada}): {texto_parada or 'sin registro'}",
            f"manifest {MANIFIESTO}: sha256 {_sha(man) if man.is_file() else 'AUSENTE'}",
@@ -1013,8 +1088,52 @@ def resultado_final(g: pathlib.Path, nombre: str, run_id: str, rc_cierre: int, r
            f"sellado final (rc {rc_sellado})",
            "motivos: " + ("; ".join(problemas) if problemas else "ninguno"),
            f"utc: {datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}"]
-    salida.write_text("\n".join(doc) + "\n", encoding="utf-8", newline="\n")
+    error = _escribir_sin_sobrescribir(salida, "\n".join(doc) + "\n", run_id)
+    if error:
+        return 2, f"RESULTADO FINAL NO EMITIDO: {error}"
     return rc, doc[0]
+
+
+def verificar_resultado_final(resultado: pathlib.Path, g: pathlib.Path, nombre: str, run_id: str, candidato: str,
+                              herramientas: str | None) -> tuple[int, list[str]]:
+    """AJ-P1D-03 (consumidor): el 99z es de la ejecucion ESPERADA. rc 0 PASS valido; 4 NO-PASS valido; 1 no valido o ausente."""
+    if not resultado.is_file():
+        return 1, [f"sin resultado final de esta ejecucion ({resultado}): no hay PASS"]
+    lineas = resultado.read_text(encoding="utf-8").splitlines()
+    m = re.match(rf"^RESULTADO FINAL VINCULANTE: SUITE {re.escape(nombre)} (PASS CON RESERVAS ADMITIDAS|PASS|NO-PASS) · rc definitivo (\d+)$",
+                 lineas[0] if lineas else "")
+    campos = {}
+    for x in lineas[1:]:
+        k, sep, v = x.partition(": ")
+        if sep and k not in campos:
+            campos[k] = v
+    p = []
+    if not m:
+        p.append("primera linea del resultado final mal formada o de otra suite")
+    if campos.get("run_id") != run_id:
+        p.append(f"run_id del resultado ({campos.get('run_id')}) distinto del esperado ({run_id})")
+    if campos.get("candidato") != candidato:
+        p.append(f"candidato del resultado ({campos.get('candidato')}) distinto del esperado ({candidato})")
+    h = _herramientas(herramientas)
+    if h is None or _herramientas(campos.get("instrumento")) != h:
+        p.append("identidad del instrumento del resultado distinta de la esperada")
+    if campos.get("carpeta sellada") != g.name:
+        p.append(f"carpeta sellada del resultado ({campos.get('carpeta sellada')}) distinta de {g.name}")
+    p += identidad_ejecucion(g, run_id, candidato, herramientas)
+    man = g / MANIFIESTO
+    if campos.get(f"manifest {MANIFIESTO}") != f"sha256 {_sha(man) if man.is_file() else 'AUSENTE'}" or not man.is_file():
+        p.append("el manifest citado por el resultado no es el de la carpeta sellada")
+    elif verificar_manifiesto(g)[0] != 0:
+        p.append("la carpeta sellada ya no verifica contra su manifest")
+    parada = _leer(g.parent / f"{g.name}.parada.txt")
+    linea_parada = next((x for x in lineas if x.startswith("parada del cluster (rc ")), "")
+    if not parada or not linea_parada.endswith("): " + parada) or f"run_id {run_id};" not in parada:
+        p.append("la parada citada no es la registrada para esta ejecucion")
+    if m and ((m.group(1) == "NO-PASS") != (m.group(2) != "0")):
+        p.append("estado y rc definitivo incoherentes")
+    if p:
+        return 1, p
+    return (0 if m.group(1) != "NO-PASS" else 4), [lineas[0]]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1084,6 +1203,18 @@ def main(argv: list[str] | None = None) -> int:
     for arg in ("--rc-cierre", "--rc-parada", "--rc-sellado"):
         rf.add_argument(arg, required=True, type=int)
     rf.add_argument("--parada", default=None)
+    rf.add_argument("--candidato", default="")
+    rf.add_argument("--herramientas", default=None)
+    ca = sub.add_parser("comprobar-alcance")
+    for arg in ("--autorizado", "--fases", "--reservas"):
+        ca.add_argument(arg, required=True)
+    ca.add_argument("--autorizado-sha", default=None)
+    ca.add_argument("--candidato", default="")
+    ca.add_argument("--etapa", default="copias", choices=("originales", "copias"))
+    vf = sub.add_parser("verificar-resultado-final")
+    for arg in ("--resultado", "--g", "--nombre", "--run-id", "--candidato"):
+        vf.add_argument(arg, required=True)
+    vf.add_argument("--herramientas", default=None)
     a = p.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")  # python -I ignora PYTHONIOENCODING; la salida va a ficheros
     ruta = lambda x: pathlib.Path(x) if x else None  # noqa: E731
@@ -1123,8 +1254,29 @@ def main(argv: list[str] | None = None) -> int:
         return rc
     if a.orden == "resultado-final":
         rc, linea = resultado_final(pathlib.Path(a.g), a.nombre, a.run_id, a.rc_cierre, a.rc_parada, ruta(a.parada), a.rc_sellado,
-                                    pathlib.Path(a.salida))
+                                    pathlib.Path(a.salida), a.candidato, a.herramientas)
         print(linea)
+        return rc
+    if a.orden == "comprobar-alcance":
+        r = alcance_consumido(pathlib.Path(a.autorizado), a.autorizado_sha, pathlib.Path(a.fases), pathlib.Path(a.reservas))
+        if not r:
+            try:
+                cand = json.loads(pathlib.Path(a.autorizado).read_text(encoding="utf-8")).get("candidato")
+            except (OSError, ValueError, AttributeError):
+                cand = None
+            if not a.candidato or cand != a.candidato:
+                r.append(f"candidato {a.candidato or '(vacio)'} no autorizado")
+        if r:
+            print(f"STOP: alcance no autorizado ({a.etapa}): " + "; ".join(r))
+            return 1
+        print(f"ALCANCE AUTORIZADO CONFORME ({a.etapa}): alcance {a.autorizado_sha}")
+        return 0
+    if a.orden == "verificar-resultado-final":
+        rc, lineas = verificar_resultado_final(pathlib.Path(a.resultado), pathlib.Path(a.g), a.nombre, a.run_id, a.candidato,
+                                               a.herramientas)
+        print(("RESULTADO FINAL DE ESTA EJECUCION: " + lineas[0]) if rc in (0, 4) else "RESULTADO FINAL NO VALIDO PARA ESTA EJECUCION:")
+        for x in (lineas if rc not in (0, 4) else []):
+            print(f"  - {x}")
         return rc
     if a.orden == "fase2" and not a.junit:
         print("VEREDICTO NO CONFORME (fase2): no se aporto --junit")

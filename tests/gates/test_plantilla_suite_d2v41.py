@@ -13,6 +13,10 @@
 #   «vr_cierre "$NOMBRE"; rcs=$?») con un pg_ctl FALSO (guion bash con el rc de stop y de status fijados) y la libreria real.
 #   Mutantes: uno por guarda nueva (solo contra v4.1). El instrumento bajo prueba se elige con GAPTO_D2_RAIZ. Sin base de datos.
 # Version: 0.1.0 (F06 07-12, mandato 0e54e4e7…, decision 07i: D2 v4.1)
+# Version: 0.2.0 (F06 07-12, mandato fef3026e…, decision 07k: D2 v4.2) · los escenarios dejan en G la identidad de la ejecucion
+#   (00_run_id.txt, 00_herramientas.json, 00_identidad.txt) y la parada con su run_id, como hace la plantilla real; contra v4.2 el
+#   resultado final recibe --candidato y --herramientas (AJ-P1D-03). flujo_final admite un netstat FALSO (AJ-P1D-01). Los casos
+#   y los mutantes M-V41 no cambian; M-V41-01/02 llevan el texto de la linea de parada de v4.2.
 # ============================================================
 from __future__ import annotations
 
@@ -32,6 +36,7 @@ VR = RAIZ / "scripts" / "gates" / "veredicto_replay.py"
 LIB = RAIZ / "scripts" / "gates" / "plantilla_suite_lib.sh"
 PLANTILLA = RAIZ / "scripts" / "gates" / "plantilla_suite_m2.sh"
 ES_V41 = "Version: 0.4.1" in VR.read_text(encoding="utf-8")
+ES_V42 = "Version: 0.4.2" in VR.read_text(encoding="utf-8")
 BASH = shutil.which("bash")
 pytestmark = pytest.mark.skipif(BASH is None, reason="sin bash en PATH")
 v41 = pytest.mark.skipif(not ES_V41, reason="guarda nueva de D2 v4.1")
@@ -41,6 +46,18 @@ D4 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(D4)
 RUN, CAND = D4.RUN, D4.CAND
 sha = lambda p: hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()  # noqa: E731
+HERR = json.dumps({h: "1" * 64 for h in ("lib", "plantilla", "runner", "veredicto")}, sort_keys=True)
+
+
+def identidad_en_g(g: pathlib.Path, run_id: str = RUN) -> None:
+    """Lo que vr_inicio y la plantilla dejan en G: run_id, identidad del instrumento y candidato (00_identidad.txt)."""
+    (g / "00_run_id.txt").write_text(run_id + "\n", encoding="utf-8")
+    (g / "00_herramientas.json").write_text(HERR + "\n", encoding="utf-8")
+    (g / "00_identidad.txt").write_text(f"{CAND}\n{'2' * 40}\n", encoding="utf-8")
+
+
+def args_identidad() -> list:
+    return ["--candidato", CAND, "--herramientas", HERR] if ES_V42 else []
 
 
 def _bloque_final(plantilla: pathlib.Path) -> str:
@@ -57,15 +74,29 @@ def _pg_falso(d: pathlib.Path, rc_stop: int, rc_status: int) -> pathlib.Path:
     return pg
 
 
+def _netstat_falso(d: pathlib.Path, salida: str, rc: int) -> pathlib.Path:
+    """Directorio con un «netstat» falso (se antepone al PATH): imprime SALIDA y termina con RC."""
+    n = d / "netstat_falso"; n.mkdir()
+    (n / "salida.txt").write_text(salida, encoding="utf-8", newline="\r\n")
+    (n / "netstat").write_text(f'#!/usr/bin/env bash\ncat "$(dirname "$0")/salida.txt"\nexit {rc}\n', encoding="utf-8", newline="\n")
+    os.chmod(n / "netstat", 0o755)
+    return n
+
+
 def flujo_final(d: pathlib.Path, rc_stop: int = 0, rc_status: int = 3, salida_en_g: bool = False,
-                lib: pathlib.Path = LIB, vr: pathlib.Path = VR, plantilla: pathlib.Path = PLANTILLA) -> tuple[int, str, str]:
-    """Bloque final REAL de la plantilla sobre una carpeta G con cierre PASS CON RESERVAS. Devuelve (rc, 99z o '', 99_veredicto)."""
+                lib: pathlib.Path = LIB, vr: pathlib.Path = VR, plantilla: pathlib.Path = PLANTILLA,
+                netstat: tuple[str, int] | None = None) -> tuple[int, str, str]:
+    """Bloque final REAL de la plantilla sobre una carpeta G con cierre PASS CON RESERVAS. Devuelve (rc, 99z o '', 99_veredicto).
+    netstat=(salida, rc): netstat FALSO; None: el netstat real del sistema (puerto 5469 libre)."""
     e = d / "e"; g = e / "suite"; g.mkdir(parents=True)
     D4._cierre_dir(g, [("02_replay_fase1", "PASS", 0), ("04c_veredicto", "PASS", 0), ("08c_test214", "RESERVA ADMITIDA C2a", 3)])
+    identidad_en_g(g)
     pg = _pg_falso(d, rc_stop, rc_status)
+    ruta_ns = f'PATH="$(cygpath -u "{_netstat_falso(d, *netstat).as_posix()}"):$PATH"; ' if netstat is not None else ""
     destino = f'"{(g / "00_lanzador.log").as_posix()}"' if salida_en_g else f'"{(e / "lanzador.log").as_posix()}"'
     guion = (f'G="$(cygpath -u "{g.as_posix()}")"; VR="{vr.as_posix()}"; FASES="$G/fases.json"; RESERVAS="$G/reservas.json"; '
              f'AUTORIZADO="$G/autorizado.json"; VR_AUTORIZADO_SHA="$(sha256sum "$AUTORIZADO" | cut -c1-64)"; HEAD_ESP={CAND}; RUN_ID={RUN}; '
+             f"VR_HERR='{HERR}'; {ruta_ns}"
              f'NOMBRE=prueba; PG="$(cygpath -u "{pg.as_posix()}")"; D=no_hay_cluster; P=5469; R="$G/resumen.txt"; '
              f'anota(){{ echo "$*" >> "$R"; }}; source "$(cygpath -u "{lib.as_posix()}")"\n' + _bloque_final(plantilla))
     (d / "guion.sh").write_text(guion, encoding="utf-8", newline="\n")
@@ -179,14 +210,16 @@ def test_v41_disposicion_sin_alcance_autorizado_es_no_pass(tmp_path):
 def _g_sellada(d: pathlib.Path) -> pathlib.Path:
     e = d / "e"; g = e / "suite"; g.mkdir(parents=True)
     (g / "99_veredicto.txt").write_text(f"PROVISIONAL\nSUITE prueba PASS · run_id {RUN} · VEREDICTO CONFORME\n", encoding="utf-8")
-    (e / "suite.parada.txt").write_text("PARADA ACREDITADA: pg_ctl stop rc 0\n", encoding="utf-8")
+    identidad_en_g(g)
+    (e / "suite.parada.txt").write_text(f"PARADA ACREDITADA: run_id {RUN}; pg_ctl stop rc 0\n", encoding="utf-8")
     D4._py(VR, "sellar-manifiesto", "--g", g)
     return g
 
 
 def _final(g, rc_cierre=0, rc_parada=0, rc_sellado=0, vr=VR):
     p = D4._py(vr, "resultado-final", "--g", g, "--nombre", "prueba", "--run-id", RUN, "--rc-cierre", rc_cierre, "--rc-parada", rc_parada,
-               "--parada", g.parent / "suite.parada.txt", "--rc-sellado", rc_sellado, "--salida", g.parent / "99z_resultado_final.txt")
+               "--parada", g.parent / "suite.parada.txt", "--rc-sellado", rc_sellado, "--salida", g.parent / "99z_resultado_final.txt",
+               *args_identidad())
     return p.returncode
 
 
@@ -219,16 +252,17 @@ def test_v41_resultado_final_conforme_y_fuera_de_g(tmp_path):
     g = _g_sellada(tmp_path)
     assert _final(g) == 0
     p = D4._py(VR, "resultado-final", "--g", g, "--nombre", "prueba", "--run-id", RUN, "--rc-cierre", 0, "--rc-parada", 0,
-               "--parada", tmp_path / "e" / "suite.parada.txt", "--rc-sellado", 0, "--salida", g / "99z.txt")
+               "--parada", tmp_path / "e" / "suite.parada.txt", "--rc-sellado", 0, "--salida", g / "99z.txt", *args_identidad())
     assert p.returncode == 2 and not (g / "99z.txt").exists()
 
 
 # ---------- mutantes (solo v4.1) ----------
+# v4.2 (AJ-P1D-01) cambia la linea protegida por M-V41-01/02 (el observador del puerto acredita con su rc): mismo mutante, texto nuevo
+_PARADA = 'if [ "$rs" -eq 0 ] && [ "$rst" -eq 3 ] && [ "$ro" -eq 0 ]; then' if ES_V42 else     'if [ "$rs" -eq 0 ] && [ "$rst" -eq 3 ] && [ "$esc" = "0" ]; then'
 MUTANTES = [
-    ("M-V41-01 rc de pg_ctl stop", "lib", 'if [ "$rs" -eq 0 ] && [ "$rst" -eq 3 ] && [ "$esc" = "0" ]; then',
-     'if [ "$rst" -eq 3 ] && [ "$esc" = "0" ]; then', parada_fallida_rc, "flujo"),
-    ("M-V41-02 pg_ctl status acredita la parada", "lib", 'if [ "$rs" -eq 0 ] && [ "$rst" -eq 3 ] && [ "$esc" = "0" ]; then',
-     'if [ "$rs" -eq 0 ] && [ "$esc" = "0" ]; then', parada_no_acreditada_servidor_arriba, "flujo"),
+    ("M-V41-01 rc de pg_ctl stop", "lib", _PARADA, _PARADA.replace('[ "$rs" -eq 0 ] && ', ""), parada_fallida_rc, "flujo"),
+    ("M-V41-02 pg_ctl status acredita la parada", "lib", _PARADA, _PARADA.replace(' && [ "$rst" -eq 3 ]', ""),
+     parada_no_acreditada_servidor_arriba, "flujo"),
     ("M-V41-03 resultado final exige parada", "vr", '    if rc_parada != 0 or not texto_parada.startswith("PARADA ACREDITADA"):',
      "    if False:", final_parada_rc_1, "final"),
     ("M-V41-04 resultado final exige sellado", "vr", "    if rc_sellado != 0:", "    if False:", final_sellado_rc_1, "final"),
