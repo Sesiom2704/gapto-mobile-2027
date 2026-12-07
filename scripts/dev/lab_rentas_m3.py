@@ -16,14 +16,18 @@
 #            seria aniversario y suprimiria la tarea), fin 2027-01-31 -> tarea de fin VISIBLE desde el 2026-12-01;
 #            renta 380,00; octubre cobrado W3 en Personal; noviembre con cobro parcial de 100,00 (B5); diciembre
 #            admisible.
-#     CASTE  vivienda 50/50 yo/Simon; renta 600,00; octubre cobrado en «Personal» con obligacion de 300,00 con Simon
-#            (W3) -> el gesto de noviembre abre B3b con obligaciones (fila 5).
+#     CASTE  vivienda 50/50 yo/Simon; renta 600,00; octubre y noviembre cobrados en «Personal» con obligacion de 300,00 con
+#            Simon (W3) -> el gesto de diciembre abre B3b con obligaciones (fila 5); Dia a dia › Mes anterior muestra B3.
+#     A11b   subcategoria «Habitaciones» dentro de la categoria de las rentas (codigo ALQUILER).
 #     ROSA   vivienda solo mia; renta 450,00; octubre cobrado W3 en Personal -> diciembre admisible (recuperacion
 #            «W6 primero»: se termina por API con la pantalla de cobro abierta).
 #     PRADO  vivienda solo mia; contrato firmado SIN renta -> tarea «Completa la renta» (A1).
 #   Salida JSON: base, owner_user_id e ids (propiedades, contratos, previsiones, cuentas, terceros). Nunca tokens.
 #   Uso: python scripts/dev/lab_rentas_m3.py --base gapto2027_lab_m3 [--recrear] --salida <json>
 # Version: 0.1.0 (F06-04a M3 F3, mandato 0e9c3045…, contrato v0.4 cc3e8185…)
+# Version: 0.2.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): CASTE cobra tambien noviembre en «Personal» con deuda a Simon (B3 en Dia a dia, mes
+#   anterior; el gesto de B3b pasa a diciembre); subcategoria «Habitaciones» bajo la de las rentas para A11b; el JSON lleva
+#   los ids de las categorias.
 # ============================================================
 
 from __future__ import annotations
@@ -173,6 +177,9 @@ def main() -> None:
         prevs[f"CASTE_{m}"] = prevision(contratos["CASTE"], m)
     hechos["CASTE_2026-10"] = cobrar("2026-10-02T12:00:00", contratos["CASTE"], prevs["CASTE_2026-10"], personal, "600.00",
                                      "2026-10-02", obligaciones=[(a_simon, "300.00")])
+    # Noviembre tambien en Personal con deuda a Simon (Dia a dia › Mes anterior: «Parte de Simon» y «Le debes a Simon ›»).
+    hechos["CASTE_2026-11"] = cobrar("2026-11-03T12:00:00", contratos["CASTE"], prevs["CASTE_2026-11"], personal, "600.00",
+                                     "2026-11-03", obligaciones=[(a_simon, "300.00")])
 
     # ROSA ------------------------------------------------------------
     props["ROSA"] = propiedad("Rosales 21 (ROSA)", False)
@@ -181,6 +188,13 @@ def main() -> None:
     for m in ("2026-10", "2026-11", "2026-12"):
         prevs[f"ROSA_{m}"] = prevision(contratos["ROSA"], m)
     hechos["ROSA_2026-10"] = cobrar("2026-10-02T12:00:00", contratos["ROSA"], prevs["ROSA_2026-10"], personal, "450.00", "2026-10-02")
+
+    # A11b: subcategoria «Habitaciones» dentro de la categoria fija de las rentas (codigo ALQUILER) -----------
+    raiz = c.uno(owner, "SELECT id FROM gapto.categorias_financieras WHERE codigo = 'ALQUILER'")
+    habitaciones = uuid.uuid4()
+    r = base.post("/v1/categorias", headers=h.AUTH, json={"id": str(habitaciones), "nombre": "Habitaciones", "parent_id": str(raiz),
+                                                           "ambito": "INGRESO", "presupuestable_default": True, "icon_key": None})
+    assert r.status_code == 200, r.text
 
     # PRADO (sin renta) ----------------------------------------------------
     props["PRADO"] = propiedad("Prado 5 (PRADO)", False)
@@ -195,6 +209,7 @@ def main() -> None:
         "contratos": {k: str(v) for k, v in contratos.items()},
         "previsiones": {k: str(v) for k, v in prevs.items()},
         "hechos": hechos,
+        "categorias": {"Alquileres": str(raiz), "Habitaciones": str(habitaciones)},
         "creado": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
     }
     p = pathlib.Path(a.salida)

@@ -5,6 +5,7 @@
 // Descripción: F06-04a M3 · arnés de mutantes en Jest (contrato v0.4 §7.2 «mutantes de cada condición de §5.2», §9.5, §9.6 y §9.8). Para cada mutante: lee el fuente REAL (`src/domain/rentas.ts` o `src/state/colaAccionRapida.ts`), exige que el texto original aparezca EXACTAMENTE una vez, lo sustituye, transpila el módulo mutado con `typescript.transpileModule` y lo evalúa en memoria (los imports relativos se resuelven a los módulos reales); después ejecuta los oráculos discriminantes y exige que AL MENOS UNO falle (mutante muerto) e informa de cuáles. El original debe pasar todos. Nunca escribe en `src/`: la mutación vive solo en memoria, así que no hay nada que restaurar si la tirada se interrumpe.
 // Versión: 0.1.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…))
 // Versión: 0.2.0 (F06-04a M3 F3): el fuente se normaliza a LF antes de buscar los textos de los mutantes (con CRLF en el árbol, los textos de varias líneas no aparecían y el arnés fallaba sin que el mutante viviera).
+// Versión: 0.3.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): mutantes del gesto común de las filas de renta (Pendientes e Inicio), de A11/A11b (código, profundidad, flag y tipo), de A2 «Tu parte», de B3 y de la píldora P11 solo en COBRO_RENTA (también carga `components/ColaAccionRapida.tsx` con JSX).
 // ============================================================
 
 import { ORACULOS, type ModuloRentas } from './m3_rentas_oraculos';
@@ -17,6 +18,22 @@ const ts: { transpileModule(s: string, o: unknown): { outputText: string }; Modu
 
 const DOMINIO = path.join(__dirname, '..', 'src', 'domain', 'rentas.ts');
 const COLA = path.join(__dirname, '..', 'src', 'state', 'colaAccionRapida.ts');
+const AVISO = path.join(__dirname, '..', 'src', 'components', 'ColaAccionRapida.tsx');
+
+/** DES-M3-02: la píldora P11 solo en COBRO_RENTA (fuera de la pregunta y de NO_ENVIADA); PAGO_CUOTA y el resto, nunca. */
+const ORACULOS_AVISO: Record<string, (m: Record<string, unknown>) => void> = {
+  'P11 · solo COBRO_RENTA; PAGO_CUOTA intacto': (m) => {
+    const f = m.usaPildoraP11 as (i: { ruta: string; estado: string; pregunta: boolean }) => boolean;
+    for (const estado of ['EN_PLAZO', 'PENDIENTE_DE_ENVIO', 'ENVIADA', 'RESULTADO_DESCONOCIDO', 'CONFIRMADA', 'RECHAZADA']) {
+      if (f({ ruta: 'COBRO_RENTA', estado, pregunta: false }) !== true) throw new Error(`COBRO_RENTA ${estado}: píldora`);
+      for (const ruta of ['PAGO_CUOTA', 'COBRO_POSICION', 'GASTO', 'INGRESO', 'NO_HUBO']) {
+        if (f({ ruta, estado, pregunta: false }) !== false) throw new Error(`${ruta} ${estado}: caja de siempre`);
+      }
+    }
+    if (f({ ruta: 'COBRO_RENTA', estado: 'EN_PLAZO', pregunta: true }) !== false) throw new Error('la pregunta sigue en la caja');
+    if (f({ ruta: 'COBRO_RENTA', estado: 'NO_ENVIADA', pregunta: false }) !== false) throw new Error('NO_ENVIADA sigue en la caja');
+  },
+};
 
 interface Mutante {
   id: string;
@@ -111,6 +128,35 @@ const M: Mutante[] = [
   { id: 'M-C5', condicion: '§9.7.5 en la cola: «No disponible» se reintenta (se trata como desconocido)', fichero: COLA,
     original: 'if (codigo === CODIGO_RUTA_NO_DISPONIBLE) texto =',
     mutado: 'if (codigo === CODIGO_RUTA_NO_DISPONIBLE) { i.estado = \'RESULTADO_DESCONOCIDO\'; this.cambio(); return this.programarReconciliacion(i, 0); } else if (false) texto =' },
+  // ---------------------------------------------------------------- noche 07→08 (D-M3-08, DES-M3-02)
+  { id: 'M-G1', condicion: 'gesto de renta (Pendientes e Inicio): sin exigir que la fila sea de renta', fichero: DOMINIO,
+    original: '  if (!esFilaRenta(f)) return false;\n', mutado: '' },
+  { id: 'M-G2', condicion: 'gesto de renta con el flag apagado', fichero: DOMINIO,
+    original: '  if (!conRentas) return false;\n', mutado: '' },
+  { id: 'M-G3', condicion: 'gesto de renta sin contrato conocido', fichero: DOMINIO,
+    original: '  if (!f.contrato_id) return false;\n', mutado: '' },
+  { id: 'M-G4', condicion: 'gesto de renta sobre una previsión no abierta', fichero: DOMINIO,
+    original: "  if (f.estado !== 'ABIERTA') return false;\n", mutado: '' },
+  { id: 'M-G5', condicion: 'gesto de renta habilitado en la fila 2 (INCONSISTENTE / no abierta según la admisión)', fichero: DOMINIO,
+    original: "  if (cache && decidirGesto({ tipo: 'OK', datos: cache }).fila === 2) return false;\n", mutado: '' },
+  { id: 'M-A1', condicion: 'A11 por NOMBRE «Alquileres» en vez de por código', fichero: DOMINIO,
+    original: '    if (n.codigo === CODIGO_ALQUILER) return n;', mutado: "    if ((n as unknown as { nombre: string }).nombre === 'Alquileres') return n;" },
+  { id: 'M-A2', condicion: 'A11 solo en la propia categoría (sin subir por la rama)', fichero: DOMINIO,
+    original: '    n = n.parent_id ? porId.get(n.parent_id) : undefined;', mutado: '    n = undefined;' },
+  { id: 'M-A3', condicion: 'A11 solo un nivel (raíz e hijas, no nietas)', fichero: DOMINIO,
+    original: '  for (let pasos = 0; n && pasos < 64; pasos += 1) {', mutado: '  for (let pasos = 0; n && pasos < 2; pasos += 1) {' },
+  { id: 'M-A4', condicion: 'A11 bloquea con el flag apagado', fichero: DOMINIO,
+    original: '  if (!conRentas) return null;\n', mutado: '' },
+  { id: 'M-A5', condicion: 'A11 bloquea también un gasto', fichero: DOMINIO,
+    original: "  if (tipo !== 'INGRESO') return null;\n", mutado: '' },
+  { id: 'M-T1', condicion: 'A2: «Tu parte» con el dato desconocido (null tratado como 0)', fichero: DOMINIO,
+    original: '  if (tuParte === null || tuParte === undefined || esperado === null) return null;', mutado: '  if (esperado === null) return null;' },
+  { id: 'M-T2', condicion: 'B3: la parte del total menos la tuya atribuida al primero aunque haya varios cotitulares', fichero: DOMINIO,
+    original: '  if (otros.length === 1) filas.push(', mutado: '  if (otros.length >= 1) filas.push(' },
+  { id: 'M-P11a', condicion: 'DES-M3-02: la píldora P11 también para PAGO_CUOTA y el resto de rutas', fichero: AVISO,
+    original: "  return i.ruta === 'COBRO_RENTA' && !i.pregunta && i.estado !== 'NO_ENVIADA';", mutado: "  return !i.pregunta && i.estado !== 'NO_ENVIADA';" },
+  { id: 'M-P11b', condicion: 'DES-M3-02: la pregunta «Enviar / Descartar» sale en la píldora (sin sus botones)', fichero: AVISO,
+    original: "  return i.ruta === 'COBRO_RENTA' && !i.pregunta && i.estado !== 'NO_ENVIADA';", mutado: "  return i.ruta === 'COBRO_RENTA' && i.estado !== 'NO_ENVIADA';" },
 ];
 
 /** Fuente con finales de línea LF: el repositorio conserva CRLF en el árbol y los textos de los mutantes van en LF. */
@@ -118,7 +164,7 @@ const leerFuente = (f: string) => fs.readFileSync(f, 'utf8').split(String.fromCh
 
 /** Carga en memoria el módulo `fichero` con el fuente dado; los imports relativos van a los módulos reales. */
 function cargar(fichero: string, fuente: string): Record<string, unknown> {
-  const salida = ts.transpileModule(fuente, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2019, esModuleInterop: true } }).outputText;
+  const salida = ts.transpileModule(fuente, { fileName: fichero, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2019, esModuleInterop: true, jsx: 2 } }).outputText;
   const dir = path.dirname(fichero);
   const req = (spec: string) => (spec.startsWith('.') ? require(path.resolve(dir, spec)) : require(spec));
   const mod: { exports: Record<string, unknown> } = { exports: {} };
@@ -129,7 +175,15 @@ function cargar(fichero: string, fuente: string): Record<string, unknown> {
 
 async function oraculosQueFallan(fichero: string, modulo: Record<string, unknown>): Promise<string[]> {
   const fallan: string[] = [];
-  if (fichero === DOMINIO) {
+  if (fichero === AVISO) {
+    for (const [nombre, o] of Object.entries(ORACULOS_AVISO)) {
+      try {
+        o(modulo);
+      } catch {
+        fallan.push(nombre);
+      }
+    }
+  } else if (fichero === DOMINIO) {
     for (const [nombre, o] of Object.entries(ORACULOS)) {
       try {
         await o(modulo as unknown as ModuloRentas);
@@ -155,7 +209,7 @@ jest.setTimeout(600000);
 const informe: { id: string; condicion: string; matan: string[] }[] = [];
 
 describe('originales: todos los oráculos pasan sobre el fuente sin mutar (cargado igual que los mutantes)', () => {
-  for (const f of [DOMINIO, COLA]) {
+  for (const f of [DOMINIO, COLA, AVISO]) {
     test(path.resolve(f).split(/[\\/]/).slice(-2).join('/'), async () => {
       expect(await oraculosQueFallan(f, cargar(f, leerFuente(f)))).toEqual([]);
     });

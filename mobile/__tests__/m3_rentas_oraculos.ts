@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/m3_rentas_oraculos.ts
 // Descripción: Oráculos discriminantes del módulo puro `src/domain/rentas.ts` (F06-04a M3; contrato v0.4 §9.5, §9.6, §5.4 y §9.8). Cada oráculo recibe el MÓDULO (el real o uno mutado por el arnés de `m3_rentas_mutantes.test.ts`) y lanza un error si no se cumple. Los usan la suite de dominio (contra el módulo real: todos pasan) y el arnés de mutantes (contra cada mutante: alguno debe fallar). Sin red ni estado.
 // Versión: 0.1.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…))
+// Versión: 0.2.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): oráculos del gesto común de las filas de renta (`ofreceGestoRenta`), de A11/A11b por código a cualquier profundidad (`esRamaAlquiler`, `raizAlquiler`, `bloqueoAlquilerSinContrato`), de A2 (vivienda, cuenta y tu parte) y de B3 (`partesCobroRenta`).
 // ============================================================
 
 import type { Respuesta } from '../src/api/cliente';
@@ -177,6 +178,50 @@ export const ORACULOS: Record<string, (m: ModuloRentas) => void | Promise<void>>
     igual(r.titulo, 'No se ha registrado este cobro', 'texto A');
     igual(r.estado, 'Consta cobrado', 'estado observado');
     igual(r.accion, 'NINGUNA', 'sin acción de cobro');
+  },
+  // ---------------------------------------------------------------- noche 07→08 (D-M3-08)
+  'G · gesto de la fila de renta (Pendientes e Inicio)': (m) => {
+    const f = { codigo: 'PREVISION_DE_RENTA', contrato_id: 'k', estado: 'ABIERTA' };
+    cierto(m.ofreceGestoRenta(f, true, admision()), 'renta abierta y admisible: gesto');
+    cierto(m.ofreceGestoRenta(f, true, undefined), 'sin admisión aún: gesto (decide al deslizar)');
+    cierto(m.ofreceGestoRenta(f, true, admision({ cubierto: '1.00', admisible: false, motivo: 'COBRO_PARCIAL' })), 'saldo parcial: gesto que abre B5');
+    cierto(!m.ofreceGestoRenta(f, false, admision()), 'flag apagado: sin gesto');
+    cierto(!m.ofreceGestoRenta({ ...f, contrato_id: null }, true, admision()), 'sin contrato: sin gesto');
+    cierto(!m.ofreceGestoRenta({ ...f, estado: 'REALIZADA' }, true, admision()), 'no abierta: sin gesto');
+    cierto(!m.ofreceGestoRenta({ ...f, codigo: 'PREVISION_DE_CUOTA' }, true, admision()), 'una cuota no es una renta');
+    cierto(!m.ofreceGestoRenta({ ...f, codigo: undefined as unknown as string }, true, admision()), 'fila genérica: no es renta');
+    cierto(!m.ofreceGestoRenta(f, true, admision({ estado: 'ABIERTA', admisible: false, motivo: 'INCONSISTENTE' })), 'fila 2 (INCONSISTENTE): gesto deshabilitado');
+  },
+  'A11 · rama de alquileres por código, a cualquier profundidad': (m) => {
+    const n = (id: string, parent_id: string | null, codigo: string | null = null, nombre = id) => ({ id, parent_id, codigo, nombre });
+    const porId = new Map([n('alq', null, 'ALQUILER', 'Alquileres'), n('hab', 'alq'), n('hab3', 'hab'), n('h3b', 'hab3'), n('otro', null, null, 'Alquileres'), n('sub', 'otro')].map((x) => [x.id, x]));
+    for (const id of ['alq', 'hab', 'hab3', 'h3b']) cierto(m.esRamaAlquiler(porId, id), `rama de alquileres: ${id}`);
+    cierto(!m.esRamaAlquiler(porId, 'otro'), 'por nombre «Alquileres» NO');
+    cierto(!m.esRamaAlquiler(porId, 'sub'), 'subcategoría de una que solo se llama así: NO');
+    igual(m.raizAlquiler(porId, 'h3b')?.id, 'alq', 'raíz para el texto de A11b');
+    igual(m.bloqueoAlquilerSinContrato(true, 'INGRESO', porId, 'h3b')?.id, 'alq', 'ingreso de la rama con rentas: bloquea');
+    igual(m.bloqueoAlquilerSinContrato(false, 'INGRESO', porId, 'h3b'), null, 'flag apagado: nunca bloquea');
+    igual(m.bloqueoAlquilerSinContrato(true, 'GASTO', porId, 'h3b'), null, 'un gasto no es un alquiler');
+    igual(m.bloqueoAlquilerSinContrato(true, 'INGRESO', porId, 'otro'), null, 'ingreso de otra rama: no bloquea');
+    igual(m.bloqueoAlquilerSinContrato(true, 'INGRESO', null, 'h3b'), null, 'sin árbol: no bloquea');
+  },
+  'A2 · vivienda, cuenta y tu parte (null = la línea no se muestra)': (m) => {
+    const partes = [{ propio: true, nombre: 'Tú', porcentaje: '50.0000' }, { propio: false, nombre: 'Simón', porcentaje: '50.0000' }];
+    igual(m.textoRepartoVivienda(partes), '50 % tuya · 50 % Simón', 'vivienda');
+    igual(m.textoRepartoCuenta(partes), '50 % tú · 50 % Simón', 'cuenta');
+    igual(m.textoRepartoCuenta([{ propio: true, nombre: 'Tú', porcentaje: '100.0000' }]), 'solo tuya', 'cuenta solo tuya');
+    igual(m.textoRepartoCuenta(null), null, 'sin reparto conocido');
+    cierto((m.textoTuParte('190.00', '380.00') ?? '').startsWith('190,00') && (m.textoTuParte('190.00', '380.00') ?? '').includes('de 380,00'), `tu parte: ${m.textoTuParte('190.00', '380.00')}`);
+    igual(m.textoTuParte(null, '380.00'), null, 'tu parte desconocida');
+    igual(m.textoTuParte(undefined, '380.00'), null, 'tu parte ausente (flag apagado)');
+    igual(m.textoTuParte('190.00', null), null, 'esperado desconocido');
+  },
+  'B3 · parte de cada cotitular con L-ACT': (m) => {
+    const yo = { propio: true, nombre: 'Tú' };
+    igual(m.partesCobroRenta('378.00', '189.00', [yo, { propio: false, nombre: 'Simón' }]), [{ etiqueta: 'Tu parte', importe: '189.00' }, { etiqueta: 'Parte de Simón', importe: '189.00' }], 'un cotitular');
+    igual(m.partesCobroRenta('561.00', '561.00', [yo]), [{ etiqueta: 'Tu parte', importe: '561.00' }], 'solo tuya');
+    igual(m.partesCobroRenta('600.00', '300.00', undefined), [], 'sin L-ACT: nada');
+    igual(m.partesCobroRenta('600.00', '200.00', [yo, { propio: false, nombre: 'Ana' }, { propio: false, nombre: 'Luis' }]), [{ etiqueta: 'Tu parte', importe: '200.00' }, { etiqueta: 'Parte de los demás', importe: '400.00' }], 'varios cotitulares');
   },
   'R · relectura fallida → No se ha registrado y Volver a cargar': (m) => {
     const r = m.recuperarTrasRechazo(PREV, { tipo: 'FALLO' });

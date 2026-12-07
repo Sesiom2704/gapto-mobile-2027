@@ -26,6 +26,7 @@
 // Versión: 0.18.0 (F06 T2-F06 CAT-VIV N1 (L-04, lámina SET-CAT/REG-CAT v1.0) R07; OBL-VIV-01.6, D-CV-01): el detalle de un gasto con `aviso_vivienda_sin_propiedad` muestra el aviso «Categoría asociada a vivienda, sin propiedad» con su explicación, SIN acción (no ofrece asociar una propiedad). Nada más cambia.
 // Versión: 0.19.0 (F06 T3-F06 bloque 2 F06-01H; literal F05 Q3-Hd v1.1): HD-C4: el detalle rápido dice «Recibido en» para el rol `PRESTAMO_RECIBIDO`.
 // Versión: 0.20.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-09 / OBS-03): la «Nota» del detalle presenta el concepto del desembolso como «Préstamo recibido» (`conceptoPresentado`).
+// Versión: 0.21.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): B2/B3 «Parte de ‹persona›» (D-M3-08). Si el detalle de un cobro trae `actores` (L-ACT, solo en cobros de renta y con el flag), muestra «Tu parte» y «Parte de ‹cotitular›» y, con las obligaciones activas del reparto del hecho, «Le debes a ‹persona› ‹saldo› ›», que abre «Pendiente con». Solo lectura y navegación; sin `actores` el detalle no cambia.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -79,6 +80,7 @@ import { esFechaIso } from '../domain/intencion';
 import { categoriaLista, componerAnulacion, componerCorreccionCategoria, TEXTO_ANULADO, TEXTO_CATEGORIA_CORREGIDA } from '../domain/edicion';
 import { componerRepetir, repetibleHoy, type CapacidadesRepetir } from '../domain/repetir';
 import type { RepartoDeHecho } from '../domain/reparto';
+import { partesCobroRenta } from '../domain/rentas';
 import { filtrar } from '../domain/maestros';
 import { TEXTO_AVISO_VIVIENDA, TEXTO_AVISO_VIVIENDA_DETALLE } from '../domain/propiedad_registro';
 import { useTema } from '../theme/tema';
@@ -150,6 +152,8 @@ export function ActividadScreen(p: {
   const [arbol, setArbol] = useState<CargaArbol>({ fase: 'CARGANDO' });
   const [opciones, setOpciones] = useState<{ cuenta: Opcion[]; tercero: Opcion[]; contexto: Opcion[] } | null>(null);
   const [reparto, setReparto] = useState<RepartoDeHecho | null>(null);
+  /** F06-04a M3 (D-M3-08) · B2/B3: deudas del cobro de una renta (solo lectura: «Le debes a … ›» → «Pendiente con»). */
+  const [deudasRenta, setDeudasRenta] = useState<{ hechoId: string; filas: NonNullable<RepartoDeHecho['posiciones_vinculadas']> } | null>(null);
   const [detalle, setDetalle] = useState<{ fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; d: DetalleActividad }>({ fase: 'CARGANDO' });
   const [cargandoMas, setCargandoMas] = useState(false);
   const peticion = useRef(0);
@@ -273,8 +277,14 @@ export function ActividadScreen(p: {
     setHoja({ h: 'DETALLE', id });
     setDetalle({ fase: 'CARGANDO' });
     setReparto(null);
+    setDeudasRenta(null);
     const r = await p.cliente.detalleActividad(id);
     setDetalle(r.tipo === 'OK' ? { fase: 'OK', d: r.datos } : { fase: 'ERROR' });
+    // F06-04a M3 · B3: un cobro de renta (L-ACT presente solo con el flag) lee sus obligaciones con el reparto del hecho.
+    if (r.tipo === 'OK' && actoresDe(r.datos) && p.onPendienteCon) {
+      const rep = await p.cliente.repartoDeHecho(id).catch(() => null);
+      if (rep && rep.tipo === 'OK') setDeudasRenta({ hechoId: id, filas: (rep.datos.posiciones_vinculadas ?? []).filter((x) => x.estado === 'ACTIVA' && x.tipo === 'OBLIGACION_PAGO') });
+    }
     if (r.tipo === 'OK' && p.onCorregirReparto && ofreceRegistrarDevolucion(r.datos)) {
       const rep = await p.cliente.repartoDeHecho(id);
       if (rep.tipo === 'OK') setReparto(rep.datos);
@@ -674,6 +684,16 @@ export function ActividadScreen(p: {
               </View>
             ) : null}
             {detalle.fase === 'OK' ? <DetalleVista d={detalle.d} onAbrir={(id) => void abrirDetalle(id)} /> : null}
+            {detalle.fase === 'OK' && actoresDe(detalle.d) ? (
+              <View testID="detalle-partes-renta" style={{ gap: espacio.xs }}>
+                {partesCobroRenta(detalle.d.importe_total ?? null, detalle.d.tu_parte ?? null, actoresDe(detalle.d)).slice(1).map((x, i) => (
+                  <View key={i} testID={`detalle-parte-renta-${i}`} style={s.kv}>
+                    <Text style={[tipo.subheadline, { color: c.textSecondary }]}>{x.etiqueta}</Text>
+                    <Text style={[tipo.subheadline, { color: c.textPrimary, fontWeight: '600' }]}>{formatearEur(x.importe)}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
           </ScrollView>
           {detalle.fase === 'OK' && ofreceRegistrarDevolucion(detalle.d) && p.onRegistrarDevolucion ? (
             <BotonSecundario testID="detalle-registrar-devolucion" titulo="Registrar devolución"
@@ -690,6 +710,12 @@ export function ActividadScreen(p: {
                 // C-03 (§66.A.8): derechos que no cuelgan de ninguna parte; se pasa el `entidad_id` del elegido.
                 <BotonSecundario key={x.entidad_id} testID={`detalle-vinculada-${x.entidad_id}`} titulo={`Pendiente con ${x.contraparte_nombre}`}
                   onPress={() => { setHoja(null); p.onPendienteCon!({ terceroId: x.contraparte_tercero_id, nombre: x.contraparte_nombre, entidadId: x.entidad_id }); }} />
+              ))
+            : null}
+          {detalle.fase === 'OK' && deudasRenta && deudasRenta.hechoId === detalle.d.id && p.onPendienteCon
+            ? deudasRenta.filas.map((x) => (
+                <BotonSecundario key={x.entidad_id} testID={`detalle-debes-${x.contraparte_tercero_id}`} titulo={`Le debes a ${x.contraparte_nombre} ${x.saldo === null ? '(sin determinar)' : formatearEur(x.saldo)} ›`}
+                  onPress={() => { setHoja(null); p.onPendienteCon!({ entidadId: x.entidad_id, terceroId: x.contraparte_tercero_id, nombre: x.contraparte_nombre }); }} />
               ))
             : null}
           {detalle.fase === 'OK' && reparto && reparto.hecho_id === detalle.d.id && reparto.corregible && p.onCorregirReparto ? (
@@ -951,6 +977,9 @@ function HojaLista(p: { titulo: string; todas: string; opciones: Opcion[] | null
     </Hoja>
   );
 }
+
+/** F06-04a M3 · L-ACT: actores del cobro de una renta (ausente en el resto de hechos y con el flag apagado). */
+const actoresDe = (d: DetalleActividad) => (d.actores && d.actores.length > 0 ? d.actores : undefined);
 
 const s = StyleSheet.create({
   avisoVivienda: { borderRadius: radio.m, padding: espacio.m, gap: espacio.xs },

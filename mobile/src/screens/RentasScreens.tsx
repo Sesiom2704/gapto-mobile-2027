@@ -4,6 +4,7 @@
 // Ruta: mobile/src/screens/RentasScreens.tsx
 // Descripción: Pantallas de rentas de F06-04a M3 (lámina REN v0.23 con las enmiendas del contrato v0.4 §1 y §9.11; base de formularios `Formulario.tsx`, D-M3-01). A2 cobros previstos (L-REN-01); B7/B7b detalle de un cobro previsto con «Registrar cobro», «Perdonar lo que falta» (con cobros) o «No se cobró este mes» (sin cobros), siempre botones y nunca gesto; B8/B9 W4 con motivo obligatorio («Falta: el motivo»); B3b/B5 «Registrar cobro» (W2/W3) con la cuenta propuesta (la última usada) y editable, la fecha de hoy editable (anticipo), «Cobras ahora / Queda por cobrar», las obligaciones previstas («Le debes a …») y, tras confirmar, el resultado del hecho y sus obligaciones (B3c, «Le debes a Simón ›» abre «Pendiente con»; nunca se decide con `modo`); rechazos de la sección D (literal del servidor + acción; B4/B4b con los dos repartos del `detalle`), recuperación §5.4/§9.8 (B10 solo con `CANCELADA_POR_TERMINACION`; si no, «No se ha registrado este cobro» con el estado observado; relectura fallida, «Volver a cargar»; resultado desconocido, «Comprobando el cobro…» con la MISMA intención y el formulario bloqueado); A9 bloque de la renta en la ficha del contrato («Lleva / Duró · desde el inicio», fin actual, «Prorrogar» siempre visible y «Terminar contrato»); A10/A10b/A10c terminar (W6) con «Fin de mes / Día 15», motivo propuesto y editable, estimación etiquetada y separada del resultado del servidor (§9.1), fecha futura con el botón atenuado y la hoja de confirmación con ✕ y sin «Cancelar»; A12 prorrogar (W5) siempre con `nueva_fecha_fin` explícita al último día del mes; A1/A1b alta de la renta (W1; «Se cobra», «Desde» y «Tope» solo informan; sin «Cobrado en»); C3 pantalla de la tarea de fin de contrato. Escrituras con el patrón de intención de `ContratosScreen`: misma intención mientras el contenido no cambia; INDETERMINADO reintenta la misma; un rechazo la descarta. Ninguna pantalla escribe al abrirse. `RentasFlujo` encadena las pantallas sin librería de navegación.
 // Versión: 0.1.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…))
+// Versión: 0.2.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): A2 «Vivienda / Tu parte» (D-M3-08) con los campos aditivos de L-REN-01 (`vivienda`, `tu_parte`) y el reparto de la última cuenta usada (L-CTA): «Vivienda ‹nombre› · 50 % tuya · 50 % Simón», «Cobrado en ‹cuenta› · 50 % tú · 50 % Simón», «Tu parte X de Y» y la nota; cada línea solo si el dato viene. B7 muestra también «Tu parte».
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -50,6 +51,9 @@ import {
   textoMotivoAdmision,
   textoPartes,
   textoPodrianDejar,
+  textoRepartoCuenta,
+  textoRepartoVivienda,
+  textoTuParte,
   textoRechazo,
   tituloPrevision,
   ultimoDiaPropuesto,
@@ -205,9 +209,24 @@ export function RentaContratoBloque(p: {
 }
 
 // ================================================================ A2 · cobros previstos
-function CobrosPrevistosScreen(p: { rentas: ClienteRentas; contratoId: string; nombre: string; onAtras: () => void; onAbrir: (id: string) => void }) {
+function CobrosPrevistosScreen(p: { rentas: ClienteRentas; contratoId: string; nombre: string; hoy: string; onAtras: () => void; onAbrir: (id: string) => void }) {
   const { c } = useTema();
   const { renta, error, cargar } = useRenta(p.rentas, p.contratoId);
+  // A2 (D-M3-08): reparto de la última cuenta usada (L-CTA, solo lectura); sin respuesta, la línea no se muestra.
+  const [repartoCuenta, setRepartoCuenta] = useState<string | null>(null);
+  const cuentaId = renta?.ultima_cuenta_cobro?.cuenta_id ?? null;
+  useEffect(() => {
+    if (!cuentaId) return setRepartoCuenta(null);
+    let vivo = true;
+    void p.rentas.repartoCuenta(cuentaId, p.hoy).then((r) => {
+      if (vivo) setRepartoCuenta(r.tipo === 'OK' ? textoRepartoCuenta(r.datos.reparto) : null);
+    }).catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [cuentaId, p.hoy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const proxima = renta?.previsiones.find((x) => x.rama_cierre === null) ?? null;
+  const tuParte = proxima ? textoTuParte(proxima.tu_parte, proxima.importe_esperado) : null;
   return (
     <Pantalla testID="renta-a2" titulo="Cobros previstos" atras={`Contrato ${p.nombre}`} onAtras={p.onAtras}>
       {renta === null && !error ? <EstadoDato estado="CARGANDO" testID="renta-a2-cargando" /> : null}
@@ -220,8 +239,16 @@ function CobrosPrevistosScreen(p: { rentas: ClienteRentas; contratoId: string; n
         <FilaLista key={x.id} testID={`renta-a2-${x.id}`} titulo={tituloPrevision(x)} detalle={lineaPrevision(x, diaMesAnioIso)} ultima={i === renta.previsiones.length - 1}
           derecha={<Text style={[estiloImporte.compact, { color: c.textPrimary }]}>{eur(x.importe_esperado)}</Text>} onPress={() => p.onAbrir(x.id)} />
       ))}
-      {renta?.ultima_cuenta_cobro ? <FilaInfo testID="renta-a2-cuenta" etiqueta="Última cuenta usada" valor={renta.ultima_cuenta_cobro.nombre} /> : null}
-      {renta?.estado_renta === 'OK' ? <Nota texto="Los cobros previstos no son ingresos hasta que los cobras. Tu Resultado del mes cuenta solo tu parte, según la vivienda." /> : null}
+      {renta?.vivienda ? <FilaInfo testID="renta-a2-vivienda" etiqueta={`Vivienda ${renta.vivienda.nombre}`} valor={textoRepartoVivienda(renta.vivienda.partes)} /> : null}
+      {renta?.ultima_cuenta_cobro ? (
+        <FilaInfo testID="renta-a2-cuenta" etiqueta="Cobrado en" valor={repartoCuenta ? `${renta.ultima_cuenta_cobro.nombre} · ${repartoCuenta}` : renta.ultima_cuenta_cobro.nombre} />
+      ) : null}
+      {tuParte ? <FilaInfo testID="renta-a2-tu-parte" etiqueta="Tu parte" valor={tuParte} /> : null}
+      {renta?.estado_renta === 'OK' ? (
+        <Nota texto={renta.ultima_cuenta_cobro
+          ? `El cobro entra entero en ${renta.ultima_cuenta_cobro.nombre}. Tu Resultado del mes cuenta solo tu parte, según la vivienda.`
+          : 'Los cobros previstos no son ingresos hasta que los cobras. Tu Resultado del mes cuenta solo tu parte, según la vivienda.'} />
+      ) : null}
     </Pantalla>
   );
 }
@@ -243,6 +270,7 @@ function DetalleRentaScreen(p: { rentas: ClienteRentas; contratoId: string; prev
         <>
           <FilaInfo testID="renta-b7-prevista" etiqueta="Prevista" valor={eur(x.importe_esperado)} />
           <FilaInfo testID="renta-b7-cobrado" etiqueta="Cobrado" valor={eur(x.cubierto)} />
+          {textoTuParte(x.tu_parte, x.importe_esperado) ? <FilaInfo testID="renta-b7-tu-parte" etiqueta="Tu parte" valor={textoTuParte(x.tu_parte, x.importe_esperado) as string} /> : null}
           {x.rama_cierre === null ? <FilaInfo testID="renta-b7-falta" etiqueta="Falta" valor={eur(x.queda)} /> : null}
           {x.rama_cierre !== null ? <FilaInfo testID="renta-b7-estado" etiqueta="Estado" valor={textoEstadoObservado(x)} /> : null}
           {x.acciones.includes('PERDONAR') ? <Nota texto="Puedes registrar otro cobro cuando te pague la diferencia, o perdonarla." /> : null}
@@ -852,7 +880,7 @@ export function RentasFlujo(p: {
   };
   const nombre = ct?.nombre ?? 'Contrato';
   const etiquetaAnterior = pila.length > 1 ? 'Atrás' : p.etiquetaOrigen;
-  if (actual.t === 'A2') return <CobrosPrevistosScreen rentas={p.rentas} contratoId={p.contratoId} nombre={nombre} onAtras={atras} onAbrir={(id) => ir({ t: 'B7', previsionId: id })} key={refresco} />;
+  if (actual.t === 'A2') return <CobrosPrevistosScreen rentas={p.rentas} contratoId={p.contratoId} nombre={nombre} hoy={isoLocal(p.ahora())} onAtras={atras} onAbrir={(id) => ir({ t: 'B7', previsionId: id })} key={refresco} />;
   if (actual.t === 'B7') return <DetalleRentaScreen rentas={p.rentas} contratoId={p.contratoId} previsionId={actual.previsionId} atras={etiquetaAnterior} refresco={refresco} onAtras={atras} onIr={ir} />;
   if (actual.t === 'COBRO') {
     return <CobroRentaScreen cliente={p.cliente} rentas={p.rentas} contratos={p.contratos} contratoId={p.contratoId} previsionId={actual.previsionId} decision={actual.decision}

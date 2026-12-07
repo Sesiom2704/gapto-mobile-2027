@@ -4,6 +4,7 @@
 // Ruta: mobile/src/api/rentas.ts
 // Descripción: Cliente HTTP de las rentas de F06-04a (M3; contrato v0.4 §2, §4, §5 y §9; especificación de trabajo M3_API_LECTURAS v1.0). Lecturas: sonda de exposición `GET /v1/alquileres/estado` (§9.7: 200 = rentas disponibles; 404 o fallo de red = NO disponibles), L-REN-01 (`GET /v1/contratos/{id}/renta`), L-REN-03 (`GET /v1/previsiones/{id}/cobro-renta/admision`), L1 (`GET /v1/alquileres/tareas`), L-CTA (`GET /v1/cuentas/{id}/reparto?fecha=`) y L2 (ampliación de `GET /v1/contratos/{id}`, campos `duracion` y `fin_actual`, solo con el flag). Escritores W1–W6 sin cambio de semántica (DTO de HECHOS_M3_RENTAS §1.3–§1.7), con la clasificación de escritura de `cliente.ts` (OK / RECHAZADO(codigo, detalle) / INDETERMINADO: se reintenta la MISMA intención) y la cabecera `X-Gapto-Intencion-Id` que pone `crearLlamada`. Única excepción, SOLO en el cobro W2/W3 (`POST /v1/alquileres/cobro`, ruta de la cola `COBRO_RENTA`): un 404 SIN `codigo` tipado es la ruta inexistente del flag apagado (§9.7.5) y se entrega como rechazo `RUTA_NO_DISPONIBLE` («No disponible»), nunca como INDETERMINADO: no se reintenta. El resto de rutas conserva la clasificación vigente. Va aparte de `cliente.ts` (como `contratos.ts`) e importa de él. Concentra aquí las menciones de la categoría de la renta del cliente móvil (W1 y la regla de L-REN-01).
 // Versión: 0.1.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…))
+// Versión: 0.2.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): campos aditivos de L-REN-01 para A2: `vivienda` (titularidad de hoy) y `tu_parte` de cada previsión.
 // ============================================================
 
 import { ConfigApi, crearLlamada, Respuesta } from './cliente';
@@ -30,6 +31,8 @@ export interface PrevisionRenta {
   rama_cierre: RamaCierre | null;
   vencida: boolean;
   acciones: AccionPrevisionRenta[];
+  /** A2 (D-M3-08, aditivo con el flag): tu parte del importe esperado según la titularidad en la fecha esperada; null si no se determina. */
+  tu_parte?: string | null;
 }
 
 export interface RentaContrato {
@@ -41,6 +44,8 @@ export interface RentaContrato {
   regla: { regla_id: string; importe: string; importe_medio_mes: string | null; categoria_id: string | null } | null;
   ultima_cuenta_cobro: { cuenta_id: string; nombre: string } | null;
   previsiones: PrevisionRenta[];
+  /** A2 (D-M3-08, aditivo con el flag): titularidad de la vivienda HOY; null si no está determinada. */
+  vivienda?: { propiedad_id: string; nombre: string; partes: ParteReparto[] } | null;
 }
 
 // ------------------------------------------------------------------ L-REN-03

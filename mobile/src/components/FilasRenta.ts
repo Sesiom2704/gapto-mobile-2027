@@ -1,0 +1,87 @@
+// ============================================================
+// GAPTO MOBILE 2027
+// Fichero: FilasRenta.ts
+// Ruta: mobile/src/components/FilasRenta.ts
+// Descripción: Gesto de cobro de las filas de renta (B1) COMPARTIDO por Pendientes e Inicio (contrato v0.4.1 §9.5, §9.6 y §9.12, D-M3-08). Una sola fuente de reglas: lee la sonda de §9.7 y los recursos de rentas asociados al cliente; con las filas carga, sin escritura, el nombre de cada contrato (título «Renta ALLE · noviembre») y la admisión L-REN-03 de cada renta abierta; `lados(f)` ofrece SOLO «Cobrado» cuando `ofreceGestoRenta` lo admite (nunca «No hubo»; la fila 2 lo deshabilita); el gesto va por `gestoCobroRenta` (precedencia de `decidirGesto`, nueva consulta si cambió el día funcional) y la intención congelada sale por la cola `COBRO_RENTA` de la pantalla (`lanzar`). Si el gesto no cobra, `abrir` lleva a B3b/B5 sin escribir; en la fila 2, `aviso` dice el estado.
+// Versión: 0.1.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l))
+// ============================================================
+
+import { useEffect, useRef, useState } from 'react';
+
+import type { ClienteApi, FilaPrevision } from '../api/cliente';
+import type { AdmisionCobro } from '../api/rentas';
+import { isoLocal } from '../domain/fechas';
+import { esFilaRenta, ofreceGestoRenta, textoEstadoObservado, tituloFilaRenta } from '../domain/rentas';
+import { gestoCobroRenta, type AccionCobroRenta } from '../state/gestoRenta';
+import { rentasAsociadas, useRentasDisponiblesOpcional } from '../state/rentasApp';
+import type { DestinoRenta } from '../screens/RentasScreens';
+import type { LadoSwipe } from './AccionRapida';
+
+export function useFilasRenta(p: {
+  cliente: ClienteApi;
+  ahora: () => Date;
+  filas: FilaPrevision[];
+  /** La cola de la pantalla (`useSwipePrevision().lanzar`): la misma cola y la misma relectura tras confirmar. */
+  lanzar: (a: AccionCobroRenta) => boolean;
+  /** Abre las pantallas de rentas (B3b/B5 tras el gesto, B7 al tocar). */
+  abrir: (contratoId: string, inicial: DestinoRenta) => void;
+}) {
+  const rec = rentasAsociadas(p.cliente);
+  const conRentas = useRentasDisponiblesOpcional(rec?.rentas) && rec !== null;
+  const admisiones = useRef(new Map<string, AdmisionCobro>()).current;
+  const [, setVersion] = useState(0);
+  const [nombres, setNombres] = useState<Record<string, string>>({});
+  const [aviso, setAviso] = useState<string | null>(null);
+  const abiertas = p.filas.filter((f) => esFilaRenta(f) && f.estado === 'ABIERTA');
+  const claves = abiertas.map((f) => `${f.id}:${f.row_version}`).join('|');
+
+  useEffect(() => {
+    if (!conRentas || !rec) return;
+    let vivo = true;
+    void (async () => {
+      const ids = [...new Set(p.filas.filter((x) => esFilaRenta(x) && x.contrato_id).map((x) => x.contrato_id as string))].filter((id) => !(id in nombres));
+      const leidos: Record<string, string> = {};
+      for (const id of ids) {
+        const r = await rec.contratos.contrato(id).catch(() => null);
+        if (r && r.tipo === 'OK') leidos[id] = r.datos.contrato.nombre;
+      }
+      if (!vivo) return;
+      if (ids.length > 0) setNombres((n) => ({ ...n, ...leidos }));
+      for (const f of abiertas) {
+        const r = await rec.rentas.admisionCobro(f.id).catch(() => null);
+        if (!vivo) return;
+        if (r && r.tipo === 'OK') admisiones.set(f.id, r.datos);
+        else admisiones.delete(f.id);
+      }
+      if (vivo) setVersion((n) => n + 1);
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [conRentas, claves]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** La fila de renta con su título («Renta ALLE · diciembre») si se conoce el contrato. */
+  const vista = (f: FilaPrevision): FilaPrevision =>
+    esFilaRenta(f) && conRentas && f.contrato_id && nombres[f.contrato_id] ? { ...f, concepto: tituloFilaRenta(nombres[f.contrato_id], f.fecha_desde ?? f.fecha_hasta) } : f;
+
+  const gesto = async (f: FilaPrevision) => {
+    if (!rec || !f.contrato_id) return;
+    setAviso(null);
+    const d = await gestoCobroRenta({ fila: { id: f.id, concepto: vista(f).concepto }, cache: admisiones, diaActual: isoLocal(p.ahora()),
+      consultar: (id) => rec.rentas.admisionCobro(id), lanzar: p.lanzar });
+    if (d.accion === 'COBRAR') return;
+    if (d.accion === 'NINGUNA') {
+      if (d.estado === 'EN_CURSO') return;
+      return setAviso(`No se puede cobrar desde aquí: ${d.estado === 'INCONSISTENTE' ? 'la renta no cuadra con sus datos' : textoEstadoObservado({ estado: d.estado, rama_cierre: d.estado === 'ABIERTA' ? null : 'OTRA' }).toLowerCase()}.`);
+    }
+    p.abrir(f.contrato_id, { t: 'COBRO', previsionId: f.id, decision: d });
+  };
+
+  /** Lados de una fila de renta: SOLO «Cobrado» (B1) cuando se ofrece el gesto; ninguno en otro caso. */
+  const lados = (f: FilaPrevision): { principal?: LadoSwipe; alternativa?: LadoSwipe } =>
+    ofreceGestoRenta(f, conRentas, admisiones.get(f.id))
+      ? { principal: { etiqueta: 'Cobrado', icono: 'checkmark', tono: 'confirmar', onEjecutar: () => void gesto(f) } }
+      : {};
+
+  return { conRentas, rec, vista, lados, gesto, aviso, esRenta: esFilaRenta };
+}
