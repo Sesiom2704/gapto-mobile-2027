@@ -18,6 +18,11 @@
 #   Renta = cadena autoritativa D1 (clasificar_renta: regla = contratos.regla_renta_id con pertenencia y owner); D3, D4
 #   y D5b se devuelven INCONSISTENTE sin acciones; D5a (regla legitima de otro concepto) no es renta ni bloquea.
 #   Ajeno e inexistente son indistinguibles (None -> el adaptador responde el mismo 404).
+# Version: 0.2.0 (F06-04a M3 noche 07→08, mandato f65023a8…, contrato v0.4.1 §9.12 D-M3-08; A2 «Vivienda / Tu parte»):
+#   L-REN-01 anade, de forma ADITIVA y solo de lectura, `vivienda` (titularidad de la vivienda HOY, con sus partes; None
+#   si no esta determinada) y en cada prevision `tu_parte` (parte propia del importe esperado segun la titularidad en la
+#   fecha esperada -R-07-, con el MISMO reparto que W2/W3: cobro._titularidad y cobro.reparto_del_periodo; None si no se
+#   determina). Sin escritura, sin lock y sin DDL; la ruta solo existe con el flag.
 # Version: 0.1.0 (F06-04a M3, mandato 0e9c3045…, contrato v0.4 cc3e8185…)
 # ============================================================
 
@@ -189,13 +194,15 @@ def renta_de_contrato(sesion, contrato_id: uuid.UUID, reloj: Reloj = reloj_siste
         return None
     hoy = hoy_owner(sesion, reloj)
     base = {"contrato_id": contrato_id, "dia_funcional": hoy, "codigo_inconsistencia": None, "acciones": [],
-            "regla": None, "ultima_cuenta_cobro": None, "previsiones": []}
+            "regla": None, "ultima_cuenta_cobro": None, "vivienda": None, "previsiones": []}
     regla_id = c["regla_renta_id"]
     if regla_id is None:
         return {**base, "estado_renta": "SIN_RENTA"}
     caso, contrato_regla = caso_regla(sesion, regla_id)
     ok = caso == CASO_RENTA and contrato_regla == contrato_id
     medios = _excepciones_importe(sesion, regla_id)
+    yo = repo_prop.actor_self(sesion)
+    partes_en: dict[dt.date, list] = {}
     previsiones = []
     for p in _previsiones(sesion, regla_id):
         cubierto = D(p["cubierto"])
@@ -210,6 +217,7 @@ def renta_de_contrato(sesion, contrato_id: uuid.UUID, reloj: Reloj = reloj_siste
             "clave_mes": p["fecha_objetivo"].strftime("%Y-%m"), "fecha_esperada": p["fecha_esperada"],
             "importe_esperado": _txt(esperado), "cubierto": _txt(cubierto), "queda": _txt(queda),
             "tipo": _tipo(p, regla_id, medios),
+            "tu_parte": _tu_parte(sesion, c["propiedad_id"], p["fecha_esperada"], esperado, yo, partes_en) if ok else None,
             "rama_cierre": rama_cierre(sesion, p, contrato_id) if ok else (None if p["estado"] == ABIERTA else "OTRA"),
             "vencida": p["estado"] == ABIERTA and p["fecha_esperada"] is not None and p["fecha_esperada"] < hoy,
             "acciones": acciones})
@@ -218,7 +226,35 @@ def renta_de_contrato(sesion, contrato_id: uuid.UUID, reloj: Reloj = reloj_siste
                 "previsiones": previsiones}
     return {**base, "estado_renta": "OK", "acciones": ["PRORROGAR", "TERMINAR"] if _vigente(c) else [],
             "regla": _regla(sesion, regla_id, hoy), "ultima_cuenta_cobro": ultima_cuenta_cobro(sesion, regla_id),
-            "previsiones": previsiones}
+            "vivienda": _vivienda(sesion, c["propiedad_id"], hoy), "previsiones": previsiones}
+
+
+def _partes_vivienda(sesion, propiedad_id: uuid.UUID, fecha: dt.date, cache: dict) -> list | None:
+    """Titularidad de la vivienda en `fecha` con la MISMA lectura que W2/W3; None si no esta determinada (IC-3)."""
+    if fecha not in cache:
+        partes = cobro._titularidad(sesion, propiedad_id, fecha)
+        cache[fecha] = partes if cobro._determinada(partes) else None
+    return cache[fecha]
+
+
+def _tu_parte(sesion, propiedad_id: uuid.UUID, fecha: dt.date | None, esperado: D | None, yo, cache: dict) -> str | None:
+    """A2 «Tu parte»: parte propia del importe esperado segun la titularidad en la FECHA ESPERADA de la ocurrencia (R-07),
+    repartida como W2/W3 (R-10). None si el importe es desconocido o la titularidad no esta determinada."""
+    if esperado is None or fecha is None or yo is None:
+        return None
+    partes = _partes_vivienda(sesion, propiedad_id, fecha, cache)
+    if partes is None:
+        return None
+    return _txt(cobro.reparto_del_periodo(D(esperado).quantize(CENT), partes).get(yo, D(0)))
+
+
+def _vivienda(sesion, propiedad_id: uuid.UUID, hoy: dt.date) -> dict[str, Any] | None:
+    """A2 «Vivienda»: nombre y titularidad HOY (partes con su actor resuelto); None si no esta determinada."""
+    prop = repo_prop.leer(sesion, propiedad_id)
+    partes = _partes_vivienda(sesion, propiedad_id, hoy, {})
+    if prop is None or partes is None:
+        return None
+    return {"propiedad_id": propiedad_id, "nombre": prop["nombre"], "partes": partes_vista(sesion, partes)}
 
 
 # ------------------------------------------------------------------ L-ACT y L-CTA

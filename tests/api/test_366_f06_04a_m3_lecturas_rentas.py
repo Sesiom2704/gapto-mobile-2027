@@ -17,6 +17,9 @@
 #     L-ACT; E-M3-01 (409 solo cuenta propia SIN_CAPACIDAD) y E-M3-02 (detalle con fechas, tras autorizar).
 #   - Frontera (X-01, §9.7): flag apagado -> rutas 404 y ampliaciones ausentes (ni la clave); v1 intacta.
 #   - modo W3 -> W2 en el replay sin cambio visible; recuperacion (W6 primero, orden inverso).
+# Version: 0.2.0 (F06-04a M3 noche 07→08, mandato f65023a8…, contrato v0.4.1 §9.12 D-M3-08): A2 «Vivienda / Tu parte»
+#   (campos aditivos de L-REN-01): tu parte por la titularidad en la FECHA ESPERADA de cada ocurrencia (no la de hoy) y
+#   vivienda/tu parte nulos con la titularidad no determinada.
 # Version: 0.1.0 (F06-04a M3, mandato 0e9c3045…)
 # ============================================================
 
@@ -202,6 +205,32 @@ def test_l_ren_01_sin_renta_y_ajeno_indistinguible_de_inexistente():
     assert ajeno.json()["codigo"] == "AGREGADO_NO_ENCONTRADO"
     # Control positivo: el propietario si la ve.
     assert renta(otro.cliente("2026-12-02T10:00:00"), otro.kid).status_code == 200
+
+
+def test_a2_vivienda_hoy_y_tu_parte_por_el_periodo_de_cada_ocurrencia():
+    # Vivienda 50/50 hasta el 01-01; desde el 02-01, 70/30. Hoy 02-02: la vivienda se ve 70/30; diciembre y enero (fecha
+    # esperada 01-01) cuentan 50 %; febrero, 70 %.
+    m = b3.M(cambios=[("2027-01-02", (("yo", "70"), ("Simon", "30")))])
+    r = leer_sin_cambios(m.cliente("2027-02-02T10:00:00"), f"/v1/contratos/{m.kid}/renta")
+    assert sorted((x["nombre"], x["porcentaje"], x["propio"]) for x in r["vivienda"]["partes"]) == [
+        ("Simon", "30.0000", False), ("Tú", "70.0000", True)]
+    assert r["vivienda"]["propiedad_id"] == str(m.propiedad) and r["vivienda"]["nombre"]
+    assert [fila(r, m.prevision(x))["tu_parte"] for x in (DIC, ENE, FEB)] == ["190.00", "190.00", "266.00"]
+
+
+def test_a2_titularidad_no_determinada_vivienda_y_tu_parte_nulos():
+    # Vivienda cuya titularidad empieza el 02-12: hoy (01-12) y la ocurrencia de diciembre (01-12) no estan determinadas.
+    m = b3.M()
+    cli = m.cliente("2026-12-03T10:00:00")
+    prop = b.crear(cli, b.alta(b.compartida([b.yo("50"), b.de(m.terceros["Simon"], "50")], desde="2026-12-02"),
+                               habitaciones=4, nombre=f"Tardia {uuid.uuid4().hex[:4]}"))
+    k = c.crear_firmado(cli, uuid.UUID(prop["id"]), c.tercero(cli, "Inquilina 2"), habitacion=1,
+                        inicio="2026-12-01", fecha_fin_prevista="2027-06-30", nombre=f"T-{uuid.uuid4().hex[:4]}")
+    b1.ok(b1.renta(cli, k["id"], "300.00"))
+    r = ok(renta(m.cliente("2026-12-01T10:00:00"), k["id"]))
+    assert r["estado_renta"] == "OK" and r["vivienda"] is None
+    por_mes = {p["clave_mes"]: p["tu_parte"] for p in r["previsiones"]}
+    assert por_mes["2026-12"] is None and por_mes["2027-01"] == "150.00"
 
 
 # ================================================================== L-REN-03 (admision) y nucleo comun
