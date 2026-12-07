@@ -4,6 +4,7 @@
 // Ruta: mobile/src/domain/rentas.ts
 // Descripción: Lógica pura de las rentas de F06-04a M3 (contrato v0.4; §9 prevalece). (a) `decidirGesto`: precedencia del gesto de cobro (§9.5), en este orden y con el PRIMERO que aplique: 1 L-REN-03 falla → B3b SIN datos propuestos y aviso «No se ha podido comprobar el cobro»; 2 previsión no abierta o INCONSISTENTE → ninguna acción (gesto deshabilitado, se muestra el estado); 3 `cubierto > 0` → B5; 4 `fecha_esperada > hoy` → B3b con la fecha de hoy editable (anticipo); 5 `obligaciones_previstas` no vacía → B3b con las obligaciones; 6 sin cuenta previa o cuenta no elegible → B3b con la cuenta por elegir y el motivo; 7 `admisible = true` → cobra. Cualquier otro caso abre B3b (§5.2). (b) Día funcional y congelación (§9.6): `admisionVigente` exige una admisión del día funcional actual (si la de la caché es de otro día, se vuelve a consultar ANTES de fijar la intención); `congelarCobro` fija la intención (fecha, importe, versión, cuenta e identidad) en un objeto inmutable que no cambia nunca: ni durante Deshacer, ni en la restauración, ni en un reenvío. (c) Recuperación (§5.4 y §9.8): A rechazo tipado 4xx (no se reenvía; con `VERSION_DESFASADA`, `ESTADO_PREVISION_INCOMPATIBLE` o `PREVISION_DE_RENTA` se relee y B10/B10b SOLO si la relectura da `CANCELADA_POR_TERMINACION` para esa previsión; si no, «No se ha registrado este cobro» con el estado observado y su acción; si la relectura falla, «Volver a cargar»); B resultado desconocido (misma intención y mismo payload, «Comprobando el cobro…», nunca «No se ha registrado»); C estado observado: informa, nunca confirma una intención; una cancelación nunca se presenta como perdón. (d) Estimación de A10/A12 (§9.1): «Podrían dejar de preverse: n meses» (solo abiertas con `cubierto = 0` y `fecha_esperada` posterior al nuevo fin) y «Con cobros: se revisarán» (parcialmente cubiertas), separada del resultado del servidor. (e) L2: «Lleva X / Duró X · desde el inicio». Textos de la sección D. Los textos nunca salen de `modo` (contrato §3). Sin estado ni red.
 // Versión: 0.1.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…))
+// Versión: 0.2.0 (F06-04a M3 F3, laboratorio): `tituloFilaRenta` («Renta ALLE · diciembre»): el servidor manda en la fila el concepto genérico de la regla («ocurrencia de regla»), que no dice de qué renta se trata.
 // ============================================================
 
 import type {
@@ -426,6 +427,12 @@ const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
 export function textoMes(claveMes: string): string {
   const [a, m] = claveMes.split('-').map(Number);
   return `${MESES[m - 1] ?? claveMes} ${a}`;
+}
+
+/** Fila de renta en Pendientes (B1/B6): «Renta ALLE · diciembre» con el nombre del contrato y el mes de la ocurrencia. */
+export function tituloFilaRenta(contrato: string, fecha: string | null): string {
+  const mes = fecha ? MESES[Number(fecha.slice(5, 7)) - 1] : null;
+  return mes ? `Renta ${contrato} · ${mes}` : `Renta ${contrato}`;
 }
 
 /** Título de un cobro previsto: «Renta diciembre 2026», «Renta junio 2027 · medio mes», «… · resto del mes». */
