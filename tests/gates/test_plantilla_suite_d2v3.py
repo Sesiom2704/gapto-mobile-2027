@@ -12,6 +12,9 @@
 #   reconciliacion del JUnit, fase integramente saltada, completitud por omision y por duplicado, identidad de
 #   fase); cada uno MUERE por su caso (solo contra v3). Sin base de datos.
 # Version: 0.1.0 (F06 07-12, mandato ab324972…, decision 07e: D2 v3)
+# Version: 0.2.0 (F06 07-12, mandato 5149ce2b…, decision 07e; AJ-P2-03): reservas_m2_v2.json (C1b y C2a admitidas) cumple
+#   el admisor estricto: solo dos entradas, nodos exactos (2 cada una), firma anclada, causa, decision, receptor y
+#   condicion de retirada; y el admisor real admite con ella los fallos C1b y C2a con su firma.
 # ============================================================
 from __future__ import annotations
 
@@ -298,3 +301,46 @@ def test_mutante_v3_muere(tmp_path, mid, _f, viejo, nuevo, caso):
     else:
         obtenido = caso(tmp_path / "m", mut)
     assert obtenido[0] not in (1, 4), f"{mid} VIVO: sin la guarda el caso sigue rechazado: {obtenido}"
+
+
+# ---------- reservas formalizadas (AJ-P2-03): reservas_m2_v2.json ----------
+
+RESERVAS_V2 = RAIZ_REPO / "scripts" / "gates" / "reservas_m2_v2.json"
+
+
+@v3
+def test_reservas_v2_solo_c1b_y_c2a_completas():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("vr3", VR); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    d = json.loads(RESERVAS_V2.read_text(encoding="utf-8"))
+    assert [e["id"] for e in d] == ["C1b", "C2a"]
+    for e in d:
+        assert m._reserva_valida(e) == [], e["id"]
+        assert len(e["nodos"]) == 2 and all(n.endswith(("[A-primero]", "[B-primero]")) for n in e["nodos"])
+        assert e["condicion_retirada"].strip() and e["receptor"] == "PC-C1b-1"
+    c2a = d[1]
+    assert c2a["nodos"] == ["test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho[A-primero]",
+                            "test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho[B-primero]"]
+
+
+@v3
+@pytest.mark.parametrize("esc,mod,nodo", [
+    ("C1b", C1B_MOD, C1B_NODO),
+    ("C2a", "test_214_f04_r3_c2_reabrir_serial", "test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho[B-primero]")])
+def test_reservas_v2_admiten_por_firma_exacta(tmp_path, esc, mod, nodo):
+    d = json.loads(RESERVAS_V2.read_text(encoding="utf-8"))
+    j = _xml(tmp_path, "08b_test208", _tc(mod, "ok") + _tc(mod, nodo, f'<failure message="{_esc(FIRMA.format(esc))}"/>'), 2, failures=1)
+    fases = dict(FASES); fases["fases"] = [dict(f, modulos=None) if f["fase"] == "08b_test208" else f for f in FASES["fases"]]
+    (tmp_path / "f.json").write_text(json.dumps(fases), encoding="utf-8")
+    s = _sellar_fase(tmp_path, "08b_test208", j, SEL_208)
+    p = subprocess.run([sys.executable, "-I", str(VR), "disposicion", "--fase", "08b_test208", "--rc", "1", "--junit", str(j),
+                        "--run-id", RUN, "--reservas", str(RESERVAS_V2), "--fases", str(tmp_path / "f.json"), "--sello-fase", str(s)],
+                       capture_output=True, text=True, encoding="utf-8")
+    assert p.returncode == 3 and f"RESERVA ADMITIDA {esc}" in p.stdout
+    # nombre parcial del nodo: no se admite
+    j2 = _xml(tmp_path, "08b_test208", _tc(mod, nodo.split("[")[0], f'<failure message="{_esc(FIRMA.format(esc))}"/>'), 1, failures=1)
+    s2 = _sellar_fase(tmp_path, "08b_test208", j2, SEL_208)
+    p2 = subprocess.run([sys.executable, "-I", str(VR), "disposicion", "--fase", "08b_test208", "--rc", "1", "--junit", str(j2),
+                         "--run-id", RUN, "--reservas", str(RESERVAS_V2), "--fases", str(tmp_path / "f.json"), "--sello-fase", str(s2)],
+                        capture_output=True, text=True, encoding="utf-8")
+    assert p2.returncode == 1
