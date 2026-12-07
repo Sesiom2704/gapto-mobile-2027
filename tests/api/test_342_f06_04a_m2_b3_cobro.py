@@ -9,6 +9,9 @@
 #   Montaje: vivienda con titularidad por la ruta de propiedades (cambios programados con `desde`), contrato firmado,
 #   renta W1 y cuentas sinteticas (una solo mia y una compartida). La concurrencia (O-REN-08b, cobro ∥ perdon) va en
 #   B9, en serie y determinista; V15/V18 y el resto de G-02-j, en B6.
+# Version: 0.2.0 (F06-04a M3, mandato 0e9c3045…, contrato M3 v0.4 §3 E-M3-01): una cuenta PROPIA cuya causa es
+#   SIN_CAPACIDAD se rechaza con CUENTA_SIN_CAPACIDAD 409 («Esa cuenta no puede recibir cobros.»), no con
+#   CUENTA_DESCONOCIDA 422 (test_fecha_futura_y_cuenta_sin_capacidad_de_ingreso). El resto no cambia.
 # Version: 0.1.0 (F06-04a M2 B3)
 # ============================================================
 
@@ -379,7 +382,7 @@ def test_fecha_futura_y_cuenta_sin_capacidad_de_ingreso():
     sin = h.crear_cuenta(m.owner, [(m.yo, 50), (m.actor["Simon"], 50)], capacidades=("PAGAR_GASTO",))
     antes = c.huella()
     r = m.cobrar(cli, pid, sin, "380.00", "2026-12-02")
-    assert c.rechazo(r, 422, "CUENTA_DESCONOCIDA")["detalle"]["motivo"]
+    assert c.rechazo(r, 409, "CUENTA_SIN_CAPACIDAD")["mensaje"] == "Esa cuenta no puede recibir cobros."  # E-M3-01
     assert c.huella() == antes
 
 

@@ -5,6 +5,10 @@
 # Descripcion: Codigos de rechazo de los writers de renta de F06-04a y su traduccion HTTP (contrato F06-04 E2 §4, §5 y
 #   §7; nombres «propuestos» del contrato y, donde se indica, propuestas de Code en M2). Mensajes en espanol para la
 #   persona usuaria; sin datos internos. Los rechazos de categoria (RN-14) se traducen con el mapa de categorias.
+# Version: 0.8.0 (F06-04a M3, mandato 0e9c3045…, contrato v0.4 §3 E-M3-01): CUENTA_SIN_CAPACIDAD (409, «Esa cuenta no
+#   puede recibir cobros.») SOLO para una cuenta propia cuya causa es SIN_CAPACIDAD (alineado con F05); ajena o
+#   inexistente sigue siendo CUENTA_DESCONOCIDA. CUENTA_REPARTO_DISTINTO y REPARTO_PERIODO_DISTINTO llevan `detalle`
+#   con los dos repartos y sus fechas (E-M3-02).
 # Version: 0.7.0 (F06-04a M2-R1, mandato be1f2f4e…; AJ-M2C-06, decision 05c §4): COBRO_SIN_PARTICIPACION_PROPIA (409):
 #   W3 sobre una vivienda en la que el usuario no participa en el periodo de la renta (DE_OTROS) queda fuera de 04a.
 #   0.6.0 (F06-04a M2-R1, mandato be1f2f4e…; AJ-M2C-05, DICTAMEN_CIERRE_F06-04a_M2 P5.2; decision 05b):
@@ -45,7 +49,8 @@ REPARTO_PERIODO_DISTINTO = "REPARTO_PERIODO_DISTINTO"              # T5 op 1 (d)
 TITULARIDAD_NO_DETERMINADA = "TITULARIDAD_NO_DETERMINADA"          # CONS §2
 OBLIGACION_COTITULAR_REQUERIDA = "OBLIGACION_COTITULAR_REQUERIDA"  # T5 op 2 (d) (propuesta de Code)
 COBRO_SIN_PARTICIPACION_PROPIA = "COBRO_SIN_PARTICIPACION_PROPIA"  # W3 con participacion propia 0 % (05c §4)
-CUENTA_DESCONOCIDA = "CUENTA_DESCONOCIDA"                          # cuenta ajena o sin capacidad de ingreso
+CUENTA_DESCONOCIDA = "CUENTA_DESCONOCIDA"                          # cuenta ajena o no elegible (salvo SIN_CAPACIDAD)
+CUENTA_SIN_CAPACIDAD = "CUENTA_SIN_CAPACIDAD"                      # E-M3-01: cuenta propia sin capacidad de ingreso
 FECHA_FUTURA = "FECHA_FUTURA"
 # ------------------------------------------------------------------ W4 (contrato §4 R-12, §5 W4)
 MOTIVO_AUSENTE = "MOTIVO_AUSENTE"
@@ -82,6 +87,7 @@ _HTTP: dict[str, tuple[int, str]] = {
     OBLIGACION_COTITULAR_REQUERIDA: (422, "Falta indicar lo que debes a cada copropietario por su parte, o el importe "
                                           "no es el de su parte. No se ha guardado nada."),
     CUENTA_DESCONOCIDA: (422, "Esa cuenta no puede recibir este cobro. No se ha guardado nada."),
+    CUENTA_SIN_CAPACIDAD: (409, "Esa cuenta no puede recibir cobros."),
     MOTIVO_AUSENTE: (422, "Escribe el motivo. No se ha guardado nada."),
     FECHA_FUTURA: (422, "La fecha del cobro no puede ser posterior a hoy."),
     INICIO_NO_ADMITIDO: (422, "El contrato tiene que empezar el día 1 o el día 15 para calcular el primer cobro."),

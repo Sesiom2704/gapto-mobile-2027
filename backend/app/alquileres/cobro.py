@@ -35,6 +35,9 @@
 #     compone desde la peticion y la titularidad historica y deja que OP-22 decida (igualdad exacta, F04-D050).
 #   No lee ni escribe repositorios de previsiones: la prevision se lee con SQL propio (alquileres.repositorio) y se
 #   vincula solo por OP-22 -> OP-17.
+# Version: 0.4.0 (F06-04a M3, contrato v0.4 §3): E-M3-01 (SIN_CAPACIDAD de una cuenta propia -> CUENTA_SIN_CAPACIDAD 409)
+#   y E-M3-02 (detalle de CUENTA_REPARTO_DISTINTO / REPARTO_PERIODO_DISTINTO con los dos repartos y sus fechas, formado
+#   tras autorizar cuenta, contrato y vivienda: alquileres.actores). Los demas codigos, el orden y W1-W6 no cambian.
 # Version: 0.3.0 (F06-04a M3, mandato 0e9c3045…, contrato v0.4 cc3e8185… §2 L-REN-03 y §9.9): NUCLEO COMUN de validacion
 #   `evaluar_cobro` extraido de `cobrar_renta` SIN cambiar el comportamiento del escritor (mismas comprobaciones, mismo
 #   orden, mismos codigos y detalles). Lo usan el escritor (bajo sus locks, bloquear=True) y la admision L-REN-03
@@ -53,10 +56,11 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.alquileres import actores as act
 from app.alquileres import errores as e
 from app.alquileres import repositorio as repo_alq
 from app.api.ejecucion_registro import tomar_inversiones
-from app.comun.elegibilidad_cuentas import motivo_cuenta
+from app.comun.elegibilidad_cuentas import SIN_CAPACIDAD, motivo_cuenta
 from app.comun.fecha_funcional import Reloj, es_futura, reloj_sistema
 from app.contratos import repositorio as repo_con
 from app.core.contexto import ContextoOperacion
@@ -228,6 +232,8 @@ def evaluar_cobro(sesion: SesionMotor, *, propiedad_id: uuid.UUID, cuenta_id: uu
     if es_futura(sesion, fecha_cobro, reloj):
         return Rechazo(e.FECHA_FUTURA)
     motivo = motivo_cuenta(sesion, cuenta_id, "INGRESO", fecha_cobro, bloquear=bloquear)
+    if motivo == SIN_CAPACIDAD:                                         # E-M3-01: solo cuenta propia (visible)
+        return Rechazo(e.CUENTA_SIN_CAPACIDAD)
     if motivo is not None:                                              # T5 op 1 (a) 6 (K1: capacidad actual)
         return Rechazo(e.CUENTA_DESCONOCIDA, {"motivo": motivo})
 
@@ -238,7 +244,8 @@ def evaluar_cobro(sesion: SesionMotor, *, propiedad_id: uuid.UUID, cuenta_id: uu
         return Rechazo(e.TITULARIDAD_NO_DETERMINADA)                    # IC-3: nunca SOLO_MIO por defecto
     cuenta = _conjunto(repo_alq.participaciones_cuenta(sesion, cuenta_id, fecha_cobro))
     if not cuenta:
-        return Rechazo(e.CUENTA_REPARTO_DISTINTO)                       # G-01-e: sin filas nunca cumple
+        return Rechazo(e.CUENTA_REPARTO_DISTINTO, act.detalle_repartos(  # G-01-e: sin filas nunca cumple
+            sesion, cuenta=cuenta, fecha_cuenta=fecha_cobro, vivienda=viv_cobro, fecha_vivienda=fecha_cobro))
     solo_mia = cuenta == [(yo, CIEN.quantize(D("0.0001")))]
     x = importe.quantize(CENTIMO)
     if solo_mia:                                                        # W3 (T5 op 2)
@@ -255,9 +262,11 @@ def evaluar_cobro(sesion: SesionMotor, *, propiedad_id: uuid.UUID, cuenta_id: uu
     if declaradas:
         return Rechazo(e.ENTRADA_INVALIDA)
     if viv_cobro != cuenta:                                             # G-01-a/d/j
-        return Rechazo(e.CUENTA_REPARTO_DISTINTO)
+        return Rechazo(e.CUENTA_REPARTO_DISTINTO, act.detalle_repartos(
+            sesion, cuenta=cuenta, fecha_cuenta=fecha_cobro, vivienda=viv_cobro, fecha_vivienda=fecha_cobro))
     if viv_periodo != cuenta:                                           # G-01-i
-        return Rechazo(e.REPARTO_PERIODO_DISTINTO)
+        return Rechazo(e.REPARTO_PERIODO_DISTINTO, act.detalle_repartos(
+            sesion, cuenta=cuenta, fecha_cuenta=fecha_cobro, vivienda=viv_periodo, fecha_vivienda=fecha_ref))
     return EvaluacionCobro(modo="W2", viv_periodo=viv_periodo, obligaciones={})
 
 

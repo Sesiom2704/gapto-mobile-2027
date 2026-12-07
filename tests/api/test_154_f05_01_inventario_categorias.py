@@ -458,6 +458,9 @@
 # Version: 0.49.0 (F06-04a M2 B7, mandato 56f7f138…; adenda A2 r1 A2-03, RN-02b): I1 registra el alta de la
 #     complementaria de medio mes (PrevisionesService.materializar_complementaria: categoria = snapshot de la version de
 #     la regla, como _materializar_ocurrencia). Ninguna otra regla ni entrada cambia.
+# Version: 0.50.0 (F06-04a M3, mandato 0e9c3045…; contrato M3 v0.4 §2 L-REN-01): I1 registra la LECTURA de la categoria
+#     de la version de la regla en app.alquileres.lecturas._regla (R, sin escritura) e I7 el cliente de rentas
+#     (mobile/src/api/rentas.ts: tipos del wire de W1 y L-REN-01). Ninguna otra regla ni entrada cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -2425,6 +2428,8 @@ REGISTRO.update({
     ("backend/app/patrimonio/dto_b3.py", "CorregirClase"): ("R", "DTO C-MEJ-03", "declaracion de campo"),
 })
 MENCIONES_CLIENTE.update({
+    "mobile/src/api/rentas.ts": "tipos del wire de rentas (F06-04a M3): categoria_id de W1 (alta) y de L-REN-01 (regla); "
+                                "la valida el servidor (W1, RN-14)",
     "mobile/src/api/patrimonio_b3.ts": "tipos del wire de B3: categoria_id de C-MEJ-01, de L-GASTO-PROPIEDAD y de C-MEJ-03 "
                                        "(F06 B3, R; C-a en servidor)",
     "mobile/src/domain/gasto_propiedad.ts": "envio de C-MEJ-01 y C-MEJ-03 con la categoria elegida por el usuario "
@@ -2537,6 +2542,8 @@ REGISTRO.update({
     ("backend/app/alquileres/rutas.py", "registrar.alta_renta"): (
         "A_MOTOR", "ruta W1 (no expuesta)", "pasa la categoria del DTO al servicio W1"),
     # W2/W3 (app.alquileres.cobro; RN-05b/RN-09/RN-17): la categoria del INGRESO es la de la version de la regla.
+    ("backend/app/alquileres/lecturas.py", "_regla"): (
+        "R", "F06-04a M3 L-REN-01 (lectura)", "lee la categoria de la version vigente de la regla de renta; no escribe"),
     ("backend/app/alquileres/repositorio.py", "prevision_a_cobrar"): (
         "R", "F06-04a W2/W3", "lee la categoria de la version de la regla de la prevision; no escribe"),
     ("backend/app/alquileres/cobro.py", "componer_cobro"): (

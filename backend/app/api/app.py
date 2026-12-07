@@ -305,6 +305,13 @@
 #   Parametro nuevo `rentas_04a` (False por defecto): SOLO con True se registran las rutas de app.alquileres
 #   (W1 y siguientes de F06-04a), para los tests locales de M2. `create_app_desde_entorno` no lo pasa: ENV-DEV y
 #   el movil no tienen esas rutas (mandato M2 §4: ninguna ruta nueva se expone; R19/R21 y #126 vigentes).
+# Version: 0.43.0 (F06-04a M3, mandato 0e9c3045…, contrato v0.4 §4 X-01 y §9.7): FLAG DE EXPOSICION por entorno.
+#   `create_app_desde_entorno` pasa `rentas_04a=True` SOLO con GAPTO_RENTAS_04A=1 exacto (laboratorio con datos
+#   sinteticos; nunca V3, staging, produccion ni main). Con el flag: rutas de app.alquileres (W1-W6 y lecturas M3),
+#   L2 (`duracion`, `fin_actual` en L-CON-02), L-REN-02 (`codigo` PREVISION_DE_RENTA + `contrato_id` en las filas de
+#   previsiones de renta y acciones genericas no disponibles en su detalle) y L-ACT (`actores` en el detalle del hecho
+#   de un cobro de renta). Con el flag apagado (por defecto) NADA de eso existe: ni rutas ni claves (la frontera es el
+#   servidor). Las respuestas con ampliacion se validan con su modelo v1 y se amplian despues (v1 intacta).
 # ============================================================
 
 from __future__ import annotations
@@ -1171,7 +1178,7 @@ def create_app(
     rutas_hipotecas.registrar(app, unidad=unidad, contexto=contexto, autorizar=autorizar, reloj=reloj)
     # ------------------------------------------------------------ T3-F06 Bloque 3 F06-02/03 contratos (modulo contratos)
     rutas_contratos.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
-                              autorizar=autorizar, reloj=reloj)
+                              autorizar=autorizar, reloj=reloj, l2=rentas_04a)
 
     # ------------------------------------------------------------ F06-04a M2 rentas (NO expuestas: solo rentas_04a)
     if rentas_04a:
@@ -1576,23 +1583,64 @@ def create_app(
         return {"estado": d["estado"], "estado_derivado": d["estado_derivado"], "row_version": d["row_version"],
                 "con_realidad": d["con_realidad"], "cubierto": d["cubierto"]}
 
+    # ------------------------------------------------------------ F06-04a M3 L-REN-02 (solo con el flag)
+    def _filas_de(valor) -> list[dict]:
+        if isinstance(valor, dict):
+            propias = [valor] if "id" in valor and "row_version" in valor else []
+            return propias + [f for v in valor.values() for f in _filas_de(v)]
+        if isinstance(valor, list):
+            return [f for v in valor for f in _filas_de(v)]
+        return []
+
+    def _con_marcas(operacion):
+        """(salida, marcas de renta) en la MISMA transaccion; sin el flag, sin marcas ni consulta adicional."""
+        def op(s):
+            salida = operacion(s)
+            if not rentas_04a or salida is None:
+                return salida, {}
+            from app.alquileres import lecturas as lect_ren
+
+            return salida, lect_ren.marcar_rentas(s, _filas_de(salida))
+        return op
+
+    def _ampliar_rentas(modelo, cuerpo: dict, marcas: dict, *, detalle: bool = False):
+        """Valida con el modelo v1 (forma intacta) y DESPUES anade `codigo` y `contrato_id` a las filas de renta; en el
+        detalle, todas las acciones genericas quedan no disponibles con su codigo (como la cuota)."""
+        if not marcas:
+            return cuerpo
+        from app.alquileres import lecturas as lect_ren
+
+        datos = modelo.model_validate(cuerpo).model_dump(mode="json", by_alias=True)
+        ids = {str(k): (None if v is None else str(v)) for k, v in marcas.items()}
+        for f in _filas_de(datos):
+            if isinstance(f.get("id"), str) and f["id"] in ids:
+                f["codigo"] = lect_ren.CODIGO_PREVISION_DE_RENTA
+                f["contrato_id"] = ids[f["id"]]
+                if detalle and isinstance(f.get("acciones"), dict):
+                    f["acciones"] = {k: {"disponible": False, "motivo": lect_ren.MOTIVO_PREVISION_DE_RENTA,
+                                         "codigo": lect_ren.CODIGO_PREVISION_DE_RENTA} for k in f["acciones"]}
+        return JSONResponse(datos)
+
     @app.get("/v1/inicio/previsiones", response_model=InicioPrevisiones, dependencies=[Depends(autorizar)])
     def inicio_previsiones():
-        salida = unidad.ejecutar(contexto(), lambda s: lect_prev.inicio(s, hoy_owner(s, reloj)),
-                                 nombre="F05-06 M5 inicio_previsiones")
-        return {**salida, "aviso": _AVISO_F05}
+        salida, marcas = unidad.ejecutar(contexto(), _con_marcas(lambda s: lect_prev.inicio(s, hoy_owner(s, reloj))),
+                                         nombre="F05-06 M5 inicio_previsiones")
+        return _ampliar_rentas(InicioPrevisiones, {**salida, "aviso": _AVISO_F05}, marcas)
 
     @app.get("/v1/previsiones/pendientes", response_model=PendientesPrevisiones, dependencies=[Depends(autorizar)])
     def pendientes_previsiones():
-        salida = unidad.ejecutar(contexto(), lambda s: lect_prev.pendientes(s, hoy_owner(s, reloj)),
-                                 nombre="F05-06 M5 pendientes")
-        return {**salida, "aviso": _AVISO_F05}
+        salida, marcas = unidad.ejecutar(contexto(), _con_marcas(lambda s: lect_prev.pendientes(s, hoy_owner(s, reloj))),
+                                         nombre="F05-06 M5 pendientes")
+        return _ampliar_rentas(PendientesPrevisiones, {**salida, "aviso": _AVISO_F05}, marcas)
 
     @app.get("/v1/previsiones/{prevision_id}", response_model=DetallePrevision, dependencies=[Depends(autorizar)])
     def detalle_prevision(prevision_id: uuid.UUID):
-        salida = unidad.ejecutar(contexto(), lambda s: lect_prev.detalle(s, prevision_id, hoy_owner(s, reloj)),
-                                 nombre="F05-06 M5 detalle_prevision")
-        return _no_encontrada() if salida is None else {**salida, "aviso": _AVISO_F05}
+        salida, marcas = unidad.ejecutar(
+            contexto(), _con_marcas(lambda s: lect_prev.detalle(s, prevision_id, hoy_owner(s, reloj))),
+            nombre="F05-06 M5 detalle_prevision")
+        if salida is None:
+            return _no_encontrada()
+        return _ampliar_rentas(DetallePrevision, {**salida, "aviso": _AVISO_F05}, marcas, detalle=True)
 
     @app.get("/v1/previsiones/{prevision_id}/candidatos", response_model=CandidatosPrevision | CandidatosCuota,
              dependencies=[Depends(autorizar)])
@@ -1750,11 +1798,24 @@ def create_app(
 
     @app.get("/v1/actividad/{hecho_id}", response_model=DetalleActividad, dependencies=[Depends(autorizar)])
     def detalle_actividad(hecho_id: uuid.UUID):
-        salida = unidad.ejecutar(contexto(), lambda s: lect_act.detalle(s, hecho_id), nombre="F05-05 actividad_detalle")
+        def op(s):
+            d = lect_act.detalle(s, hecho_id)
+            if d is None or not rentas_04a:
+                return d, None
+            from app.alquileres import lecturas as lect_ren
+
+            return d, lect_ren.actores_de_hecho(s, hecho_id)        # L-ACT (M3): solo el cobro de renta visible
+
+        salida, actores = unidad.ejecutar(contexto(), op, nombre="F05-05 actividad_detalle")
         if salida is None:
             status, cuerpo = eh.rechazo_lectura("HECHO_NO_ENCONTRADO")
             return JSONResponse(cuerpo, status_code=status)
-        return salida
+        if actores is None:
+            return salida
+        from app.alquileres import lecturas as lect_ren
+
+        datos = DetalleActividad.model_validate(salida).model_dump(mode="json", by_alias=True)
+        return JSONResponse({**datos, "actores": lect_ren.json_texto(actores)})
 
     # ------------------------------------------------------------ F05-05 K2 §1.6 Inicio (D13)
     @app.get("/v1/yo", response_model=Yo, dependencies=[Depends(autorizar)])
@@ -1773,5 +1834,7 @@ def create_app_desde_entorno() -> FastAPI:
     import os
 
     origenes = tuple(o for o in os.environ.get("GAPTO_DEV_CORS_ORIGINS", "").split(",") if o)
+    # F06-04a M3 X-01 (§4, §9.7): flag de exposicion de rentas por entorno, APAGADO por defecto; solo el valor exacto "1".
+    rentas = os.environ.get("GAPTO_RENTAS_04A") == "1"
     # AJ-05 (AJ-R2-07): fail-closed al arrancar: sin GAPTO_LOG_DIR escribible fuera del repo, no arranca.
-    return create_app(origenes_cors=origenes, registro=regp.desde_entorno())
+    return create_app(origenes_cors=origenes, registro=regp.desde_entorno(), rentas_04a=rentas)
