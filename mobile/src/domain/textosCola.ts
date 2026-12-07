@@ -5,6 +5,7 @@
 // Descripción: Mensajes veraces de COLA-AR (F05 §70.A.5) por acción financiera. Antes de la confirmación solo el verbo de la acción en curso («Cobrando…», «Pagando…», «Confirmando…», «Registrando…»), nunca un resultado; tras la confirmación, el resultado pertinente («Cobro registrado», «Electricidad pagada»); durante la reconciliación, «Comprobando el cobro…»; tras una ausencia, la pregunta «Cobro pendiente: …». «Saldado · no cuenta como ingreso» lo decide la cola con la respuesta del servidor, nunca estos textos.
 // Versión: 0.1.0 (F05-D056 paso 2, COLA-AR v1.0)
 // Versión: 0.2.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato): `textosPagoCuota` («Pagando… · <cuota> · 632,19 €»; «<cuota> pagada»).
+// Versión: 0.3.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): `textosCobroRenta` (B1/B1b: «Cobrando… · <renta> · 561,00 €» y, solo tras la confirmación del servidor, «<renta> cobrada · 561,00 €»; reconciliación «Comprobando el cobro…», nunca «No se ha registrado»).
 // ============================================================
 
 import type { FilaActividad, FilaPrevision } from '../api/cliente';
@@ -56,4 +57,11 @@ export function textosPagoCuota(f: Pick<FilaPrevision, 'concepto' | 'importe_esp
 export function textosNoHubo(f: Pick<FilaPrevision, 'concepto'>): TextosCola {
   return { enCurso: `Confirmando… · ${f.concepto} · no hubo este mes`, confirmada: `${f.concepto} · no hubo este mes`,
     comprobando: 'Comprobando «No hubo»…', pendiente: `«No hubo» pendiente: ${f.concepto}` };
+}
+
+/** F06-04a M3 · B1/B1b: cobro de una renta deslizando (ruta `COBRO_RENTA`). Nunca «Perdonado» ni «No hubo». */
+export function textosCobroRenta(nombre: string, importe: string): TextosCola {
+  const i = eur(importe);
+  return { enCurso: `Cobrando… · ${nombre}${i}`, confirmada: `${nombre} cobrada${i}`, comprobando: 'Comprobando el cobro…',
+    pendiente: `Cobro pendiente: ${nombre}${i}` };
 }

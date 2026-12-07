@@ -5,6 +5,7 @@
 // Descripción: Contratos de una propiedad y su vida (F06-02/03; lámina CON v0.8 validada; contrato N1 v1.1 L-CON-01/02, C-CON-02..05). A1 lista por situación DERIVADA (vigentes, próximos, borradores, finalizados) con la ocupación de hoy por habitación («3 ocupadas · 1 próxima · 1 libre»; un borrador no ocupa; un vigente con el fin previsto pasado y sin fin real sigue ocupando y lleva «Termina o prorroga»; decisión 6) y SIN importes (la renta llega con la parte de cobros); A3 sin contratos; A2 detalle (personas con agencia o administrador, condiciones, servicios, «Renta y fianza · Se añadirán con la parte de cobros»); C2 prórroga con motivo; C3 terminar (último día real; no se borra nada); C3b terminación BLOQUEADA y explicada para contratos de V3 con renta (`terminable = false`, motivo RENTA_PENDIENTE_DE_F06_04; el botón aparece desactivado y la explicación va antes; el servidor responde lo mismo); C4 borrador («Completar y firmar» repite el solape: si coincide con un firmado, B2b y sigue en borrador; «Cancelar borrador» con motivo); C1 cambio de inquilino en una habitación (termina el actual y crea el nuevo en una sola operación). `ContratosFlujo` encadena lista, detalle, asistente, servicios y ficha de tercero sin librería de navegación.
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
 // Versión: 0.1.1 (Bloque 3, paso 9): los chips de «Copiar al contrato nuevo» (C1) van en columna a todo el ancho para que el texto largo parta (desborde horizontal en las capturas).
+// Versión: 0.2.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): SOLO con las rentas disponibles (sonda de §9.7 y recursos asociados al cliente): la ficha muestra el bloque de la renta (A9: «Lleva / Duró · desde el inicio», fin actual, cobros previstos, «Prorrogar un año» siempre visible y «Terminar contrato», o «Completar la renta» con la tarea L1) y, en un contrato con renta, sustituye la prórroga C2 y la terminación bloqueada C3b por las de la renta (W5/W6). `ContratosFlujo` abre las pantallas de rentas (`RentasFlujo`). Con el flag apagado o sin recursos asociados, nada cambia (TEXTO_RENTA_REGISTRADA y C3b siguen igual).
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -13,6 +14,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi } from '../api/cliente';
 import type { ClienteContratos, ContratoDetalle, ContratosPropiedad, FilaContrato, ResultadoContrato } from '../api/contratos';
+import type { AmpliacionContratoL2, ClienteRentas } from '../api/rentas';
+import { rentasAsociadas, useRentasDisponiblesOpcional } from '../state/rentasApp';
+import { RentaContratoBloque, RentasFlujo, type DestinoRenta } from './RentasScreens';
 import { BotonPrimario, BotonTexto, CabeceraNavegacion, Chip, EstadoDato } from '../components/Basicos';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { CampoFechaIso, FilaInfo, SolapeInfo } from '../components/OpcionesContrato';
@@ -130,10 +134,14 @@ export function ContratoDetalleScreen(p: {
   /** C1: continuar con el contrato nuevo (asistente en modo sucesor). */
   onSucesor?: (s: { actual: ContratoDetalle; fechaFinReal: string; nuevoInicio: string; copiar: { clausula: boolean; servicios: boolean } }) => void;
   refresco?: number;
+  /** F06-04a M3: cliente de rentas (solo si están asociadas) y salida a sus pantallas. */
+  rentas?: ClienteRentas | null;
+  onRentas?: (d: DestinoRenta) => void;
 }) {
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoyIso = isoLocal(p.ahora());
+  const conRentas = useRentasDisponiblesOpcional(p.rentas) && !!p.rentas && !!p.onRentas;
   const [ct, setCt] = useState<ContratoDetalle | null>(null);
   const [error, setError] = useState(false);
   const [tarea, setTarea] = useState<Tarea>(null);
@@ -293,7 +301,7 @@ export function ContratoDetalleScreen(p: {
             <Text testID="contrato-situacion" style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{textoSituacion(ct)}</Text>
             <FilaInfo testID="contrato-fechas" etiqueta="Del" valor={`${diaMesAnioIso(ct.fecha_inicio)}${ct.fecha_fin_real ? ` al ${diaMesAnioIso(ct.fecha_fin_real)}` : ct.fecha_fin_prevista ? ` al ${diaMesAnioIso(ct.fecha_fin_prevista)}` : ''}`} />
             {ct.fin_previsto_vencido ? <Text testID="contrato-fin-vencido" style={[tipo.footnote, { color: c.warningText }]}>Fin previsto vencido · termina o prorroga</Text> : null}
-            {ct.renta_registrada ? <Text testID="contrato-renta-registrada" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_RENTA_REGISTRADA}</Text> : null}
+            {ct.renta_registrada && !conRentas ? <Text testID="contrato-renta-registrada" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_RENTA_REGISTRADA}</Text> : null}
 
             <RotuloGrupo texto="Personas" />
             {vigentes.map((x) => (
@@ -308,7 +316,11 @@ export function ContratoDetalleScreen(p: {
             ) : (
               <FilaInfo testID="contrato-servicios" etiqueta="Servicios" valor={resumenServiciosContrato(ct) || 'Sin indicar'} />
             )}
-            <FilaInfo testID="contrato-renta-fianza" etiqueta={TEXTO_RENTA_FIANZA_TITULO} valor={TEXTO_RENTA_FIANZA_FILA} />
+            {conRentas && p.rentas && p.onRentas ? (
+              <RentaContratoBloque rentas={p.rentas} contrato={ct as ContratoDetalle & AmpliacionContratoL2} refresco={p.refresco} onIr={p.onRentas} />
+            ) : (
+              <FilaInfo testID="contrato-renta-fianza" etiqueta={TEXTO_RENTA_FIANZA_TITULO} valor={TEXTO_RENTA_FIANZA_FILA} />
+            )}
 
             {ct.estado_documental === 'BORRADOR' ? (
               <View testID="contrato-borrador" style={{ gap: espacio.m }}>
@@ -319,7 +331,7 @@ export function ContratoDetalleScreen(p: {
               </View>
             ) : null}
 
-            {abierto ? (
+            {abierto && !(conRentas && ct.renta_registrada) ? (
               <View style={{ gap: espacio.m }}>
                 <BotonSecundario testID="contrato-prorrogar-abrir" titulo="Prorrogar" onPress={() => { setNuevoFin(''); setMotivo(''); setTarea('PRORROGAR'); }} />
                 {ct.tipo === 'HABITACION' && p.onSucesor ? (
@@ -359,7 +371,8 @@ type Destino =
   | { t: 'SUCESOR'; s: NonNullable<Parameters<typeof ContratoAltaScreen>[0]['sucesor']> }
   | { t: 'SERVICIOS' }
   | { t: 'TRATAMIENTOS'; ct: ContratoDetalle }
-  | { t: 'TERCERO'; id: string; volver: Destino };
+  | { t: 'TERCERO'; id: string; volver: Destino }
+  | { t: 'RENTAS'; id: string; d: DestinoRenta };
 
 /** Contratos de una propiedad: lista → detalle → asistente / sucesor → servicios → ficha de tercero. Sin librería de navegación. */
 export function ContratosFlujo(p: {
@@ -376,7 +389,8 @@ export function ContratosFlujo(p: {
 }) {
   const [destino, setDestino] = useState<Destino>({ t: 'LISTA' });
   const [refresco, setRefresco] = useState(0);
-  const inmersivo = destino.t === 'ALTA' || destino.t === 'SUCESOR';
+  const rec = rentasAsociadas(p.cliente);
+  const inmersivo = destino.t === 'ALTA' || destino.t === 'SUCESOR' || destino.t === 'RENTAS';
   useEffect(() => { p.onInmersiva?.(inmersivo); }, [inmersivo]);
   const ir = (d: Destino) => setDestino(d);
   const volverLista = () => { setRefresco((n) => n + 1); ir({ t: 'LISTA' }); };
@@ -402,11 +416,17 @@ export function ContratosFlujo(p: {
     return <TerceroFichaScreen contratos={p.contratos} terceroId={destino.id} nuevoId={p.nuevoId} etiquetaAtras="Contrato" onAtras={() => ir(volver)}
       onContrato={(id) => ir({ t: 'DETALLE', id })} />;
   }
+  if (destino.t === 'RENTAS' && rec) {
+    const id = destino.id;
+    return <RentasFlujo cliente={p.cliente} rentas={rec.rentas} contratos={rec.contratos} contratoId={id} inicial={destino.d} nuevoId={p.nuevoId} ahora={p.ahora}
+      etiquetaOrigen="Contrato" onSalir={(cambios) => { if (cambios) setRefresco((n) => n + 1); ir({ t: 'DETALLE', id }); }} />;
+  }
   if (destino.t === 'DETALLE') {
     const id = destino.id;
     return <ContratoDetalleScreen contratos={p.contratos} contratoId={id} nuevoId={p.nuevoId} ahora={p.ahora} refresco={refresco} onAtras={volverLista}
       onCambios={() => setRefresco((n) => n + 1)} onTercero={(t) => ir({ t: 'TERCERO', id: t, volver: { t: 'DETALLE', id } })}
-      onTratamientos={(ct) => ir({ t: 'TRATAMIENTOS', ct })} onSucesor={(s) => ir({ t: 'SUCESOR', s })} />;
+      onTratamientos={(ct) => ir({ t: 'TRATAMIENTOS', ct })} onSucesor={(s) => ir({ t: 'SUCESOR', s })}
+      rentas={rec?.rentas ?? null} onRentas={rec ? (d) => ir({ t: 'RENTAS', id, d }) : undefined} />;
   }
   return <ContratosListaScreen contratos={p.contratos} propiedad={p.propiedad} refresco={refresco} etiquetaAtras={p.etiquetaAtras} onAtras={p.onSalir}
     onNuevo={() => ir({ t: 'ALTA' })} onAbrir={(id) => ir({ t: 'DETALLE', id })} onServicios={() => ir({ t: 'SERVICIOS' })} />;
