@@ -13,6 +13,10 @@
 #   Sin base de datos; funciones reales en bash y python. Reutiliza los constructores de
 #   test_plantilla_suite_veredicto.py (manifests y JUnit con las funciones reales del runner).
 # Version: 0.1.0 (F06 06-12 U1, mandato 1aff709a…, decision 06e)
+# Version: 0.2.0 (F06 07-12, mandato ab324972…, decision 07e: D2 v3): mismos casos sobre la interfaz v3 (testsuite
+#   gapto_<run_id>__<fase>, fichero de fases y sello de fase en el admisor, cierre con completitud); textos de los
+#   mutantes M-CUS y M-ADM actualizados al codigo v3; M-ADM-02 se prueba con una reserva COMPLETA no admitida
+#   (la de C2a de reservas_m2.json ya es NO-PASS por causa vacia).
 # ============================================================
 from __future__ import annotations
 
@@ -56,12 +60,12 @@ def _fase2(c: dict, vr: pathlib.Path = VR) -> int:
 
 
 def _junit_nombre(j: pathlib.Path, nombre: str) -> None:
-    j.write_text(j.read_text(encoding="utf-8").replace(f'name="gapto_{RUN}"', f'name="{nombre}"'), encoding="utf-8")
+    j.write_text(j.read_text(encoding="utf-8").replace(f'name="gapto_{RUN}__04_database"', f'name="{nombre}"'), encoding="utf-8")
 
 
 def caso_a_junit_otra_ejecucion(d):
     c = _conforme(d)
-    _junit_nombre(c["junit"], "gapto_" + "b" * 32)       # JUnit de otra ejecucion, mismos totales y nombre de fichero
+    _junit_nombre(c["junit"], "gapto_" + "b" * 32 + "__04_database")   # JUnit de otra ejecucion, mismos totales y fichero
     B._sellar(d, "fase2", junit=c["junit"])               # incluso si se resella con su SHA
     return c
 
@@ -183,7 +187,13 @@ def test_g_inicio_rechaza_carpeta_con_residuos(tmp_path):
     assert r.returncode == 0 and "junit_suite_name=gapto_" in r.stdout and (nueva / "00_run_id.txt").is_file()
 
 
+def _cierre_completo(d: pathlib.Path) -> None:
+    B._fases(d, ["02_replay_fase1", "04c_veredicto"])
+    (d / "fases_disposicion.tsv").write_text("02_replay_fase1\tPASS\n04c_veredicto\tPASS\n", encoding="utf-8")
+
+
 def test_h_cierre_rechaza_veredicto_de_otra_ejecucion(tmp_path):
+    _cierre_completo(tmp_path)
     (tmp_path / "veredicto_replay_conforme.txt").write_text(
         f'VEREDICTO CONFORME (fase2): PASS_INSTANCE_BOOTSTRAP_F03_0001_{HEAD} · {{"run_id": "{"d" * 32}"}}\n', encoding="utf-8")
     assert B._bash(LIB, tmp_path, "vr_cierre prueba").returncode == 5
@@ -192,18 +202,26 @@ def test_h_cierre_rechaza_veredicto_de_otra_ejecucion(tmp_path):
 # ---------- admisor de reservas ----------
 
 def _junit_fallo(d: pathlib.Path, modulo: str, nodo: str, msg: str, tag: str = "failure", extra: str = "",
-                 nombre: str = f"gapto_{RUN}") -> pathlib.Path:
+                 nombre: str = f"gapto_{RUN}__x") -> pathlib.Path:
     j = d / "f.xml"
     m = msg.replace("&", "&amp;").replace('"', "&quot;").replace("'", "&apos;").replace("<", "&lt;")
-    j.write_text(f'<testsuites><testsuite name="{nombre}" tests="3" failures="1" errors="0" skipped="0">'
+    fallos = 1 + extra.count("<failure")
+    j.write_text(f'<testsuites><testsuite name="{nombre}" tests="{2 + extra.count("<testcase")}" failures="{fallos if tag == "failure" else fallos - 1}" errors="{1 if tag == "error" else 0}" skipped="0">'
                  f'<testcase classname="{modulo}" name="ok"/><testcase classname="{modulo}" name="{nodo}"><{tag} message="{m}"/></testcase>'
                  f'{extra}</testsuite></testsuites>', encoding="utf-8")
     return j
 
 
-def _disp(j: pathlib.Path, rc: int = 1, vr: pathlib.Path = VR) -> int:
+def _disp(j: pathlib.Path, rc: int = 1, vr: pathlib.Path = VR, reservas: pathlib.Path | None = None) -> int:
+    d = j.parent
+    f = B._fases(d, ["x"])
+    s = d / "x.sello.json"
+    subprocess.run([sys.executable, "-I", str(vr), "sellar-fase", "--salida", str(s), "--run-id", RUN, "--fase", "x",
+                    "--base", "m2g", "--oid", "16500", "--rc-sql", "0", "--junit", str(j), "--seleccion", "tests/api/x.py"],
+                   check=True, capture_output=True)
     return subprocess.run([sys.executable, "-I", str(vr), "disposicion", "--fase", "x", "--rc", str(rc), "--junit", str(j),
-                           "--run-id", RUN, "--reservas", str(B.RESERVAS)], capture_output=True, text=True).returncode
+                           "--run-id", RUN, "--reservas", str(reservas or B.RESERVAS), "--fases", str(f), "--sello-fase", str(s)],
+                          capture_output=True, text=True).returncode
 
 
 def adm_c1b_admitida(d):
@@ -216,6 +234,20 @@ def adm_c1b_firma_distinta(d):
 
 def adm_c2a_no_admitida(d):
     return _junit_fallo(d, *C2A, FIRMA.format("C2a")), 1
+
+
+def _reservas_c1b_no_admitida(d: pathlib.Path) -> pathlib.Path:
+    spec = json.loads(B.RESERVAS.read_text(encoding="utf-8"))
+    for e in spec:
+        if e["id"] == "C1b":
+            e["admitida"] = False                      # completa (causa, decision, receptor) pero NO admitida
+    r = d / "reservas_c1b_no_admitida.json"
+    r.write_text(json.dumps(spec), encoding="utf-8")
+    return r
+
+
+def adm_c1b_completa_no_admitida(d):
+    return _junit_fallo(d, *C1B, FIRMA.format("C1b")), 1, B.RESERVAS.parent / "_no_usar", _reservas_c1b_no_admitida(d)
 
 
 def adm_c1b_como_error(d):
@@ -233,16 +265,16 @@ def adm_rc0_con_fallos(d):
 
 def adm_rc_sin_fallos(d):
     j = d / "f.xml"
-    j.write_text(f'<testsuites><testsuite name="gapto_{RUN}" tests="1" failures="0" errors="0" skipped="0">'
+    j.write_text(f'<testsuites><testsuite name="gapto_{RUN}__x" tests="1" failures="0" errors="0" skipped="0">'
                  f'<testcase classname="m" name="ok"/></testsuite></testsuites>', encoding="utf-8")
     return j, 2
 
 
 def adm_junit_otra_ejecucion(d):
-    return _junit_fallo(d, *C1B, FIRMA.format("C1b"), nombre="gapto_" + "e" * 32), 1
+    return _junit_fallo(d, *C1B, FIRMA.format("C1b"), nombre="gapto_" + "e" * 32 + "__x"), 1
 
 
-ADM_NO_PASS = [adm_c1b_firma_distinta, adm_c2a_no_admitida, adm_c1b_como_error, adm_c1b_y_otro_fallo,
+ADM_NO_PASS = [adm_c1b_firma_distinta, adm_c2a_no_admitida, adm_c1b_completa_no_admitida, adm_c1b_como_error, adm_c1b_y_otro_fallo,
                adm_rc0_con_fallos, adm_rc_sin_fallos, adm_junit_otra_ejecucion]
 
 
@@ -252,35 +284,43 @@ def test_admisor_admite_c1b_con_firma(tmp_path):
 
 @pytest.mark.parametrize("caso", ADM_NO_PASS, ids=lambda c: c.__name__)
 def test_admisor_no_pass(tmp_path, caso):
-    assert _disp(*caso(tmp_path)) == 1
+    assert _disp(*_args(caso(tmp_path))) == 1
+
+
+def _args(r: tuple, vr: pathlib.Path = VR) -> tuple:
+    """(junit, rc[, _, reservas]) -> argumentos de _disp."""
+    return (r[0], r[1], vr, r[3] if len(r) > 3 else None)
 
 
 # ---------- mutantes de cada guarda nueva (metatest) ----------
 # (id, fichero, texto exacto original, sustitucion, caso que la guarda rechaza)
 MUTANTES = [
-    ("M-CUS-01 JUnit de esta ejecucion", "vr", "    if run_id and nombres != [_nombre_suite(run_id)]:",
+    ("M-CUS-01 JUnit de esta ejecucion", "vr", "    if run_id and esperado_nombre is not None and nombres != [esperado_nombre]:",
      "    if False:", caso_a_junit_otra_ejecucion),
     ("M-CUS-02 instancia/base iguales entre fases", "vr", 'for clave in ("instancia", "base", "herramientas"):',
      'for clave in ("herramientas",):', caso_b_otra_instancia),
-    ("M-CUS-03 HEAD observado", "vr", "    if s.get(\"head_observado\") != commit:", "    if False:", caso_head_distinto),
-    ("M-CUS-04 run_id del sello", "vr", "    if s.get(\"run_id\") != run_id:", "    if False:", caso_g_sello_residual),
+    ("M-CUS-03 HEAD observado", "vr",
+     "    if not _igual_presente(s.get(\"head_observado\"), commit) or not COMMIT_RE.match(str(s.get(\"head_observado\"))):",
+     "    if False:", caso_head_distinto),
+    ("M-CUS-04 run_id del sello", "vr", "    if not _igual_presente(s.get(\"run_id\"), run_id):", "    if False:", caso_g_sello_residual),
     ("M-CUS-05 arbol limpio", "vr", "    if s.get(\"arbol_limpio\") is not True:", "    if False:", caso_arbol_sucio),
-    ("M-CUS-06 JUnit sellado", "vr", "    if (s2.get(\"junit\") or {}).get(\"sha256\") != datos[\"junit_sha256\"]:",
+    ("M-CUS-06 JUnit sellado", "vr", "    if not _igual_presente((s2.get(\"junit\") or {}).get(\"sha256\"), datos[\"junit_sha256\"]):",
      "    if False:", caso_junit_no_sellado),
-    ("M-CUS-07 copia de fase 1", "vr", "        if _sha(manifiesto1) != s1.get(\"manifiesto_sha256\"):", "        if False:",
+    ("M-CUS-07 copia de fase 1", "vr", "        if not _igual_presente(_sha(manifiesto1), s1.get(\"manifiesto_sha256\")):", "        if False:",
      caso_copia_fase1_alterada),
     ("M-CUS-08 base sellada = base del manifest", "vr",
-     "    if (s2.get(\"base\") or {}).get(\"nombre\") != observado.get(\"base\"):", "    if False:", caso_base_del_manifest_distinta),
+     "    if not _igual_presente((s2.get(\"base\") or {}).get(\"nombre\"), observado.get(\"base\")):", "    if False:", caso_base_del_manifest_distinta),
 ]
 MUT_ADM = [
     ("M-ADM-01 firma", "        if not re.search(entrada[\"firma\"], msg):", "        if False:", adm_c1b_firma_distinta),
-    ("M-ADM-02 admitida", "        if not entrada.get(\"admitida\"):", "        if False:", adm_c2a_no_admitida),
+    ("M-ADM-02 admitida", "    if e.get(\"admitida\") is not True:", "    if False:", adm_c1b_completa_no_admitida),
     ("M-ADM-03 error nunca es reserva", "        if tag != \"failure\":", "        if False:", adm_c1b_como_error),
-    ("M-ADM-04 rc 0 con fallos", "    if rc == 0:\n        return \"NO-PASS\", [\"rc=0 con fallos", "    if False:\n        return \"NO-PASS\", [\"rc=0 con fallos",
-     adm_rc0_con_fallos),
-    ("M-ADM-05 rc sin fallos", "        if rc != 0:\n            return \"NO-PASS\", [f\"rc={rc} sin fallos",
-     "        if False:\n            return \"NO-PASS\", [f\"rc={rc} sin fallos", adm_rc_sin_fallos),
-    ("M-ADM-06 JUnit de esta ejecucion (fase)", "    if nombres != [_nombre_suite(run_id)]:\n        return \"NO-PASS\"",
+    # M-ADM-04 (rc 0 con fallos) se retira en v0.2.0: en D2 v3 es EQUIVALENTE, porque la guarda nueva «rc 1 exigido para
+    # cualquier fallo» (M-V3-02, test_plantilla_suite_d2v3.py) tambien rechaza rc 0 con fallos; el caso adm_rc0_con_fallos
+    # sigue en ADM_NO_PASS.
+    ("M-ADM-05 rc sin fallos", "        if rc != 0:\n            return \"NO-PASS\", det + [f\"rc={rc} sin fallos",
+     "        if False:\n            return \"NO-PASS\", det + [f\"rc={rc} sin fallos", adm_rc_sin_fallos),
+    ("M-ADM-06 JUnit de esta ejecucion (fase)", "    if esperado_nombre is not None and nombres != [esperado_nombre]:\n        return \"NO-PASS\"",
      "    if False:\n        return \"NO-PASS\"", adm_junit_otra_ejecucion),
 ]
 
@@ -304,9 +344,9 @@ def test_mutante_de_custodia_muere(tmp_path, mid, _f, viejo, nuevo, caso):
 @pytest.mark.parametrize("mid,viejo,nuevo,caso", MUT_ADM, ids=[m[0] for m in MUT_ADM])
 def test_mutante_del_admisor_muere(tmp_path, mid, viejo, nuevo, caso):
     (tmp_path / "r").mkdir(); (tmp_path / "m").mkdir(); (tmp_path / "v").mkdir()
-    assert _disp(*caso(tmp_path / "r")) == 1
+    assert _disp(*_args(caso(tmp_path / "r"))) == 1
     mut = _mutar(tmp_path / "v", VR, viejo, nuevo)
-    assert _disp(*caso(tmp_path / "m"), vr=mut) != 1, f"{mid} VIVO"
+    assert _disp(*_args(caso(tmp_path / "m"), mut)) != 1, f"{mid} VIVO"
 
 
 def test_mutante_inicio_sin_carpeta_vacia_muere(tmp_path):
@@ -318,8 +358,9 @@ def test_mutante_inicio_sin_carpeta_vacia_muere(tmp_path):
 
 
 def test_mutante_cierre_sin_run_id_muere(tmp_path):
-    mut = _mutar(tmp_path, LIB, ' \\\n     || ! grep -q "\\"run_id\\": \\"${RUN_ID:-sin_run_id}\\"" "$G/veredicto_replay_conforme.txt"; then', "; then")
+    mut = _mutar(tmp_path, VR, " or f'\"run_id\": \"{run_id}\"' not in linea_replay", "")
+    _cierre_completo(tmp_path)
     (tmp_path / "veredicto_replay_conforme.txt").write_text(
         f'VEREDICTO CONFORME (fase2): PASS_INSTANCE_BOOTSTRAP_F03_0001_{HEAD} · {{"run_id": "{"d" * 32}"}}\n', encoding="utf-8")
     assert B._bash(LIB, tmp_path, "vr_cierre prueba").returncode == 5
-    assert B._bash(mut, tmp_path, "vr_cierre prueba").returncode == 0, "M-CUS-10 VIVO"
+    assert B._bash(LIB, tmp_path, f'VR="{mut.as_posix()}"; vr_cierre prueba').returncode == 0, "M-CUS-10 VIVO"

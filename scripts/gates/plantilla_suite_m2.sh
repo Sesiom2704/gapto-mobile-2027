@@ -26,6 +26,11 @@
 #   JUnit gapto_<run_id>; sellos de fase 1 y 2 con HEAD observado, instancia, base y OID); resultado POR FASE con el
 #   admisor de reservas (RESERVAS, por defecto reservas_m2.json: nodo exacto + firma + causa; C2a no admitida) en
 #   lugar de vr_reserva por nombre; veredicto unico en 99_veredicto.txt. (opcional) RESERVAS en el CONFIG.
+# Version: 0.3.0 (F06 07-12, mandato ab324972…, decision 07e: D2 v3): fases OBLIGATORIAS declaradas en FASES
+#   (por defecto fases_m2.json, copiado a 00_fases.json) y completitud en el cierre (AJ-P1-03); cada fase pytest
+#   con testsuite gapto_<run_id>__<fase> y sello de fase (seleccion, base y OID observados, SHA del JUnit)
+#   (AJ-P1-06); las fases que no son pytest (00c, mutantes) registran su disposicion con vr_registra; el
+#   admisor estricto y la coherencia del JUnit los aplica veredicto_replay.py 0.3.0. (opcional) FASES en el CONFIG.
 # ============================================================
 set -u
 [ $# -eq 1 ] && [ -f "$1" ] || { echo "uso: $0 CONFIG"; exit 2; }
@@ -33,12 +38,12 @@ set -u
 source "$1"
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VR="${VR:-$AQUI/veredicto_replay.py}"; HEAD_MIG="${HEAD_MIG:-0356}"
-RESERVAS="${RESERVAS:-$AQUI/reservas_m2.json}"; PLANTILLA="$AQUI/$(basename "${BASH_SOURCE[0]}")"
+RESERVAS="${RESERVAS:-$AQUI/reservas_m2.json}"; FASES="${FASES:-$AQUI/fases_m2.json}"; PLANTILLA="$AQUI/$(basename "${BASH_SOURCE[0]}")"
 G="$E/suite"; PG="/c/Program Files/PostgreSQL/17/bin"; D="$(cygpath -w "$DU")"; S="$TMPDIR_W"
 # shellcheck disable=SC1091
 source "$AQUI/plantilla_suite_lib.sh"
 vr_inicio "$G" || exit 3
-cp "$1" "$G/00_config.sh"; cp "$RESERVAS" "$G/00_reservas.json"
+cp "$1" "$G/00_config.sh"; cp "$RESERVAS" "$G/00_reservas.json"; cp "$FASES" "$G/00_fases.json"
 R="$G/resumen.txt"; anota(){ echo "$(date -u +%FT%TZ) $*" >> "$R"; }
 anota "run_id $RUN_ID · herramientas $VR_HERR"
 anota "plantilla $(sha256sum "$AQUI/plantilla_suite_m2.sh" | cut -c1-16) lib $(sha256sum "$AQUI/plantilla_suite_lib.sh" | cut -c1-16) vr $(sha256sum "$VR" | cut -c1-16)"
@@ -62,7 +67,8 @@ L="$INS/a2_07_superficies_m2-0.txt"
 if [ -s "$L" ]; then
   while read -r f; do [ -z "$f" ] && continue; a=$(git -C "$WT" rev-parse "$BASE:$f" 2>/dev/null); b=$(git -C "$WT" rev-parse "HEAD:$f" 2>/dev/null); [ -n "$a" ] && [ -n "$b" ] || { echo "$f | RUTA NO RESUELTA en BASE o HEAD"; continue; }; [ "$a" = "$b" ] && est=igual || est=CAMBIA; echo "$f | BASE->HEAD: $est | commits: $(git -C "$WT" log --format=%h "$BASE..HEAD" -- "$f" | tr '\n' ' ')"; done < "$L" > "$G/00c_a2_07_diferencial.txt"
   anota "00c A2-07: $(grep -c 'CAMBIA' "$G/00c_a2_07_diferencial.txt") de $(wc -l < "$G/00c_a2_07_diferencial.txt") superficies cambian ($(grep -c 'NO RESUELTA' "$G/00c_a2_07_diferencial.txt") sin resolver): $(grep 'CAMBIA' "$G/00c_a2_07_diferencial.txt" | cut -d' ' -f1 | tr '\n' ' ')"
-else anota "STOP-FASE 00c: no existe la lista A2-07 ($L); la suite sigue"; echo 00c >> "$G/fases_con_fallos.txt"; fi
+  vr_registra 00c_a2_07 PASS
+else anota "STOP-FASE 00c: no existe la lista A2-07 ($L); la suite sigue"; vr_registra 00c_a2_07 NO-PASS; fi
 # 01 cluster nuevo, solo loopback, UTC
 [ -e "$DU" ] && { anota "STOP: el directorio del cluster ya existe"; exit 3; }
 netstat -ano | grep LISTENING | grep -q ":$P " && { anota "STOP: puerto $P ocupado"; exit 3; }
@@ -77,13 +83,13 @@ psq "CREATE DATABASE gapto2027_gate_plantilla" > /dev/null
 if vr_fase1 "$(url gapto2027_gate_plantilla)"; then anota "02 replay fase 1: $(head -1 "$G/02_veredicto_fase1.txt")"
 else anota "STOP: 02 replay fase 1 NO CONFORME (rc runner $(cat "$G/02_replay.rc")): $(paste -sd' ' "$G/02_veredicto_fase1.txt")"; vr_cierre "$NOMBRE"; "$PG/pg_ctl" stop -D "$D" -m fast -w > /dev/null 2>&1; exit 5; fi
 psq "CREATE DATABASE gapto2027_gate_fuente TEMPLATE gapto2027_gate_plantilla" > /dev/null || { anota "STOP: copia fuente no creada"; exit 3; }
-fase(){ et="$1"; db="$2"; shift 2; identidad "$et"; [ "$db" = "gapto2027_gate_plantilla" ] || nueva "$db"; t0=$(date -u +%T); ( cd "$WT" && env -u PGPASSWORD -u PGPASSFILE -u GAPTO_NEON_TEST_URL -u GAPTO_DB_RUNTIME_ROLE -u GAPTO_F06HIP_BARRERA_LLEGADA_S -u GAPTO_F06HIP_RETENCION_S -u GAPTO_F06HIP_CONTENCION_S -u GAPTO_F06HIP_FIN_S -u GAPTO_F06HIP_LIMPIEZA_S -u B3_LIBRE_REGISTRO -u AJ05_PLAZO_C02 -u GAPTO_M2_CONCURRENCIA -u GAPTO_M5_CONCURRENCIA -u GAPTO_F04R3_CONCURRENCIA -u GAPTO_T204_EVIDENCIA PYTHONDONTWRITEBYTECODE=1 "$@" ); rc=$?; anota "$et rc=$rc ($t0-$(date -u +%T) UTC) $(grep -aE '[0-9]+ (passed|failed)' "$G/$et.log" | tail -1)"; grep -aE '^(FAILED|ERROR) ' "$G/$et.log" > "$G/$et.fallos.txt"; if [ -f "$G/$et.xml" ]; then vr_disposicion "$et" "$rc"; anota "$et: $(head -1 "$G/$et.disposicion.txt")"; elif [ $rc -ne 0 ]; then anota "NO-PASS: $et sin JUnit y rc=$rc"; echo "$et" >> "$G/fases_con_fallos.txt"; fi; }
+fase(){ et="$1"; db="$2"; shift 2; identidad "$et"; [ "$db" = "gapto2027_gate_plantilla" ] || nueva "$db"; t0=$(date -u +%T); ( cd "$WT" && env -u PGPASSWORD -u PGPASSFILE -u GAPTO_NEON_TEST_URL -u GAPTO_DB_RUNTIME_ROLE -u GAPTO_F06HIP_BARRERA_LLEGADA_S -u GAPTO_F06HIP_RETENCION_S -u GAPTO_F06HIP_CONTENCION_S -u GAPTO_F06HIP_FIN_S -u GAPTO_F06HIP_LIMPIEZA_S -u B3_LIBRE_REGISTRO -u AJ05_PLAZO_C02 -u GAPTO_M2_CONCURRENCIA -u GAPTO_M5_CONCURRENCIA -u GAPTO_F04R3_CONCURRENCIA -u GAPTO_T204_EVIDENCIA PYTEST_ADDOPTS="$(vr_addopts "$et")" PYTHONDONTWRITEBYTECODE=1 "$@" ); rc=$?; anota "$et rc=$rc ($t0-$(date -u +%T) UTC) $(grep -aE '[0-9]+ (passed|failed)' "$G/$et.log" | tail -1)"; grep -aE '^(FAILED|ERROR) ' "$G/$et.log" > "$G/$et.fallos.txt"; sel=(); for x in "$@"; do case "$x" in tests/*) sel+=("$x");; esac; done; if [ -f "$G/$et.xml" ]; then vr_sellar_fase "$et" "$(url "$db")" "${sel[@]}"; vr_disposicion "$et" "$rc"; anota "$et: $(head -1 "$G/$et.disposicion.txt")"; else anota "NO-PASS: $et sin JUnit y rc=$rc"; vr_registra "$et" NO-PASS; fi; }
 X(){ echo "--junitxml=$(cygpath -w "$G")\\$1.xml"; }
 fase 03_guardas m2g_guardas env GAPTO_TEST_DATABASE_URL="$(url m2g_guardas)" TMP="$S" TEMP="$S" python -m pytest tests/api/test_154_f05_01_inventario_categorias.py tests/api/test_160_f05_01_traduccion_locale.py tests/api/test_182_f05_03_inventario_writers.py tests/api/test_230_f05_d052_no_invocacion_f06.py tests/api/test_258_f06_01_b3_inventarios.py tests/api/test_299_f06_02_03_guarda_no_composicion_renta.py tests/api/test_308_f06_02_03_inventario_op21_y_ordenes.py tests/api/test_354_f06_04a_m2_aj2_cierres_sin_escritor.py -q -p no:cacheprovider --rootdir=tests/api -o junit_family=xunit2 "$(X 03_guardas)" > "$G/03_guardas.log" 2>&1
 # 04 tests/database sobre la MISMA base del replay y 04c FASE 2 del runner (VEREDICTO conforme exigido)
 fase 04_database gapto2027_gate_plantilla env GAPTO_TEST_DATABASE_URL="$(url gapto2027_gate_plantilla)" GAPTO_CLEANROOM_URL="$(url gapto2027_gate_plantilla)" TMP="$S" TEMP="$S" python -m pytest tests/database -q -p no:cacheprovider -o junit_family=xunit2 "$(X 04_database)" > "$G/04_database.log" 2>&1
 if vr_fase2 "$(url gapto2027_gate_plantilla)" "$G/04_database.xml"; then anota "04c VEREDICTO: $(head -1 "$G/04c_veredicto.txt" | cut -c1-200)"
-else anota "NO-PASS: 04c VEREDICTO del replay NO CONFORME (rc runner $(cat "$G/04c_completar.rc")): $(paste -sd' ' "$G/04c_veredicto.txt" | cut -c1-600)"; echo 04c_veredicto >> "$G/fases_con_fallos.txt"; fi
+else anota "NO-PASS: 04c VEREDICTO del replay NO CONFORME (rc runner $(cat "$G/04c_completar.rc")): $(paste -sd' ' "$G/04c_veredicto.txt" | cut -c1-600)"; fi
 fase 05_backend m2g_backend env GAPTO_TEST_DATABASE_URL="$(url m2g_backend)" TMP="$S" TEMP="$S" python -m pytest tests/backend -q -p no:cacheprovider -o junit_family=xunit2 "$(X 05_backend)" > "$G/05_backend.log" 2>&1
 mkdir -p "$G/06_t204_json"
 fase 06_api m2g_api env GAPTO_TEST_DATABASE_URL="$(url m2g_api)" GAPTO_T204_EVIDENCIA="$(cygpath -w "$G")\\06_t204_json" TMP="$S" TEMP="$S" python -m pytest tests/api -q -p no:cacheprovider --rootdir=tests/api -o junit_family=xunit2 "$(X 06_api)" > "$G/06_api.log" 2>&1
@@ -105,13 +111,13 @@ fase 12_m2_serial m2g_serial env GAPTO_TEST_DATABASE_URL="$(url m2g_serial)" GAP
 identidad 13_mutantes; nueva m2r1_mut; t0=$(date -u +%T)
 ( cd "$G" && env -u PGPASSWORD -u PGPASSFILE -u GAPTO_NEON_TEST_URL python -I "$INS/mutantes_m2.py" "$(cygpath -w "$INS/$MUT_SPEC")" "$(cygpath -w "$G")\\13_mutantes.json" > "$G/13_mutantes_salida.txt" 2>&1 ); rc=$?
 anota "13_mutantes rc=$rc ($t0-$(date -u +%T) UTC) $(grep RESUMEN "$G/13_mutantes_salida.txt")"
-grep -qF "$MUT_ESPERADO" "$G/13_mutantes_salida.txt" || { anota "NO-PASS: 13_mutantes"; echo 13_mutantes >> "$G/fases_con_fallos.txt"; }
+if [ $rc -eq 0 ] && grep -qF "$MUT_ESPERADO" "$G/13_mutantes_salida.txt"; then vr_registra 13_mutantes PASS; else anota "NO-PASS: 13_mutantes"; vr_registra 13_mutantes NO-PASS; fi
 # 13b arnes A1 de test_204 (M-T204-01..07; 03 NO_REPRESENTABLE)
 identidad 13b_mutantes_a1; nueva m2r1_a1mut; t0=$(date -u +%T); mkdir -p "$G/13b_a1"
 ( cd "$WT" && env -u PGPASSWORD -u PGPASSFILE -u GAPTO_NEON_TEST_URL -u GAPTO_M2_CONCURRENCIA -u GAPTO_T204_EVIDENCIA PYTHONDONTWRITEBYTECODE=1 GAPTO_TEST_DATABASE_URL="$(url m2r1_a1mut)" GAPTO_MUTANTES_CLASIFICACION="$(cygpath -w "$G")\\13b_a1_clasificacion.jsonl" TMP="$S" TEMP="$S" python -u scripts/dev/mutantes_f06_t4_a1_test204.py --salida "$(cygpath -w "$G")\\13b_a1_resumen.txt" --salidas-dir "$(cygpath -w "$G")\\13b_a1" > "$G/13b_a1_stdout.txt" 2>&1 ); rc=$?
 nm=$(grep -c '| MUERTO |' "$G/13b_a1_stdout.txt"); nr=$(grep -c '| NO_REPRESENTABLE |' "$G/13b_a1_stdout.txt")
 anota "13b_mutantes_a1 rc=$rc ($t0-$(date -u +%T) UTC) MUERTO=$nm NO_REPRESENTABLE=$nr $(head -1 "$G/13b_a1_stdout.txt")"
-[ $rc -eq 0 ] && [ "$nm" = "8" ] && [ "$nr" = "1" ] || { anota "NO-PASS: 13b_mutantes_a1"; echo 13b_mutantes_a1 >> "$G/fases_con_fallos.txt"; }
+if [ $rc -eq 0 ] && [ "$nm" = "8" ] && [ "$nr" = "1" ]; then vr_registra 13b_mutantes_a1 PASS; else anota "NO-PASS: 13b_mutantes_a1"; vr_registra 13b_mutantes_a1 NO-PASS; fi
 ( cd "$WT"; git rev-parse HEAD; git status --porcelain ) > "$G/99_identidad_final.txt"; identidad final
 vr_cierre "$NOMBRE"; rcs=$?
 "$PG/pg_ctl" stop -D "$D" -m fast -w > /dev/null 2>&1

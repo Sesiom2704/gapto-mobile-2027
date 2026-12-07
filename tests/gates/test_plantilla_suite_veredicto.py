@@ -16,6 +16,11 @@
 #   gapto_<run_id>, sellos de fase 1 y 2 y copia de fase 1 en los casos; cierre con veredicto de esta ejecucion
 #   y disposicion por fase; la prueba de reserva por nombre pasa a ser la del admisor (nodo + firma + admitida).
 #   Los casos nuevos de custodia y sus mutantes estan en test_plantilla_suite_custodia.py.
+# Version: 0.3.0 (F06 07-12, mandato ab324972…, decision 07e: D2 v3): JUnit con testsuite gapto_<run_id>__<fase>;
+#   sellos con los SHA de las 4 herramientas y el rc de las observaciones SQL; FASES (fichero de fases declaradas)
+#   en el entorno de la libreria; el cierre exige la disposicion de TODAS las fases declaradas (completitud) y el
+#   admisor, el fichero de fases y el sello de fase. Los casos REV-D2-01..04 y los nuevos mutantes estan en
+#   test_plantilla_suite_d2v3.py.
 # ============================================================
 from __future__ import annotations
 
@@ -36,6 +41,7 @@ COMMIT = "0" * 40
 RUN = "a" * 32
 RESERVAS = RAIZ / "scripts" / "gates" / "reservas_m2.json"
 NL, TAB = chr(10), chr(9)
+HERR = '{"lib": "' + "1" * 64 + '", "plantilla": "' + "2" * 64 + '", "runner": "' + "3" * 64 + '", "veredicto": "' + "4" * 64 + '"}'
 BASH = shutil.which("bash")
 
 pytestmark = pytest.mark.skipif(BASH is None, reason="sin bash en PATH")
@@ -59,7 +65,7 @@ def _junit(ruta: pathlib.Path, omitir: str | None = None, fallar: str | None = N
         cuerpo = '<failure message="x"/>' if mod == fallar else ""
         casos.append(f'<testcase classname="tests.database.{mod}" name="test_a" file="tests/database/{mod}.py">{cuerpo}</testcase>')
     fallos = 1 if fallar else 0
-    ruta.write_text('<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="gapto_' + RUN + '" errors="0" '
+    ruta.write_text('<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="gapto_' + RUN + '__04_database" errors="0" '
                     f'failures="{fallos}" skipped="0" tests="{len(casos)}">' + "".join(casos) + "</testsuite></testsuites>",
                     encoding="utf-8")
     return ruta
@@ -74,7 +80,8 @@ def _manifest(ruta: pathlib.Path, junit: pathlib.Path | None, fase1: bool = Fals
         razones = [r for r in razones if "D-111" not in r]  # sin catalogo: las huellas no son objeto de esta prueba
         resultado = RCR.etiqueta_veredicto("INSTANCE_BOOTSTRAP", "0001", HEAD, not razones)
     observado = {"base": "lab", "migrations_aplicadas": ["0001_x.sql", f"{HEAD}_y.sql"], "head_observado": HEAD,
-                 "roles_creados_en_esta_ejecucion": True, "base_virgen_al_empezar": True, "suite": j}
+                 "roles_creados_en_esta_ejecucion": True, "base_virgen_al_empezar": True, "suite": j,
+                 "huellas_d111": {"h_constraints": "c" * 64}}  # v0.3.0: dos huellas ausentes ya no son iguales
     declarado = {"head_declarado": HEAD, "proyecto": None, "commit": COMMIT,
                  "proyecto_nuevo_sin_roles_gapto_previos": False}
     RCR.escribir_manifiesto(ruta, observado, declarado, resultado, razones, "INSTANCE_BOOTSTRAP")
@@ -96,7 +103,7 @@ def _sellar(d: pathlib.Path, etapa: str, run: str = RUN, head: str = COMMIT, sys
     salida = d / f"sello_{etapa}.json"
     args = [sys.executable, "-I", str(VR), "sellar", "--etapa", etapa, "--salida", str(salida), "--run-id", run,
             "--head-observado", head, "--arbol-limpio", limpio, "--instancia", f"127.0.0.1|5499|{sysid}",
-            "--base", base, "--oid", oid, "--herramientas", '{"runner": "x"}']
+            "--base", base, "--oid", oid, "--herramientas", HERR, "--rc-sql", "0,0,0"]
     if manifiesto:
         args += ["--manifiesto", str(manifiesto)]
     if junit:
@@ -116,9 +123,31 @@ def _custodia(d: pathlib.Path, junit: pathlib.Path | None) -> None:
 
 def _bash(lib: pathlib.Path, g: pathlib.Path, orden: str) -> subprocess.CompletedProcess:
     guion = (f'G="$(cygpath -u "{g.as_posix()}")"; VR="{VR.as_posix()}"; HEAD_MIG={HEAD}; HEAD_ESP={COMMIT}; WT=.; RUN_ID={RUN}; '
+             f'FASES="{(g / "fases.json").as_posix()}"; '
              f'RESERVAS="{RESERVAS.as_posix()}"; '
              f'R="$G/resumen.txt"; anota(){{ echo "$*" >> "$R"; }}; source "$(cygpath -u "{lib.as_posix()}")"; {orden}')
     return subprocess.run([BASH, "-c", guion], capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
+def _fases(g: pathlib.Path, nombres: list[str], politicas: dict | None = None) -> pathlib.Path:
+    """Fichero de fases declaradas de la prueba: replay/veredicto como 'replay'; el resto pytest sin restriccion de modulos."""
+    import json
+    fs = []
+    for n in nombres:
+        if n in ("02_replay_fase1", "04c_veredicto"):
+            fs.append({"fase": n, "tipo": "replay"})
+        else:
+            fs.append({"fase": n, "tipo": "pytest", "seleccion": [f"tests/api/{n}.py"], "skipped": "ninguno", **(politicas or {}).get(n, {})})
+    f = g / "fases.json"
+    f.write_text(json.dumps({"version": 1, "fases": fs}), encoding="utf-8")
+    return f
+
+
+def _sellar_fase(g: pathlib.Path, fase: str, junit: pathlib.Path) -> None:
+    import sys
+    subprocess.run([sys.executable, "-I", str(VR), "sellar-fase", "--salida", str(g / f"{fase}.sello.json"), "--run-id", RUN,
+                    "--fase", fase, "--base", "m2g", "--oid", "16500", "--rc-sql", "0", "--junit", str(junit),
+                    "--seleccion", f"tests/api/{fase}.py"], check=True, capture_output=True)
 
 
 def _exige2(lib, g, log, rc, man, junit) -> int:
@@ -224,13 +253,18 @@ def test_iii_mutante_resultado_ok_detectado(tmp_path):
     ("limpio", 0, "SUITE prueba PASS · run_id " + RUN),
 ])
 def test_cierre_de_la_suite(tmp_path, estado, rc_esperado, texto):
+    _fases(tmp_path, ["02_replay_fase1", "04c_veredicto", "06_api", "08b_test208"])
+    base = "02_replay_fase1" + TAB + "PASS" + NL + "04c_veredicto" + TAB + "PASS" + NL
     if estado != "sin_veredicto":
         (tmp_path / "veredicto_replay_conforme.txt").write_text(
             f'VEREDICTO CONFORME (fase2): PASS_INSTANCE_BOOTSTRAP_F03_0001_{HEAD} · {{"run_id": "{RUN}"}}' + NL,
             encoding="utf-8")
     if estado in ("sin_veredicto", "fuera_de_reserva", "solo_reservas"):
-        (tmp_path / "fases_disposicion.tsv").write_text("08b_test208" + TAB + "RESERVA ADMITIDA C1b" + NL, encoding="utf-8")
+        api = "NO-PASS" if estado == "fuera_de_reserva" else "PASS"
+        (tmp_path / "fases_disposicion.tsv").write_text(base + "08b_test208" + TAB + "RESERVA ADMITIDA C1b" + NL + "06_api" + TAB + api + NL, encoding="utf-8")
         (tmp_path / "reservas_admitidas.txt").write_text("08b_test208" + NL, encoding="utf-8")
+    else:
+        (tmp_path / "fases_disposicion.tsv").write_text(base + "08b_test208" + TAB + "PASS" + NL + "06_api" + TAB + "PASS" + NL, encoding="utf-8")
     if estado == "fuera_de_reserva":
         (tmp_path / "fases_con_fallos.txt").write_text("06_api" + NL, encoding="utf-8")
     r = _bash(LIB, tmp_path, "vr_cierre prueba")
@@ -241,12 +275,15 @@ def test_cierre_de_la_suite(tmp_path, estado, rc_esperado, texto):
 def test_admisor_reserva_por_nodo_firma_y_admision(tmp_path):
     """Sustituye a la reserva por nombre (R-INC-09): C1b con su firma se admite; C2a con su firma NO (06e.1)."""
     firma = "AssertionError: ('el segundo no quedo bloqueado POR el primero (H-B3-06)', {{'escenario': '{}', 'orden': ['A', 'B']}})"
+    _fases(tmp_path, ["f1", "f2"])
+
     def junit(nombre, modulo, nodo, esc):
         (tmp_path / f"{nombre}.xml").write_text(
-            f'<testsuites><testsuite name="gapto_{RUN}" tests="2" failures="1" errors="0" skipped="0">'
+            f'<testsuites><testsuite name="gapto_{RUN}__{nombre}" tests="2" failures="1" errors="0" skipped="0">'
             f'<testcase classname="{modulo}" name="otro"/><testcase classname="{modulo}" name="{nodo}">'
             f'<failure message="{firma.format(esc).replace(chr(39), "&apos;")}"/></testcase></testsuite></testsuites>',
             encoding="utf-8")
+        _sellar_fase(tmp_path, nombre, tmp_path / f"{nombre}.xml")
     junit("f1", "test_208_f05_06_m5b_concurrencia_serial", "test_c1b_dar_frente_a_op03_recuento_bajo_lock[A-primero]", "C1b")
     assert _bash(LIB, tmp_path, "vr_disposicion f1 1").returncode == 3
     junit("f2", "test_214_f04_r3_c2_reabrir_serial", "test_c2a_reabrir_frente_a_reabrir_dos_reglas_del_mismo_hecho[A-primero]", "C2a")

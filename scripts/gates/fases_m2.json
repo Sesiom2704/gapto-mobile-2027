@@ -1,0 +1,206 @@
+{
+ "version": 1,
+ "plantilla": "plantilla_suite_m2.sh 0.3.0",
+ "descripcion": "Fases OBLIGATORIAS de la suite M2 (AJ-P1-03) y politica por fase (AJ-P1-02/06). seleccion = argumentos tests/... que la plantilla pasa a pytest; modulos = conjunto exacto de modulos del JUnit; prefijo + modulos_min para selecciones de directorio; skipped: ninguno | permitidos; una fase integramente saltada es NO-PASS salvo todo_saltado_admitido.",
+ "fases": [
+  {
+   "fase": "00c_a2_07",
+   "tipo": "control",
+   "nota": "A2-07 diferencial (lista de superficies)"
+  },
+  {
+   "fase": "02_replay_fase1",
+   "tipo": "replay",
+   "nota": "runner fase 1: PENDIENTE_SUITE y sello 1"
+  },
+  {
+   "fase": "03_guardas",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/api/test_154_f05_01_inventario_categorias.py",
+    "tests/api/test_160_f05_01_traduccion_locale.py",
+    "tests/api/test_182_f05_03_inventario_writers.py",
+    "tests/api/test_230_f05_d052_no_invocacion_f06.py",
+    "tests/api/test_258_f06_01_b3_inventarios.py",
+    "tests/api/test_299_f06_02_03_guarda_no_composicion_renta.py",
+    "tests/api/test_308_f06_02_03_inventario_op21_y_ordenes.py",
+    "tests/api/test_354_f06_04a_m2_aj2_cierres_sin_escritor.py"
+   ],
+   "modulos": [
+    "test_154_f05_01_inventario_categorias",
+    "test_160_f05_01_traduccion_locale",
+    "test_182_f05_03_inventario_writers",
+    "test_230_f05_d052_no_invocacion_f06",
+    "test_258_f06_01_b3_inventarios",
+    "test_299_f06_02_03_guarda_no_composicion_renta",
+    "test_308_f06_02_03_inventario_op21_y_ordenes",
+    "test_354_f06_04a_m2_aj2_cierres_sin_escritor"
+   ],
+   "skipped": "ninguno"
+  },
+  {
+   "fase": "04_database",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/database"
+   ],
+   "prefijo": "tests.database.",
+   "modulos_min": 45,
+   "skipped": "permitidos",
+   "nota": "56 skipped autorizados (gates por variable)"
+  },
+  {
+   "fase": "04c_veredicto",
+   "tipo": "replay",
+   "nota": "runner fase 2: PASS_<alcance>_F03_<primera>_<head> y cadena de custodia"
+  },
+  {
+   "fase": "05_backend",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/backend"
+   ],
+   "prefijo": "tests.backend.",
+   "modulos_min": 60,
+   "skipped": "permitidos"
+  },
+  {
+   "fase": "06_api",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/api"
+   ],
+   "prefijo": "test_",
+   "modulos_min": 140,
+   "skipped": "permitidos"
+  },
+  {
+   "fase": "07_test027",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/database/test_027_concurrencia.py"
+   ],
+   "modulos": [
+    "test_027_concurrencia"
+   ],
+   "skipped": "ninguno"
+  },
+  {
+   "fase": "08_test205",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/api/test_205_f05_06_m5_concurrencia_serial.py"
+   ],
+   "modulos": [
+    "test_205_f05_06_m5_concurrencia_serial"
+   ],
+   "skipped": "ninguno"
+  },
+  {
+   "fase": "08b_test208",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/api/test_208_f05_06_m5b_concurrencia_serial.py"
+   ],
+   "modulos": [
+    "test_208_f05_06_m5b_concurrencia_serial"
+   ],
+   "skipped": "ninguno"
+  },
+  {
+   "fase": "08c_test214",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/api/test_214_f04_r3_c2_reabrir_serial.py"
+   ],
+   "modulos": [
+    "test_214_f04_r3_c2_reabrir_serial"
+   ],
+   "skipped": "ninguno"
+  },
+  {
+   "fase": "09_test295",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/api/test_295_f06_01h_concurrencia_serial.py"
+   ],
+   "modulos": [
+    "test_295_f06_01h_concurrencia_serial"
+   ],
+   "skipped": "ninguno"
+  },
+  {
+   "fase": "10_mant_rol_t329_1",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/api/test_329_f06_t4_mant_rol_runtime.py"
+   ],
+   "modulos": [
+    "test_329_f06_t4_mant_rol_runtime"
+   ],
+   "skipped": "ninguno"
+  },
+  {
+   "fase": "10_mant_rol_t329_2",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/api/test_329_f06_t4_mant_rol_runtime.py"
+   ],
+   "modulos": [
+    "test_329_f06_t4_mant_rol_runtime"
+   ],
+   "skipped": "ninguno"
+  },
+  {
+   "fase": "10_mant_rol_t329_3",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/api/test_329_f06_t4_mant_rol_runtime.py"
+   ],
+   "modulos": [
+    "test_329_f06_t4_mant_rol_runtime"
+   ],
+   "skipped": "ninguno"
+  },
+  {
+   "fase": "11_test332",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/api/test_332_f06_t4_p1_presupuestos_g5.py"
+   ],
+   "modulos": [
+    "test_332_f06_t4_p1_presupuestos_g5"
+   ],
+   "skipped": "ninguno"
+  },
+  {
+   "fase": "12_m2_serial",
+   "tipo": "pytest",
+   "seleccion": [
+    "tests/api/test_348_f06_04a_m2_b9_concurrencia_rn13.py",
+    "tests/api/test_350_f06_04a_m2_b9_carreras_gr.py",
+    "tests/api/test_353_f06_04a_m2_b9_cierres_w5w6_serial.py",
+    "tests/api/test_355_f06_04a_m2_w5_prorroga.py",
+    "tests/api/test_358_f06_04a_m2r1_b8_revalidacion_y_aislamiento.py"
+   ],
+   "modulos": [
+    "test_348_f06_04a_m2_b9_concurrencia_rn13",
+    "test_350_f06_04a_m2_b9_carreras_gr",
+    "test_353_f06_04a_m2_b9_cierres_w5w6_serial",
+    "test_355_f06_04a_m2_w5_prorroga",
+    "test_358_f06_04a_m2r1_b8_revalidacion_y_aislamiento"
+   ],
+   "skipped": "ninguno"
+  },
+  {
+   "fase": "13_mutantes",
+   "tipo": "control",
+   "nota": "mutantes de M2-R1 (MUT_ESPERADO)"
+  },
+  {
+   "fase": "13b_mutantes_a1",
+   "tipo": "control",
+   "nota": "arnes A1 de test_204: 8 MUERTO + 1 NO_REPRESENTABLE"
+  }
+ ]
+}

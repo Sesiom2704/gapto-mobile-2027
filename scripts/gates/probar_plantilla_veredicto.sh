@@ -21,13 +21,18 @@
 # Version: 0.1.0 (F06 06-12 D2, mandato a2dc7e75…, decision 06a §1)
 # Version: 0.2.0 (F06 06-12 U1, mandato 1aff709a…, decision 06e): vr_inicio, sellos, casos (v)-(viii) y
 #   mutante M-CUS-01 sobre salidas reales (sustituye al mutante «RESULTADO: OK» de la v0.1.0)
+# Version: 0.3.0 (F06 07-12, mandato ab324972…, decision 07e: D2 v3): interfaz v3 (FASES de la prueba: 02, 04 y
+#   04c; testsuite gapto_<run_id>__04_database; sello de fase de 04_database; texto del mutante M-CUS-01 en v3).
+#   NO EJECUTADA en el mandato ab324972 (prohibe ejecutar suites de producto); pendiente de su prueba real.
 # ============================================================
 set -u
 [ $# -eq 4 ] || { echo "uso: $0 EVIDENCIA PUERTO DIR_CLUSTER TMPDIR_W"; exit 2; }
 E="$1"; P="$2"; DU="$3"; S="$4"; mkdir -p "$E"
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; WT="$(cd "$AQUI/../.." && pwd)"
 VR="$AQUI/veredicto_replay.py"; HEAD_MIG="${HEAD_MIG:-0356}"; HEAD_ESP="$(git -C "$WT" rev-parse HEAD)"
-PLANTILLA="$AQUI/plantilla_suite_m2.sh"; RESERVAS="$AQUI/reservas_m2.json"
+PLANTILLA="$AQUI/plantilla_suite_m2.sh"; RESERVAS="$AQUI/reservas_m2.json"; FASES="$E/00_fases_prueba.json"
+printf '%s
+' '{"version": 1, "fases": [{"fase": "02_replay_fase1", "tipo": "replay"}, {"fase": "04_database", "tipo": "pytest", "seleccion": ["tests/database"], "prefijo": "tests.database.", "modulos_min": 45, "skipped": "permitidos"}, {"fase": "04c_veredicto", "tipo": "replay"}]}' > "$FASES"
 PG="/c/Program Files/PostgreSQL/17/bin"; D="$(cygpath -w "$DU")"
 R="$E/resumen.txt"; anota(){ echo "$(date -u +%FT%TZ) $*" >> "$R"; }
 url(){ echo "postgresql://postgres@127.0.0.1:$P/$1"; }
@@ -50,7 +55,8 @@ anota "vr_inicio run_id $RUN_ID · herramientas $VR_HERR"
 U="$(url gapto2027_gate_plantilla)"
 if vr_fase1 "$U"; then anota "fase 1: $(head -1 "$G/02_veredicto_fase1.txt")"; else anota "STOP: fase 1 NO CONFORME: $(paste -sd' ' "$G/02_veredicto_fase1.txt")"; parar; exit 3; fi
 t0=$(date -u +%T)
-( cd "$WT" && env -u PGPASSWORD -u PGPASSFILE -u GAPTO_NEON_TEST_URL PYTHONDONTWRITEBYTECODE=1 GAPTO_TEST_DATABASE_URL="$U" GAPTO_CLEANROOM_URL="$U" TMP="$S" TEMP="$S" python -m pytest tests/database -q -p no:cacheprovider -o junit_family=xunit2 "--junitxml=$(cygpath -w "$G")\\04_database.xml" > "$G/04_database.log" 2>&1 ); rcdb=$?
+( cd "$WT" && env -u PGPASSWORD -u PGPASSFILE -u GAPTO_NEON_TEST_URL PYTEST_ADDOPTS="$(vr_addopts 04_database)" PYTHONDONTWRITEBYTECODE=1 GAPTO_TEST_DATABASE_URL="$U" GAPTO_CLEANROOM_URL="$U" TMP="$S" TEMP="$S" python -m pytest tests/database -q -p no:cacheprovider -o junit_family=xunit2 "--junitxml=$(cygpath -w "$G")\\04_database.xml" > "$G/04_database.log" 2>&1 ); rcdb=$?
+vr_sellar_fase 04_database "$U" tests/database
 anota "04_database sobre la base del replay rc=$rcdb ($t0-$(date -u +%T)) $(grep -aE '[0-9]+ (passed|failed)' "$G/04_database.log" | tail -1)"
 # Derivados del JUnit real: sin test_051 (totales recalculados) y con el testsuite de OTRA ejecucion
 python -I - "$(cygpath -m "$G/04_database.xml")" "$(cygpath -m "$E/04_database_sin_051.xml")" "$(cygpath -m "$E/04_database_otra_ejecucion.xml")" <<'PYX'
@@ -69,7 +75,7 @@ for s in suites(raiz):
 arbol.write(sys.argv[2], encoding="utf-8", xml_declaration=True)
 arbol = ET.parse(sys.argv[1]); raiz = arbol.getroot()
 for s in suites(raiz):
-    s.set("name", "gapto_" + uuid.uuid4().hex)
+    s.set("name", "gapto_" + uuid.uuid4().hex + "__04_database")
 arbol.write(sys.argv[3], encoding="utf-8", xml_declaration=True)
 print("derivados: sin test_051 y otra ejecucion")
 PYX
@@ -98,7 +104,7 @@ M="$E/veredicto_replay_mutante_M-CUS-01.py"
 python -I - "$(cygpath -m "$VR")" "$(cygpath -m "$M")" <<'PYX'
 import sys, pathlib
 t = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
-viejo = "    if run_id and nombres != [_nombre_suite(run_id)]:"
+viejo = "    if run_id and esperado_nombre is not None and nombres != [esperado_nombre]:"
 assert t.count(viejo) == 1, "texto del mutante no encontrado una sola vez"
 pathlib.Path(sys.argv[2]).write_bytes(t.replace(viejo, "    if False:").encode("utf-8"))
 PYX
@@ -112,11 +118,12 @@ cp "$G/04c_veredicto.txt" "$E/caso_iii_veredicto_mutante.txt"
 # restaurar el 04c_veredicto.txt real de (v) tras la llamada del mutante
 VR="$AQUI/veredicto_replay.py" vr_exige_fase2 "$G/04c_completar.log" "$(cat "$G/04c_completar.rc")" "$G/02_manifest.json" "$E/04_database_otra_ejecucion.xml"
 # (viii) admisor real
-G="$E/caso_v"; cp "$E/04_database_otra_ejecucion.xml" "$G/04_database.xml"; vr_disposicion 04_database 0; r=$?
+G="$E/caso_v"; cp "$E/04_database_otra_ejecucion.xml" "$G/04_database.xml"; vr_sellar_fase 04_database "$U" tests/database; vr_disposicion 04_database 0; r=$?
 anota "caso (viii.b) disposicion con JUnit de otra ejecucion rc=$r esperado=1 -> $( [ "$r" = 1 ] && echo OK || echo DISCREPA) · $(head -1 "$G/04_database.disposicion.txt")"; [ "$r" = 1 ] || fallo viii_b
-G="$E/caso_iv"; cp "$E/base/04_database.xml" "$G/04_database.xml"; vr_disposicion 04_database "$rcdb"; r=$?
+G="$E/caso_iv"; cp "$E/base/04_database.xml" "$E/base/04_database.sello.json" "$G/"; vr_disposicion 04_database "$rcdb"; r=$?
+grep '^02_replay_fase1' "$E/base/fases_disposicion.tsv" >> "$G/fases_disposicion.tsv"
 anota "caso (viii.a) disposicion de 04_database rc=$r esperado=0 -> $( [ "$r" = 0 ] && echo OK || echo DISCREPA) · $(head -1 "$G/04_database.disposicion.txt")"; [ "$r" = 0 ] || fallo viii_a
-vr_cierre "prueba-plantilla-v2"; rcs=$?
+vr_cierre "prueba-plantilla-v3"; rcs=$?
 anota "cierre del caso (iv) rc=$rcs · $(tail -1 "$G/99_veredicto.txt" | cut -c1-160)"
 grep -q "run_id $RUN_ID" "$G/99_veredicto.txt" || fallo cierre_run_id
 parar
