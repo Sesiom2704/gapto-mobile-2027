@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
 // Versión: 0.1.1 (Bloque 3, paso 9): los chips de «Copiar al contrato nuevo» (C1) van en columna a todo el ancho para que el texto largo parta (desborde horizontal en las capturas).
 // Versión: 0.2.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): SOLO con las rentas disponibles (sonda de §9.7 y recursos asociados al cliente): la ficha muestra el bloque de la renta (A9: «Lleva / Duró · desde el inicio», fin actual, cobros previstos, «Prorrogar un año» siempre visible y «Terminar contrato», o «Completar la renta» con la tarea L1) y, en un contrato con renta, sustituye la prórroga C2 y la terminación bloqueada C3b por las de la renta (W5/W6). `ContratosFlujo` abre las pantallas de rentas (`RentasFlujo`). Con el flag apagado o sin recursos asociados, nada cambia (TEXTO_RENTA_REGISTRADA y C3b siguen igual).
+// Versión: 0.3.0 (F06-04a M3 · rebase sobre integ-m2-h4-pc (reanudacion 0808, mandato 7fea013a…; decision 08a, N3)): CONDICIONES (Revisión, Primera, Servicios sin edición, renta y fianza) con la sangría de PERSONAS; el aviso «Sin importes» de la lista con la sangría de las filas y de Servicios.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -106,7 +107,7 @@ export function ContratosListaScreen(p: {
                 {verFinalizados ? g.finalizados.map(fila) : null}
               </>
             ) : null}
-            <Text testID="contratos-sin-importes" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_SIN_RENTA_LISTA}</Text>
+            <Text testID="contratos-sin-importes" style={[tipo.footnote, sl.sangria, { color: c.textSecondary }]}>{TEXTO_SIN_RENTA_LISTA}</Text>
           </>
         ) : null}
         {p.onServicios ? <FilaLista testID="contratos-servicios" titulo="Servicios de la propiedad" detalle="Luz, agua, internet y otros" onPress={p.onServicios} /> : null}
@@ -309,17 +310,17 @@ export function ContratoDetalleScreen(p: {
                 onPress={() => { if (x.actor.tercero_id) p.onTercero?.(x.actor.tercero_id); }} />
             ))}
             <RotuloGrupo texto="Condiciones" />
-            <FilaInfo testID="contrato-clausula" etiqueta="Revisión" valor={textoClausulaDetalle(ct.clausula)} />
-            {ct.clausula?.fecha_primera_revision ? <FilaInfo testID="contrato-clausula-primera" etiqueta="Primera" valor={diaMesAnioIso(ct.clausula.fecha_primera_revision)} /> : null}
+            <FilaInfo testID="contrato-clausula" etiqueta="Revisión" valor={textoClausulaDetalle(ct.clausula)} sangria />
+            {ct.clausula?.fecha_primera_revision ? <FilaInfo testID="contrato-clausula-primera" etiqueta="Primera" valor={diaMesAnioIso(ct.clausula.fecha_primera_revision)} sangria /> : null}
             {p.onTratamientos && ct.estado_documental !== 'CANCELADO' && ct.fecha_fin_real === null ? (
               <FilaLista testID="contrato-servicios" titulo="Servicios" detalle={resumenServiciosContrato(ct) || 'Sin indicar'} onPress={() => p.onTratamientos?.(ct)} />
             ) : (
-              <FilaInfo testID="contrato-servicios" etiqueta="Servicios" valor={resumenServiciosContrato(ct) || 'Sin indicar'} />
+              <FilaInfo testID="contrato-servicios" etiqueta="Servicios" valor={resumenServiciosContrato(ct) || 'Sin indicar'} sangria />
             )}
             {conRentas && p.rentas && p.onRentas ? (
               <RentaContratoBloque rentas={p.rentas} contrato={ct as ContratoDetalle & AmpliacionContratoL2} refresco={p.refresco} onIr={p.onRentas} />
             ) : (
-              <FilaInfo testID="contrato-renta-fianza" etiqueta={TEXTO_RENTA_FIANZA_TITULO} valor={TEXTO_RENTA_FIANZA_FILA} />
+              <FilaInfo testID="contrato-renta-fianza" etiqueta={TEXTO_RENTA_FIANZA_TITULO} valor={TEXTO_RENTA_FIANZA_FILA} sangria />
             )}
 
             {ct.estado_documental === 'BORRADOR' ? (
@@ -434,4 +435,6 @@ export function ContratosFlujo(p: {
 
 const sl = StyleSheet.create({
   chipsColumna: { gap: espacio.s },
+  // 08a (5): la sangria de las filas de la lista (FilaLista, espacio.m) y de «Servicios de la propiedad».
+  sangria: { paddingHorizontal: espacio.m },
 });

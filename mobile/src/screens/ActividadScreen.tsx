@@ -27,6 +27,7 @@
 // Versión: 0.19.0 (F06 T3-F06 bloque 2 F06-01H; literal F05 Q3-Hd v1.1): HD-C4: el detalle rápido dice «Recibido en» para el rol `PRESTAMO_RECIBIDO`.
 // Versión: 0.20.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-09 / OBS-03): la «Nota» del detalle presenta el concepto del desembolso como «Préstamo recibido» (`conceptoPresentado`).
 // Versión: 0.21.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): B2/B3 «Parte de ‹persona›» (D-M3-08). Si el detalle de un cobro trae `actores` (L-ACT, solo en cobros de renta y con el flag), muestra «Tu parte» y «Parte de ‹cotitular›» y, con las obligaciones activas del reparto del hecho, «Le debes a ‹persona› ‹saldo› ›», que abre «Pendiente con». Solo lectura y navegación; sin `actores` el detalle no cambia.
+// Versión: 0.22.0 (F06-04a M3 · rebase sobre integ-m2-h4-pc (reanudacion 0808, mandato 7fea013a…; decision 08a, N3)): B3: «Parte de ‹persona›» con el mismo espacio que las demás líneas del detalle (tras «Nota»).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -685,7 +686,7 @@ export function ActividadScreen(p: {
             ) : null}
             {detalle.fase === 'OK' ? <DetalleVista d={detalle.d} onAbrir={(id) => void abrirDetalle(id)} /> : null}
             {detalle.fase === 'OK' && actoresDe(detalle.d) ? (
-              <View testID="detalle-partes-renta" style={{ gap: espacio.xs }}>
+              <View testID="detalle-partes-renta" style={s.partesRenta}>
                 {partesCobroRenta(detalle.d.importe_total ?? null, detalle.d.tu_parte ?? null, actoresDe(detalle.d)).slice(1).map((x, i) => (
                   <View key={i} testID={`detalle-parte-renta-${i}`} style={s.kv}>
                     <Text style={[tipo.subheadline, { color: c.textSecondary }]}>{x.etiqueta}</Text>
@@ -999,5 +1000,7 @@ const s = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.s },
   opcion: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, minHeight: TACTIL_MIN + 4, borderBottomWidth: StyleSheet.hairlineWidth },
   kv: { flexDirection: 'row', justifyContent: 'space-between', gap: espacio.m },
+  // 08a (1): mismo espacio que entre las lineas del detalle (gap espacio.s de DetalleVista), tambien tras «Nota».
+  partesRenta: { gap: espacio.s, marginTop: espacio.s },
 });
 

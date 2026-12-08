@@ -4,6 +4,7 @@
 // Ruta: mobile/src/components/OpcionesContrato.tsx
 // Descripción: Piezas comunes de las pantallas de F06-02/03 (lámina CON v0.8): fila de opción con título y detalle (tipo, habitación, firmado o no, cláusula, tratamiento de servicio; ninguna viene marcada de antemano), indicador de paso del asistente («El contrato» · «Las condiciones», 5 pasos) y fila informativa. Solo tokens semánticos (DS-RULE-12).
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
+// Versión: 0.2.0 (F06-04a M3 · rebase sobre integ-m2-h4-pc (reanudacion 0808, mandato 7fea013a…; decision 08a, N3)): `FilaInfo` admite `sangria` (la misma que las filas de PERSONAS, `FilaLista`: espacio.m a cada lado); sin ella, igual que antes.
 // ============================================================
 
 import React, { useState } from 'react';
@@ -60,10 +61,10 @@ export function IndicadorPasos(p: { paso: PasoContrato; testID?: string }) {
   );
 }
 
-export function FilaInfo(p: { testID?: string; etiqueta: string; valor: string }) {
+export function FilaInfo(p: { testID?: string; etiqueta: string; valor: string; sangria?: boolean }) {
   const { c } = useTema();
   return (
-    <View testID={p.testID} style={s.info}>
+    <View testID={p.testID} style={[s.info, p.sangria && s.infoSangria]}>
       <Text style={[tipo.body, { color: c.textSecondary, flex: 1 }]}>{p.etiqueta}</Text>
       <Text testID={p.testID ? `${p.testID}-valor` : undefined} style={[tipo.body, { color: c.textPrimary, flexShrink: 1, textAlign: 'right' }]}>{p.valor}</Text>
     </View>
@@ -87,4 +88,5 @@ const s = StyleSheet.create({
   solape: { borderRadius: radio.m, borderWidth: 1, padding: espacio.m, gap: espacio.s },
   opcion: { minHeight: TACTIL_MIN + 8, borderRadius: radio.m, borderWidth: 1, paddingHorizontal: espacio.m, paddingVertical: espacio.s, flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   info: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: espacio.m, paddingVertical: espacio.xs },
+  infoSangria: { paddingHorizontal: espacio.m },
 });

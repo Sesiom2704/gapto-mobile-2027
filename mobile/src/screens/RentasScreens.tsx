@@ -5,6 +5,7 @@
 // Descripción: Pantallas de rentas de F06-04a M3 (lámina REN v0.23 con las enmiendas del contrato v0.4 §1 y §9.11; base de formularios `Formulario.tsx`, D-M3-01). A2 cobros previstos (L-REN-01); B7/B7b detalle de un cobro previsto con «Registrar cobro», «Perdonar lo que falta» (con cobros) o «No se cobró este mes» (sin cobros), siempre botones y nunca gesto; B8/B9 W4 con motivo obligatorio («Falta: el motivo»); B3b/B5 «Registrar cobro» (W2/W3) con la cuenta propuesta (la última usada) y editable, la fecha de hoy editable (anticipo), «Cobras ahora / Queda por cobrar», las obligaciones previstas («Le debes a …») y, tras confirmar, el resultado del hecho y sus obligaciones (B3c, «Le debes a Simón ›» abre «Pendiente con»; nunca se decide con `modo`); rechazos de la sección D (literal del servidor + acción; B4/B4b con los dos repartos del `detalle`), recuperación §5.4/§9.8 (B10 solo con `CANCELADA_POR_TERMINACION`; si no, «No se ha registrado este cobro» con el estado observado; relectura fallida, «Volver a cargar»; resultado desconocido, «Comprobando el cobro…» con la MISMA intención y el formulario bloqueado); A9 bloque de la renta en la ficha del contrato («Lleva / Duró · desde el inicio», fin actual, «Prorrogar» siempre visible y «Terminar contrato»); A10/A10b/A10c terminar (W6) con «Fin de mes / Día 15», motivo propuesto y editable, estimación etiquetada y separada del resultado del servidor (§9.1), fecha futura con el botón atenuado y la hoja de confirmación con ✕ y sin «Cancelar»; A12 prorrogar (W5) siempre con `nueva_fecha_fin` explícita al último día del mes; A1/A1b alta de la renta (W1; «Se cobra», «Desde» y «Tope» solo informan; sin «Cobrado en»); C3 pantalla de la tarea de fin de contrato. Escrituras con el patrón de intención de `ContratosScreen`: misma intención mientras el contenido no cambia; INDETERMINADO reintenta la misma; un rechazo la descarta. Ninguna pantalla escribe al abrirse. `RentasFlujo` encadena las pantallas sin librería de navegación.
 // Versión: 0.1.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…))
 // Versión: 0.2.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): A2 «Vivienda / Tu parte» (D-M3-08) con los campos aditivos de L-REN-01 (`vivienda`, `tu_parte`) y el reparto de la última cuenta usada (L-CTA): «Vivienda ‹nombre› · 50 % tuya · 50 % Simón», «Cobrado en ‹cuenta› · 50 % tú · 50 % Simón», «Tu parte X de Y» y la nota; cada línea solo si el dato viene. B7 muestra también «Tu parte».
+// Versión: 0.3.0 (F06-04a M3 · rebase sobre integ-m2-h4-pc (reanudacion 0808, mandato 7fea013a…; decision 08a, N3)): «No se cobró este mes» crítico (rojo) y centrado; «Terminar contrato» de A9 centrado; «Lleva», «Fin actual» y «Renta mensual» con la sangría de PERSONAS.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -182,12 +183,12 @@ export function RentaContratoBloque(p: {
   return (
     <View testID="renta-bloque" style={{ gap: espacio.m }}>
       <RotuloGrupo texto="Renta" />
-      {lleva ? <FilaInfo testID="renta-lleva" etiqueta={lleva.etiqueta} valor={lleva.valor} /> : null}
-      {finActual ? <FilaInfo testID="renta-fin-actual" etiqueta="Fin actual" valor={diaMesAnioIso(finActual)} /> : null}
+      {lleva ? <FilaInfo testID="renta-lleva" etiqueta={lleva.etiqueta} valor={lleva.valor} sangria /> : null}
+      {finActual ? <FilaInfo testID="renta-fin-actual" etiqueta="Fin actual" valor={diaMesAnioIso(finActual)} sangria /> : null}
       {error ? <EstadoDato testID="renta-error" estado="ERROR_CARGA" detalle="No se pudo cargar la renta" /> : null}
       {renta?.estado_renta === 'OK' && renta.regla ? (
         <>
-          <FilaInfo testID="renta-importe" etiqueta="Renta mensual" valor={eur(renta.regla.importe)} />
+          <FilaInfo testID="renta-importe" etiqueta="Renta mensual" valor={eur(renta.regla.importe)} sangria />
           <FilaLista testID="renta-cobros" titulo="Cobros previstos" detalle={renta.ultima_cuenta_cobro ? `Última cuenta usada: ${renta.ultima_cuenta_cobro.nombre}` : undefined} onPress={() => p.onIr({ t: 'A2' })} />
         </>
       ) : null}
@@ -201,7 +202,7 @@ export function RentaContratoBloque(p: {
         <View style={{ gap: espacio.m }}>
           {/* §9.3: «Prorrogar» siempre visible en la ficha mientras no exista la tarea de revisión (04b; R-M3-05). */}
           <BotonPrimario testID="renta-prorrogar" titulo="Prorrogar un año" onPress={() => p.onIr({ t: 'A12' })} />
-          <BotonTexto testID="renta-terminar" titulo="Terminar contrato" critico onPress={() => p.onIr({ t: 'A10' })} />
+          <BotonTexto testID="renta-terminar" titulo="Terminar contrato" critico centrado onPress={() => p.onIr({ t: 'A10' })} />
         </View>
       ) : null}
     </View>
@@ -277,7 +278,7 @@ function DetalleRentaScreen(p: { rentas: ClienteRentas; contratoId: string; prev
           {x.acciones.includes('NO_COBRADA') ? <Nota texto={`Aún no hay ningún cobro de ${textoMes(x.clave_mes)}. Regístralo cuando te pague o, si ese mes no se va a cobrar, indícalo.`} /> : null}
           {x.acciones.includes('COBRAR') ? <BotonPrimario testID="renta-b7-cobrar" titulo="Registrar cobro" onPress={() => p.onIr({ t: 'COBRO', previsionId: x.id, decision: null })} /> : null}
           {x.acciones.includes('PERDONAR') ? <BotonTexto testID="renta-b7-perdonar" titulo="Perdonar lo que falta" onPress={() => p.onIr({ t: 'PERDON', previsionId: x.id, modo: 'PERDONAR' })} /> : null}
-          {x.acciones.includes('NO_COBRADA') ? <BotonTexto testID="renta-b7-no-cobrada" titulo="No se cobró este mes" onPress={() => p.onIr({ t: 'PERDON', previsionId: x.id, modo: 'NO_COBRADA' })} /> : null}
+          {x.acciones.includes('NO_COBRADA') ? <BotonTexto testID="renta-b7-no-cobrada" titulo="No se cobró este mes" critico centrado onPress={() => p.onIr({ t: 'PERDON', previsionId: x.id, modo: 'NO_COBRADA' })} /> : null}
           {x.rama_cierre === null && x.acciones.length === 0 ? <Text style={[tipo.footnote, { color: c.textSecondary }]}>Sin acciones disponibles.</Text> : null}
         </>
       ) : null}

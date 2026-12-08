@@ -8,6 +8,7 @@
 // v0.4.0 (F05-05 K3 §2.2; F05 §49.4 A2 bis, D-SRCH-11): `ChipAccion`, chip de ACCIÓN (rol botón, sin estado ni «✓»): un toque ejecuta la acción; nunca representa una selección vigente. Lo usan los chips de sugerencias bajo «Categoría».
 // v0.4.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.4.1
+// Versión: 0.4.2 (F06-04a M3 · rebase sobre integ-m2-h4-pc (reanudacion 0808, mandato 7fea013a…; decision 08a, N3)): `BotonTexto` admite `centrado` (acción de texto centrada en su línea); sin él, igual que antes.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -69,10 +70,10 @@ export function Velo() {
   return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: esquema === 'dark' ? c.background : c.textPrimary, opacity: esquema === 'dark' ? 0.7 : 0.35 }]} />;
 }
 
-export function BotonTexto(p: { titulo: string; onPress: () => void; testID?: string; critico?: boolean }) {
+export function BotonTexto(p: { titulo: string; onPress: () => void; testID?: string; critico?: boolean; centrado?: boolean }) {
   const { c } = useTema();
   return (
-    <Pressable testID={p.testID} accessibilityRole="button" onPress={p.onPress} hitSlop={8} style={s.texto}>
+    <Pressable testID={p.testID} accessibilityRole="button" onPress={p.onPress} hitSlop={8} style={[s.texto, p.centrado && s.textoCentrado]}>
       <Text style={[tipo.body, { color: p.critico ? c.criticalText : c.accentText, fontWeight: '600' }]}>{p.titulo}</Text>
     </Pressable>
   );
@@ -186,6 +187,7 @@ const s = StyleSheet.create({
   atras: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: TACTIL_MIN },
   primario: { minHeight: 52, borderRadius: radio.m, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', paddingHorizontal: espacio.l },
   texto: { minHeight: TACTIL_MIN, justifyContent: 'center', paddingHorizontal: espacio.xs },
+  textoCentrado: { alignItems: 'center' },
   seccion: { gap: espacio.m },
   seccionSeparada: { borderTopWidth: 1, paddingTop: espacio.l },
   cabSeccion: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
