@@ -64,19 +64,34 @@
 #   - AJ-P1D-01: el puerto libre (01) y la parada se acreditan con vr_observar_puerto (rc y salida de netstat comprobados).
 #   - AJ-P1D-05 / AJ-P1C-04 siguen para el primer gate integral.
 #   Variable nueva que debe fijar el CONFIG: AUTORIZADO_SHA.
+# Version: 0.4.3 (F06 08-12, mandato 5b8585bb…, decision 08g G1: D2 v4.3, dictamen P1e; H-V42-01):
+#   - AJ-CU-01/02: guarda INTRINSECA del entorno de lanzamiento (politica de entorno inicial cerrado; prohibidas incluso VACIAS).
+#     La libreria (solo funciones) se carga ANTES del CONFIG y vr_entorno_previo decide sobre el entorno HEREDADO antes de ejecutar
+#     el CONFIG (codigo no verificado): anota los NOMBRES prohibidos y los retira del proceso, de modo que el CONFIG nunca se
+#     ejecuta con ellos. El CONFIG solo se carga para localizar E; vr_retirar_residuos (AJ-P1D-03) y, justo despues y ANTES de
+#     cualquier efecto (comprobar-alcance, vr_inicio, copias, cluster, conexiones, replay, inventario y suites),
+#     vr_guarda_entorno RECHAZA el lanzamiento si hubo alguna prohibida heredada o exportada por el CONFIG: STOP_ENV_CONTAMINADO,
+#     rc 3 (STOP de preparacion: NO-PASS, sin 99z). Si la comprobacion misma falla: STOP_ENV_COMPROBACION_FALLIDA, rc 3. Nunca
+#     limpia y continua: la retirada solo sirve al camino de rechazo, que siempre para. Las variables que la plantilla fija
+#     DESPUES (GAPTO_CLEANROOM_URL de 04_database y del runner, concurrencia de las fases, GAPTO_D2_*, PYTEST_ADDOPTS) no se miran.
+#   - AJ-CU-03: evidencia $G.lanzamiento.txt (FUERA de $G): instrumento, intento, resultado, SOLO NOMBRES y rc; nunca valores.
 # ============================================================
 set -u
 [ $# -eq 1 ] && [ -f "$1" ] || { echo "uso: $0 CONFIG"; exit 2; }
+AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC1091
+source "$AQUI/plantilla_suite_lib.sh"
+# AJ-CU-01/02 (v0.4.3): decision sobre el entorno HEREDADO antes de ejecutar el CONFIG (solo nombres; sin valores ni procesos)
+vr_entorno_previo || { echo "STOP_ENV_COMPROBACION_FALLIDA: no se pudo evaluar el entorno heredado; NO-PASS, rc 3"; exit 3; }
 # shellcheck disable=SC1090
 source "$1"
-AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VR="${VR:-$AQUI/veredicto_replay.py}"; HEAD_MIG="${HEAD_MIG:-0356}"
 RESERVAS="${RESERVAS:-$AQUI/reservas_m2_v3.json}"; FASES="${FASES:-$AQUI/fases_m2_v4.json}"; PLANTILLA="$AQUI/$(basename "${BASH_SOURCE[0]}")"
 G="$E/suite"
-# shellcheck disable=SC1091
-source "$AQUI/plantilla_suite_lib.sh"
 # AJ-P1D-03: ningun resultado residual de otra ejecucion queda junto a esta, ni siquiera si la ejecucion para en la preparacion
 vr_retirar_residuos "$E" "$G" || exit 3
+# AJ-CU-01/02/03 (v0.4.3): guarda del entorno de lanzamiento ANTES de cualquier efecto; rechazo -> STOP rc 3, NO-PASS
+vr_guarda_entorno "$G" || exit 3
 [ -n "${AUTORIZADO:-}" ] && [ -f "$AUTORIZADO" ] || { echo "STOP: el CONFIG no fija AUTORIZADO (alcance autorizado por el mandato)"; exit 3; }
 # AJ-P1D-02: el SHA vinculante del alcance lo fija el MANDATO (AUTORIZADO_SHA) ANTES de leer o copiar nada; no se calcula sobre la copia
 case "${AUTORIZADO_SHA:-}" in ""|*[!0-9a-f]*) echo "STOP: el CONFIG no fija AUTORIZADO_SHA (SHA-256 del alcance, del mandato)"; exit 3;; esac

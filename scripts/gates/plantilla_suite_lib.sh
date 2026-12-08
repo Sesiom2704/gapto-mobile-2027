@@ -62,6 +62,18 @@
 #     contra VR_AUTORIZADO_SHA, fijado por el MANDATO antes de copiar (comprobar-alcance del comprobador).
 #   - vr_resultado_final pasa el candidato y la identidad del instrumento; vr_verificar_resultado_final (consumidor) comprueba
 #     la identidad del 99z (run_id, candidato, instrumento, rc, manifest y parada de ESTA ejecucion), no solo que exista.
+# Version: 0.4.3 (F06 08-12, mandato 5b8585bb…, decision 08g G1: D2 v4.3, dictamen P1e; H-V42-01):
+#   - vr_entorno_previo + vr_guarda_entorno G (AJ-CU-01/02/03): guarda intrinseca del entorno de lanzamiento con politica de ENTORNO
+#     INICIAL CERRADO. vr_entorno_previo (ANTES de ejecutar el CONFIG) anota los NOMBRES prohibidos heredados y los retira del proceso
+#     para que el CONFIG no los vea; vr_guarda_entorno (tras vr_retirar_residuos) rechaza si hubo alguno o si el CONFIG exporto uno
+#     (compgen -e en el momento de la guarda). La retirada no es limpiar y seguir: ese camino siempre termina en STOP. Prohibidas, sin
+#     distinguir mayusculas y aunque esten VACIAS: GAPTO_*, PG* (libpq: destino, credenciales y opciones), DATABASE_URL, PYTHONPATH,
+#     PYTHONHOME, PYTEST_ADDOPTS y PYTEST_PLUGINS (inyeccion de codigo en las fases pytest). Sin excepciones heredadas: la plantilla
+#     fija despues, en sus lineas, las que necesita (inventario_variables_v43.md). Resultado: ENTORNO_LIMPIO (rc 0),
+#     STOP_ENV_CONTAMINADO (rc 3) o STOP_ENV_COMPROBACION_FALLIDA (rc 3: no se tomo el entorno, no se pudo identificar el
+#     instrumento o no se pudo escribir la evidencia). Evidencia FUERA de $G ($G.lanzamiento.txt) con instrumento, intento,
+#     resultado, SOLO NOMBRES y rc; nunca valores. Sin procesos capaces de usar credenciales (solo builtins, date y sha256sum).
+#   - vr_retirar_residuos retira tambien un $G.lanzamiento.txt de otra ejecucion.
 # ============================================================
 
 # _vr_w RUTA -> ruta en forma Windows (C:/...) para python.exe, venga en forma /c/... o C:\...
@@ -285,13 +297,73 @@ vr_parar_cluster() {
 #   $E/_to_delete_residuo_<utc>_<pid>/. Nunca se borran ni se aceptan. rc != 0 (la plantilla para) si alguno no se puede mover.
 vr_retirar_residuos() {
   local e="$1" g="$2" f dst="" r=0
-  for f in "$e/99z_resultado_final.txt" "$g.parada.txt" "$g.sellado.txt"; do
+  for f in "$e/99z_resultado_final.txt" "$g.parada.txt" "$g.sellado.txt" "$g.lanzamiento.txt"; do
     [ -e "$f" ] || continue
     [ -n "$dst" ] || { dst="$e/_to_delete_residuo_$(date -u +%Y%m%dT%H%M%SZ)_$$"; mkdir -p "$dst" || return 1; }
     chmod u+w "$f" 2>/dev/null
     if mv "$f" "$dst/" && [ ! -e "$f" ]; then echo "residuo de otra ejecucion retirado: $f -> $dst/"; else echo "STOP: residuo no retirado: $f"; r=1; fi
   done
   return $r
+}
+
+# vr__prohibida NOMBRE -> rc 0 si el nombre (sin distinguir mayusculas: python en Windows las normaliza) es de una familia prohibida
+#   en el entorno HEREDADO (politica de entorno inicial cerrado, AJ-CU-01; inventario_variables_v43.md)
+vr__prohibida() {
+  case "${1^^}" in
+    GAPTO_*|PG*|DATABASE_URL|PYTHONPATH|PYTHONHOME|PYTEST_ADDOPTS|PYTEST_PLUGINS) return 0 ;;
+  esac
+  return 1
+}
+
+# vr_entorno_previo -> AJ-CU-01/02 (v0.4.3). La plantilla la llama ANTES de cargar el CONFIG. Anota en VR_PROHIBIDAS_HEREDADAS los
+#   NOMBRES prohibidos del entorno heredado (aunque esten vacios; solo builtins, sin valores) y los retira del proceso para que el
+#   CONFIG, codigo ejecutable no verificado, no los vea. NO decide continuar: vr_guarda_entorno rechazara el lanzamiento. rc != 0 si no
+#   puede completar (la plantilla para entonces sin cargar el CONFIG).
+vr_entorno_previo() {
+  local n
+  VR_PROHIBIDAS_HEREDADAS=""; VR_ENTORNO_TOMADO=0
+  for n in $(compgen -e); do
+    vr__prohibida "$n" || continue
+    VR_PROHIBIDAS_HEREDADAS="$VR_PROHIBIDAS_HEREDADAS $n"
+  done
+  for n in $VR_PROHIBIDAS_HEREDADAS; do unset "$n" || return 1; done
+  VR_ENTORNO_TOMADO=1
+}
+
+# vr_guarda_entorno G -> AJ-CU-01/02/03 (v0.4.3). Se llama justo despues de vr_retirar_residuos y ANTES de cualquier efecto. Rechaza si
+#   vr_entorno_previo anoto prohibidas heredadas o si ahora hay alguna exportada (la del CONFIG). Una variable prohibida, aunque este
+#   vacia -> STOP_ENV_CONTAMINADO; si la comprobacion falla -> STOP_ENV_COMPROBACION_FALLIDA; en los dos casos rc 3 (NO-PASS, sin 99z)
+#   y nunca se continua. Evidencia $G.lanzamiento.txt (fuera de $G): instrumento, intento, resultado, SOLO NOMBRES y rc. Nunca valores
+#   (ni en la evidencia, ni en la salida; sin trazas de shell).
+vr_guarda_entorno() {
+  local out="$1.lanzamiento.txt" intento herr n det="" r=0 res rc texto
+  [ "${VR_ENTORNO_TOMADO:-}" = 1 ] || r=1
+  intento="$(date -u +%Y%m%dT%H%M%SZ)_$$" || r=1
+  herr="$(sha256sum "${PLANTILLA:-/sin_plantilla}" "${BASH_SOURCE[0]}" "${VR:-/sin_comprobador}")" || r=1
+  det="${VR_PROHIBIDAS_HEREDADAS:-}"
+  for n in $(compgen -e); do
+    vr__prohibida "$n" && det="$det $n"
+  done
+  det="${det# }"
+  if [ $r -ne 0 ]; then res=STOP_ENV_COMPROBACION_FALLIDA; rc=3
+  elif [ -n "$det" ]; then res=STOP_ENV_CONTAMINADO; rc=3
+  else res=ENTORNO_LIMPIO; rc=0; fi
+  texto="GUARDA DEL ENTORNO DE LANZAMIENTO (D2 v4.3; AJ-CU-01..03)
+intento: ${intento:-desconocido}
+instrumento (sha256sum de plantilla, lib y comprobador):
+${herr:-desconocido}
+resultado: $res
+variables prohibidas detectadas (solo nombres): ${det:-ninguna}
+rc: $rc
+politica: entorno inicial cerrado; prohibidas GAPTO_*, PG*, DATABASE_URL, PYTHONPATH, PYTHONHOME, PYTEST_ADDOPTS, PYTEST_PLUGINS (sin distinguir mayusculas; vacias incluidas)"
+  # una orden simple: si la redireccion falla, su rc es != 0 (la evidencia es parte de la comprobacion)
+  printf '%s\n' "$texto" > "$out" || { res=STOP_ENV_COMPROBACION_FALLIDA; rc=3; }
+  case $res in
+    ENTORNO_LIMPIO) echo "GUARDA DEL ENTORNO: ENTORNO_LIMPIO (intento ${intento:-desconocido})" ;;
+    STOP_ENV_CONTAMINADO) echo "STOP_ENV_CONTAMINADO: variables prohibidas en el entorno de lanzamiento (solo nombres): $det; NO-PASS, rc $rc" ;;
+    *) echo "STOP_ENV_COMPROBACION_FALLIDA: la comprobacion del entorno de lanzamiento no se pudo completar; NO-PASS, rc $rc" ;;
+  esac
+  return $rc
 }
 
 # vr_copiar_alcance -> AJ-P1D-02: copia a $G el fichero de fases, el de reservas y el de alcance (rc de CADA copia comprobado),
