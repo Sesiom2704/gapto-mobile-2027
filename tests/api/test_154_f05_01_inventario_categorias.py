@@ -461,6 +461,13 @@
 # Version: 0.50.0 (F06-04a M3, mandato 0e9c3045…; contrato M3 v0.4 §2 L-REN-01): I1 registra la LECTURA de la categoria
 #     de la version de la regla en app.alquileres.lecturas._regla (R, sin escritura) e I7 el cliente de rentas
 #     (mobile/src/api/rentas.ts: tipos del wire de W1 y L-REN-01). Ninguna otra regla ni entrada cambia.
+# Version: 0.51.0 (F06-04a M3 · repeticion del gate, mandato fe4436f1… y adenda 3436e328…; hallazgo H-GM3-01 del ensayo
+#     del gate, run 937b49ae…): I13a registra las SEIS altas de imports de RegistroGastoScreen.tsx de A11/A11b (bloqueo del
+#     ingreso de alquiler sin contrato y aviso de rentas asociadas; contrato M3 v0.4.1 §9.12, decision D-M3-08, 07l):
+#     rentasAsociadas/useRentasDisponiblesOpcional (../state/rentasApp) y bloqueoAlquilerSinContrato, textoA11b,
+#     TEXTO_A11, TEXTO_A11_FALTA (../domain/rentas). Omision legitima de registro (entraron en 8a4300a): leen la
+#     categoria YA elegida para bloquear o avisar; no resuelven, proponen ni completan categoria. Ninguna otra regla ni
+#     entrada cambia; la igualdad exacta del conjunto de I13a se conserva.
 # ============================================================
 
 from __future__ import annotations
@@ -2447,6 +2454,15 @@ REGISTRO.update({
 # D-C7-07, puntos de miles al teclear; presentacion pura, sin efecto en el camino categorial (origen: fc809be,
 # mant-n3-cliente). Una sola alta; la igualdad exacta del conjunto de imports de I13a se conserva.
 IMPORTS_CAMINO[REG] = IMPORTS_CAMINO[REG] | {("../domain/importe", "formatearImporteAlTeclear")}
+
+# ------------------------------------------------------------------ F06-04a M3 A11/A11b (v0.51.0; H-GM3-01)
+# Contrato M3 v0.4.1 §9.12, D-M3-08: el registro bloquea el ingreso de alquiler sin contrato (A11) y avisa de las rentas
+# asociadas (A11b) a partir de la categoria YA elegida. Seis altas exactas; ninguna resuelve ni propone categoria.
+IMPORTS_CAMINO[REG] = IMPORTS_CAMINO[REG] | {
+    ("../state/rentasApp", "rentasAsociadas"), ("../state/rentasApp", "useRentasDisponiblesOpcional"),
+    ("../domain/rentas", "bloqueoAlquilerSinContrato as alquilerSinContrato_"), ("../domain/rentas", "textoA11b"),
+    ("../domain/rentas", "TEXTO_A11"), ("../domain/rentas", "TEXTO_A11_FALTA"),
+}
 
 # ------------------------------------------------------------------ I3-REGLAS (F06 T5 E1, RN-03; aditiva)
 import test_230_f05_d052_no_invocacion_f06 as _t230  # noqa: E402  (fuente unica de la matriz nominal)

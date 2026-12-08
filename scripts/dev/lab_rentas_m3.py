@@ -28,6 +28,11 @@
 # Version: 0.2.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): CASTE cobra tambien noviembre en «Personal» con deuda a Simon (B3 en Dia a dia, mes
 #   anterior; el gesto de B3b pasa a diciembre); subcategoria «Habitaciones» bajo la de las rentas para A11b; el JSON lleva
 #   los ids de las categorias.
+# Version: 0.3.0 (F06-04a M3 · repeticion del gate (mandato fe4436f1… y adenda 3436e328…, decision 08d D1)): guarda de
+#   DESTINO antes de cualquier conexion: el DSN de administracion solo se admite con host 127.0.0.1/localhost, puerto
+#   EXPLICITO de 5460 a 5469 (clusters desechables; rechazo propio del 5434 = ENV-DEV y del 5432 = instancia por
+#   defecto) y dbname «postgres». Asi el script no puede crear ni sembrar bases en ENV-DEV ni en ningun cluster que no
+#   sea desechable. Test sin base: tests/scripts/test_lab_001_lab_rentas_m3_guarda.py.
 # ============================================================
 
 from __future__ import annotations
@@ -48,10 +53,28 @@ PREFIJO = "gapto2027_lab_m3"
 ADMIN = "host=127.0.0.1 port=5466 user=postgres dbname=postgres"
 
 
+#: Clusters desechables de laboratorio y gates (CLAUDE.local.md, preautorizacion e): 5460..5469, ambos incluidos.
+PUERTOS_LAB = range(5460, 5470)
+#: Rechazos con mensaje propio (decision 08d D1).
+PUERTOS_PROHIBIDOS = {5434: "ENV-DEV", 5432: "instancia PostgreSQL por defecto (no desechable)"}
+
+
 def exigir_local(dsn: str) -> dict:
+    """Valida el DSN de administracion SIN conectarse: host local, puerto 5460-5469 explicito y dbname postgres."""
     d = conninfo.conninfo_to_dict(dsn)
     if d.get("host", "") not in ("127.0.0.1", "localhost"):
         raise SystemExit(f"FALLO: solo PostgreSQL LOCAL (host {d.get('host')!r})")
+    puerto = str(d.get("port") or "").strip()
+    if not puerto:
+        raise SystemExit("FALLO: el DSN de administracion debe llevar un puerto explicito de 5460 a 5469")
+    if not puerto.isdigit():
+        raise SystemExit(f"FALLO: puerto no valido {puerto!r} (solo uno, de 5460 a 5469)")
+    if int(puerto) in PUERTOS_PROHIBIDOS:
+        raise SystemExit(f"FALLO: puerto {puerto} prohibido ({PUERTOS_PROHIBIDOS[int(puerto)]}); el laboratorio solo usa 5460-5469")
+    if int(puerto) not in PUERTOS_LAB:
+        raise SystemExit(f"FALLO: puerto {puerto} fuera de los clusters desechables (5460-5469)")
+    if d.get("dbname") != "postgres":
+        raise SystemExit(f"FALLO: el DSN de administracion debe apuntar a dbname «postgres» (recibido {d.get('dbname')!r})")
     return d
 
 

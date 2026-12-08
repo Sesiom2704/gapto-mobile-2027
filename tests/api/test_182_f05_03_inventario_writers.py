@@ -40,6 +40,13 @@
 #   de las capacidades sinteticas de sus cuentas, base LOCAL desechable); capacidades/
 #   entra en la capa F05 (sin roles privilegiados). EXCLUIDOS incluye el arnes
 #   mutantes_f05_06_m4.py (los mutantes son texto).
+# Version: 0.6.0 (F06-04a M3 · repeticion del gate, mandato fe4436f1… y adenda 3436e328…, decision 08d D1; hallazgo
+#   H-GM3-02 del ensayo del gate, run 937b49ae…): alta de scripts/dev/lab_rentas_m3.py {INSERT} en cuenta_capacidades
+#   como ESCRITOR DE SIEMBRA DE DESARROLLO, misma categoria que bootstrap_dev_db.py y los e2e_*: da de alta las
+#   capacidades sinteticas de las cuentas del laboratorio de M3. Se justifica por su guarda de destino (lab_rentas_m3.py
+#   0.3.0): solo host local, puerto 5460-5469 (rechaza 5434 = ENV-DEV y 5432) y dbname «postgres» antes de conectar, y
+#   solo bases gapto2027_lab_m3*; la demuestra tests/scripts/test_lab_001_lab_rentas_m3_guarda.py (sin base) con sus
+#   mutantes. El escritor unico RUNTIME no cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -94,7 +101,9 @@ REGISTRO = {
                            "scripts/envdev/envdev_capacidades_cuenta.py": {"INSERT"},
                            # F05-06 M4 (F05-D037): writer unico runtime y fixture del E2E.
                            "backend/app/capacidades/servicio.py": {"INSERT", "DELETE"},
-                           "scripts/dev/e2e_f05_06_m4.py": {"DELETE"}},
+                           "scripts/dev/e2e_f05_06_m4.py": {"DELETE"},
+                           # F06-04a M3 (H-GM3-02): siembra del laboratorio de M3; guarda de destino 5460-5469.
+                           "scripts/dev/lab_rentas_m3.py": {"INSERT"}},
 }
 WRITER_UNICO_CAPACIDADES = "backend/app/capacidades/servicio.py"
 #: F05-05 K2 §1.3 (alta aditiva).
