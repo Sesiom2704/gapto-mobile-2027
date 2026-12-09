@@ -488,6 +488,11 @@
 #     tabla ALTAS_I1_T6.md en la evidencia). Ninguna entrada existente se quita, renombra ni relaja; la logica de la
 #     guarda no cambia. Discriminantes: M-I1-T6-A (consumidor nuevo sin registrar) y M-I1-T6-B (alta quitada), MUERTOS.
 # Version: 0.53.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+# Version: 0.54.0 (F06 0912D · integ-tren-b, mandato 190381b7… paso 5, adaptacion declarativa): I13a, registro de imports de
+#     RegistroGastoScreen tras integrar la pila de apariencia: entran PanelDescartar/textoDescartar (t6-apariencia) y useEscala de
+#     ../theme/tema (escala, AJ-SET-APA-04), y salen importe/tipo de ../theme/tokens (retirados por la escala). Las ramas de la
+#     pila no actualizaron este registro (el test fallaba ya en t6-apariencia y siguientes). Igual en SelectorCategorias (solo
+#     escala, 0148f58): entra useEscala de ../theme/tema y sale tipo de ../theme/tokens. La logica de la guarda no cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -2634,3 +2639,11 @@ REGISTRO.update({
         "PREFERENCIA", "F06 T6 S5 POST /v1/preferencias/ambos",
         "escritura: delega en servicio.alta/editar bajo el advisory, en una transaccion; todas o ninguna"),
 })
+
+
+# ------------------------------------------------------------------ I13a v0.54.0 (0912D: pila de apariencia integrada)
+IMPORTS_CAMINO[REG] = (IMPORTS_CAMINO[REG] - {("../theme/tokens", "importe"), ("../theme/tokens", "tipo")}) | {
+    ("../components/PanelDescartar", "PanelDescartar"), ("../components/PanelDescartar", "textoDescartar"),
+    ("../theme/tema", "useEscala"),
+}
+IMPORTS_CAMINO[SEL] = (IMPORTS_CAMINO[SEL] - {("../theme/tokens", "tipo")}) | {("../theme/tema", "useEscala")}
