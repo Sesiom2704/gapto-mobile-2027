@@ -12,6 +12,7 @@
 // Versión: 0.6.0 (F06 T1 UX-1 · M-03, Q-UX-06: publica la señal «hay cambios sin guardar» de su formulario (`usarCambiosSinGuardar`; prop opcional `onCambiosSinGuardar`); sin cambios de escritura).
 // Versión: 0.7.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): salir del formulario con cambios por «Cancelar» pregunta «¿Descartar cambios?» (Descartar / Seguir editando, `salir` de `usarCambiosSinGuardar`); sin cambios sale sin preguntar.
 // Versión: 0.8.0 (F06 T6 · Retoques 2 R7, «Mejoras» punto 7): las filas de «Categorías habituales» y de «Según tu historial» usan la fila de lista de las demás fichas (`ef.filaTarjeta`: altura, márgenes) y la acción («Quitar», «Guardar») alineada a la derecha (`ef.accionFila`); sin cambios de lectura ni de escritura.
+// Versión: 0.8.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -32,8 +33,8 @@ import { construirArbol } from '../domain/categoria';
 import { diaMesIso, isoLocal } from '../domain/fechas';
 import { detalleTercero, filtrar, NATURALEZAS } from '../domain/maestros';
 import { hayPendiente, PendienteConPersona, textoSaldo } from '../domain/reparto';
-import { useTema } from '../theme/tema';
-import { espacio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, TACTIL_MIN } from '../theme/tokens';
 
 export const TEXTO_S02 = 'Los gastos ya registrados no cambian: el tercero se muestra con su nombre actual.';
 /** DERIVADO. */
@@ -71,6 +72,7 @@ export function TercerosAjustesScreen(p: {
   /** F05-06 M3: «Pendiente con <persona>» (E5). */
   onPendienteCon?: (t: { terceroId: string; nombre: string }) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });

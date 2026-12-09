@@ -10,6 +10,8 @@
 // Versión: 0.4.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): una previsión marcada `codigo = PREVISION_DE_RENTA` con su `contrato_id`, con las rentas disponibles (sonda §9.7 y recursos asociados), se abre en el detalle de la renta (B7, `RentasFlujo`): ninguna acción genérica sobre una renta. Con el flag apagado, nada cambia.
 // Versión: 0.4.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): el importe del vínculo escala con `escalarTexto`.
 // Versión: 0.5.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
+// Versión: 0.4.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.6.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -48,8 +50,8 @@ import {
   TEXTO_SOLO_ENLAZA,
   textoSeVinculara,
 } from '../domain/prevision';
-import { useTema } from '../theme/tema';
-import { escalarTexto, espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { PrevisionRegistroScreen } from './PrevisionRegistroScreen';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'OK'; d: DetallePrevision } | { fase: 'ERROR' };
@@ -70,6 +72,7 @@ export function PrevisionDetalleScreen(p: {
   etiquetaAtras?: string;
   onCerrar: (cambios: boolean) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });
   const [vista, setVista] = useState<'DETALLE' | 'REGISTRO' | 'YA'>(p.abrirRegistro ? 'REGISTRO' : 'DETALLE');
@@ -296,6 +299,7 @@ export function PrevisionDetalleScreen(p: {
 }
 
 function Fila({ etiqueta, valor, testID }: { etiqueta: string; valor: string; testID?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={s.fila}>
@@ -307,6 +311,7 @@ function Fila({ etiqueta, valor, testID }: { etiqueta: string; valor: string; te
 
 // ------------------------------------------------------------------ «Ya lo registré» (B2)
 function YaLoRegistre(p: { cliente: ClienteApi; nuevoId: () => string; detalle: DetallePrevision; onVolver: (enlazado: boolean) => void }) {
+  const { tipo, escalarTexto, importe: estiloImporte } = useEscala();
   const { c } = useTema();
   const d = p.detalle;
   const [ampliado, setAmpliado] = useState(false);

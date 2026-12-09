@@ -4,6 +4,7 @@
 // Ruta: mobile/src/screens/EditarOrdenScreen.tsx
 // Descripción: Editar orden de un nivel de Ajustes › Categorías (D-UI-01; F05-D012 §26.3; lámina SET-CAT v1.0 S06). Tarea inmersiva (sin barra inferior) con «Cancelar · Editar orden», migas del nivel y la microcopy «El orden solo cambia entre categorías del mismo nivel y se guarda de una vez». Lista el conjunto COMPLETO de hermanos (activos y desactivados, estos con el texto «Desactivada») con controles subir / bajar por fila, deshabilitados en los extremos. Solo presentación: «Guardar orden» entrega a la pantalla el orden propuesto y es la pantalla la que decide la ÚNICA llamada a POST /v1/categorias/reordenar (o ninguna si no hay cambios).
 // Versión: 0.1.0 (F05-01 S6-WIRE+UI (este mandato))
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -14,8 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BotonPrimario, BotonTexto } from '../components/Basicos';
 import { IconoCategoriaVista } from '../components/SelectorCategorias';
 import { CategoriaNodo, moverHermano } from '../domain/categoria';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 export function EditarOrdenScreen(p: {
   /** Migas del nivel («Todas» y los ancestros hasta el nivel, incluido). */
@@ -25,6 +26,7 @@ export function EditarOrdenScreen(p: {
   onGuardar: (orden: CategoriaNodo[]) => void;
   onCancelar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [orden, setOrden] = useState<CategoriaNodo[]>(p.hermanos);

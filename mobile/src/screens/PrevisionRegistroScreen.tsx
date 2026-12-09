@@ -9,6 +9,7 @@
 // Versión: 0.4.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.5.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. Solo mientras se edita; las cuentas que la previsión propone sola no cuentan como cambio.
 // Versión: 0.6.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este registro?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
+// Versión: 0.6.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -47,8 +48,8 @@ import {
   TEXTO_SIN_DOBLE,
   TEXTO_TRANSFERENCIA_NEUTRA,
 } from '../domain/prevision';
-import { useTema } from '../theme/tema';
-import { espacio, importe as estiloImporte, radio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio } from '../theme/tokens';
 
 type Cuenta = { cuenta_id: string; nombre: string; propuesta?: boolean };
 type Fase = 'EDITANDO' | 'REVISION' | 'ENVIANDO' | 'CONFIRMADO' | 'INDETERMINADO' | 'RECHAZADO';
@@ -68,6 +69,7 @@ export function PrevisionRegistroScreen(p: {
   propiedades?: ClientePropiedades;
   patrimonio?: ClientePatrimonioB3;
 }) {
+  const { tipo, importe: estiloImporte } = useEscala();
   const { c } = useTema();
   const propiedadesApi = useMemo(() => p.propiedades ?? crearClientePropiedades(configApi), [p.propiedades]);
   const patrimonioApi = useMemo(() => p.patrimonio ?? crearClientePatrimonioB3(configApi), [p.patrimonio]);
@@ -332,6 +334,7 @@ function ListaCuentas(p: {
   onReintentar: () => void;
   testIDBase: string;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   if (p.cuentas.fase === 'CARGANDO') return <EstadoDato estado="CARGANDO" />;
   if (p.cuentas.fase === 'ERROR') return <BotonTexto testID={`${p.testIDBase}-reintentar`} titulo="No se pudieron cargar las cuentas · Reintentar" onPress={p.onReintentar} />;
@@ -347,6 +350,7 @@ function ListaCuentas(p: {
 }
 
 function Revision({ d, form, cuenta, destino }: { d: DetallePrevision; form: FormularioDesdePrevision; cuenta: string; destino: string | null }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const importe = form.importe ?? '0.00';
   const quien = [d.tercero?.nombre, form.conCategoria ? d.categoria?.nombre : null].filter(Boolean).join(' · ') || d.concepto;
@@ -381,6 +385,7 @@ function Revision({ d, form, cuenta, destino }: { d: DetallePrevision; form: For
 }
 
 function FilaRev({ izq, der }: { izq: string; der: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={s.filaRev}>

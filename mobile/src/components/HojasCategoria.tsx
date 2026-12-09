@@ -9,6 +9,7 @@
 // Versión: 0.3.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9, AJ-UX2-10): `BotonCritico` se mueve a `Basicos.tsx` y se reexporta desde aquí; sin cambio visual ni de comportamiento.
 // Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b; prueba 11 del iPhone del 27-11): `Hoja` admite `onCerrar` opcional: con él, la cabecera lleva «✕» (cerrar sin aplicar) y tocar fuera de la hoja también la cierra. Sin `onCerrar`, la hoja es la de siempre (sin ✕ y sin cierre al tocar fuera). No hay gesto de arrastrar: la hoja no usa librería de gestos.
 // Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «Cambiar ámbito» se cierra con «✕» y tocando fuera, sin cambiar.
+// Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -17,8 +18,8 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Ambito, CategoriaNodo } from '../domain/categoria';
-import { useTema } from '../theme/tema';
-import { espacio, radio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio } from '../theme/tokens';
 import { BotonCritico, BotonPrimario, Segmentado, Velo } from './Basicos';
 import { BotonSecundario } from './SelectorCategorias';
 
@@ -37,6 +38,7 @@ export function enumerar(nombres: string[]): string {
 }
 
 export function Hoja(p: { titulo: string; testID: string; children: React.ReactNode; onCerrar?: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   return (
@@ -70,6 +72,7 @@ export function Hoja(p: { titulo: string; testID: string; children: React.ReactN
 }
 
 export function Aviso(p: { texto: string; testID: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} accessibilityRole="alert" style={[s.aviso, { backgroundColor: c.partialSurface }]}>
@@ -88,6 +91,7 @@ export function HojaRenombrar(p: {
   onGuardar: (nombre: string) => void;
   onCancelar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [nombre, setNombre] = useState(p.nodo.nombre);
   const limpio = nombre.trim();
@@ -132,6 +136,7 @@ export function HojaAmbito(p: {
   onConfirmar: (ambito: Ambito) => void;
   onCancelar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [ambito, setAmbito] = useState<Ambito>(p.nodo.ambito);
   const efectos = p.uso.fase === 'OK' ? p.uso.efectos : null;
@@ -189,6 +194,7 @@ export function HojaDesactivar(p: {
   onDesactivar: (modo: 'RAMA' | 'SOLO_SI_SIN_HIJOS_ACTIVOS') => void;
   onCancelar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const n = p.activas.length;
   if (n > 0) {
@@ -221,6 +227,7 @@ export function HojaDesactivar(p: {
 
 // ------------------------------------------------------------------ Reactivar
 export function HojaReactivar(p: { nodo: CategoriaNodo; inactivas: number; guardando: boolean; onReactivar: () => void; onCancelar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Hoja titulo={`Reactivar ${p.nodo.nombre}`} testID="hoja-reactivar">

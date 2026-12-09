@@ -8,6 +8,8 @@
 // Versión: 0.2.0 (F06 T6 · Retoques 2 R12, «Mejoras» punto 12): `IndicadorPasos` dinámico sobre `IndicadorPasosDinamico` (actual resaltado, completados con ✓ según `faltasPaso`, pendientes neutros; se recalcula al avanzar y al retroceder).
 // Versión: 0.3.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 A1–A3): `IndicadorPasos` pinta la `BarraPasos` común (sin el rótulo de grupo «El contrato» / «Las condiciones», que la lámina no lleva) y acepta `onIrA` para volver a un paso completado.
 // Versión: 0.4.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
+// Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.5.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // ============================================================
 
 import React, { useState } from 'react';
@@ -18,8 +20,8 @@ import { ddmmaaaaAIso, isoADdmmaaaa } from '../domain/fechas';
 import { esFechaIso } from '../domain/intencion';
 import { CampoFecha } from './CampoFecha';
 import { BarraPasos, estadosPasos } from './FormAgil';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 /** Fecha ISO con el `CampoFecha` único de UX-1 (dd/mm/aaaa con máscara y calendario). Vacío = sin fecha. */
 export function CampoFechaIso(p: { testID: string; etiqueta: string; iso: string; hoyIso: string; onCambiar: (iso: string) => void }) {
@@ -29,6 +31,7 @@ export function CampoFechaIso(p: { testID: string; etiqueta: string; iso: string
 
 /** Opción de selección única con título y detalle. `seleccionada` nunca viene a true por defecto. */
 export function OpcionFila(p: { testID: string; titulo: string; detalle?: string; seleccionada: boolean; onPress: () => void; deshabilitada?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable
@@ -65,6 +68,7 @@ export function IndicadorPasos(p: { paso: PasoContrato; alcanzado: number; compl
 }
 
 export function FilaInfo(p: { testID?: string; etiqueta: string; valor: string; sangria?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} style={[s.info, p.sangria && s.infoSangria]}>
@@ -76,6 +80,7 @@ export function FilaInfo(p: { testID?: string; etiqueta: string; valor: string; 
 
 /** B2b · «Ya está alquilada en esas fechas»: los contratos firmados con los que coincide y por qué no se puede firmar. */
 export function SolapeInfo(p: { testID: string; titulo: string; intro: string; filas: string[]; aviso: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} accessibilityRole="alert" style={[s.solape, { backgroundColor: c.partialSurface, borderColor: c.warning }]}>

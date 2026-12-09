@@ -9,14 +9,15 @@
 //   `PanelDescartarSuperior` lo coloca arriba, bajo la barra de estado, por encima del contenido: con el teclado abierto,
 //   sus botones se ven siempre (además, `usarCambiosSinGuardar` cierra el teclado al abrirlo).
 // Versión: 0.1.0 (F06 T6 · 8b, W1′ de ADENDA_06_COLA_FINDE_20261127)
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTema } from '../theme/tema';
-import { espacio, radio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio } from '../theme/tokens';
 import { BotonTexto } from './Basicos';
 
 export const SUFIJO_DESCARTAR = 'Los datos introducidos se perderán.';
@@ -34,6 +35,7 @@ export function PanelDescartar(p: {
   testIDSeguir?: string;
   testIDSalir?: string;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID ?? 'confirmar-salida'} style={[s.aviso, { backgroundColor: c.partialSurface }]}>

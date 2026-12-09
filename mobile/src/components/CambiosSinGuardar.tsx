@@ -6,14 +6,15 @@
 // Versión: 0.1.0 (F06 T1 UX-1 · M-03, Q-UX-06)
 // Versión: 0.2.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): `usarCambiosSinGuardar` devuelve además `salir` y `hojaDescartar`: salir de un formulario con cambios por «Cancelar»/«Atrás»/cerrar pregunta «¿Descartar cambios?» (Descartar / Seguir editando); sin cambios sale sin preguntar. La app no tiene gesto de deslizar atrás (sin librería de navegación hasta F11): no hay nada más que interceptar.
 // Versión: 0.3.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B12): con `objeto`, la salida con cambios muestra el panel de gasto e ingreso (`PanelDescartarSuperior`: «¿Descartar <objeto>? Los datos introducidos se perderán.», «Seguir aquí» / «Salir»), arriba y con el teclado cerrado, en lugar de la hoja inferior. Sin `objeto` (Ajustes anteriores a 8b) no cambia nada.
+// Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Keyboard, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTema } from '../theme/tema';
-import { espacio, radio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio } from '../theme/tokens';
 import { BotonPrimario, Velo } from './Basicos';
 import type { Destino } from './BarraInferior';
 import { BotonSecundario } from './SelectorCategorias';
@@ -84,6 +85,7 @@ export function usarCambiosSinGuardar(abierto: boolean, form: unknown, publicar?
 
 /** Hoja «¿Descartar cambios?» (Q-UX-06). */
 export function HojaDescartarCambios(p: { onDescartar: () => void; onSeguir: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   return (

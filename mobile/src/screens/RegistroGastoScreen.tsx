@@ -27,6 +27,8 @@
 // Versión: 0.19.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra la 0.18.0 de M3 (A11/A11b) y la 0.18.0 de T6 S2 (FORM-AGIL). «Registrar» conserva el bloqueo A11 (deshabilitado y «Falta: el contrato», más la guarda de onRegistrar) y pulsa por `pulsarRegistrar` («Revisar» de vivienda, A6). Sin otro cambio.
 // Versión: 0.19.0 (F06 T6 · 8b, W1′ de ADENDA_06): el panel «¿Descartar este gasto?» («Seguir aquí» / «Salir») se extrae a `PanelDescartar` (componente común) SIN cambios de aspecto, texto, testIDs ni comportamiento.
 // Versión: 0.20.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
+// Versión: 0.19.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.21.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -133,8 +135,8 @@ import {
 import { useEnvioGasto } from '../state/useEnvioGasto';
 import { rentasAsociadas, useRentasDisponiblesOpcional } from '../state/rentasApp';
 import { bloqueoAlquilerSinContrato as alquilerSinContrato_, textoA11b, TEXTO_A11, TEXTO_A11_FALTA } from '../domain/rentas';
-import { useTema } from '../theme/tema';
-import { espacio, importe, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 type Cuentas = { fase: 'CARGANDO' } | { fase: 'OK'; lista: CuentaPago[] } | { fase: 'ERROR' };
 
@@ -192,6 +194,7 @@ export function RegistroGastoScreen(p: {
   propiedades?: ClientePropiedades;
   patrimonio?: ClientePatrimonioB3;
 }) {
+  const { tipo, importe } = useEscala();
   const { c } = useTema();
   const propiedadesApi = useMemo(() => p.propiedades ?? crearClientePropiedades(configApi), [p.propiedades]);
   const patrimonioApi = useMemo(() => p.patrimonio ?? crearClientePatrimonioB3(configApi), [p.patrimonio]);
@@ -1644,6 +1647,7 @@ export function textoFaltan(e: Errores, b: Pick<Borrador, 'importeTexto' | 'cate
 type BloqueMas = 'presupuesto' | 'propiedad' | 'quien' | 'cuenta' | 'fecha' | 'detalles';
 
 function Campo({ etiqueta, error, opcional, children }: { etiqueta: string; error?: string; opcional?: boolean; children: React.ReactNode }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={{ gap: espacio.s }}>

@@ -34,6 +34,8 @@
 // Versión: 0.23.0 (F06 T6 · cola del 27-11, 8b; pruebas 9 y 11 del iPhone del 27-11): «Filtros» pasa a un icono dentro del buscador (con el número de filtros), así que el buscador y la fila de periodo miden lo mismo que en Pendientes; la hoja «Filtros» se cierra SIN aplicar con «✕» o tocando fuera: el borrador se descarta y los filtros quedan como estaban al abrirla.
 // Versión: 0.24.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): las listas del filtro (tipo, categoría, cuenta…) se cierran con «✕» y tocando fuera, sin aplicar.
 // Versión: 0.25.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
+// Versión: 0.24.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.26.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -93,8 +95,8 @@ import type { RepartoDeHecho } from '../domain/reparto';
 import { partesCobroRenta } from '../domain/rentas';
 import { filtrar } from '../domain/maestros';
 import { TEXTO_AVISO_VIVIENDA, TEXTO_AVISO_VIVIENDA_DETALLE } from '../domain/propiedad_registro';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; filas: FilaActividad[]; siguiente: string | null; total: number };
 type HojaAbierta =
@@ -172,6 +174,7 @@ export function ActividadScreen(p: {
   /** F05-06 M1: «Corregir» desde «Más» del detalle (tarea inmersiva fuera de la pantalla). */
   onCorregirHecho?: (hechoId: string, titulo: string) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoy = useMemo(() => p.ahora(), [p.ahora]);
@@ -799,6 +802,7 @@ export { TOPE_SWIPE, UMBRAL_SWIPE } from '../components/AccionRapida';
 export const TEXTO_FRANJA_COBRADO = 'Recibido';
 
 function FilaVista(p: { f: FilaActividad; conFecha: boolean; onPress: () => void; principal?: LadoSwipe; alternativa?: LadoSwipe }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const f = p.f;
   const titulo = tituloTransferencia(f) ?? tituloFilaDia(f);
@@ -858,6 +862,7 @@ function IconoFila({ f, testID }: { f: FilaActividad; testID: string }) {
 }
 
 function DetalleVista({ d, onAbrir }: { d: DetalleActividad; onAbrir: (id: string) => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const kv: [string, string][] = [];
   const nombreTipo = d.devolucion_de ? 'Devolución' : nombreTipoFila(d);
@@ -933,6 +938,7 @@ function DetalleVista({ d, onAbrir }: { d: DetalleActividad; onAbrir: (id: strin
 }
 
 function Opcion(p: { testID: string; titulo: string; detalle?: string; radio?: boolean; seleccionada?: boolean; chevron?: boolean; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable testID={p.testID} accessibilityRole="radio" accessibilityState={{ checked: !!p.seleccionada }} onPress={p.onPress}
@@ -946,6 +952,7 @@ function Opcion(p: { testID: string; titulo: string; detalle?: string; radio?: b
 }
 
 function CampoFiltro(p: { testID: string; etiqueta: string; valor: string; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable testID={p.testID} accessibilityRole="button" accessibilityLabel={`${p.etiqueta}: ${p.valor}`} onPress={p.onPress}
@@ -958,6 +965,7 @@ function CampoFiltro(p: { testID: string; etiqueta: string; valor: string; onPre
 }
 
 function HojaLista(p: { titulo: string; todas: string; opciones: Opcion[] | null; seleccionada: string | null; onElegir: (o: Opcion | null) => void; onCerrar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [f, setF] = useState('');
   const lista = p.opciones ? filtrar(p.opciones, f) : [];

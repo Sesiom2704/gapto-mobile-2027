@@ -11,6 +11,7 @@
 // Versión: 0.6.0 (F06 T3-F06 bloque 2 F06-01H, paso 10): SOLO aditivo: la ficha lee también L-HIP (`cliente.hipotecaDePropiedad`, opcional; sin ella o sin hipoteca no hay fila) junto con el coste, y la fila «Hipoteca» abre el cuadro (HipotecaCuadroScreen) como tarea inmersiva. La propuesta del reparto de los intereses de una cuota se lee con `titularidadEnFecha` de la propiedad en el vencimiento (provisional: L-HIP no expone la titularidad del préstamo; el servidor rechaza una propuesta distinta con ATRIBUCION_PROPUESTA_DESFASADA). Al cerrar con cambios se releen la ficha, el coste y Día a día. Nada más cambia.
 // Versión: 0.7.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente): SOLO aditivo: tarea inmersiva «Contratos» (ContratosFlujo de F06-02/03: lista, detalle, asistente de 5 pasos sin renta, servicios y ficha de tercero) desde la fila «Contratos» de la ficha, con su cliente `contratos` por prop opcional (por defecto, el de `configApi`). Nada más cambia.
 // Versión: 0.8.0 (F06 T6 · Retoques 2 R14, «Mejoras» punto 14): las propiedades elegibles del asistente de contratos llevan su `tipo_propiedad` (ya presente en la fila de la lista), para deshabilitar «Habitación» fuera de una vivienda. Sin lectura nueva.
+// Versión: 0.8.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -29,8 +30,8 @@ import { EstadoDato } from '../components/Basicos';
 import { estilosFormulario as ef, FilaLista, Tarjeta } from '../components/Formulario';
 import { formatearEur } from '../domain/importe';
 import { etiquetaTipo, MODOS_TITULARIDAD } from '../domain/propiedad';
-import { useTema } from '../theme/tema';
-import { espacio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, TACTIL_MIN } from '../theme/tokens';
 import { CompraScreen, GastoCompraScreen } from './CompraScreen';
 import { GastosPropiedadScreen } from './GastoPropiedadScreen';
 import { HipotecaCuadroScreen } from './HipotecaCuadroScreen';
@@ -68,6 +69,7 @@ export function PropiedadesScreen(p: {
   /** Se guardó un hecho desde Patrimonio (compra, gasto de la compra, obras y gastos): Día a día e Inicio vuelven a leer. */
   onCambios?: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [lista, setLista] = useState<Lista>({ fase: 'CARGANDO' });

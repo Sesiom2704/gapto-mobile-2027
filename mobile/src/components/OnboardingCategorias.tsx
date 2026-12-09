@@ -4,6 +4,7 @@
 // Ruta: mobile/src/components/OnboardingCategorias.tsx
 // Descripción: Oferta de categorías sugeridas (F05-03 J2 §2.6; F05 §46.3 A9; lámina SET-PLT / REG-PLT / HOME-QA v0.2 O01/O02). O01: en Ajustes › Categorías SIN ninguna categoría (ni activa ni desactivada), «Aún no tienes categorías» con «Empezar con categorías sugeridas» o «Empezar desde cero». O02: el árbol sugerido v1 que devuelve el servidor (GET /v1/categorias/sugeridas), por grupos con sus hijos, y «Crear estas categorías» (POST /v1/categorias/onboarding). El servidor decide si aplica (ONBOARDING_NO_APLICABLE si ya hay alguna categoría) y es idempotente; el cliente no crea nada por su cuenta y nunca lo ofrece con categorías existentes.
 // Versión: 0.1.0 (F05-03/F05-04 J2 §2.6)
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useState } from 'react';
@@ -11,8 +12,8 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi, NodoSugerido } from '../api/cliente';
-import { useTema } from '../theme/tema';
-import { espacio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, TACTIL_MIN } from '../theme/tokens';
 import { BotonPrimario, EstadoDato } from './Basicos';
 import { AvisoCaja, CabeceraTarea, Caja, estilosFormulario as ef, Tarjeta } from './Formulario';
 import { IconoCategoriaVista } from './SelectorCategorias';
@@ -27,6 +28,7 @@ export const TEXTO_ONBOARDING_NO_APLICABLE = 'Ya tienes categorías: el árbol s
 export const TEXTO_ONBOARDING_INDETERMINADO = 'No se ha podido confirmar. Vuelve a cargar antes de repetirlo: no se duplicará.';
 
 export function OfertaOnboarding(p: { onSugeridas: () => void; onDesdeCero: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID="onboarding-oferta" style={{ gap: espacio.m, paddingVertical: espacio.l }}>
@@ -41,6 +43,7 @@ export function OfertaOnboarding(p: { onSugeridas: () => void; onDesdeCero: () =
 type Carga = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; nodos: NodoSugerido[] };
 
 export function CategoriasSugeridas(p: { cliente: ClienteApi; onCreadas: () => void; onCancelar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });

@@ -5,6 +5,7 @@
 // Descripción: Marco común de los selectores (F06 T6 «UX ágil» S1; F09 0.55 §12.107.1 puntos 5 y 6, FA-01/DF-05, FA-04): pantalla completa sobre el fondo, título centrado y «Cerrar» arriba a la derecha, igual que el selector de Categoría (SelectorCategorias). Al abrirse cierra el teclado (`useCerrarTecladoAlAbrir`, que también usan los selectores a pantalla completa que ya existían: Categoría (desde S2, T6-D-03), Magnitudes, Iconos y Persona del reparto), para que no quede abierto el del campo anterior. `CampoSelector` es el campo que lo abre (aspecto de «Tercero» en Registrar gasto). Solo presentación: el contenido, sus `testID`, filtros, altas y «Reactivar» son los de cada selector.
 // Versión: 0.1.0 (F06 T6 · S1 piezas comunes)
 // Versión: 0.1.1 (F06 T6 · S2): el selector de Categoría usa también `useCerrarTecladoAlAbrir`; solo cambia la descripción.
+// Versión: 0.1.2 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -12,8 +13,8 @@ import React, { useEffect } from 'react';
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonTexto } from './Basicos';
 
 /** F09 0.55 §12.107.1 punto 6 (FA-04): al abrirse un selector se cierra el teclado del campo anterior. */
@@ -31,6 +32,7 @@ export function PantallaSelector(p: {
   testIDCerrar: string;
   children: React.ReactNode;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   useCerrarTecladoAlAbrir();
@@ -52,6 +54,7 @@ export function PantallaSelector(p: {
 
 /** Campo que abre un selector (mismo aspecto que «Tercero» de Registrar gasto): valor elegido o marcador y «›». */
 export function CampoSelector(p: { testID: string; etiqueta: string; valor: string | null; marcador: string; onAbrir: () => void; deshabilitado?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable

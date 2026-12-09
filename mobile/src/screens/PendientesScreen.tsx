@@ -13,6 +13,8 @@
 // Versión: 0.8.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): el gesto de las filas de renta pasa al hook común `useFilasRenta` (FilasRenta.ts), que también usa Inicio; mismas reglas y mismo comportamiento.
 // Versión: 0.6.0 (F06 T6 · tandas 2-3, PEND v0.4 B1–B7 con el formato común BUS-PER v0.4): cabecera en dos tarjetas («Por pagar», «Por cobrar») con el total SIEMPRE (importe en una línea que reduce la letra; «aprox. · N previsiones» y «y N sin importe» en ámbar); tocar una tarjeta filtra la lista por ese tipo («filtrando ✕», la otra atenuada). Buscador y periodo comunes (`BuscadorPeriodo`): «Últimos 30 días» por defecto, «Todo», «Mes ▾» (SEL-MES con recuentos por mes de vencimiento) y «Fechas ▾»; al buscar, el periodo pasa a «Todo» y se oculta la cabecera. Aviso fijo de vencidas anteriores al periodo con «Ver». Las cuotas de una misma financiación se agrupan en una fila desplegable con su recuento. Todo sale de la misma lectura; el swipe no cambia.
 // Versión: 0.9.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra la 0.6.0–0.8.0 de M3 (rentas: grupo «Tareas», filas de renta con su gesto, título y apertura en RentasFlujo) y la 0.6.0 de T6 tandas 2-3 (PEND v0.4: tarjetas filtro, buscador y periodo, cuotas agrupadas). La vista de fila de M3 pasa a llamarse `vistaFila` (T6 usa `vista` para la lectura filtrada); las filas, sueltas o dentro de un grupo, usan `vistaFila`, `abrirFila` y `ladosFila`. «Tareas» y el aviso de renta van tras el aviso de anteriores. Finales de línea CRLF, como en M3.
+// Versión: 0.6.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.10.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -38,8 +40,8 @@ import { HojaMasTareaFin, RentasFlujo, type DestinoRenta } from './RentasScreens
 import { useSwipePrevision } from '../components/SwipePrevision';
 import { admiteSwipe, lineaResuelta, textoNaturaleza } from '../domain/prevision';
 import { formatearEur } from '../domain/importe';
-import { useTema } from '../theme/tema';
-import { espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'OK'; datos: PendientesPrevisiones } | { fase: 'ERROR' };
 
@@ -55,6 +57,7 @@ export function PendientesScreen(p: {
   /** F06-04a M3: «Le debes a … ›» del resultado de un cobro (B3c). */
   onPendienteCon?: (t: { terceroId: string; nombre: string }) => void;
 }) {
+  const { tipo, importe: estiloImporte } = useEscala();
   const { c } = useTema();
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });
   // ---------------- F06-04a M3 · rentas (solo con la sonda en 200 y los recursos asociados)

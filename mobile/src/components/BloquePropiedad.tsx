@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 T2-F06 CAT-VIV N1 (L-04, lámina SET-CAT/REG-CAT v1.0))
 // Versión: 0.1.1 (F06 T2-F06 CAT-VIV N1, capturas del paso 11): el reparto propuesto («Según la titularidad…») va en columna para que el texto largo se ajuste al ancho (antes desbordaba el formulario en R02/R03).
 // Versión: 0.1.2 (F06 T2-F06 CAT-VIV N1, repetición de capturas sobre 8146e24): «Sí / No, no me debe nada…» de la deuda también en columna (desbordaba con Dynamic Type en R03).
+// Versión: 0.1.3 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useState } from 'react';
@@ -35,8 +36,8 @@ import {
   textoPartes,
 } from '../domain/propiedad_registro';
 import { necesitaCuenta, propuestas, saleDeMisCuentas, TEXTO_NO_ES_MOVIMIENTO, TEXTO_QUIEN_PAGO, TEXTO_SIN_MOVIMIENTO } from '../domain/quien_pago';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 import { Chip, EstadoDato } from './Basicos';
 import { estilosFormulario as ef } from './Formulario';
 
@@ -58,6 +59,7 @@ export function BloquePropiedad(p: {
   /** Oculta «¿Qué tipo de gasto es?» y «¿Quién pagó?» (no se usa en el registro; reservado). */
   soloPropiedad?: boolean;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [lista, setLista] = useState<FilaPropiedad[] | null>(null);
   const [errorLista, setErrorLista] = useState(false);

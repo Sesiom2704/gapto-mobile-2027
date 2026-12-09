@@ -9,6 +9,7 @@
 //   y del tamaño de texto (factor efectivo con y sin fontScale del sistema); (4) selector: A1 navegable, A2 con los valores
 //   actuales, A3–A5 aplican al tocar y guardan; (5) los botones no crecen (una línea, se reducen si no caben).
 // Versión: 0.1.0 (F06 T6 · Apariencia, rama t6-apariencia; sin integrar)
+// Versión: 0.2.0 (ADENDA_13 C; AJ-SET-APA-04): la sonda lee la escala con useEscala() (ya no hay `tipo` global ni aplicarFactorTexto).
 // ============================================================
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -22,14 +23,13 @@ import { AjustesScreen } from '../src/screens/MasScreen';
 import { AparienciaOpcionScreen, AparienciaScreen, TEXTO_GUARDADO_LOCAL } from '../src/screens/AparienciaScreen';
 import { APARIENCIA_INICIAL, cargarApariencia, CLAVE_APARIENCIA, guardarApariencia, normalizar } from '../src/state/apariencia';
 import { contraste } from '../src/theme/contraste';
-import { ProveedorTema, useApariencia, useTema } from '../src/theme/tema';
-import { ACENTOS, aplicarFactorTexto, colores, coloresDe, factorEfectivo, PALETA_ACENTOS, tipo } from '../src/theme/tokens';
+import { ProveedorTema, useApariencia, useEscala, useTema } from '../src/theme/tema';
+import { ACENTOS, colores, coloresDe, factorEfectivo, PALETA_ACENTOS } from '../src/theme/tokens';
 
 const METRICAS = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 59, left: 0, right: 0, bottom: 34 } };
 const SA = ({ children }: { children: React.ReactNode }) => <SafeAreaProvider initialMetrics={METRICAS}>{children}</SafeAreaProvider>;
 
 afterEach(async () => {
-  aplicarFactorTexto(1);
   await AsyncStorage.clear();
   jest.restoreAllMocks();
 });
@@ -86,6 +86,7 @@ describe('persistencia en el dispositivo', () => {
 // ------------------------------------------------------------------ (3) aplicación
 function Sonda() {
   const { c, esquema, factorTexto } = useTema();
+  const { tipo } = useEscala();
   return <Text testID="sonda">{JSON.stringify({ accent: c.accent, onAccent: c.onAccent, positive: c.positive, info: c.info, critical: c.critical, warning: c.warning, esquema, factorTexto, body: tipo.body.fontSize })}</Text>;
 }
 const leer = () => JSON.parse(String(screen.getByTestId('sonda').props.children));

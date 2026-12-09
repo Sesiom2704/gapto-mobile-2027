@@ -21,6 +21,13 @@
 //   los estilos «en su sitio». Sin cambio de valores ni de API. La selección de escala sigue siendo GLOBAL de módulo
 //   (`escalaActual`, `factorActual`): AJ-SET-APA-04 en STOP de la Adenda 10 (ver handoff).
 // Versión: 0.3.2
+// v0.4.0 (ADENDA_13 C; AJ-SET-APA-04, decisión de Moisés del 27-11 18:13 «Z1 a»): la escala de texto deja de ser una
+//   selección GLOBAL de módulo. Se retiran `tipo`, `importe`, `aplicarFactorTexto`, `escalarTexto`, `escalaActual` y
+//   `factorActual`. Cada escala (`escalaDe(factor)`) es inmutable, memorizada por factor y lleva su propio `escalarTexto`;
+//   la entrega el proveedor de tema por contexto (`useEscala()` en tema.tsx), así que dos proveedores con factores
+//   distintos no se pisan. `tamanoBase` da los tamaños DS-02 sin factor para las pocas medidas de módulo.
+//   Guardia: __tests__/apariencia_escala.test.tsx impide importar `tipo`/`importe` como valor fuera de theme/.
+// Versión: 0.4.0
 // ============================================================
 
 import { TextStyle } from 'react-native';
@@ -147,7 +154,7 @@ export const radio = { xs: 4, s: 8, m: 12, l: 16, xl: 20, xxl: 28, pill: 999 } a
 export const TACTIL_MIN = 44;
 
 // DS-02: escala tipográfica (tamaños base; Dynamic Type los escala). Desde v0.3.1 ningún estilo se reescribe: por cada
-// factor se construye una escala nueva, congelada y memorizada (`escalaDe`), y `aplicarFactorTexto` solo la SELECCIONA.
+// factor se construye una escala nueva, congelada y memorizada (`escalaDe`); desde v0.4.0 la entrega el proveedor por contexto.
 // TIPO_BASE e IMPORTE_BASE conservan los tamaños de DS-02.
 const TIPO_BASE: Record<string, TextStyle> = {
   display: { fontSize: 34, fontWeight: '600' },
@@ -175,9 +182,13 @@ Object.values(IMPORTE_BASE).forEach((x) => Object.freeze(x));
 Object.freeze(TIPO_BASE);
 Object.freeze(IMPORTE_BASE);
 
-interface Escala {
-  tipo: Readonly<Record<string, TextStyle>>;
-  importe: Readonly<Record<string, TextStyle>>;
+/** Escala de texto de un factor: inmutable y compartida por todos los consumidores de ese factor. */
+export interface Escala {
+  readonly factor: number;
+  readonly tipo: Readonly<Record<string, TextStyle>>;
+  readonly importe: Readonly<Record<string, TextStyle>>;
+  /** Para los pocos `fontSize` literales fuera de la escala DS-02: el mismo factor que `tipo`. */
+  readonly escalarTexto: (n: number) => number;
 }
 
 /** Estilo NUEVO (nunca se toca el base) con fontSize = base × factor, a dos decimales; congelado. */
@@ -191,22 +202,21 @@ export function escalaDe(factor: number): Escala {
   const f = Number.isFinite(factor) && factor > 0 ? Math.round(factor * 10000) / 10000 : 1;
   let e = cacheEscalas.get(f);
   if (!e) {
-    e = Object.freeze({ tipo: escalar(TIPO_BASE, f), importe: escalar(IMPORTE_BASE, f) });
+    e = Object.freeze({
+      factor: f,
+      tipo: escalar(TIPO_BASE, f),
+      importe: escalar(IMPORTE_BASE, f),
+      escalarTexto: (n: number) => Math.round(n * f * 100) / 100,
+    });
     cacheEscalas.set(f, e);
   }
   return e;
 }
 
-let escalaActual: Escala = escalaDe(1);
-
-/** Vista de solo lectura: `tipo.body` devuelve el estilo de la escala vigente; no se puede asignar ni mutar. */
-function vista(sel: () => Readonly<Record<string, TextStyle>>, claves: string[]): Record<string, TextStyle> {
-  const o: Record<string, TextStyle> = {};
-  for (const k of claves) Object.defineProperty(o, k, { enumerable: true, get: () => sel()[k] });
-  return Object.freeze(o);
+/** Tamaño base DS-02 (sin factor) de un estilo de `tipo`: solo para medidas de módulo que no dependen del tamaño elegido. */
+export function tamanoBase(clave: keyof typeof TIPO_BASE): number {
+  return TIPO_BASE[clave].fontSize as number;
 }
-export const tipo: Record<string, TextStyle> = vista(() => escalaActual.tipo, Object.keys(TIPO_BASE));
-export const importe: Record<string, TextStyle> = vista(() => escalaActual.importe, Object.keys(IMPORTE_BASE));
 
 /** Tamaño de texto (SET-APA A5; PENDIENTE DE DICTAMEN F09 los factores): «Como el iPhone» deja que Dynamic Type escale los
  *  tamaños base; las otras tres opciones fijan el tamaño en la app (base × factor), con independencia del ajuste del iPhone. */
@@ -215,26 +225,12 @@ export const TAMANOS_TEXTO: readonly TamanoTexto[] = ['IPHONE', 'NORMAL', 'GRAND
 export const NOMBRE_TAMANO: Record<TamanoTexto, string> = { IPHONE: 'Como el iPhone', NORMAL: 'Normal', GRANDE: 'Grande', MUY_GRANDE: 'Muy grande' };
 export const FACTOR_TAMANO: Record<TamanoTexto, number> = { IPHONE: 1, NORMAL: 1, GRANDE: 1.15, MUY_GRANDE: 1.35 };
 
-let factorActual = 1;
-
 /** Factor que hay que aplicar a los tamaños base para que, tras la escala del sistema (`fontScale`), el texto mida
  *  base × FACTOR_TAMANO. Con «Como el iPhone», 1 (manda el sistema). */
 export function factorEfectivo(tamano: TamanoTexto, fontScale: number): number {
   if (tamano === 'IPHONE') return 1;
   const fs = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
   return FACTOR_TAMANO[tamano] / fs;
-}
-
-/** Selecciona la escala del factor (nueva o memorizada). No muta ningún estilo: los anteriores siguen intactos. */
-export function aplicarFactorTexto(factor: number): void {
-  const f = Number.isFinite(factor) && factor > 0 ? factor : 1;
-  factorActual = f;
-  escalaActual = escalaDe(f);
-}
-
-/** Para los pocos `fontSize` literales fuera de la escala DS-02: el mismo factor que `tipo`. */
-export function escalarTexto(n: number): number {
-  return Math.round(n * factorActual * 100) / 100;
 }
 
 // DS-02 §10: serif SOLO para la marca, nunca para la interfaz financiera.

@@ -7,6 +7,8 @@
 // Versión: 0.1.1 (Bloque 3, paso 9): los chips de «Copiar al contrato nuevo» (C1) van en columna a todo el ancho para que el texto largo parta (desborde horizontal en las capturas).
 // Versión: 0.2.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): SOLO con las rentas disponibles (sonda de §9.7 y recursos asociados al cliente): la ficha muestra el bloque de la renta (A9: «Lleva / Duró · desde el inicio», fin actual, cobros previstos, «Prorrogar un año» siempre visible y «Terminar contrato», o «Completar la renta» con la tarea L1) y, en un contrato con renta, sustituye la prórroga C2 y la terminación bloqueada C3b por las de la renta (W5/W6). `ContratosFlujo` abre las pantallas de rentas (`RentasFlujo`). Con el flag apagado o sin recursos asociados, nada cambia (TEXTO_RENTA_REGISTRADA y C3b siguen igual).
 // Versión: 0.3.0 (F06-04a M3 · rebase sobre integ-m2-h4-pc (reanudacion 0808, mandato 7fea013a…; decision 08a, N3)): CONDICIONES (Revisión, Primera, Servicios sin edición, renta y fianza) con la sangría de PERSONAS; el aviso «Sin importes» de la lista con la sangría de las filas y de Servicios.
+// Versión: 0.1.2 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.4.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,8 +32,8 @@ import {
 } from '../domain/contratos';
 import { diaMesAnioIso, isoLocal } from '../domain/fechas';
 import { esFechaIso } from '../domain/intencion';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 import { ContratoAltaScreen, PropiedadElegible } from './ContratoAltaScreen';
 import { ContratoServiciosScreen, ServiciosFlujo } from './ServiciosScreens';
 import { TerceroFichaScreen } from './TerceroFichaScreen';
@@ -50,6 +52,7 @@ export function ContratosListaScreen(p: {
   onAbrir: (id: string) => void;
   onServicios?: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [datos, setDatos] = useState<ContratosPropiedad | null>(null);
   const [error, setError] = useState(false);
@@ -139,6 +142,7 @@ export function ContratoDetalleScreen(p: {
   rentas?: ClienteRentas | null;
   onRentas?: (d: DestinoRenta) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoyIso = isoLocal(p.ahora());

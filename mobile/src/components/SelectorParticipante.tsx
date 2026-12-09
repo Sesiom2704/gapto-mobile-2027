@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
 // Versión: 0.1.1 (Bloque 3, paso 9): la ficha del homónimo usa TerceroDelSelector (activo, con `enabled` fijado al filtrar).
 // Versión: 0.2.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 puntos 5 y 6): el selector se abre a pantalla completa con `PantallaSelector` («Cerrar» arriba a la derecha, mismo `testID` `participante-cerrar`; cierra el teclado al abrirse). La ficha del homónimo sigue siendo hoja de diálogo. Props, callbacks y filtro sin cambios.
+// Versión: 0.2.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -14,8 +15,8 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import type { ClienteApi, Tercero } from '../api/cliente';
 import type { ClienteContratos, FichaTercero, TerceroParaContrato } from '../api/contratos';
 import { detalleHomonimo, filasSelector, type TerceroDelSelector, textoNaturaleza, textoUso, TEXTO_HOMONIMOS_AYUDA } from '../domain/contratos';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonPrimario, BotonTexto, EstadoDato } from './Basicos';
 import { Aviso, Hoja } from './HojasCategoria';
 import { PantallaSelector } from './PantallaSelector';
@@ -32,6 +33,7 @@ export function SelectorParticipante(p: {
   onElegir: (t: Tercero) => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [filtro, setFiltro] = useState('');
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });

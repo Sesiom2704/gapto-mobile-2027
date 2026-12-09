@@ -19,6 +19,8 @@
 // Versión: 0.9.0
 // Versión: 0.10.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): los botones (primario, secundario, crítico y de texto) y ChipAccion no crecen con el tamaño de texto: una línea y `adjustsFontSizeToFit` (ESCALA_MINIMA_BOTON); el título de Sección escala con `escalarTexto`.
 // Versión: 0.11.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
+// Versión: 0.10.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.12.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -27,13 +29,14 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, Vi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ESCALA_MINIMA_CHIP, rellenoFilaChips } from '../domain/fila_chips';
-import { useTema } from '../theme/tema';
-import { escalarTexto, espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 /** SET-APA (texto grande): el texto de un botón nunca salta de línea ni hace crecer el botón; si no cabe, se reduce. */
 export const ESCALA_MINIMA_BOTON = 0.7;
 
 export function BotonPrimario(p: { titulo: string; onPress: () => void; cargando?: boolean; deshabilitado?: boolean; ayuda?: string; testID?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const off = p.deshabilitado || p.cargando;
   return (
@@ -60,6 +63,7 @@ export function CabeceraNavegacion(p: {
   derecha?: React.ReactNode;
   testIDAtras?: string;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   return (
@@ -85,6 +89,7 @@ export function Velo() {
 }
 
 export function BotonTexto(p: { titulo: string; onPress: () => void; testID?: string; critico?: boolean; centrado?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable testID={p.testID} accessibilityRole="button" onPress={p.onPress} hitSlop={8} style={[s.texto, p.centrado && s.textoCentrado]}>
@@ -94,6 +99,7 @@ export function BotonTexto(p: { titulo: string; onPress: () => void; testID?: st
 }
 
 export function BotonSecundario(p: { titulo: string; onPress: () => void; testID?: string; critico?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable
@@ -110,6 +116,7 @@ export function BotonSecundario(p: { titulo: string; onPress: () => void; testID
 
 /** Acción destructiva de la hoja (lámina S05): superficie crítica con texto sobre acento. */
 export function BotonCritico(p: { titulo: string; onPress: () => void; testID: string; deshabilitado?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable
@@ -132,6 +139,7 @@ export function BotonCritico(p: { titulo: string; onPress: () => void; testID: s
  * `separada=false` cuando el bloque anterior ya delimita (p. ej. el hero).
  */
 export function Seccion(p: { titulo: string; derecha?: React.ReactNode; children: React.ReactNode; testID?: string; estilo?: ViewStyle; separada?: boolean }) {
+  const { tipo, escalarTexto } = useEscala();
   const { c } = useTema();
   const separada = p.separada ?? true;
   return (
@@ -149,6 +157,7 @@ export type EstadoConocimiento = 'NO_DISPONIBLE' | 'PARCIAL' | 'CARGANDO' | 'ERR
 
 /** DS-06 §9 / DS-RULE-39/40: estado del dato, nunca un 0 fabricado. */
 export function EstadoDato({ estado, detalle, testID }: { estado: EstadoConocimiento; detalle?: string; testID?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const etiqueta = { NO_DISPONIBLE: 'No disponible', PARCIAL: 'Parcial', CARGANDO: 'Cargando…', ERROR_CARGA: 'No se pudo cargar' }[estado];
   const fondo = estado === 'PARCIAL' ? c.partialSurface : c.unknownSurface;
@@ -163,6 +172,7 @@ export function EstadoDato({ estado, detalle, testID }: { estado: EstadoConocimi
 }
 
 export function Chip(p: { etiqueta: string; seleccionado: boolean; onPress: () => void; testID?: string; accesibilidad?: string; deshabilitado?: boolean; relleno?: number; crecer?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const enFila = p.relleno !== undefined;
   return (
@@ -207,6 +217,7 @@ export function FilaChips(p: {
 
 /** Chip de ACCIÓN (F05-05 A2 bis): rol botón, sin estado; tocarlo ejecuta `onPress`. */
 export function ChipAccion(p: { etiqueta: string; onPress: () => void; testID?: string; accesibilidad?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable
@@ -229,6 +240,7 @@ export function Segmentado<T extends string | boolean>(p: {
   testIDBase: string;
   etiquetaGrupo: string;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   // Retoques 2 R5: con 4 o más opciones, rejilla de 2 columnas; todos los segmentos del mismo tamaño y el texto en
   // una sola línea (se reduce la letra si no cabe; nunca se parte ni se corta de forma irregular).

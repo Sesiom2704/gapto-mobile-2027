@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 Lote 12 · B1 Propiedad, N1)
 // Versión: 0.2.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En «Nuevo reparto».
 // Versión: 0.3.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este reparto?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
+// Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useRef, useState } from 'react';
@@ -30,14 +31,15 @@ import {
   textoTitularidad,
   titularidadWire,
 } from '../domain/propiedad';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 import { ConflictoPropiedad } from './PropiedadEditarScreen';
 
 export const TEXTO_TITULARIDAD_PAGOS = 'La titularidad no cambia quién pagó cada gasto: eso lo dice cada registro.';
 
 /** C1 · Titularidad vigente y anteriores (solo la vigente y la programada: el historial completo no lo devuelve L-PROP). */
 export function PropiedadTitularidadScreen(p: { vista: VistaPropiedad; onAtras: () => void; onCambiar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const t = p.vista.titularidad;
@@ -89,6 +91,7 @@ export function CambioTitularidadScreen(p: {
   onCerrar: (actualizada: VistaPropiedad | null) => void;
   onRecargar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const claves = useRef(0);

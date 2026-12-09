@@ -19,6 +19,8 @@
 // Versión: 0.11.0
 // Versión: 0.12.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): «Liquidez actual» escala con `escalarTexto`.
 // Versión: 0.13.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
+// Versión: 0.12.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.14.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -38,8 +40,8 @@ import { formatearEur } from '../domain/importe';
 import { accesosDeInicio, resultadoDelMes, TEXTO_SIN_ACCESOS, textoSinIndicar } from '../domain/inicio';
 import { admiteSwipe, contadorCampana, TEXTO_FALLO_PENDIENTES, TEXTO_FALLO_PENDIENTES_DETALLE } from '../domain/prevision';
 import { glifoDe } from '../theme/iconosCategoria';
-import { useTema } from '../theme/tema';
-import { escalarTexto, espacio, importe, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 // Assets de marca (entrega F09-MARCA-AJ04_R0; @2x/@3x los resuelve la plataforma, sin reescalar).
 const MARCA = {
@@ -80,6 +82,7 @@ export function HomeScreen(p: {
   /** F06-04a M3 (D-M3-08): el gesto de una fila de renta abre las pantallas de rentas (B3b/B5) cuando no cobra directamente. */
   onRenta?: (contratoId: string, inicial: DestinoRenta) => void;
 }) {
+  const { tipo, escalarTexto } = useEscala();
   const { c, esquema } = useTema();
   const inset = useSafeAreaInsets();
   const hoy = p.ahora();
@@ -337,6 +340,7 @@ export function HomeScreen(p: {
 }
 
 function Columna({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={s.columna}>
@@ -347,6 +351,7 @@ function Columna({ etiqueta, children }: { etiqueta: string; children: React.Rea
 }
 
 function CeldaMes({ lectura, campo, onReintentar }: { lectura: LecturaMes; campo: 'ingresos' | 'gastos' | 'resultado'; onReintentar: () => void }) {
+  const { importe } = useEscala();
   const { c } = useTema();
   if (lectura.fase === 'CARGANDO') return <EstadoDato testID={`mes-${campo}-cargando`} estado="CARGANDO" />;
   if (lectura.fase === 'ERROR')
@@ -374,6 +379,7 @@ function CeldaMes({ lectura, campo, onReintentar }: { lectura: LecturaMes; campo
 }
 
 function CeldaGastos({ lectura, onReintentar }: { lectura: Lectura; onReintentar: () => void }) {
+  const { importe } = useEscala();
   const { c } = useTema();
   if (lectura.fase === 'CARGANDO') return <EstadoDato testID="gastos-cargando" estado="CARGANDO" />;
   if (lectura.fase === 'ERROR')

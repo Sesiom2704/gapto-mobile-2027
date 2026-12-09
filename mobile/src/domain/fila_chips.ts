@@ -9,9 +9,10 @@
 //   (l → m → s → xs). Estimación conservadora del ancho del texto (ancho medio de carácter × tamaño de letra); lógica
 //   pura, sin React.
 // Versión: 0.1.0 (F06 T6/T4 · inserción en la cola larga, punto 7a)
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
-import { espacio, tipo } from '../theme/tokens';
+import { espacio, tamanoBase } from '../theme/tokens';
 
 /** Escala mínima del texto del chip antes de reducir el relleno: la misma que «Continuar: <paso>» (FormAgil, 0,6). */
 export const ESCALA_MINIMA_CHIP = 0.6;
@@ -20,7 +21,8 @@ const ANCHO_CARACTER = 0.55;
 /** Escalones del relleno horizontal, de mayor a menor. */
 export const RELLENOS_CHIP = [espacio.l, espacio.m, espacio.s, espacio.xs] as const;
 const BORDE = 1;
-const TAMANO = (tipo.subheadline as { fontSize?: number }).fontSize ?? 15;
+// Tamaño base DS-02 sin factor, como en d8286b1 (allí se leía al cargar el módulo, con la escala de factor 1).
+const TAMANO = tamanoBase('subheadline');
 
 /** Ancho que ocupa la fila con esas etiquetas, el texto a `escala` y ese relleno horizontal por lado. */
 export function anchoFilaChips(etiquetas: readonly string[], relleno: number, escala = ESCALA_MINIMA_CHIP): number {

@@ -8,6 +8,7 @@
 // Versión: 0.2.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.3.0 (F06 T1 UX-1 · M-08): `FilaRevision` encoge dentro de su fila (flexGrow/flexShrink, minWidth 0; valor y etiqueta alineados a la derecha y con salto de línea): en «Quién debe a quién» el importe y la etiqueta ya no se salen de la tarjeta.
 // Versión: 0.4.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 6, FA-04): el selector cierra el teclado al abrirse (`useCerrarTecladoAlAbrir`); sin otros cambios.
+// Versión: 0.4.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -16,12 +17,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi, Tercero } from '../api/cliente';
 import { TEXTO_SOLO_PERSONAS } from '../domain/reparto';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonTexto, EstadoDato } from './Basicos';
 import { useCerrarTecladoAlAbrir } from './PantallaSelector';
 
 export function Campo({ etiqueta, children, testID }: { etiqueta: string; children: React.ReactNode; testID?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={testID} style={{ gap: espacio.s }}>
@@ -32,6 +34,7 @@ export function Campo({ etiqueta, children, testID }: { etiqueta: string; childr
 }
 
 export function FilaRevision(p: { testID: string; titulo: string; detalle?: string; valor: string; etiqueta?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} style={[s.kv, s.filaRevision]}>
@@ -48,6 +51,7 @@ export function FilaRevision(p: { testID: string; titulo: string; detalle?: stri
 }
 
 export function Bloque({ titulo, children, testID }: { titulo: string; children: React.ReactNode; testID?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={testID} style={{ gap: espacio.s }}>
@@ -58,6 +62,7 @@ export function Bloque({ titulo, children, testID }: { titulo: string; children:
 }
 
 export function CabeceraTarea({ titulo, izquierda, derecha }: { titulo: string; izquierda: React.ReactNode; derecha?: React.ReactNode }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   return (
@@ -70,6 +75,7 @@ export function CabeceraTarea({ titulo, izquierda, derecha }: { titulo: string; 
 }
 
 export function Aviso({ testID, texto, critico }: { testID: string; texto: string; critico?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={testID} accessibilityLiveRegion={critico ? 'assertive' : 'polite'}
@@ -81,6 +87,7 @@ export function Aviso({ testID, texto, critico }: { testID: string; texto: strin
 
 /** Lo que no se hace en esta versión: atenuado, sin acción y con su motivo (§57.1.1). */
 export function OpcionAtenuada({ testID, titulo, motivo }: { testID: string; titulo: string; motivo: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={testID} accessibilityState={{ disabled: true }} accessibilityLabel={`${titulo}. No disponible: ${motivo}`} style={{ gap: espacio.xs }}>
@@ -93,6 +100,7 @@ export function OpcionAtenuada({ testID, titulo, motivo }: { testID: string; tit
 }
 
 export function Inicial({ nombre }: { nombre: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={[s.inicial, { backgroundColor: c.accentSurface }]} accessibilityElementsHidden importantForAccessibility="no">
@@ -117,6 +125,7 @@ export function SelectorPersona(p: {
   /** Nota al pie (por defecto la del reparto). */
   nota?: string;
 }) {
+  const { tipo } = useEscala();
   const naturalezas: NaturalezaAdmitida[] = p.naturalezas ?? ['PERSONA'];
   const conEmpresas = naturalezas.includes('EMPRESA');
   const { c } = useTema();

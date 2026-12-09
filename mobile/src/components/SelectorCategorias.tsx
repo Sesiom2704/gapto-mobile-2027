@@ -11,6 +11,7 @@
 // Versión: 0.6.0 (F05-D051 paso 9.1 · G1 v2): prop opcional `traza` (solo la pasa el registro, y solo en `__DEV__`): `selector_nivel` {n: profundidad} al entrar en un nivel, `selector_miga` al volver por las migas, `selector_busqueda` al empezar a escribir, `selector_cerrado` y `categoria_elegida` {via: arbol | sugerida | busqueda | sin_categoria, n: niveles}. Sin la prop no se llama a nada; ningún import nuevo y la navegación, la elegibilidad y el orden no cambian.
 // Versión: 0.6.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.7.0 (F06 T6 · S2, piezas comunes de S1 aplazadas por test_154 I13-A (DESVIACIONES T6-D-03); F09 0.55 §12.107.1 puntos 6 y 9): `BotonSecundario` se mueve a `Basicos.tsx` y se reexporta desde aquí, sin cambio visual ni de comportamiento; el selector cierra el teclado al abrirse (`useCerrarTecladoAlAbrir`, FA-04).
+// Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -22,8 +23,8 @@ import { Arbol, CategoriaNodo, ancestros, hijosDe, tieneDescendienteElegible } f
 import { normalizarNombre } from '../domain/maestros';
 import type { SugeridaCategoria } from '../domain/senales';
 import { glifoDe } from '../theme/iconosCategoria';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonPrimario, BotonSecundario, BotonTexto } from './Basicos';
 import { useCerrarTecladoAlAbrir } from './PantallaSelector';
 
@@ -74,6 +75,7 @@ export function SelectorCategorias(p: {
   /** F05-D051 9.1 (G1 v2): hitos del ensayo G1; solo en `__DEV__`. Nunca textos tecleados ni nombres. */
   traza?: (evento: string, extra?: { via?: string; n?: number }) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   useCerrarTecladoAlAbrir();
   const inset = useSafeAreaInsets();
@@ -332,6 +334,7 @@ function FilaSelector(p: {
   deshabilitada?: boolean;
   onPress: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable

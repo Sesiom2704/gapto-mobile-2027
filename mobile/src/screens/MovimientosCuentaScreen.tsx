@@ -5,6 +5,7 @@
 // Descripción: T2-F06 PAG · «Movimientos de la cuenta» (L-MOV-CUENTA; L-09, Q-VP-01; mandato PAG §1.3.3 y §1.4.5). Pantalla nueva de F06, de SOLO LECTURA, que se abre desde el detalle de un gasto de la propiedad («Ver el movimiento en la cuenta») para ver el movimiento real (−750 si pagaste tu parte, −1.500 si pagaste todo): los movimientos de esa cuenta en orden cronológico, cada uno con el hecho al que está asociado, y el del gasto resaltado. Sin estado de punteo ni acciones de conciliación (el punteo es de un bloque propio de tesorería). No toca pantallas de F05; el acceso desde Cuentas va a otro bloque.
 // Versión: 0.1.0 (F06 T2-F06 PAG N1)
 // Versión: 0.2.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-09 / OBS-03 y AJ-06 del 19-11): el concepto del desembolso de la hipoteca se presenta «Préstamo recibido» (`conceptoPresentado`).
+// Versión: 0.2.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useState } from 'react';
@@ -18,8 +19,8 @@ import { CabeceraTarea, estilosFormulario as ef, Tarjeta } from '../components/F
 import { diaMesAnioIso } from '../domain/fechas';
 import { formatearEur } from '../domain/importe';
 import { conceptoPresentado } from '../domain/titulos_dia';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 
 export const TEXTO_SIN_MOVIMIENTOS = 'Esta cuenta no tiene movimientos.';
 
@@ -32,6 +33,7 @@ export function MovimientosCuentaScreen(p: {
   resaltar?: string | null;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [datos, setDatos] = useState<MovimientosCuenta | null>(null);

@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…))
 // Versión: 0.2.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): A2 «Vivienda / Tu parte» (D-M3-08) con los campos aditivos de L-REN-01 (`vivienda`, `tu_parte`) y el reparto de la última cuenta usada (L-CTA): «Vivienda ‹nombre› · 50 % tuya · 50 % Simón», «Cobrado en ‹cuenta› · 50 % tú · 50 % Simón», «Tu parte X de Y» y la nota; cada línea solo si el dato viene. B7 muestra también «Tu parte».
 // Versión: 0.3.0 (F06-04a M3 · rebase sobre integ-m2-h4-pc (reanudacion 0808, mandato 7fea013a…; decision 08a, N3)): «No se cobró este mes» crítico (rojo) y centrado; «Terminar contrato» de A9 centrado; «Lleva», «Fin actual» y «Renta mensual» con la sangría de PERSONAS.
+// Versión: 0.3.1 (F06 0912D · integ-tren-b, mandato 190381b7…; AJ-SET-APA-04 sobre código de M3): `tipo`/`importe` se leen con useEscala(), como en la migración mecánica de escala; sin cambio de tamaños ni de comportamiento.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -74,8 +75,8 @@ import {
   type TextoRechazo,
 } from '../domain/rentas';
 import { releerRenta } from '../state/rentasApp';
-import { useTema } from '../theme/tema';
-import { espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 const eur = (v: string | null | undefined) => (v === null || v === undefined ? 'Desconocido' : formatearEur(v));
 const restar = (a: string, b: string) => ((Math.round(Number(a) * 100) - Math.round(Number(b) * 100)) / 100).toFixed(2);
@@ -112,6 +113,7 @@ function useIntenciones(nuevoId: () => string) {
 /** Hoja con ✕ y cierre tocando fuera; sin «Cancelar» (regla D3 de 11-27). */
 export function HojaRenta(p: { testID: string; titulo: string; onCerrar: () => void; children: React.ReactNode }) {
   const { c } = useTema();
+  const { tipo } = useEscala();
   const inset = useSafeAreaInsets();
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -133,6 +135,7 @@ export function HojaRenta(p: { testID: string; titulo: string; onCerrar: () => v
 
 function Nota(p: { texto: string; testID?: string }) {
   const { c } = useTema();
+  const { tipo } = useEscala();
   return <Text testID={p.testID} style={[tipo.footnote, { color: c.textSecondary, textAlign: 'center' }]}>{p.texto}</Text>;
 }
 
@@ -160,6 +163,7 @@ export function RentaContratoBloque(p: {
   onIr: (d: DestinoRenta) => void;
 }) {
   const { c } = useTema();
+  const { tipo } = useEscala();
   const [renta, setRenta] = useState<RentaContrato | null>(null);
   const [error, setError] = useState(false);
   const [completar, setCompletar] = useState(false);
@@ -212,6 +216,7 @@ export function RentaContratoBloque(p: {
 // ================================================================ A2 · cobros previstos
 function CobrosPrevistosScreen(p: { rentas: ClienteRentas; contratoId: string; nombre: string; hoy: string; onAtras: () => void; onAbrir: (id: string) => void }) {
   const { c } = useTema();
+  const { tipo, importe: estiloImporte } = useEscala();
   const { renta, error, cargar } = useRenta(p.rentas, p.contratoId);
   // A2 (D-M3-08): reparto de la última cuenta usada (L-CTA, solo lectura); sin respuesta, la línea no se muestra.
   const [repartoCuenta, setRepartoCuenta] = useState<string | null>(null);
@@ -257,6 +262,7 @@ function CobrosPrevistosScreen(p: { rentas: ClienteRentas; contratoId: string; n
 // ================================================================ B7 / B7b · detalle de un cobro previsto
 function DetalleRentaScreen(p: { rentas: ClienteRentas; contratoId: string; previsionId: string; atras: string; refresco: number; onAtras: () => void; onIr: (d: DestinoRenta) => void }) {
   const { c } = useTema();
+  const { tipo } = useEscala();
   const { renta, error, cargar } = useRenta(p.rentas, p.contratoId);
   useEffect(() => {
     if (p.refresco > 0) void cargar();
@@ -333,6 +339,7 @@ function PerdonScreen(p: { rentas: ClienteRentas; contratoId: string; previsionI
 
 function FaltaTexto(p: { texto: string; testID?: string }) {
   const { c } = useTema();
+  const { tipo } = useEscala();
   return <Text testID={p.testID} style={[tipo.footnote, { color: c.warningText, textAlign: 'center' }]}>{p.texto}</Text>;
 }
 
@@ -361,6 +368,7 @@ export function CobroRentaScreen(p: {
   onPendienteCon?: (t: { terceroId: string; nombre: string }) => void;
 }) {
   const { c } = useTema();
+  const { tipo, importe: estiloImporte } = useEscala();
   const hoy = isoLocal(p.ahora());
   const { renta, error, cargar } = useRenta(p.rentas, p.contratoId);
   const [adm, setAdm] = useState<AdmisionCobro | null>(p.decision && 'admision' in p.decision ? p.decision.admision : null);
@@ -587,6 +595,7 @@ export function CobroRentaScreen(p: {
 // ================================================================ A10 / A10b / A10c · terminar (W6)
 function TerminarScreen(p: { rentas: ClienteRentas; contratoId: string; nombre: string; nuevoId: () => string; ahora: () => Date; onAtras: () => void; onHecho: () => void; onCobros: () => void }) {
   const { c } = useTema();
+  const { tipo } = useEscala();
   const hoy = isoLocal(p.ahora());
   const { renta, cargar } = useRenta(p.rentas, p.contratoId);
   const [dia, setDia] = useState(ultimoDiaPropuesto(hoy));
@@ -675,6 +684,7 @@ function TerminarScreen(p: { rentas: ClienteRentas; contratoId: string; nombre: 
 // ================================================================ A12 · prorrogar (W5)
 function ProrrogarScreen(p: { rentas: ClienteRentas; contrato: { contrato_id: string; nombre: string; fin: string | null }; nuevoId: () => string; onAtras: () => void; onHecho: () => void; onVerCobro: (previsionId: string) => void }) {
   const { c } = useTema();
+  const { tipo } = useEscala();
   const { renta } = useRenta(p.rentas, p.contrato.contrato_id);
   const [motivo, setMotivo] = useState(MOTIVO_PRORROGA_PROPUESTO);
   const [ocupado, setOcupado] = useState(false);
@@ -737,6 +747,7 @@ function ProrrogarScreen(p: { rentas: ClienteRentas; contrato: { contrato_id: st
 // ================================================================ A1 / A1b · alta de la renta (W1)
 function AltaRentaScreen(p: { cliente: ClienteApi; rentas: ClienteRentas; contrato: { contrato_id: string; nombre: string; fecha_inicio: string | null; revision: string | null }; nuevoId: () => string; ahora: () => Date; onAtras: () => void; onHecho: () => void }) {
   const { c } = useTema();
+  const { tipo } = useEscala();
   const hoy = isoLocal(p.ahora());
   const [importe, setImporte] = useState('');
   const [marcada, setMarcada] = useState<boolean | null>(null);

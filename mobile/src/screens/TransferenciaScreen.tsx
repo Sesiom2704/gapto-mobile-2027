@@ -11,6 +11,7 @@
 // Versión: 0.5.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. Solo mientras se edita (no con el envío en curso, indeterminado ni confirmado).
 // Versión: 0.7.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este movimiento entre cuentas?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
+// Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -28,8 +29,8 @@ import { ayer, ddmmaaaaAIso, fechaCortaIso, isoADdmmaaaa, isoLocal } from '../do
 import { formatearEur, formatearImporteAlTeclear, parsearImporte } from '../domain/importe';
 import { esFechaIso } from '../domain/intencion';
 import { avisoCambioDeTipo, notaCanonica, TEXTO_ENTRE_CUENTAS, TipoRegistro, tituloExito, tituloRegistro } from '../domain/registro';
-import { useTema } from '../theme/tema';
-import { espacio, importe, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { TEXTO_FECHA_FUTURA } from './RegistroGastoScreen';
 
 type Lista = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; lista: CuentaElegible[] };
@@ -63,6 +64,7 @@ export function TransferenciaScreen(p: {
   /** F05-D051 9.1 (G1 v2): hitos del ensayo G1; solo en `__DEV__` (en producción, undefined). Nunca valores. */
   traza?: (evento: string, extra?: { via?: string; n?: number }) => void;
 }) {
+  const { tipo, importe } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoy = p.ahora();
@@ -337,6 +339,7 @@ export function TransferenciaScreen(p: {
 }
 
 function Campo({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={{ gap: espacio.s }}>

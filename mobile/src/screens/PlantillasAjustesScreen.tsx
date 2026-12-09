@@ -9,6 +9,7 @@
 // Versión: 0.5.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.6.0 (F06 T1 UX-1 · M-03, Q-UX-06: publica la señal «hay cambios sin guardar» de su formulario (`usarCambiosSinGuardar`; prop opcional `onCambiosSinGuardar`); sin cambios de escritura).
 // Versión: 0.7.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): salir del formulario con cambios por «Cancelar» pregunta «¿Descartar cambios?» (Descartar / Seguir editando, `salir` de `usarCambiosSinGuardar`); sin cambios sale sin preguntar.
+// Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -50,8 +51,8 @@ import {
   textoNombreRepetido,
   tipoDePlantilla,
 } from '../domain/plantillas';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 export const TEXTO_VERSION_PLANTILLA = 'Esta plantilla ha cambiado mientras la editabas. Hemos cargado la versión actual. Revisa y guarda de nuevo.';
 export const TEXTO_INDETERMINADO_PLANTILLA = 'No se ha podido confirmar el cambio. Revisa el estado actual antes de repetirlo.';
@@ -85,6 +86,7 @@ export function PlantillasAjustesScreen(p: {
   /** UX-1 M-03: publica si su formulario tiene cambios sin guardar (Q-UX-06). */
   onCambiosSinGuardar?: (hay: boolean) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });
@@ -576,6 +578,7 @@ export function PlantillasAjustesScreen(p: {
 }
 
 function EtiquetaNoDisponible({ testID }: { testID?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={testID} style={[s.etiqueta, { backgroundColor: c.partialSurface, borderColor: c.warning }]}>

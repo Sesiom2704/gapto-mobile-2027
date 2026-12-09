@@ -8,6 +8,7 @@
 // Versión: 0.3.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En el alta de servicio («Descartar» además vacía el formulario).
 // Versión: 0.4.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este servicio?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): el selector de categoría del servicio se cierra con «✕» y tocando fuera, sin elegir.
+// Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,8 +31,8 @@ import {
 } from '../domain/contratos';
 import { diaMesAnioIso, isoLocal } from '../domain/fechas';
 import { esFechaIso } from '../domain/intencion';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 
 const TEXTO_INDETERMINADO = 'No se ha podido confirmar el cambio. Vuelve a cargar antes de repetirlo.';
 
@@ -67,6 +68,7 @@ export function ServiciosFlujo(p: {
   etiquetaAtras?: string;
   onAtras: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoyIso = isoLocal(p.ahora());
@@ -215,6 +217,7 @@ export function ContratoServiciosScreen(p: {
   onAtras: () => void;
   onCambios: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoyIso = isoLocal(p.ahora());

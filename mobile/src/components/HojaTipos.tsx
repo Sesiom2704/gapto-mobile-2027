@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F05-03/F05-04 J2 §2.2)
 // Versión: 0.1.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.2.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «¿Qué quieres registrar?» se cierra también con «✕» en la cabecera y tocando fuera, sin cambiar de tipo («Cancelar» se conserva).
+// Versión: 0.2.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -14,8 +15,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NOTA_DEVOLUCION, TipoRegistro, TIPOS_REGISTRO } from '../domain/registro';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonTexto, Velo } from './Basicos';
 
 const ICONO: Record<TipoRegistro, React.ComponentProps<typeof Ionicons>['name']> = {
@@ -25,6 +26,7 @@ const ICONO: Record<TipoRegistro, React.ComponentProps<typeof Ionicons>['name']>
 };
 
 export function HojaTipos(p: { actual?: TipoRegistro | null; onElegir: (t: TipoRegistro) => void; onCancelar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   return (

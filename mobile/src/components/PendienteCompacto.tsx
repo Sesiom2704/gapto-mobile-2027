@@ -4,6 +4,7 @@
 // Ruta: mobile/src/components/PendienteCompacto.tsx
 // Descripción: «Pendiente con <persona>» en pequeño (F06-M M-09; T1-F06 UX-1, TR1-05). LECTURA CERTIFICADA, sin cálculo: una sola llamada a GET /v1/terceros/{id}/pendiente (OP-20 de lectura, la misma de «Pendiente con X») y se pinta TAL CUAL: «Te debe» = `te_debe` y «Le debes» = `le_debes` de la respuesta (null = «Sin determinar»), y cada partida con su `saldo` literal, su concepto (`origenPosicion`) y su `origen_fecha`. Ordenar por fecha y recortar a las 3 más recientes es presentación; PROHIBIDO sumar, compensar, restar o recalcular importes en el cliente. Con `SIN_POSICIONES`, sin partidas o con error de lectura no se muestra nada (y nunca bloquea al que lo contiene). Sin escrituras. Al pulsarlo (o «Ver todo», con más de 3) se abre «Pendiente con X». Los textos largos (nombre, concepto) saltan de línea: no se truncan ni se salen de la tarjeta.
 // Versión: 0.1.0 (F06 T1 UX-1 · M-09)
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useState } from 'react';
@@ -12,8 +13,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ClienteApi } from '../api/cliente';
 import { diaMesAnioIso } from '../domain/fechas';
 import { origenPosicion, textoSaldo, type PendienteConPersona, type PosicionPendiente } from '../domain/reparto';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 export const MAX_PARTIDAS_COMPACTO = 3;
 
@@ -49,6 +50,7 @@ export function PendienteCompacto(p: {
   /** Se avisa cuando se sabe si hay algo que enseñar (para que el contenedor ofrezca otro acceso si no). */
   onVisible?: (visible: boolean) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });
   const base = `pendiente-compacto-${p.terceroId}`;

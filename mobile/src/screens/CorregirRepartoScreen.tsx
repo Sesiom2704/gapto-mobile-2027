@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F05-06 M3 §B1)
 // Versión: 0.2.0 (F05-D051 paso 8; lámina B D-F0507L-03): la posición de cada parte se lee con su estado. Pendiente: «Te debe · pendiente X» («Sin determinar» si no se conoce); CERRADA: «Te debe · 0,00 € · Saldado» y, si su importe inicial no se conoció, debajo «Importe inicial desconocido». Ninguna CERRADA dice «Sin determinar». Etiqueta accesible con el mismo texto.
 // Versión: 0.3.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
+// Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -30,8 +31,8 @@ import {
   textoDe,
   textoPosicion,
 } from '../domain/reparto';
-import { useTema } from '../theme/tema';
-import { espacio, importe, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; r: RepartoDeHecho };
 type Envio =
@@ -45,6 +46,7 @@ type Envio =
 export const MOTIVOS_CORRECCION = ['Me equivoqué al repartir', 'Otro dato mal elegido'];
 
 export function CorregirRepartoScreen(p: { cliente: ClienteApi; hechoId: string; titulo?: string; onCerrar: (cambios: boolean) => void }) {
+  const { tipo, importe } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });

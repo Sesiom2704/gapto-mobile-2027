@@ -5,6 +5,7 @@
 // Descripción: Pagar una cuota de la hipoteca con un BOTÓN, nunca swipe (F06-01H W-HIP-02; contrato v0.4 §3.4 y §8; n.º 133). Desglose tal como lo da el servidor: «Capital · reduce lo que debes», «Intereses · gasto del mes» y «Sale de tu cuenta»; el cliente solo comprueba capital + intereses = cuota (si no cuadra, no deja pagar). Fecha del cargo (≤ hoy), cuenta (la de cargo propuesta) y reparto de los intereses: la propuesta (titularidad del préstamo en el vencimiento) visible y modificable («Otro reparto»); `propuesta_vista` viaja siempre. Rechazos: VERSION_DESFASADA vuelve a cargar la hipoteca; ATRIBUCION_PROPUESTA_DESFASADA relee la propuesta con intención nueva; el resto con su texto, sin «ingreso» ni «cobro». Solo se abre si la exposición de código lo permite (HipotecaCuadroScreen).
 // Versión: 0.1.0 (F06 T3-F06 bloque 2 F06-01H, paso 10)
 // Versión: 0.2.0 (F06 T3-F06 bloque 2 F06-01H; N-30, firma 0f3e5633…): la propuesta del reparto de los intereses es la titularidad DEL PRÉSTAMO de L-HIP en el vencimiento (`titularidadPrestamoEnFecha`, Q-T3D-08); `leerPropuesta` (titularidad de la propiedad) solo si el servidor no da el campo. Con el campo, ATRIBUCION_PROPUESTA_DESFASADA vuelve a cargar la hipoteca.
+// Versión: 0.2.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -23,8 +24,8 @@ import {
   TEXTO_REPARTO_INTERESES, TEXTO_SIN_TITULARIDAD_CUOTA, textoErrorHipoteca, textoSeguro, titularidadPrestamoEnFecha,
 } from '../domain/hipoteca';
 import { formatearEur } from '../domain/importe';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 import { EleccionRepartoVista, Linea } from './HipotecaCuadroScreen';
 
 export function PagarCuotaScreen(p: {
@@ -38,6 +39,7 @@ export function PagarCuotaScreen(p: {
   onPagada: (h: Hipoteca) => void;
   onRecargar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const q = p.cuota;

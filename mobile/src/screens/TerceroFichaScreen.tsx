@@ -4,6 +4,7 @@
 // Ruta: mobile/src/screens/TerceroFichaScreen.tsx
 // Descripción: Ficha de tercero con roles, clasificación y «Uso en Gapto» (F06-02/03; lámina CON v0.8 E1, E2 y E6; contrato N1 v1.1 L-TER-01, C-TER-01 y C-TER-03; Q-CON-13: se pueden AÑADIR y editar, NO retirar). E1 muestra los roles fijos (sin «Quitar»), la naturaleza y el uso (contratos en los que participa, con rol y vigencia; navega, no suma importes). E2 «Añadir roles»: los que ya tiene salen bloqueados y aparece el aviso «En esta versión un rol añadido no se puede quitar» antes de guardar; todos los roles del catálogo son visibles (Q-CON-12); nada viene marcado. E6 clasificación: se añade, no se quita («Una clasificación asignada no se puede quitar a una persona»; desactivarla en la lista afecta a todos). Sin direcciones: C-TER-02 y E4/E5 quedan fuera de este bloque. AGENCIA y ADMINISTRADOR no son roles de tercero.
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -19,8 +20,8 @@ import {
   NOMBRE_ROL_MIN, NOMBRE_ROL_TERCERO, ROLES_TERCERO, textoErrorContrato, textoNaturaleza, TEXTO_CLASIFICACION_AYUDA, TEXTO_ROL_NO_SE_QUITA, TEXTO_ROLES_FIJOS,
 } from '../domain/contratos';
 import { diaMesAnioIso } from '../domain/fechas';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 
 const TEXTO_INDETERMINADO = 'No se ha podido confirmar el cambio. Vuelve a cargar la ficha antes de repetirlo.';
 
@@ -32,6 +33,7 @@ export function TerceroFichaScreen(p: {
   onAtras: () => void;
   onContrato?: (contratoId: string) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [f, setF] = useState<FichaTercero | null>(null);
