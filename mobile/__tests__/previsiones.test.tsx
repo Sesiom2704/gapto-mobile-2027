@@ -13,6 +13,7 @@
 // Versión: 0.7.0 (F05-06 M1, ajuste de M5-B): tras «Dar por cubierta», «Reabrir» o «No hubo» el detalle sigue abierto con el estado nuevo; «Atrás» cierra con cambios.
 // Versión: 0.8.0 (F05-06 M5-B v1.1): «Resueltas este mes»: etiquetas («Pagada», «Cobrada», «Cubierta», «No hubo»), apartado plegado con su recuento, filas sin swipe que abren el detalle y, desde él, «Más › Reabrir»; no suma a «Por pagar».
 // Versión: 0.9.0 (F05-06 M5-B cierre, AJ-M5BM1-CIERRE-02): procedencia de la fecha: con `resuelta_por = OBJETIVO` la línea dice «prevista el …», nunca la presenta como fecha de resolución.
+// Versión: 0.11.0 (F06 T6 · tandas 2-3, PEND v0.4 B1): la cabecera de Pendientes muestra el importe sin «~» (el «aprox.» va en la línea de abajo); mismos totales.
 // ============================================================
 
 import './tiempos_rn';
@@ -289,7 +290,7 @@ test('«Pendientes»: «Por pagar» y «Por cobrar» separados y secciones', asy
     por_pagar: { importe: '154.00', n: 2, desconocidos: 0 }, por_cobrar: { importe: '2100.00', n: 1, desconocidos: 0 },
     secciones: { vencidas: [fila(), NOMINA], con_pago_parcial: [SEGURO], sin_fecha: [] } } }) as any) });
   envolver(<PendientesScreen cliente={c} nuevoId={nuevoId} ahora={AHORA} refresco={0} onAtras={jest.fn()} onDetalle={jest.fn()} onFormularioCompleto={jest.fn()} onCambios={jest.fn()} />);
-  expect(await screen.findByTestId('por-pagar')).toHaveTextContent('~154,00 €');
+  expect(await screen.findByTestId('por-pagar')).toHaveTextContent('154,00 €'); // tandas 2-3 (PEND B1): «aprox.» va en la línea de abajo, sin «~»
   expect(screen.getByTestId('por-cobrar')).toHaveTextContent('+2.100,00 €');
   expect(screen.queryByText(/Total/)).toBeNull();
   expect(within(screen.getByTestId('pendientes-vencidas')).getByTestId('pendiente-luz')).toBeTruthy();
@@ -683,7 +684,7 @@ describe('«Resueltas este mes»', () => {
     expect(await screen.findByTestId('resueltas-recuento')).toHaveTextContent('2');
     expect(screen.getByTestId('resueltas-cabecera').props.accessibilityState).toEqual({ expanded: false });
     expect(screen.queryByTestId('resuelta-luz')).toBeNull();
-    expect(screen.getByTestId('por-pagar')).toHaveTextContent('~80,00 €'); // no suma
+    expect(screen.getByTestId('por-pagar')).toHaveTextContent('80,00 €'); // no suma (tandas 2-3: sin «~»)
     fireEvent.press(screen.getByTestId('resueltas-cabecera'));
     expect(screen.getByTestId('resuelta-luz-linea')).toHaveTextContent('No hubo · 9 oct');
     expect(screen.getByTestId('resuelta-agua-linea')).toHaveTextContent('Pagada · 8 oct');

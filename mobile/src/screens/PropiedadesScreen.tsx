@@ -10,6 +10,7 @@
 // Versión: 0.4.0 (F06 LOTE30 punto 1, observaciones de Moisés en ENV-DEV e1d2386; N3 de cliente): a) tras el alta la ficha no leía L-COSTE (el coste quedaba sin cargar, o era el de la propiedad abierta antes) y «Registrar la compra» no aparecía; ahora el alta relee el coste de la propiedad creada y A3 abre la compra de B2 directamente. b) Día a día (Actividad) e Inicio solo releían tras un registro de la hoja: la compra, el gasto de la compra y las obras y gastos guardados aquí no se veían hasta cambiar de periodo; ahora se avisa con `onCambios` (la raíz sube `refresco`). Nada más cambia.
 // Versión: 0.6.0 (F06 T3-F06 bloque 2 F06-01H, paso 10): SOLO aditivo: la ficha lee también L-HIP (`cliente.hipotecaDePropiedad`, opcional; sin ella o sin hipoteca no hay fila) junto con el coste, y la fila «Hipoteca» abre el cuadro (HipotecaCuadroScreen) como tarea inmersiva. La propuesta del reparto de los intereses de una cuota se lee con `titularidadEnFecha` de la propiedad en el vencimiento (provisional: L-HIP no expone la titularidad del préstamo; el servidor rechaza una propuesta distinta con ATRIBUCION_PROPUESTA_DESFASADA). Al cerrar con cambios se releen la ficha, el coste y Día a día. Nada más cambia.
 // Versión: 0.7.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente): SOLO aditivo: tarea inmersiva «Contratos» (ContratosFlujo de F06-02/03: lista, detalle, asistente de 5 pasos sin renta, servicios y ficha de tercero) desde la fila «Contratos» de la ficha, con su cliente `contratos` por prop opcional (por defecto, el de `configApi`). Nada más cambia.
+// Versión: 0.8.0 (F06 T6 · Retoques 2 R14, «Mejoras» punto 14): las propiedades elegibles del asistente de contratos llevan su `tipo_propiedad` (ya presente en la fila de la lista), para deshabilitar «Habitación» fuera de una vivienda. Sin lectura nueva.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -193,7 +194,7 @@ export function PropiedadesScreen(p: {
     if (tarea.t === 'CONTRATOS')
       tareaVista = (
         <ContratosFlujo cliente={p.cliente} contratos={contratos} propiedad={vista}
-          propiedades={lista.fase === 'OK' ? lista.filas.map((f) => ({ id: f.id, nombre: f.nombre, enabled: f.enabled })) : undefined} nuevoId={p.nuevoId} ahora={p.ahora} etiquetaAtras={vista.nombre} onSalir={() => setTarea(null)} />
+          propiedades={lista.fase === 'OK' ? lista.filas.map((f) => ({ id: f.id, nombre: f.nombre, enabled: f.enabled, tipo_propiedad: f.tipo_propiedad })) : undefined} nuevoId={p.nuevoId} ahora={p.ahora} etiquetaAtras={vista.nombre} onSalir={() => setTarea(null)} />
       );
     if (tarea.t === 'HIPOTECA')
       tareaVista = (

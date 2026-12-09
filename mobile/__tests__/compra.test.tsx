@@ -17,6 +17,7 @@
 // Versión: 0.2.0 (F06 T2-F06 A3-0352 (L-05)): O10.29 cliente pasa a O10.29-H cliente (chip visible con fecha, payload con la declaración solo si
 //   se marca, estado «Completo» en el resumen) y se añaden O-A3-UX (UX-1..UX-4) y O-A3-TXT del cliente. Nada más cambia.
 // Versión: 0.3.0 (F06 T3-F06 bloque 2 F06-01H; N-32, firma 0f3e5633…, L-06-T3): la comprobación «sin B2b/B2c» (`/Con hipoteca/` nulo) ya no
+// Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» de la compra y del gasto de la compra pregunta «¿Descartar cambios?» solo si hay datos.
 //   describe lo cierto; ahora comprueba que el paso de pagos OFRECE añadir la hipoteca («+ Añadir la hipoteca de esta compra») y que el bloque
 //   no viene puesto por defecto. Ficha en ADAPTACIONES_L06_T3 (N-32). Nada más cambia.
 // ============================================================
@@ -37,6 +38,7 @@ import {
 import { CompraScreen, GastoCompraScreen } from '../src/screens/CompraScreen';
 import { PropiedadFichaScreen } from '../src/screens/PropiedadFichaScreen';
 import { ProveedorTema } from '../src/theme/tema';
+import { salirConCambios, salirSinCambios } from './descartar_8b';
 
 const YO = 'f0000000-0000-4000-8000-0000000000ff';
 const ANA = 'a0000000-0000-4000-8000-0000000000a1';
@@ -384,4 +386,30 @@ test('UX-3 (O-A3-UX): la ficha muestra «Parcial · falta la fecha de adquisici�
     </SafeAreaProvider>,
   );
   expect(screen.getByTestId('prop-coste-detalle').props.children).toBe('Parcial · falta la fecha de adquisición');
+});
+
+// ------------------------------------------------------------------ 8b (cola del 27-11): «¿Descartar cambios?»
+test('8b: la compra sin datos se cierra sin preguntar; con el precio escrito pregunta («Seguir editando» / «Descartar»)', async () => {
+  const onCerrar = montarCompra(patrimonio());
+  await salirSinCambios('compra-cancelar', onCerrar, null);
+});
+
+test('8b: compra con datos: «Cancelar» pregunta antes de salir', async () => {
+  const onCerrar = montarCompra(patrimonio());
+  await escribir('compra-precio', '1000,00');
+  await salirConCambios('compra-cancelar', onCerrar, null, 'compra-paso-precio');
+});
+
+test('8b: el gasto de la compra pregunta solo si hay datos', async () => {
+  const pat = patrimonio();
+  const onCerrar = jest.fn();
+  render(
+    <SafeAreaProvider initialMetrics={METRICAS}>
+      <ProveedorTema forzar="light">
+        <GastoCompraScreen cliente={cliente()} patrimonio={pat.api} vista={vista()} nuevoId={nuevoId} ahora={AHORA} onCerrar={onCerrar} onRecargar={jest.fn()} />
+      </ProveedorTema>
+    </SafeAreaProvider>,
+  );
+  await escribir('compra03-importe', '400');
+  await salirConCambios('compra03-cancelar', onCerrar, null, 'compra03');
 });

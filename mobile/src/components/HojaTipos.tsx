@@ -5,6 +5,7 @@
 // Descripción: Hoja «¿Qué quieres registrar?» (F05-04 J2 §2.2; F05 §46.3 A1; lámina REG-DYN T01): Gasto, Ingreso y Entre cuentas, SIN preselección; nota de devolución y «Cancelar». La abre «Registrar» de Inicio y el botón «Tipo» del formulario antes del primer envío.
 // Versión: 0.1.0 (F05-03/F05-04 J2 §2.2)
 // Versión: 0.1.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
+// Versión: 0.2.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «¿Qué quieres registrar?» se cierra también con «✕» en la cabecera y tocando fuera, sin cambiar de tipo («Cancelar» se conserva).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -30,9 +31,15 @@ export function HojaTipos(p: { actual?: TipoRegistro | null; onElegir: (t: TipoR
     <View style={StyleSheet.absoluteFill}>
       <Velo />
       <View style={s.contenedor}>
+        <Pressable testID="hoja-tipos-fuera" accessibilityRole="button" accessibilityLabel="Cerrar sin cambiar" onPress={p.onCancelar} style={StyleSheet.absoluteFill} />
         <View testID="hoja-tipos" accessibilityViewIsModal style={[s.hoja, { backgroundColor: c.background, paddingBottom: inset.bottom + espacio.l }]}>
           <View style={[s.asa, { backgroundColor: c.borderStandard }]} />
-          <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary }]}>¿Qué quieres registrar?</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary, flex: 1 }]}>¿Qué quieres registrar?</Text>
+            <Pressable testID="hoja-tipos-cerrar" accessibilityRole="button" accessibilityLabel="Cerrar sin cambiar" hitSlop={12} onPress={p.onCancelar}>
+              <Ionicons name="close" size={24} color={c.textSecondary} />
+            </Pressable>
+          </View>
           {TIPOS_REGISTRO.map((t) => (
             <Pressable
               key={t.tipo}

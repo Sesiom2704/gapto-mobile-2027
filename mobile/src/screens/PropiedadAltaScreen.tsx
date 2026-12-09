@@ -7,6 +7,9 @@
 // Versión: 0.2.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; adquisición con «No la sé» como opción del componente; vacía = desconocida).
 // Versión: 0.4.0 (F06 T2-F06 · B1-R (L-01/L-01b), mandato §4.2 y §4.4): (N3 dentro del N1, Q-B1R-06) avisos A1 («Desde» posterior a la adquisición conocida, con «Usar la fecha de adquisición», que rellena «Desde») y A2 (adquisición «No la sé» con un modo con titularidad) bajo el editor de titularidad, solo presentación: no cambian el DTO, el valor por defecto ni el contrato del alta. (L-01b) Cota «Desde» ≤ hoy: con «Desde» futuro no se puede guardar y se muestra el mismo texto que el servidor (FECHA_FUTURA). Prop opcional `ahora` (por defecto, el reloj del dispositivo).
 // Versión: 0.3.0 (F06 LOTE30 punto 1 a, observación de Moisés en ENV-DEV e1d2386; N3 de cliente): A3 dejaba «Registrar la compra» como no disponible («Llega con la compra»), resto de B1 cuando B2 aún no existía. Con `onRegistrarCompra` la fila es pulsable y abre la compra de B2 (CompraScreen) sobre la propiedad recién creada. «La compré hace tiempo» sigue sin estar en la app: queda como no disponible y un texto explica por qué y qué hacer. Nada más cambia.
+// Versión: 0.5.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 A4): barra de pasos común («Datos», «¿De quién?»; la pantalla «Propiedad guardada» no es paso) en lugar del texto «Paso N de 2»; botones `BotonesPaso` («Continuar: ¿De quién es?» a todo el ancho; luego «‹ Atrás» y «Guardar»), con «Falta: …» en ámbar y la misma regla. Mismos testID del avance y del guardado; sin cambio de payload.
+// Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar.
+// Versión: 0.7.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta propiedad?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -19,7 +22,9 @@ import type { ClientePropiedades, VistaPropiedad } from '../api/propiedades';
 import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
 import { CampoFecha } from '../components/CampoFecha';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef } from '../components/Formulario';
+import { BarraPasos, BotonesPaso, estadosPasos, tituloAvance } from '../components/FormAgil';
 import { EditorTitularidad } from '../components/Titularidad';
+import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { ddmmaaaaAIso, isoLocal } from '../domain/fechas';
 import { avisoA1, avisoA2, desdeFuturo, TEXTO_DESDE_FUTURO } from '../domain/inicio_titularidad';
 import {
@@ -39,6 +44,8 @@ import { useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
 
 type Paso = 'DATOS' | 'TITULARIDAD' | 'GUARDADA';
+/** Tandas 2-3: los dos pasos de la barra (la pantalla «Propiedad guardada» no cuenta). */
+export const PASOS_ALTA_PROPIEDAD = ['Datos', '¿De quién?'];
 
 /** A3: por qué «La compré hace tiempo» no se puede elegir y qué hacer mientras tanto (lenguaje sencillo). */
 export const TEXTO_HISTORICA_NO_DISPONIBLE =
@@ -67,6 +74,8 @@ export function PropiedadAltaScreen(p: {
   const idAlta = useRef<string>(p.nuevoId());
   const claves = useRef(0);
   const nuevaClave = () => `p${++claves.current}`;
+  // 8b: datos del alta (no el paso ni los avisos) para «¿Descartar cambios?».
+  const salida = usarCambiosSinGuardar(paso !== 'GUARDADA', { datos, tit }, undefined, 'esta propiedad');
 
   const faltasDatos = faltaDatos(datos);
   const adquisicion = datos.adquisicion.trim() ? ddmmaaaaAIso(datos.adquisicion) : null;
@@ -146,27 +155,23 @@ export function PropiedadAltaScreen(p: {
   const enDatos = paso === 'DATOS';
   return (
     <View testID="prop-alta" style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
+      {salida.hojaDescartar}
       {enDatos ? (
-        <CabeceraTarea titulo="Nueva propiedad" testIDCancelar="prop-alta-cancelar" onCancelar={() => p.onCerrar(null)} />
+        <CabeceraTarea titulo="Nueva propiedad" testIDCancelar="prop-alta-cancelar" onCancelar={() => salida.salir(() => p.onCerrar(null))} />
       ) : (
         <CabeceraAtras titulo="Nueva propiedad" onAtras={() => setPaso('DATOS')} />
       )}
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
-        <Text testID="prop-alta-paso" style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>
-          {enDatos ? 'Paso 1 de 2 · Datos' : 'Paso 2 de 2 · ¿De quién es?'}
-        </Text>
+        {/* Tandas 2-3 (REG-PASOS A4): la barra común sustituye al texto «Paso 1 de 2 · Datos»; la pantalla final no es paso. */}
+        <BarraPasos testID="prop-alta-paso" nombres={PASOS_ALTA_PROPIEDAD}
+          estados={estadosPasos(2, enDatos ? 0 : 1, enDatos ? 0 : 1, [faltasDatos.length === 0, faltasTit.length === 0 && !futuro])}
+          onIrA={(j) => { if (j === 0) setPaso('DATOS'); }} />
         {aviso ? <Caja testID="prop-alta-aviso" aviso={aviso} /> : null}
         {enDatos ? (
           <>
             <CamposDatos f={datos} onCambiar={setDatos} masDatos={masDatos} onMasDatos={() => setMasDatos(!masDatos)} prefijo="prop-alta" />
-            <BotonPrimario
-              testID="prop-alta-continuar"
-              titulo="Continuar"
-              deshabilitado={faltasDatos.length > 0}
-              ayuda={faltasDatos.length > 0 ? `Falta: ${faltasDatos.join(', ')}` : undefined}
-              onPress={continuarDatos}
-            />
-            {faltasDatos.length > 0 ? <Text testID="prop-alta-falta" style={[tipo.footnote, { color: c.textSecondary }]}>{`Falta: ${faltasDatos.join(', ')}`}</Text> : null}
+            <BotonesPaso testIDAvance="prop-alta-continuar" titulo={tituloAvance('¿De quién es?', 'Guardar')} deshabilitado={faltasDatos.length > 0}
+              onAvance={continuarDatos} testIDFaltas="prop-alta-falta" textoFalta={faltasDatos.length > 0 ? `Falta: ${faltasDatos.join(', ')}` : null} />
           </>
         ) : (
           <>
@@ -179,15 +184,10 @@ export function PropiedadAltaScreen(p: {
             ) : null}
             {textoA2 ? <Text testID="prop-alta-aviso-a2" style={[tipo.footnote, { color: c.textSecondary }]}>{textoA2}</Text> : null}
             {futuro ? <Text testID="prop-alta-desde-futuro" style={[tipo.footnote, { color: c.warningText }]}>{TEXTO_DESDE_FUTURO}</Text> : null}
-            <BotonPrimario
-              testID="prop-alta-guardar"
-              titulo={ocupado ? 'Guardando…' : 'Guardar propiedad'}
-              cargando={ocupado}
-              deshabilitado={faltasTit.length > 0 || futuro}
-              ayuda={faltasTit.length > 0 ? `Falta: ${faltasTit.join(', ')}` : undefined}
-              onPress={() => void guardar()}
-            />
-            {faltasTit.length > 0 ? <Text testID="prop-alta-falta-tit" style={[tipo.footnote, { color: c.textSecondary }]}>{`Falta: ${faltasTit.join(', ')}`}</Text> : null}
+            <BotonesPaso testIDAvance="prop-alta-guardar" titulo={tituloAvance(null, 'Guardar')} cargando={ocupado}
+              deshabilitado={faltasTit.length > 0 || futuro} onAvance={() => void guardar()}
+              testIDAtras="prop-alta-paso-atras" onAtras={() => setPaso('DATOS')}
+              testIDFaltas="prop-alta-falta-tit" textoFalta={faltasTit.length > 0 ? `Falta: ${faltasTit.join(', ')}` : null} />
           </>
         )}
       </ScrollView>

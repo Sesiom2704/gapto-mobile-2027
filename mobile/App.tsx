@@ -24,6 +24,10 @@
 // v0.20.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): la app asocia a su cliente los de rentas y contratos (`asociarRentas`), que usan la cola (`COBRO_RENTA`) y las pantallas; lo que se ve de rentas depende de la sonda de §9.7. «Pendientes» recibe `onPendienteCon` para «Le debes a … ›» (B3c). `Raiz` no cambia para las pruebas existentes (sin recursos asociados, sin rentas).
 // v0.21.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): capa de rentas de la raíz (`RentasFlujo`): la abre el gesto de una fila de renta de Inicio cuando no cobra directamente (B3b/B5) y «Completar la renta» de A11 en el registro de ingresos (A1). «Crear el contrato» de A11 cierra el registro y lleva a Patrimonio. Sin rentas asociadas o con el flag apagado nada de esto aparece.
 // Versión: 0.21.0
+// Versión: 0.19.0
+// v0.20.0 (F06 T6 · Apariencia, lámina SET-APA v0.2; rama t6-apariencia, sin integrar): Ajustes › Apariencia y personalización (menú y subpantallas Tema, Acento y Tamaño de texto) en la pila de Más; el proveedor de tema aplica las preferencias guardadas en el dispositivo.
+// Versión: 0.20.0
+// Versión: 0.22.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
 // ============================================================
 
 import * as Crypto from 'expo-crypto';
@@ -56,6 +60,7 @@ import { TercerosAjustesScreen } from './src/screens/TercerosAjustesScreen';
 import { PreferenciasAjustesScreen } from './src/screens/PreferenciasAjustesScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { AjustesScreen, MasScreen } from './src/screens/MasScreen';
+import { AparienciaOpcionScreen, AparienciaScreen } from './src/screens/AparienciaScreen';
 import { ActividadScreen } from './src/screens/ActividadScreen';
 import { CorregirHechoScreen } from './src/screens/CorregirHechoScreen';
 import { CorregirRepartoScreen } from './src/screens/CorregirRepartoScreen';
@@ -72,7 +77,7 @@ import { ProveedorTema, useTema } from './src/theme/tema';
 
 const TITULOS: Record<Exclude<Destino, 'INICIO' | 'MAS' | 'DIA' | 'PATRIMONIO'>, string> = { MES: 'Mes' };
 
-type PantallaMas = 'MAS' | 'AJUSTES' | 'CATEGORIAS' | 'PREFERENCIAS' | 'TERCEROS' | 'CONTEXTOS' | 'PLANTILLAS' | 'CUENTAS' | 'REGISTROS_TERCERO';
+type PantallaMas = 'MAS' | 'AJUSTES' | 'CATEGORIAS' | 'PREFERENCIAS' | 'TERCEROS' | 'CONTEXTOS' | 'PLANTILLAS' | 'CUENTAS' | 'REGISTROS_TERCERO' | 'APARIENCIA' | 'APARIENCIA_TEMA' | 'APARIENCIA_ACENTO' | 'APARIENCIA_TAMANO';
 
 /** Tarea inmersiva de registro (F05-04): tipo, plantilla del acceso y lo conservado de otro tipo. */
 type TareaRegistro = {
@@ -198,8 +203,15 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
               onContextos={() => setPantallaMas('CONTEXTOS')}
               onPlantillas={() => setPantallaMas('PLANTILLAS')}
               onCuentas={() => setPantallaMas('CUENTAS')}
+              onApariencia={() => setPantallaMas('APARIENCIA')}
               onDesconectar={p.onDesconectar}
             />
+          ) : null}
+          {pantallaMas === 'APARIENCIA' ? (
+            <AparienciaScreen onAtras={() => setPantallaMas('AJUSTES')} onAbrir={(que) => setPantallaMas(`APARIENCIA_${que}`)} />
+          ) : null}
+          {pantallaMas === 'APARIENCIA_TEMA' || pantallaMas === 'APARIENCIA_ACENTO' || pantallaMas === 'APARIENCIA_TAMANO' ? (
+            <AparienciaOpcionScreen que={pantallaMas === 'APARIENCIA_TEMA' ? 'TEMA' : pantallaMas === 'APARIENCIA_ACENTO' ? 'ACENTO' : 'TAMANO'} onAtras={() => setPantallaMas('APARIENCIA')} />
           ) : null}
           {pantallaMas === 'CATEGORIAS' ? (
             <CategoriasAjustesScreen

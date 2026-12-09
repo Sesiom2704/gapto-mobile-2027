@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F05-06 M1)
 // Versión: 0.2.0 (F05-06 M1 v1.1; Q9 opción (a)): en un registro de V3, «Más» ofrece además «Corregir categoría» (solo si el servidor trae la acción; atenuada con su motivo si no se admite). HojaCorregirCategoria: lo que NO cambia (importe, fecha, cuenta y descripción), la categoría actual → la nueva (se elige con el selector del registro), motivo con opciones fijas más «Otro…» y «Guardar categoría», que solo se habilita con una categoría distinta y el motivo.
 // Versión: 0.2.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
+// Versión: 0.3.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «Corregir categoría» se cierra con «✕» y tocando fuera, sin guardar.
 // ============================================================
 
 import React from 'react';
@@ -119,7 +120,7 @@ export function HojaCorregirCategoria(p: {
   const { c } = useTema();
   const puede = p.listo && !p.enviando;
   return (
-    <Hoja titulo={`Corregir categoría de «${p.titulo}»`} testID="hoja-corregir-categoria">
+    <Hoja titulo={`Corregir categoría de «${p.titulo}»`} testID="hoja-corregir-categoria" onCerrar={p.onCerrar}>
       <Text testID="categoria-solo" style={[tipo.body, { color: c.textSecondary }]}>{TEXTO_SOLO_CATEGORIA}</Text>
       <Text testID="categoria-actual" style={[tipo.footnote, { color: c.textSecondary }]}>{`Ahora: ${p.actual ?? 'Sin categoría'}`}</Text>
       <Pressable testID="categoria-elegir" accessibilityRole="button" accessibilityLabel="Elegir categoría" onPress={p.onElegir}

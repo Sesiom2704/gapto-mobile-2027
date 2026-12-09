@@ -6,6 +6,21 @@
 // v0.1.1: corrección editorial de la referencia al test de contraste (dominio.test.ts); sin cambio de valores.
 // v0.2.0 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): cuatro tokens de rol de texto e icono por tema (`accentText`, `criticalText`, `positiveText`, `warningText`; 21 tokens por tema) y ajustes V1 de `textSecondary`, `borderDefault`, `borderStandard`, `accent`, `warning` y `critical` (claro) y de `textSecondary` y `borderStandard` (oscuro). `positiveText` claro solo sobre `background` y `surfacePrimary` (PT-04; control en __tests__/ds_rol_superficies.test.tsx).
 // Versión: 0.2.0
+// v0.3.0 (F06 T6 · Apariencia, lámina SET-APA v0.2 validada; decisión F06-00_Decisiones_Moises_2026-11-27_T6_8b_y_SET-APA_v1.0):
+//   catálogo cerrado de acentos (verde por defecto, teal, azul, índigo) con sus valores claro y oscuro, verde oscuro
+//   suavizado #71C095 (C3a; antes #34D399), `coloresDe(esquema, acento)` y escala de texto ajustable (`aplicarFactorTexto`,
+//   `escalarTexto`; factores ×1,00 / ×1,15 / ×1,35). PENDIENTE DE DICTAMEN F09: el catálogo de acentos, las cuatro variantes
+//   oscuras y los factores de tamaño son PROPUESTA de la lámina (C3a; DS-RULE-14/17/18; deuda #156) y requieren decisión F09,
+//   revisión independiente y DS-01 v1.2 antes de integrarse. Rama t6-apariencia, sin integrar.
+// Versión: 0.3.0
+// v0.3.1 (fallo en el iPhone del 27-11 12:56, «You attempted to set the key `fontSize` … frozen»): la escala de texto ya NO
+//   muta objetos: por cada factor se construye una escala nueva, congelada y memorizada (`escalaDe`); `tipo` e `importe`
+//   son vistas de solo lectura (getters) sobre la escala vigente. React Native congela en desarrollo los estilos que recibe.
+// Versión: 0.3.1
+// v0.3.2 (ADENDA_10 Z5; comentarios de AJ-SET-APA-01): corrección de comentarios obsoletos que hablaban de reescribir
+//   los estilos «en su sitio». Sin cambio de valores ni de API. La selección de escala sigue siendo GLOBAL de módulo
+//   (`escalaActual`, `factorActual`): AJ-SET-APA-04 en STOP de la Adenda 10 (ver handoff).
+// Versión: 0.3.2
 // ============================================================
 
 import { TextStyle } from 'react-native';
@@ -74,9 +89,10 @@ export const colores: Record<Esquema, Colores> = {
     borderDefault: '#33413B',
     borderStandard: '#60766B',
     separator: '#232A27',
-    accent: '#34D399',
+    // C3a (PENDIENTE DE DICTAMEN F09): verde oscuro suavizado; antes #34D399.
+    accent: '#71C095',
     onAccent: '#0F1412',
-    accentText: '#34D399',
+    accentText: '#71C095',
     criticalText: '#F98C8C',
     positiveText: '#4ADE80',
     warningText: '#FBBF24',
@@ -89,6 +105,38 @@ export const colores: Record<Esquema, Colores> = {
   },
 };
 
+// ------------------------------------------------------------------ Acentos (SET-APA v0.2; PENDIENTE DE DICTAMEN F09)
+/** Catálogo cerrado de acentos (DS-RULE-14): solo cambian `accent`, `accentText`, `accentSurface` y `onAccent`.
+ *  Los estados semánticos (positive, warning, critical, info) no cambian nunca con el acento (DS-RULE-02/18). */
+export type Acento = 'VERDE' | 'TEAL' | 'AZUL' | 'INDIGO';
+export const ACENTOS: readonly Acento[] = ['VERDE', 'TEAL', 'AZUL', 'INDIGO'];
+export const ACENTO_POR_DEFECTO: Acento = 'VERDE';
+export const NOMBRE_ACENTO: Record<Acento, string> = { VERDE: 'Verde', TEAL: 'Teal', AZUL: 'Azul', INDIGO: 'Índigo' };
+type ParteAcento = Pick<Colores, 'accent' | 'accentText' | 'accentSurface' | 'onAccent'>;
+export const PALETA_ACENTOS: Record<Acento, Record<Esquema, ParteAcento>> = {
+  VERDE: {
+    light: { accent: '#1E6D48', accentText: '#13432C', accentSurface: '#F0F5F1', onAccent: '#FFFFFF' },
+    dark: { accent: '#71C095', accentText: '#71C095', accentSurface: '#1C2B24', onAccent: '#0F1412' },
+  },
+  TEAL: {
+    light: { accent: '#006D6E', accentText: '#004343', accentSurface: '#EEF5F5', onAccent: '#FFFFFF' },
+    dark: { accent: '#52C0C0', accentText: '#52C0C0', accentSurface: '#192B2B', onAccent: '#0F1412' },
+  },
+  AZUL: {
+    light: { accent: '#305F92', accentText: '#1D3A5A', accentSurface: '#F0F4F8', onAccent: '#FFFFFF' },
+    dark: { accent: '#7DB0EA', accentText: '#7DB0EA', accentSurface: '#1F2833', onAccent: '#0F1412' },
+  },
+  INDIGO: {
+    light: { accent: '#535592', accentText: '#32345A', accentSurface: '#F2F3F8', onAccent: '#FFFFFF' },
+    dark: { accent: '#A0A5EB', accentText: '#A0A5EB', accentSurface: '#252633', onAccent: '#0F1412' },
+  },
+};
+
+/** Colores del tema con el acento elegido (el resto de tokens, idénticos). */
+export function coloresDe(esquema: Esquema, acento: Acento = ACENTO_POR_DEFECTO): Colores {
+  return { ...colores[esquema], ...PALETA_ACENTOS[acento][esquema] };
+}
+
 // DS-03: base 8 pt, 4 pt para microespaciado.
 export const espacio = { xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 32, xxxl: 48 } as const;
 
@@ -98,8 +146,10 @@ export const radio = { xs: 4, s: 8, m: 12, l: 16, xl: 20, xxl: 28, pill: 999 } a
 // DS-04 / F09: objetivo táctil mínimo (44 pt, guía iOS).
 export const TACTIL_MIN = 44;
 
-// DS-02: escala tipográfica (tamaños base; Dynamic Type los escala).
-export const tipo: Record<string, TextStyle> = {
+// DS-02: escala tipográfica (tamaños base; Dynamic Type los escala). Desde v0.3.1 ningún estilo se reescribe: por cada
+// factor se construye una escala nueva, congelada y memorizada (`escalaDe`), y `aplicarFactorTexto` solo la SELECCIONA.
+// TIPO_BASE e IMPORTE_BASE conservan los tamaños de DS-02.
+const TIPO_BASE: Record<string, TextStyle> = {
   display: { fontSize: 34, fontWeight: '600' },
   titleLarge: { fontSize: 28, fontWeight: '700' },
   titleMedium: { fontSize: 22, fontWeight: '600' },
@@ -113,12 +163,79 @@ export const tipo: Record<string, TextStyle> = {
 };
 
 // DS-02 §4: importes con cifras tabulares cuando mejoran la alineación.
-export const importe: Record<string, TextStyle> = {
+const IMPORTE_BASE: Record<string, TextStyle> = {
   hero: { fontSize: 34, fontWeight: '600', fontVariant: ['tabular-nums'] },
   primary: { fontSize: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
   secondary: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
   compact: { fontSize: 15, fontWeight: '400', fontVariant: ['tabular-nums'] },
 };
+
+Object.values(TIPO_BASE).forEach((x) => Object.freeze(x));
+Object.values(IMPORTE_BASE).forEach((x) => Object.freeze(x));
+Object.freeze(TIPO_BASE);
+Object.freeze(IMPORTE_BASE);
+
+interface Escala {
+  tipo: Readonly<Record<string, TextStyle>>;
+  importe: Readonly<Record<string, TextStyle>>;
+}
+
+/** Estilo NUEVO (nunca se toca el base) con fontSize = base × factor, a dos decimales; congelado. */
+const estiloEscalado = (b: TextStyle, f: number): TextStyle => Object.freeze({ ...b, fontSize: Math.round((b.fontSize as number) * f * 100) / 100 });
+const escalar = (base: Record<string, TextStyle>, f: number) =>
+  Object.freeze(Object.fromEntries(Object.entries(base).map(([k, v]) => [k, estiloEscalado(v, f)])));
+const cacheEscalas = new Map<number, Escala>();
+
+/** Escala inmutable y memorizada por factor (el tamaño no depende del tema). */
+export function escalaDe(factor: number): Escala {
+  const f = Number.isFinite(factor) && factor > 0 ? Math.round(factor * 10000) / 10000 : 1;
+  let e = cacheEscalas.get(f);
+  if (!e) {
+    e = Object.freeze({ tipo: escalar(TIPO_BASE, f), importe: escalar(IMPORTE_BASE, f) });
+    cacheEscalas.set(f, e);
+  }
+  return e;
+}
+
+let escalaActual: Escala = escalaDe(1);
+
+/** Vista de solo lectura: `tipo.body` devuelve el estilo de la escala vigente; no se puede asignar ni mutar. */
+function vista(sel: () => Readonly<Record<string, TextStyle>>, claves: string[]): Record<string, TextStyle> {
+  const o: Record<string, TextStyle> = {};
+  for (const k of claves) Object.defineProperty(o, k, { enumerable: true, get: () => sel()[k] });
+  return Object.freeze(o);
+}
+export const tipo: Record<string, TextStyle> = vista(() => escalaActual.tipo, Object.keys(TIPO_BASE));
+export const importe: Record<string, TextStyle> = vista(() => escalaActual.importe, Object.keys(IMPORTE_BASE));
+
+/** Tamaño de texto (SET-APA A5; PENDIENTE DE DICTAMEN F09 los factores): «Como el iPhone» deja que Dynamic Type escale los
+ *  tamaños base; las otras tres opciones fijan el tamaño en la app (base × factor), con independencia del ajuste del iPhone. */
+export type TamanoTexto = 'IPHONE' | 'NORMAL' | 'GRANDE' | 'MUY_GRANDE';
+export const TAMANOS_TEXTO: readonly TamanoTexto[] = ['IPHONE', 'NORMAL', 'GRANDE', 'MUY_GRANDE'];
+export const NOMBRE_TAMANO: Record<TamanoTexto, string> = { IPHONE: 'Como el iPhone', NORMAL: 'Normal', GRANDE: 'Grande', MUY_GRANDE: 'Muy grande' };
+export const FACTOR_TAMANO: Record<TamanoTexto, number> = { IPHONE: 1, NORMAL: 1, GRANDE: 1.15, MUY_GRANDE: 1.35 };
+
+let factorActual = 1;
+
+/** Factor que hay que aplicar a los tamaños base para que, tras la escala del sistema (`fontScale`), el texto mida
+ *  base × FACTOR_TAMANO. Con «Como el iPhone», 1 (manda el sistema). */
+export function factorEfectivo(tamano: TamanoTexto, fontScale: number): number {
+  if (tamano === 'IPHONE') return 1;
+  const fs = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  return FACTOR_TAMANO[tamano] / fs;
+}
+
+/** Selecciona la escala del factor (nueva o memorizada). No muta ningún estilo: los anteriores siguen intactos. */
+export function aplicarFactorTexto(factor: number): void {
+  const f = Number.isFinite(factor) && factor > 0 ? factor : 1;
+  factorActual = f;
+  escalaActual = escalaDe(f);
+}
+
+/** Para los pocos `fontSize` literales fuera de la escala DS-02: el mismo factor que `tipo`. */
+export function escalarTexto(n: number): number {
+  return Math.round(n * factorActual * 100) / 100;
+}
 
 // DS-02 §10: serif SOLO para la marca, nunca para la interfaz financiera.
 export const FUENTE_MARCA = 'Georgia';

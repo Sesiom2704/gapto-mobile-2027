@@ -5,6 +5,9 @@
 // Descripción: Piezas comunes de las pantallas de F06-02/03 (lámina CON v0.8): fila de opción con título y detalle (tipo, habitación, firmado o no, cláusula, tratamiento de servicio; ninguna viene marcada de antemano), indicador de paso del asistente («El contrato» · «Las condiciones», 5 pasos) y fila informativa. Solo tokens semánticos (DS-RULE-12).
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
 // Versión: 0.2.0 (F06-04a M3 · rebase sobre integ-m2-h4-pc (reanudacion 0808, mandato 7fea013a…; decision 08a, N3)): `FilaInfo` admite `sangria` (la misma que las filas de PERSONAS, `FilaLista`: espacio.m a cada lado); sin ella, igual que antes.
+// Versión: 0.2.0 (F06 T6 · Retoques 2 R12, «Mejoras» punto 12): `IndicadorPasos` dinámico sobre `IndicadorPasosDinamico` (actual resaltado, completados con ✓ según `faltasPaso`, pendientes neutros; se recalcula al avanzar y al retroceder).
+// Versión: 0.3.0 (F06 T6 · tandas 2-3, REG-PASOS v0.5 A1–A3): `IndicadorPasos` pinta la `BarraPasos` común (sin el rótulo de grupo «El contrato» / «Las condiciones», que la lámina no lleva) y acepta `onIrA` para volver a un paso completado.
+// Versión: 0.4.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
 // ============================================================
 
 import React, { useState } from 'react';
@@ -14,6 +17,7 @@ import { NOMBRE_PASO, PASOS_CONTRATO, PasoContrato } from '../domain/contratos';
 import { ddmmaaaaAIso, isoADdmmaaaa } from '../domain/fechas';
 import { esFechaIso } from '../domain/intencion';
 import { CampoFecha } from './CampoFecha';
+import { BarraPasos, estadosPasos } from './FormAgil';
 import { useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
 
@@ -45,19 +49,18 @@ export function OpcionFila(p: { testID: string; titulo: string; detalle?: string
   );
 }
 
-/** «El contrato · Qué, Fechas, Personas» y «Las condiciones · Revisión, Servicios». Un resumen no es un paso. */
-export function IndicadorPasos(p: { paso: PasoContrato; testID?: string }) {
-  const { c } = useTema();
-  const pasos: PasoContrato[] = PASOS_CONTRATO.filter((x) => x !== 'RESUMEN');
-  const i = pasos.indexOf(p.paso);
-  const grupo = i < 0 ? 'Revisar' : i < 3 ? 'El contrato' : 'Las condiciones';
+/** Los 5 pasos del asistente; un resumen no es un paso. */
+export const PASOS_INDICADOR_CONTRATO: PasoContrato[] = PASOS_CONTRATO.filter((x) => x !== 'RESUMEN');
+
+/**
+ * «El contrato · Qué, Fechas, Personas» y «Las condiciones · Revisión, Servicios». Retoques 2 R12: dinámico; `completo[j]`
+ * es `faltasPaso(paso j).length === 0` (la misma regla que habilita «Continuar») y `alcanzado` el paso más avanzado visto.
+ */
+export function IndicadorPasos(p: { paso: PasoContrato; alcanzado: number; completo: boolean[]; testID?: string; onIrA?: (j: number) => void }) {
+  const i = PASOS_INDICADOR_CONTRATO.indexOf(p.paso);
   return (
-    <View testID={p.testID ?? 'contrato-pasos'} accessible accessibilityLabel={i < 0 ? 'Revisar contrato' : `Paso ${i + 1} de 5, ${NOMBRE_PASO[p.paso]}`} style={{ gap: 2 }}>
-      <Text style={[tipo.footnote, { color: c.textSecondary }]}>{grupo}</Text>
-      <Text style={[tipo.footnote, { color: c.textSecondary }]}>
-        {pasos.map((x, j) => `${j < i ? '✓' : j + 1} ${NOMBRE_PASO[x]}`).join('   ')}
-      </Text>
-    </View>
+    <BarraPasos testID={p.testID ?? 'contrato-pasos'} nombres={PASOS_INDICADOR_CONTRATO.map((x) => NOMBRE_PASO[x])}
+      estados={estadosPasos(PASOS_INDICADOR_CONTRATO.length, i, p.alcanzado, p.completo)} onIrA={p.onIrA} />
   );
 }
 

@@ -10,6 +10,8 @@
 // Versión: 0.5.0 (F05-05 K3 §2.9; F05 §49.4 A13, AJ-S7MAGUI-06): sin avisos `act(`. Causas: (1) cada `Icon` de @expo/vector-icons carga su fuente de forma asíncrona y actualiza su estado fuera de `act` (en jest la fuente nunca consta como cargada): este fichero declara la fuente cargada (`expo-font.isLoaded`), cambio del ENTORNO de test, no de ninguna aserción; (2) las lecturas iniciales de los destinos persistentes (Inicio y, desde F05-05, Día a día) terminan después del montaje: `irACategorias` las deja terminar dentro de `act` antes de navegar. Mismos tests y mismas aserciones.
 // Versión: 0.6.0 (F05-05 K4-E, hueco A13 de la matriz A/R): espía de console.error en cada test; el test falla si React avisa de una actualización «not wrapped in act». Los tests y sus aserciones no cambian.
 // Versión: 0.7.0 (MANT-M5-ARNESES, AJ-M5-CIERRE-06): importa `tiempos_rn` (30 s por test y 5 s de `waitFor`/`findBy`) contra la intermitencia en frío de las suites de pantalla; sin cambios de aserciones.
+// Versión: 0.8.0 (F06 T6 · tandas 2-3, REG-PASOS C «toque y listo»): el selector de iconos ya no tiene botón de aceptar (`iconos-accion`): el toque guarda (detalle) o usa el icono (alta). Mismos payloads y avisos.
+// Versión: 0.9.0 (F06 T6 · Apariencia SET-APA v0.2 A1; rama t6-apariencia, sin integrar): «Apariencia y personalización» también navega (`ajustes-apariencia`); las cinco restantes siguen «No disponible» y no pulsables (antes seis).
 // ============================================================
 
 import './tiempos_rn';
@@ -97,16 +99,17 @@ test('Más → Ajustes: 10 secciones de F09 §12.91.1 en orden; solo Categorías
     'Apariencia y personalización', 'Preferencias de uso', 'Datos y mantenimiento', 'Cuenta y sistema']);
   // F05-02 B3: «Preferencias financieras» también es operativa (cubierta en ajustes_preferencias.test.tsx).
   // F05-03/F05-04 J2 §2.5: «Terceros» y «Contextos» operativas; «Plantillas» junto a Preferencias (fuera del árbol cerrado).
-  const operativas = ['Categorías', 'Preferencias financieras', 'Terceros', 'Contextos'];
+  const operativas = ['Categorías', 'Preferencias financieras', 'Terceros', 'Contextos', 'Apariencia y personalización'];
   expect(screen.getByTestId('ajustes-terceros')).toBeTruthy();
   expect(screen.getByTestId('ajustes-contextos')).toBeTruthy();
   expect(screen.getByTestId('ajustes-plantillas')).toBeTruthy();
+  expect(screen.getByTestId('ajustes-apariencia')).toBeTruthy();
   for (const sec of SECCIONES_AJUSTES.filter((x) => !operativas.includes(x))) {
     const fila = screen.getByTestId(`ajustes-seccion-${sec}`);
     expect(fila.props.accessibilityLabel).toBe(`${sec}. No disponible`);
     expect(fila.props.onPress).toBeUndefined(); // no pulsable
   }
-  expect(screen.getAllByText('No disponible')).toHaveLength(6);
+  expect(screen.getAllByText('No disponible')).toHaveLength(5);
   fireEvent.press(screen.getByTestId('ajustes-atras'));
   expect(screen.getByTestId('pantalla-mas')).toBeTruthy(); // «Atrás» al nivel anterior real
 });
@@ -160,10 +163,8 @@ test('icono: guarda con el row_version vigente; permitido en desactivadas; sin b
   fireEvent.press(screen.getByTestId('detalle-icono'));
   expect(screen.getByTestId('selector-iconos')).toBeTruthy();
   expect(screen.queryByTestId('tab-INICIO')).toBeNull(); // tarea inmersiva
-  expect(screen.getByTestId('iconos-accion')).toBeDisabled(); // sin cambio no se guarda
-  fireEvent.press(screen.getByTestId('icono-transporte.avion'));
-  expect(screen.getByTestId('icono-transporte.avion').props.accessibilityLabel).toBe('Avión. Elegido');
-  await act(async () => fireEvent.press(screen.getByTestId('iconos-accion')));
+  expect(screen.queryByTestId('iconos-accion')).toBeNull(); // tandas 2-3: «toque y listo», sin botón de aceptar
+  await act(async () => fireEvent.press(screen.getByTestId('icono-transporte.avion'))); // el toque guarda
   expect(vistas).toEqual([{ id: 'viejo', c: { row_version: 1, icon_key: 'transporte.avion' } }]);
   expect(await screen.findByTestId('detalle-categoria')).toBeTruthy();
   expect(screen.getByTestId('tab-INICIO')).toBeTruthy();
@@ -180,8 +181,7 @@ test('icono: «Sin icono» envía null', async () => {
   fireEvent.press(screen.getByTestId('fila-hogar'));
   fireEvent.press(screen.getByTestId('fila-luz'));
   fireEvent.press(screen.getByTestId('detalle-icono'));
-  fireEvent.press(screen.getByTestId('icono-ninguno'));
-  await act(async () => fireEvent.press(screen.getByTestId('iconos-accion')));
+  await act(async () => fireEvent.press(screen.getByTestId('icono-ninguno'))); // «toque y listo»
   expect(iconos).toEqual([null]);
 });
 
@@ -194,8 +194,7 @@ test('VERSION_DESFASADA al guardar el icono: recarga y muestra el estado actual,
   fireEvent.press(screen.getByTestId('fila-luz'));
   f.fijarArbol(LISTA.map((x) => (x.id === 'luz' ? { ...x, icon_key: 'hogar.gas', row_version: 3 } : x)));
   fireEvent.press(screen.getByTestId('detalle-icono'));
-  fireEvent.press(screen.getByTestId('icono-hogar.casa'));
-  await act(async () => fireEvent.press(screen.getByTestId('iconos-accion')));
+  await act(async () => fireEvent.press(screen.getByTestId('icono-hogar.casa'))); // «toque y listo»
   expect(await screen.findByTestId('detalle-aviso')).toBeTruthy();
   await waitFor(() => expect(screen.getByTestId('detalle-icono').props.accessibilityLabel).toBe('Icono: Gas. Cambiar icono'));
   expect(llamada).toHaveBeenCalledTimes(1);
@@ -252,8 +251,7 @@ test('alta dentro de un nivel: el padre es ese nivel y el payload es el exacto',
   expect(screen.getByTestId('aviso-d198')).toBeTruthy();
   fireEvent.changeText(screen.getByTestId('alta-nombre'), '  Comunidad ');
   fireEvent.press(screen.getByTestId('alta-icono'));
-  fireEvent.press(screen.getByTestId('icono-hogar.casa'));
-  fireEvent.press(screen.getByTestId('iconos-accion'));
+  fireEvent.press(screen.getByTestId('icono-hogar.casa')); // «toque y listo»: lo usa y vuelve al alta
   fireEvent.press(screen.getByTestId('alta-ambito-GASTO'));
   fireEvent.press(screen.getByTestId('alta-presupuesto-true'));
   await act(async () => fireEvent.press(screen.getByTestId('alta-crear')));

@@ -13,15 +13,25 @@
 // v0.6.0 (F06 T6 · S2; F09 0.55 §12.107.1 punto 9): `BotonSecundario` (antes en SelectorCategorias.tsx, que lo reexporta) vive aquí; los cuatro botones (Principal, Secundario, Crítico y Texto) quedan juntos, sin cambio visual.
 // Versión: 0.6.0
 // Versión: 0.6.1 (F06 0912D · integ-tren-b, mandato 190381b7…): integra la 0.4.2 de M3 (`BotonTexto` con `centrado`) y la 0.5.0/0.6.0 de T6 S1–S2 (botones juntos en Basicos); sin cambio de código más allá de la unión.
+// v0.7.0 (F06 T6 · Retoques 2 R5, «Mejoras» punto 5): `Segmentado` con 4 o más opciones pasa a rejilla de 2 columnas de igual tamaño; el texto de cada segmento va en una línea y reduce la letra si no cabe (sin cortes ni particiones irregulares). Con 2 o 3 opciones, igual que antes salvo esa línea única. (R14) `Chip` admite `deshabilitado` (atenuado, no se puede tocar, `accessibilityState.disabled`).
+// v0.8.0 (F06 T6/T4 · inserción en la cola larga, punto 7a; acta del iPhone del 2026-11-26, puntos 14 y 19): `FilaChips`, fila de chips de periodo o filtro en UNA sola línea (sin salto ni scroll horizontal); mide su ancho y pasa a cada `Chip` el relleno de `rellenoFilaChips` (domain/fila_chips.ts). `Chip` admite `relleno`: dentro de la fila encoge (texto en una línea que reduce la letra hasta `ESCALA_MINIMA_CHIP`) y usa ese relleno horizontal.
+// v0.9.0 (F06 T6 · cola larga 7g, decisión A10 de Moisés del 2026-11-26): `FilaChips` admite `ancho` (la fila mide exactamente ese ancho, p. ej. el del buscador) y `Chip` admite `crecer` (dentro de la fila reparte el ancho sobrante, para que el conjunto llegue a los dos bordes). Sin `ancho` ni `crecer`, igual que en 0.8.0.
+// Versión: 0.9.0
+// Versión: 0.10.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): los botones (primario, secundario, crítico y de texto) y ChipAccion no crecen con el tamaño de texto: una línea y `adjustsFontSizeToFit` (ESCALA_MINIMA_BOTON); el título de Sección escala con `escalarTexto`.
+// Versión: 0.11.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ESCALA_MINIMA_CHIP, rellenoFilaChips } from '../domain/fila_chips';
 import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { escalarTexto, espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+
+/** SET-APA (texto grande): el texto de un botón nunca salta de línea ni hace crecer el botón; si no cabe, se reduce. */
+export const ESCALA_MINIMA_BOTON = 0.7;
 
 export function BotonPrimario(p: { titulo: string; onPress: () => void; cargando?: boolean; deshabilitado?: boolean; ayuda?: string; testID?: string }) {
   const { c } = useTema();
@@ -38,7 +48,7 @@ export function BotonPrimario(p: { titulo: string; onPress: () => void; cargando
       style={({ pressed }) => [s.primario, { backgroundColor: off ? c.surfaceSecondary : c.accent, opacity: pressed ? 0.85 : 1 }]}
     >
       {p.cargando ? <ActivityIndicator color={c.textSecondary} style={{ marginRight: espacio.s }} /> : null}
-      <Text style={[tipo.bodyEmphasis, { color: off ? c.textSecondary : c.onAccent }]}>{p.titulo}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={ESCALA_MINIMA_BOTON} style={[tipo.bodyEmphasis, { color: off ? c.textSecondary : c.onAccent }]}>{p.titulo}</Text>
     </Pressable>
   );
 }
@@ -78,7 +88,7 @@ export function BotonTexto(p: { titulo: string; onPress: () => void; testID?: st
   const { c } = useTema();
   return (
     <Pressable testID={p.testID} accessibilityRole="button" onPress={p.onPress} hitSlop={8} style={[s.texto, p.centrado && s.textoCentrado]}>
-      <Text style={[tipo.body, { color: p.critico ? c.criticalText : c.accentText, fontWeight: '600' }]}>{p.titulo}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={ESCALA_MINIMA_BOTON} style={[tipo.body, { color: p.critico ? c.criticalText : c.accentText, fontWeight: '600' }]}>{p.titulo}</Text>
     </Pressable>
   );
 }
@@ -93,7 +103,7 @@ export function BotonSecundario(p: { titulo: string; onPress: () => void; testID
       onPress={p.onPress}
       style={({ pressed }) => [s.secundario, { borderColor: c.borderStandard, backgroundColor: c.surfacePrimary, opacity: pressed ? 0.85 : 1 }]}
     >
-      <Text style={[tipo.bodyEmphasis, { color: p.critico ? c.criticalText : c.accentText }]}>{p.titulo}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={ESCALA_MINIMA_BOTON} style={[tipo.bodyEmphasis, { color: p.critico ? c.criticalText : c.accentText }]}>{p.titulo}</Text>
     </Pressable>
   );
 }
@@ -111,7 +121,7 @@ export function BotonCritico(p: { titulo: string; onPress: () => void; testID: s
       onPress={p.onPress}
       style={({ pressed }) => [s.critico, { backgroundColor: c.critical, opacity: p.deshabilitado ? 0.5 : pressed ? 0.85 : 1 }]}
     >
-      <Text style={[tipo.bodyEmphasis, { color: c.onAccent }]}>{p.titulo}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={ESCALA_MINIMA_BOTON} style={[tipo.bodyEmphasis, { color: c.onAccent }]}>{p.titulo}</Text>
     </Pressable>
   );
 }
@@ -127,7 +137,7 @@ export function Seccion(p: { titulo: string; derecha?: React.ReactNode; children
   return (
     <View testID={p.testID} style={[s.seccion, separada && [s.seccionSeparada, { borderTopColor: c.separator }], p.estilo]}>
       <View style={s.cabSeccion}>
-        <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary, fontSize: 19 }]}>{p.titulo}</Text>
+        <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary, fontSize: escalarTexto(19) }]}>{p.titulo}</Text>
         {p.derecha}
       </View>
       {p.children}
@@ -152,22 +162,46 @@ export function EstadoDato({ estado, detalle, testID }: { estado: EstadoConocimi
   );
 }
 
-export function Chip(p: { etiqueta: string; seleccionado: boolean; onPress: () => void; testID?: string; accesibilidad?: string }) {
+export function Chip(p: { etiqueta: string; seleccionado: boolean; onPress: () => void; testID?: string; accesibilidad?: string; deshabilitado?: boolean; relleno?: number; crecer?: boolean }) {
   const { c } = useTema();
+  const enFila = p.relleno !== undefined;
   return (
     <Pressable
       testID={p.testID}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: p.seleccionado }}
+      accessibilityState={{ checked: p.seleccionado, disabled: !!p.deshabilitado }}
       accessibilityLabel={p.accesibilidad ?? p.etiqueta}
+      disabled={p.deshabilitado}
       onPress={p.onPress}
-      style={[s.chip, { borderColor: p.seleccionado ? c.accent : c.borderStandard, backgroundColor: p.seleccionado ? c.accentSurface : c.surfacePrimary }]}
+      style={[s.chip, enFila && [s.chipEnFila, { paddingHorizontal: p.relleno }], enFila && p.crecer && s.chipCrece, { borderColor: p.seleccionado ? c.accent : c.borderStandard, backgroundColor: p.seleccionado ? c.accentSurface : c.surfacePrimary, opacity: p.deshabilitado ? 0.5 : 1 }]}
     >
-      <Text style={[tipo.subheadline, { color: p.seleccionado ? c.accentText : c.textPrimary, fontWeight: p.seleccionado ? '600' : '400' }]}>
+      <Text numberOfLines={enFila ? 1 : undefined} adjustsFontSizeToFit={enFila} minimumFontScale={enFila ? ESCALA_MINIMA_CHIP : undefined}
+        style={[tipo.subheadline, { color: p.seleccionado ? c.accentText : c.textPrimary, fontWeight: p.seleccionado ? '600' : '400' }]}>
         {p.seleccionado ? '✓ ' : ''}
         {p.etiqueta}
       </Text>
     </Pressable>
+  );
+}
+
+/** Fila de chips de periodo o filtro: SIEMPRE una sola línea, sin salto ni scroll horizontal (acta del iPhone del
+ *  2026-11-26, «para toda la app»). `etiquetas` son los textos que se pintan (con «✓ » en los seleccionados); la fila
+ *  mide su ancho y da a los chips el relleno con el que caben (`rellenoFilaChips`); `children` recibe ese relleno. */
+export function FilaChips(p: {
+  etiquetas: readonly string[];
+  testID?: string;
+  /** 7g (A10): ancho exacto de la fila (el del buscador); `null`/ausente = el del contenedor. */
+  ancho?: number | null;
+  children: (relleno: number) => React.ReactNode;
+}) {
+  const ventana = useWindowDimensions();
+  const [ancho, setAncho] = useState<number | null>(null);
+  const fijo = typeof p.ancho === 'number' && p.ancho > 0 ? p.ancho : null;
+  const relleno = rellenoFilaChips(p.etiquetas, fijo ?? ancho ?? ventana.width - 2 * espacio.l);
+  return (
+    <View testID={p.testID} style={[s.filaChips, fijo !== null && { width: fijo, alignSelf: 'flex-start' }]} onLayout={(e) => setAncho(e.nativeEvent.layout.width)}>
+      {p.children(relleno)}
+    </View>
   );
 }
 
@@ -182,7 +216,7 @@ export function ChipAccion(p: { etiqueta: string; onPress: () => void; testID?: 
       onPress={p.onPress}
       style={({ pressed }) => [s.chip, { borderColor: c.borderStandard, backgroundColor: c.surfacePrimary, opacity: pressed ? 0.7 : 1 }]}
     >
-      <Text style={[tipo.subheadline, { color: c.textPrimary }]}>{p.etiqueta}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={ESCALA_MINIMA_BOTON} style={[tipo.subheadline, { color: c.textPrimary }]}>{p.etiqueta}</Text>
     </Pressable>
   );
 }
@@ -196,8 +230,11 @@ export function Segmentado<T extends string | boolean>(p: {
   etiquetaGrupo: string;
 }) {
   const { c } = useTema();
+  // Retoques 2 R5: con 4 o más opciones, rejilla de 2 columnas; todos los segmentos del mismo tamaño y el texto en
+  // una sola línea (se reduce la letra si no cabe; nunca se parte ni se corta de forma irregular).
+  const rejilla = p.opciones.length >= 4;
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={p.etiquetaGrupo} style={[s.segmentado, { backgroundColor: c.surfaceSecondary }]}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={p.etiquetaGrupo} style={[s.segmentado, rejilla && s.segmentadoRejilla, { backgroundColor: c.surfaceSecondary }]}>
       {p.opciones.map((o) => {
         const sel = p.valor === o.valor;
         return (
@@ -208,9 +245,10 @@ export function Segmentado<T extends string | boolean>(p: {
             accessibilityState={{ selected: sel, checked: sel }}
             accessibilityLabel={o.etiqueta}
             onPress={() => p.onCambiar(o.valor)}
-            style={[s.segmento, sel && { backgroundColor: c.surfacePrimary, borderColor: c.accent, borderWidth: 1.5 }]}
+            style={[s.segmento, rejilla && s.segmentoRejilla, sel && { backgroundColor: c.surfacePrimary, borderColor: c.accent, borderWidth: 1.5 }]}
           >
-            <Text style={[tipo.body, { color: sel ? c.accentText : c.textPrimary, fontWeight: sel ? '600' : '400' }]}>{o.etiqueta}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}
+              style={[tipo.body, { color: sel ? c.accentText : c.textPrimary, fontWeight: sel ? '600' : '400', textAlign: 'center' }]}>{o.etiqueta}</Text>
           </Pressable>
         );
       })}
@@ -233,6 +271,11 @@ const s = StyleSheet.create({
   estadoFila: { flexDirection: 'row', alignItems: 'center', gap: espacio.s, flexWrap: 'wrap' },
   chipEstado: { borderRadius: radio.pill, paddingHorizontal: espacio.s, paddingVertical: 2 },
   chip: { minHeight: TACTIL_MIN, borderRadius: radio.pill, borderWidth: 1, paddingHorizontal: espacio.l, justifyContent: 'center', alignSelf: 'flex-start' },
+  chipEnFila: { flexShrink: 1, minWidth: 0, alignSelf: 'auto', alignItems: 'center' },
+  chipCrece: { flexGrow: 1 },
+  filaChips: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', gap: espacio.s },
   segmentado: { flexDirection: 'row', borderRadius: radio.m, padding: espacio.xs, gap: espacio.xs },
-  segmento: { flex: 1, minHeight: TACTIL_MIN, borderRadius: radio.s, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
+  segmento: { flex: 1, minHeight: TACTIL_MIN, borderRadius: radio.s, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', paddingHorizontal: espacio.xs },
+  segmentadoRejilla: { flexWrap: 'wrap' },
+  segmentoRejilla: { flexGrow: 0, flexShrink: 0, flexBasis: '48%', width: '48%' },
 });

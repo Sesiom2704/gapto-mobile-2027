@@ -8,6 +8,7 @@
 // Versión: 0.2.0 (F05-06 M5 SWIPE2; lámina SWIPE-01 v0.2 S9): `FilaLista` admite `enTarjeta` (la fila es una tarjeta, sin separador) e `izquierda` (lado izquierdo del swipe común, p. ej. «Desactivar», con su acción accesible).
 // Versión: 0.4.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): `CampoTexto` admite `importe`: teclado decimal y puntos de miles al teclear.
 // Versión: 0.5.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9): `CampoTexto` acepta `decimal` (teclado decimal sin puntos de miles) para porcentaje, plazo y tipo.
+// Versión: 0.6.0 (F06 T6 · Retoques 2 R7, «Mejoras» punto 7): `estilosFormulario.filaTarjeta` (fila dentro de `Tarjeta` con las medidas de `FilaLista`) y `accionFila` (acción de texto alineada a la derecha).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -171,6 +172,10 @@ export const estilosFormulario = StyleSheet.create({
   cuerpo: { padding: espacio.l, gap: espacio.l },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.s },
   mas: { minHeight: TACTIL_MIN, minWidth: TACTIL_MIN, alignItems: 'flex-end', justifyContent: 'center' },
+  /** Fila de lista dentro de una `Tarjeta`, con las mismas medidas que `FilaLista` (retoques 2 R7). */
+  filaTarjeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: espacio.s, minHeight: TACTIL_MIN + 8, paddingHorizontal: espacio.m, paddingVertical: espacio.s },
+  /** Acción de texto al final de una fila («Quitar», «Guardar»): alineada a la derecha y sin encogerse. */
+  accionFila: { minHeight: TACTIL_MIN, minWidth: TACTIL_MIN, flexShrink: 0, alignItems: 'flex-end', justifyContent: 'center', paddingLeft: espacio.s },
 });
 
 const s = StyleSheet.create({

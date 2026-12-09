@@ -8,6 +8,8 @@
 // Versión: 0.3.0 (F05-06 M1, ajuste de M5-B para las pruebas del iPhone): tras «No hubo este mes», «Dar por cubierta» o «Reabrir» el detalle NO se cierra: relee y enseña el estado nuevo con su confirmación, de modo que «Más › Reabrir» es alcanzable (las terminales no están en ninguna lista, DEU-M5-PREV-REVISION). «Atrás» cierra con cambios y las listas vuelven a leer.
 // Versión: 0.3.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.4.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): una previsión marcada `codigo = PREVISION_DE_RENTA` con su `contrato_id`, con las rentas disponibles (sonda §9.7 y recursos asociados), se abre en el detalle de la renta (B7, `RentasFlujo`): ninguna acción genérica sobre una renta. Con el flag apagado, nada cambia.
+// Versión: 0.4.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): el importe del vínculo escala con `escalarTexto`.
+// Versión: 0.5.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -47,7 +49,7 @@ import {
   textoSeVinculara,
 } from '../domain/prevision';
 import { useTema } from '../theme/tema';
-import { espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { escalarTexto, espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
 import { PrevisionRegistroScreen } from './PrevisionRegistroScreen';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'OK'; d: DetallePrevision } | { fase: 'ERROR' };
@@ -368,7 +370,7 @@ function YaLoRegistre(p: { cliente: ClienteApi; nuevoId: () => string; detalle: 
                     <Text style={[tipo.body, { color: c.textPrimary, fontWeight: '600' }]}>{[x.tercero, x.categoria].filter(Boolean).join(' · ') || x.concepto || 'Registro'}</Text>
                     <Text style={[tipo.caption, { color: c.textSecondary }]}>{[diaMesIso(x.fecha_hecho), x.cuenta, `libre ${formatearEur(x.porcion_disponible).replace(' €', '')}`].filter(Boolean).join(' · ')}</Text>
                   </View>
-                  <Text style={[estiloImporte.secondary, { color: c.textPrimary, fontSize: 17 }]}>{`${d.tipo === 'INGRESO' ? '+' : d.tipo === 'TRANSFERENCIA' ? '' : '−'}${formatearEur(x.importe_total)}`}</Text>
+                  <Text style={[estiloImporte.secondary, { color: c.textPrimary, fontSize: escalarTexto(17) }]}>{`${d.tipo === 'INGRESO' ? '+' : d.tipo === 'TRANSFERENCIA' ? '' : '−'}${formatearEur(x.importe_total)}`}</Text>
                 </Pressable>
               );
             })}

@@ -25,6 +25,8 @@
 // Versión: 0.18.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): A11/A11b. Con las rentas disponibles (sonda §9.7 y recursos asociados), un INGRESO cuya categoría es la raíz de alquileres o una subcategoría suya a cualquier profundidad (por código ALQUILER, nunca por nombre) no se registra: «Registrar ingreso» atenuado con «Falta: el contrato», el aviso de la lámina y solo navegación («Crear el contrato» y, por cada contrato con la tarea «Completa la renta», «Completar la renta · ‹contrato›» → A1). Sin escrituras nuevas. Con el flag apagado o sin recursos asociados, el registro no cambia.
 // Versión: 0.18.0 (F06 T6 · S2 FORM-AGIL en Registrar gasto e ingreso; F09 0.55 §12.107.1 y lámina REG-AGIL v0.8 «Gasto», «Vivienda» e «Ingreso»): exprés con Importe, Tercero y Categoría (y Propiedad con vivienda); «Se registrará así» con líneas tocables (presupuesto, de quién, cuenta y fecha); lo obligatorio sin valor (presupuesto, cuenta) se abre en el exprés y no se cierra al elegirlo; «Más opciones» con «‹ Exprés», resumen tocable y bloques numerados con «Continuar»; «Registrar» siempre visible con «Falta: …» (A7). Vivienda: «Revisar» antes de registrar (dictamen 1 Q5/A6; RevisarVivienda) con la versión mostrada; si cambian fecha, titularidad, reparto, cuenta o aportaciones se invalida y se recalcula. Mismos bloques, testID, validación y envío: el payload no cambia (t6_s2_wire_registro). Presupuesto sin valor por defecto (S4), «Recordar» de uno (S5) y «¿Qué tipo de gasto es?» (S6) sin cambios.
 // Versión: 0.19.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra la 0.18.0 de M3 (A11/A11b) y la 0.18.0 de T6 S2 (FORM-AGIL). «Registrar» conserva el bloqueo A11 (deshabilitado y «Falta: el contrato», más la guarda de onRegistrar) y pulsa por `pulsarRegistrar` («Revisar» de vivienda, A6). Sin otro cambio.
+// Versión: 0.19.0 (F06 T6 · 8b, W1′ de ADENDA_06): el panel «¿Descartar este gasto?» («Seguir aquí» / «Salir») se extrae a `PanelDescartar` (componente común) SIN cambios de aspecto, texto, testIDs ni comportamiento.
+// Versión: 0.20.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -38,6 +40,7 @@ import { ClientePatrimonioB3, crearClientePatrimonioB3, PropuestaGasto } from '.
 import { ClientePropiedades, crearClientePropiedades } from '../api/propiedades';
 import { BloquePropiedad } from '../components/BloquePropiedad';
 import { BotonPrimario, BotonTexto, Chip, ChipAccion, EstadoDato, Segmentado, Velo } from '../components/Basicos';
+import { PanelDescartar, textoDescartar } from '../components/PanelDescartar';
 import { FormularioContexto, SelectorContexto } from '../components/Contextos';
 import { BloqueNumerado, LineaResumen, ResumenExpres, RotuloSeRegistrara } from '../components/FormAgil';
 import { AvisoFaltaCuenta, PanelCuentas, useSinConfigurar } from '../components/FaltaCuenta';
@@ -1181,17 +1184,13 @@ export function RegistroGastoScreen(p: {
         onScrollEndDrag={p.traza ? () => p.traza?.('scroll_fin') : undefined}
         contentContainerStyle={[s.form, { paddingBottom: inset.bottom + espacio.xxl }]}>
         {confirmarSalida ? (
-          <View testID="confirmar-salida" style={[s.aviso, { backgroundColor: c.partialSurface }]}>
-            <Text style={[tipo.subheadline, { color: c.textPrimary }]}>
-              {estado.fase === 'INDETERMINADO'
-                ? 'Este gasto puede haberse registrado. Si sales, revisa Inicio antes de volver a registrarlo.'
-                : '¿Descartar este gasto? Los datos introducidos se perderán.'}
-            </Text>
-            <View style={s.filaBotones}>
-              <BotonTexto testID="seguir" titulo="Seguir aquí" onPress={() => setConfirmarSalida(false)} />
-              <BotonTexto testID="descartar" titulo="Salir" critico onPress={() => p.onCerrar(false)} />
-            </View>
-          </View>
+          <PanelDescartar
+            texto={estado.fase === 'INDETERMINADO'
+              ? 'Este gasto puede haberse registrado. Si sales, revisa Inicio antes de volver a registrarlo.'
+              : textoDescartar('este gasto')}
+            onSeguir={() => setConfirmarSalida(false)}
+            onSalir={() => p.onCerrar(false)}
+          />
         ) : null}
 
         {avisos.length > 0 ? (

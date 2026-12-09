@@ -8,6 +8,7 @@
 // Versión: 0.3.0 (MANT-M5-ARNESES, AJ-M5-CIERRE-06): importa `tiempos_rn` (30 s por test y 5 s de `waitFor`/`findBy`) contra la intermitencia en frío de las suites de pantalla; sin cambios de aserciones.
 // Versión: 0.4.0 (F05-D053 §67.2 · O3, opción 1): alta aditiva del caso O3 en la propuesta del registro por tipo (ingreso): categoría rechazada con CATEGORIA_NO_ELEGIBLE → no válida y la cuenta propuesta se conserva. Ningún oráculo anterior cambia.
 // Versión: 0.5.0 (F06 T6 · S2 FORM-AGIL; F09 0.55 §12.107.1 puntos 1 y 2): los controles se buscan con `ver`/`verPronto` (form_agil.ts), que tocan antes la línea de «Se registrará así», «Más opciones» o «‹ Exprés» como haría el usuario. Mismas aserciones; las de ausencia siguen con queryByTestId.
+// Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» de «Entre cuentas» pregunta «¿Descartar cambios?» solo si hay datos.
 // ============================================================
 
 import './tiempos_rn';
@@ -478,3 +479,21 @@ test('§46.7-11: alta de tercero con duplicado ACTIVO → «Usar el existente» 
   expect(ver('tercero-valor').props.children).toBe('ALDI');
   expect(c.altaTercero).not.toHaveBeenCalled();
 }, 30000);
+
+// ------------------------------------------------------------------ 8b (cola del 27-11): «¿Descartar cambios?»
+test('8b: «Entre cuentas»: sin datos cierra sin preguntar; con el importe escrito pregunta', async () => {
+  await montar(fake());
+  await abrirTipo('TRANSFERENCIA');
+  await pulsar('cancelar');
+  expect(screen.queryByTestId('descartar-cambios')).toBeNull();
+  expect(screen.queryByTestId('campo-importe')).toBeNull();
+  await abrirTipo('TRANSFERENCIA');
+  fireEvent.changeText(ver('campo-importe'), '200');
+  await pulsar('cancelar');
+  expect(ver('descartar-cambios')).toBeTruthy();
+  await pulsar('descartar-cambios-seguir');
+  expect(ver('campo-importe')).toBeTruthy();
+  await pulsar('cancelar');
+  await pulsar('descartar-cambios-descartar');
+  expect(screen.queryByTestId('campo-importe')).toBeNull();
+});

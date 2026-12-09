@@ -12,6 +12,7 @@
 // Versión: 0.7.0 (F05-D056 paso 2, COLA-AR v1.0, F05 §70.A; STOP-PA-A6-R): el swipe «Cobrado» / «Pagado» con una sola cuenta elegible (F1) es una acción de la cola de la app (`useAccionFinanciera`): la intención sobrevive a salir de la pantalla y a cerrar la app, el aviso dice «Cobrando…» / «Pagando…» hasta el 2xx del servidor y solo entonces «Cobro registrado» o, si el servidor deja el saldo conocido a cero, «Saldado · no cuenta como ingreso». Nunca ✓ antes de la confirmación.
 // Versión: 0.8.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; regla ≤ hoy) y M-09: el botón atrás es «‹ Atrás» y ya no repite el nombre del título (conserva `pendiente-atras`).
 // Versión: 0.9.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
+// Versión: 0.10.0 (F06 T6 · 8b, W1′ de ADENDA_06; D-8b-02, «Me parece bien tu recomendación»): «Cancelar» en el cobro, el pago o el perdón de «Pendiente con…» pregunta con el panel de gasto e ingreso («¿Descartar este cobro/pago/perdón?», «Seguir aquí» / «Salir») solo si se ha cambiado algo; si no, sale sin preguntar.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -23,6 +24,7 @@ import { FilaDeslizable, accesibilidadLados, propsScrollSwipe, propsZonaSwipe, t
 import { useAccionFinanciera } from '../components/ColaAccionRapida';
 import { textosCobroPago } from '../domain/textosCola';
 import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { CampoFecha } from '../components/CampoFecha';
 import { Aviso, CabeceraTarea, Campo, Inicial, s } from '../components/Reparto';
 import { ayer, ddmmaaaaAIso, diaMesIso, fechaCortaIso, isoADdmmaaaa, isoLocal } from '../domain/fechas';
@@ -139,6 +141,10 @@ export function PendienteConScreen(p: {
     setSel(null);
     setEnvio({ fase: 'EDITANDO' });
   };
+  // D-8b-02 (W1′ de ADENDA_06): «Cancelar» del cobro, el pago o el perdón pregunta con el panel de gasto e ingreso SOLO si
+  // el usuario ha cambiado algo respecto a lo que la pantalla propone al abrirse (importe, cuenta o fecha).
+  const salidaAccion = usarCambiosSinGuardar(accion !== null && envio.fase !== 'CONFIRMADO', { importeTexto, cuentaId, fecha, otraFecha }, undefined,
+    accion === 'PERDON' ? 'este perdón' : accion === 'PAGO' ? 'este pago' : 'este cobro');
 
   const enviar = async () => {
     if (enVuelo.current || !sel || !accion) return;
@@ -249,7 +255,8 @@ export function PendienteConScreen(p: {
     }
     return (
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <CabeceraTarea titulo={titulo} izquierda={<BotonTexto testID="accion-cancelar" titulo="Cancelar" onPress={() => (bloqueado ? undefined : cerrarAccion())} />} />
+        {salidaAccion.hojaDescartar}
+        <CabeceraTarea titulo={titulo} izquierda={<BotonTexto testID="accion-cancelar" titulo="Cancelar" onPress={() => (bloqueado ? undefined : salidaAccion.salir(cerrarAccion))} />} />
         <ScrollView testID={`accion-${accion.toLowerCase()}`} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.form, { paddingBottom: inset.bottom + espacio.xxl }]}>
           <Text testID="accion-origen" style={[tipo.subheadline, { color: c.textSecondary }]}>
             {esDerechoReembolso(sel)

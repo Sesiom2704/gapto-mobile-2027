@@ -16,6 +16,9 @@
 // v0.11.0 (F06 T2-F06 PAG, §1.5 del mandato; lista cerrada de F05 autorizada por el párrafo 3 del literal de PAG (decisión 3 del lote 35, bfbba1e6…); Q-VP-02, decisión literal del paquete n.º 3): fila «Invertido en viviendas este mes» (mi parte de las reformas y mejoras del mes, sin compras), en un bloque APARTE de «Este mes» y fuera del Resultado (GET /v1/patrimonio/invertido-mes con la fecha del dispositivo). Solo se pinta si el cliente trae la lectura y responde; Ingresos, Gastos y Resultado no cambian.
 // v0.12.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): las filas de renta de «Requiere atención» (L-REN-02) tienen el gesto B1 de Pendientes con el hook común `useFilasRenta` (misma precedencia de §9.5, L-REN-03 y cola COBRO_RENTA); si no cobra directamente abre B3b/B5 por `onRenta`. Sin rentas disponibles o sin `onRenta`, la fila de renta no tiene gesto (como antes).
 // Versión: 0.12.0
+// Versión: 0.11.0
+// Versión: 0.12.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): «Liquidez actual» escala con `escalarTexto`.
+// Versión: 0.13.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -36,7 +39,7 @@ import { accesosDeInicio, resultadoDelMes, TEXTO_SIN_ACCESOS, textoSinIndicar } 
 import { admiteSwipe, contadorCampana, TEXTO_FALLO_PENDIENTES, TEXTO_FALLO_PENDIENTES_DETALLE } from '../domain/prevision';
 import { glifoDe } from '../theme/iconosCategoria';
 import { useTema } from '../theme/tema';
-import { espacio, importe, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { escalarTexto, espacio, importe, radio, TACTIL_MIN, tipo } from '../theme/tokens';
 
 // Assets de marca (entrega F09-MARCA-AJ04_R0; @2x/@3x los resuelve la plataforma, sin reescalar).
 const MARCA = {
@@ -178,7 +181,7 @@ export function HomeScreen(p: {
 
       {/* 2. Liquidez — hero (§4.3). Sin read model: no se muestra cifra. */}
       <View testID="bloque-liquidez" style={[s.hero, { backgroundColor: c.accentSurface }]}>
-        <Text style={[tipo.titleSmall, { color: c.textPrimary, fontSize: 19 }]}>Liquidez actual</Text>
+        <Text style={[tipo.titleSmall, { color: c.textPrimary, fontSize: escalarTexto(19) }]}>Liquidez actual</Text>
         <Text style={[tipo.subheadline, { color: c.textSecondary }]}>Solo pagos y cobros reales confirmados.</Text>
         <EstadoDato estado="NO_DISPONIBLE" detalle="Aún no se calcula en esta versión." />
         {/* Ilustración decorativa (A1): oculta a VoiceOver y TalkBack. */}
