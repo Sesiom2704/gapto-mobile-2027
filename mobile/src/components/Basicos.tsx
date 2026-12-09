@@ -20,7 +20,9 @@
 // Versión: 0.10.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): los botones (primario, secundario, crítico y de texto) y ChipAccion no crecen con el tamaño de texto: una línea y `adjustsFontSizeToFit` (ESCALA_MINIMA_BOTON); el título de Sección escala con `escalarTexto`.
 // Versión: 0.11.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
 // Versión: 0.10.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.11.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D5 = (b): `Segmentado` pinta la opción no elegida con borde `borderStandard` 1 SOLO cuando `opciones.length === 2` (con 3 o más, sin cambios). `Chip` admite `variante="segmento"` opcional (forma de segmento: `radio.s`, borde de acento 1.5 en la elegida y `borderStandard` 1 en la no elegida, sin «✓ », mismo rol `checkbox`, estado y callbacks); sin la prop, `Chip` no cambia. `FilaChips`, `ChipAccion` y los demás no cambian.
 // Versión: 0.12.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
+// Versión: 0.13.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra N3 D3–D5 (t6-n3-d3d5) con el historial ya integrado; sin otro cambio que la unión.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -171,10 +173,27 @@ export function EstadoDato({ estado, detalle, testID }: { estado: EstadoConocimi
   );
 }
 
-export function Chip(p: { etiqueta: string; seleccionado: boolean; onPress: () => void; testID?: string; accesibilidad?: string; deshabilitado?: boolean; relleno?: number; crecer?: boolean }) {
+export function Chip(p: { etiqueta: string; seleccionado: boolean; onPress: () => void; testID?: string; accesibilidad?: string; deshabilitado?: boolean; relleno?: number; crecer?: boolean; variante?: 'segmento' }) {
   const { tipo } = useEscala();
   const { c } = useTema();
   const enFila = p.relleno !== undefined;
+  // N3 D5 (N3-Q5 a): variante OPT-IN con la forma de los segmentos de `Segmentado` para los pares de dos opciones
+  // autorizados. Sin `variante`, el chip es exactamente el de siempre (píldora, `accentSurface`, «✓ »).
+  if (p.variante === 'segmento') {
+    return (
+      <Pressable
+        testID={p.testID}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: p.seleccionado, disabled: !!p.deshabilitado }}
+        accessibilityLabel={p.accesibilidad ?? p.etiqueta}
+        disabled={p.deshabilitado}
+        onPress={p.onPress}
+        style={[s.chipSegmento, { borderColor: p.seleccionado ? c.accent : c.borderStandard, borderWidth: p.seleccionado ? 1.5 : 1, backgroundColor: c.surfacePrimary, opacity: p.deshabilitado ? 0.5 : 1 }]}
+      >
+        <Text style={[tipo.subheadline, { color: p.seleccionado ? c.accentText : c.textPrimary, fontWeight: p.seleccionado ? '600' : '400', textAlign: 'center' }]}>{p.etiqueta}</Text>
+      </Pressable>
+    );
+  }
   return (
     <Pressable
       testID={p.testID}
@@ -245,6 +264,8 @@ export function Segmentado<T extends string | boolean>(p: {
   // Retoques 2 R5: con 4 o más opciones, rejilla de 2 columnas; todos los segmentos del mismo tamaño y el texto en
   // una sola línea (se reduce la letra si no cabe; nunca se parte ni se corta de forma irregular).
   const rejilla = p.opciones.length >= 4;
+  // N3 D5 = (b): el borde fino de la opción no elegida, SOLO con exactamente dos opciones (con 3 o más, como siempre).
+  const dos = p.opciones.length === 2;
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={p.etiquetaGrupo} style={[s.segmentado, rejilla && s.segmentadoRejilla, { backgroundColor: c.surfaceSecondary }]}>
       {p.opciones.map((o) => {
@@ -257,7 +278,7 @@ export function Segmentado<T extends string | boolean>(p: {
             accessibilityState={{ selected: sel, checked: sel }}
             accessibilityLabel={o.etiqueta}
             onPress={() => p.onCambiar(o.valor)}
-            style={[s.segmento, rejilla && s.segmentoRejilla, sel && { backgroundColor: c.surfacePrimary, borderColor: c.accent, borderWidth: 1.5 }]}
+            style={[s.segmento, rejilla && s.segmentoRejilla, dos && !sel && { borderColor: c.borderStandard }, sel && { backgroundColor: c.surfacePrimary, borderColor: c.accent, borderWidth: 1.5 }]}
           >
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}
               style={[tipo.body, { color: sel ? c.accentText : c.textPrimary, fontWeight: sel ? '600' : '400', textAlign: 'center' }]}>{o.etiqueta}</Text>
@@ -285,6 +306,7 @@ const s = StyleSheet.create({
   chip: { minHeight: TACTIL_MIN, borderRadius: radio.pill, borderWidth: 1, paddingHorizontal: espacio.l, justifyContent: 'center', alignSelf: 'flex-start' },
   chipEnFila: { flexShrink: 1, minWidth: 0, alignSelf: 'auto', alignItems: 'center' },
   chipCrece: { flexGrow: 1 },
+  chipSegmento: { minHeight: TACTIL_MIN, borderRadius: radio.s, paddingHorizontal: espacio.m, paddingVertical: espacio.xs, alignItems: 'center', justifyContent: 'center', flexGrow: 1, flexBasis: '40%' },
   filaChips: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', gap: espacio.s },
   segmentado: { flexDirection: 'row', borderRadius: radio.m, padding: espacio.xs, gap: espacio.xs },
   segmento: { flex: 1, minHeight: TACTIL_MIN, borderRadius: radio.s, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', paddingHorizontal: espacio.xs },

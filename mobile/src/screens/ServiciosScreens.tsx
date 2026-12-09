@@ -9,6 +9,7 @@
 // Versión: 0.4.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este servicio?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): el selector de categoría del servicio se cierra con «✕» y tocando fuera, sin elegir.
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: la hoja «Categoría» retira su «Cerrar» aparte (ya tenía ✕ y fuera con el mismo `onCerrar`); desaparece el `testID` duplicado `servicio-categorias-cerrar` que compartía con el ✕ de W1′.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -52,7 +53,6 @@ function HojaCategoriaServicio(p: { cliente: ClienteApi; onElegir: (c: { id: str
             onPress={() => p.onElegir({ id: n.id, ruta: arbol ? rutaTexto(arbol, n.id) : n.nombre })} />
         ))}
       </ScrollView>
-      <BotonSecundario testID="servicio-categorias-cerrar" titulo="Cerrar" onPress={p.onCerrar} />
     </Hoja>
   );
 }

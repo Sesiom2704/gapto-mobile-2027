@@ -48,6 +48,7 @@
 // Versión: 0.9.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En la reforma o mejora, el reparto y la deuda que propone el servidor solo cuentan si el usuario los tocó; en la mejora antigua, la descripción, el importe, la fecha y el reparto tocado.
 // Versión: 0.10.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta reforma o mejora / esta mejora antigua?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // Versión: 0.10.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.11.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D5 (N3-Q5 a): el par de la deuda por pagador usa la variante `segmento` de `Chip`. Solo cambia el aspecto: `marcada` undefined/true/false, `cambiarDeudaPag` y `deudasTocadas` sin cambios.
 // ============================================================
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -418,8 +419,8 @@ export function GastoPropiedadScreen(p: {
                       <View style={{ padding: espacio.m, gap: espacio.s }}>
                         <Text testID={`gprop-deuda-${x.actor_id}-texto`} style={[tipo.body, { color: c.textPrimary }]}>{textoPosicion(x.sentido, x.nombre, deudas[x.actor_id]?.marcada ? importeDeTexto(deudas[x.actor_id].importe) : x.maximo)}</Text>
                         <View style={ef.chips}>
-                          <Chip testID={`gprop-deuda-${x.actor_id}-si`} etiqueta={x.sentido === 'ME_DEBE' ? 'Sí, me lo debe' : 'Sí, se lo debo'} seleccionado={deudas[x.actor_id]?.marcada === true} onPress={() => cambiarDeudaPag(x.actor_id, true)} />
-                          <Chip testID={`gprop-deuda-${x.actor_id}-no`} etiqueta={TEXTO_NADA_PENDIENTE} seleccionado={deudas[x.actor_id]?.marcada === false} onPress={() => cambiarDeudaPag(x.actor_id, false)} />
+                          <Chip variante="segmento" testID={`gprop-deuda-${x.actor_id}-si`} etiqueta={x.sentido === 'ME_DEBE' ? 'Sí, me lo debe' : 'Sí, se lo debo'} seleccionado={deudas[x.actor_id]?.marcada === true} onPress={() => cambiarDeudaPag(x.actor_id, true)} />
+                          <Chip variante="segmento" testID={`gprop-deuda-${x.actor_id}-no`} etiqueta={TEXTO_NADA_PENDIENTE} seleccionado={deudas[x.actor_id]?.marcada === false} onPress={() => cambiarDeudaPag(x.actor_id, false)} />
                         </View>
                         {deudas[x.actor_id]?.marcada ? (
                           <CampoTexto importe testID={`gprop-deuda-${x.actor_id}-importe`} etiqueta={`Importe (como mucho ${formatearEur(x.maximo)}; menos si le invitas a una parte)`} marcador={x.maximo}

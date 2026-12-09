@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/m3_rentas_noche.test.tsx
 // Descripción: F06-04a M3 noche 07→08 (D-M3-08, DES-M3-02/03). Pantallas: (1) gesto de las filas de renta en INICIO con la misma precedencia que Pendientes (hook común): «Cobrado» solo con el flag, sin «No hubo», fila 4 → abre B3b por `onRenta` sin POST, fila 7 → cola COBRO_RENTA; sin flag, la fila no cambia. (2) A11/A11b en el registro de INGRESOS: categoría raíz de alquileres y nieta (por código) → «Registrar ingreso» atenuado, «Falta: el contrato», «Crear el contrato» y «Completar la renta · PRADO» (solo navegan, ninguna escritura); otra categoría de ingresos, nada; con el flag apagado, el formulario es idéntico al de sin rentas. (3) A2 «Vivienda / Tu parte» y su ausencia con null. (4) B3 en Día a día: «Parte de Simón» con L-ACT y «Le debes a Simón ›» → «Pendiente con». (5) DES-M3-02: la píldora P11 (sin «Cerrar») solo en COBRO_RENTA, con el mes en el texto; PAGO_CUOTA sigue en la caja con «Cerrar».
 // Versión: 0.1.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l))
+// Versión: 0.1.1 (F06 0912D · integ-tren-b, mandato 190381b7…; adaptación declarada, regla de T1-F06): «PAGO_CUOTA confirmado» deja de exigir la caja con «Cerrar» de antes de N3 D4 y exige el CONFIRMADA común de D4 (píldora pulsable «<texto>. Cerrar aviso» que cierra); el discriminante de DES-M3-02 (P11 solo en COBRO_RENTA) se conserva.
 // ============================================================
 
 import './tiempos_rn';
@@ -324,7 +325,10 @@ describe('DES-M3-02 · píldora P11 solo en COBRO_RENTA; PAGO_CUOTA intacto', ()
     await act(async () => fireEvent.press(screen.getByTestId('aviso-rapida-r')));
     expect(cola.get('r')).toBeUndefined();
   });
-  test('PAGO_CUOTA confirmado: la caja de siempre con «Cerrar»', async () => {
+  // 0912D (adaptación declarada): con N3 D4 el CONFIRMADA común es la píldora clara pulsable «<texto>. Cerrar aviso»,
+  // sin «Cerrar». El discriminante de DES-M3-02 se conserva: PAGO_CUOTA va por el camino COMÚN (Pressable con esa
+  // etiqueta, que cierra al tocarlo), no por PildoraP11 (View sin etiqueta ni toque en CONFIRMADA).
+  test('PAGO_CUOTA confirmado: el aviso CONFIRMADA común (N3 D4), no la píldora P11', async () => {
     const cola = colaCon({ enviar: jest.fn(async () => ok({})) });
     await cola.restaurar();
     cola.lanzar({ clave: 'q', ruta: 'PAGO_CUOTA', recursoId: 'f/1', textos: textosPagoCuota({ concepto: 'Cuota 2', importe_esperado: '632.19' }), payload: { intencion_id: 'j' } });
@@ -332,7 +336,12 @@ describe('DES-M3-02 · píldora P11 solo en COBRO_RENTA; PAGO_CUOTA intacto', ()
     await act(async () => { await (cola as any).enviar('q'); });
     render(<Marco><AvisosCola cola={cola} /></Marco>);
     expect(cola.get('q')?.estado).toBe('CONFIRMADA');
-    expect(screen.getByTestId('aviso-rapida-q-cerrar')).toBeTruthy();
+    const aviso = screen.getByTestId('aviso-rapida-q');
+    expect(aviso.props.accessibilityLabel).toBe(`${screen.getByTestId('aviso-rapida-q-texto').props.children}. Cerrar aviso`);
+    expect(aviso.props.accessibilityRole).toBe('button');
+    expect(screen.getByTestId('aviso-rapida-q-ok')).toBeTruthy();
     expect(screen.queryByTestId('aviso-rapida-q-rechazo')).toBeNull();
+    await act(async () => fireEvent.press(aviso));
+    expect(cola.get('q')).toBeUndefined();
   });
 });

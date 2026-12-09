@@ -14,6 +14,7 @@
 // Versión: 0.7.0 (F06 T1 UX-1 · M-08, Q-UX-04): en «Revisar» del gasto compartido, «Nueva obligación» → «Se lo tienes que devolver» y «Nuevo derecho de cobro» → «Te lo tiene que devolver»; aserción del título «Reparto» del bloque `revision-tu-parte` y de la maquetación de la fila de deuda (encoge: flexShrink 1, minWidth 0).
 // Versión: 0.8.0 (F06 T6 · S2 FORM-AGIL; F09 0.55 §12.107.1 puntos 1 y 2): los controles se buscan con `ver`/`verPronto` (form_agil.ts), que tocan antes la línea de «Se registrará así», «Más opciones» o «‹ Exprés» como haría el usuario. Mismas aserciones; las de ausencia siguen con queryByTestId.
 // Versión: 0.9.0 (F06 T6 · 8b, W1′ de ADENDA_06; D-8b-02): «Cancelar» del cobro de «Pendiente con…» solo pregunta si se ha cambiado algo, con el panel de gasto e ingreso.
+// Versión: 0.10.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b) §7.5; rama t6-n3-d3d5, sin integrar): se AÑADEN los oráculos de wire del par «Sí, me lo debe / No, invitado» (variante visual `segmento` de N3): nulo sin envío, alternancia y `me_debe` emitido. Solo usan `testID` que N3 no cambia: los mismos bytes se ejecutan sobre B y sobre la punta. Sin cambios en los tests existentes.
 // ============================================================
 
 import './tiempos_rn';
@@ -845,5 +846,51 @@ describe('Lámina B · saldada frente a desconocida (D-F0507L-03)', () => {
     await cobrarHasta(ACTIVA_DESCONOCIDA);
     expect(ver('posicion-exito-saldo').props.children).toBe('Sigue pendiente: Sin determinar');
     expect(screen.queryByTestId('posicion-exito-inicial')).toBeNull();
+  });
+});
+
+// ==================================================================
+// N3 §7.5 · wire del par te-debe (solo cambia su aspecto; `meDebe` null → 'SI' / 'NO' con `editar`)
+// ==================================================================
+describe('N3 §7.5 · par «¿Te debe su parte?» (te-debe)', () => {
+  async function hastaTeDeben(c: ClienteApi) {
+    await cenaHastaReparto(c);
+    fireEvent.changeText(ver('reparto-importe-yo'), '14,50');
+    fireEvent.changeText(ver('reparto-importe-tania'), '15');
+    fireEvent.changeText(ver('reparto-importe-carlos'), '15');
+    fireEvent.press(ver('reparto-listo'));
+    fireEvent.press(await verPronto('compartido-cuenta-bbva'));
+    fireEvent.press(ver('compartido-revisar'));
+    await verPronto('compartido-te-deben');
+  }
+  const marcado = (id: string) => !!ver(id).props.accessibilityState?.checked;
+  test('nulo: nada marcado y no se puede revisar ni enviar hasta elegir en todas las personas', async () => {
+    const c = cliente();
+    await hastaTeDeben(c);
+    for (const id of ['te-debe-tania-si', 'te-debe-tania-no', 'te-debe-carlos-si', 'te-debe-carlos-no']) expect(marcado(id)).toBe(false);
+    expect(ver('te-deben-revisar').props.accessibilityState?.disabled).toBe(true);
+    fireEvent.press(ver('te-debe-tania-si'));
+    expect(ver('te-deben-revisar').props.accessibilityState?.disabled).toBe(true);
+    fireEvent.press(ver('te-deben-revisar'));
+    expect(screen.queryByTestId('compartido-revision')).toBeNull();
+    expect(c.registrarGastoCompartido).not.toHaveBeenCalled();
+  });
+  test('alternancia: sí → no en Tania y no → sí en Carlos; una sola marcada por persona y se envía la ÚLTIMA', async () => {
+    const c = cliente();
+    await hastaTeDeben(c);
+    fireEvent.press(ver('te-debe-tania-si'));
+    fireEvent.press(ver('te-debe-tania-no'));
+    fireEvent.press(ver('te-debe-carlos-no'));
+    fireEvent.press(ver('te-debe-carlos-si'));
+    expect([marcado('te-debe-tania-si'), marcado('te-debe-tania-no')]).toEqual([false, true]);
+    expect([marcado('te-debe-carlos-si'), marcado('te-debe-carlos-no')]).toEqual([true, false]);
+    fireEvent.press(ver('te-deben-revisar'));
+    await verPronto('compartido-revision');
+    fireEvent.press(ver('registrar-compartido'));
+    await verPronto('compartido-exito');
+    expect((c.registrarGastoCompartido as jest.Mock).mock.calls).toHaveLength(1);
+    expect((c.registrarGastoCompartido as jest.Mock).mock.calls[0][0]).toMatchObject({
+      reparto: { modo: 'REPARTIR', mi_parte: '14.50', partes: [{ tercero_id: 'tania', importe: '15.00', me_debe: 'NO' }, { tercero_id: 'carlos', importe: '15.00', me_debe: 'SI' }] },
+    });
   });
 });

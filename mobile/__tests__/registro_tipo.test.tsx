@@ -9,6 +9,8 @@
 // Versión: 0.4.0 (F05-D053 §67.2 · O3, opción 1): alta aditiva del caso O3 en la propuesta del registro por tipo (ingreso): categoría rechazada con CATEGORIA_NO_ELEGIBLE → no válida y la cuenta propuesta se conserva. Ningún oráculo anterior cambia.
 // Versión: 0.5.0 (F06 T6 · S2 FORM-AGIL; F09 0.55 §12.107.1 puntos 1 y 2): los controles se buscan con `ver`/`verPronto` (form_agil.ts), que tocan antes la línea de «Se registrará así», «Más opciones» o «‹ Exprés» como haría el usuario. Mismas aserciones; las de ausencia siguen con queryByTestId.
 // Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» de «Entre cuentas» pregunta «¿Descartar cambios?» solo si hay datos.
+// Versión: 0.6.1 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (N3-Q7 a; contrato v0.4 §5): migración del `testID` del «Cancelar»/«Cerrar» retirado al ✕ de la hoja, con la MISMA expectativa sobre el efecto.
+// Versión: 0.7.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b) §4.1 y §7.4; rama t6-n3-d3d5, sin integrar): se AÑADE el oráculo de cardinalidad de `GuardarPreferencia` (D5 = b): con los dos ámbitos reales (tercero y categoría) el `Segmentado` pintado tiene 2 opciones y lleva el borde nuevo en la no elegida, en claro y en oscuro; con un solo ámbito no se monta, como en B. Sin cambios en los tests existentes.
 // ============================================================
 
 import './tiempos_rn';
@@ -171,7 +173,7 @@ test('§2.1: «Registrar» abre la hoja de tipos SIN preselección; sin accesos,
   await pulsar('accion-registrar');
   for (const t of ['GASTO', 'INGRESO', 'TRANSFERENCIA']) expect(ver(`tipo-${t}`).props.accessibilityState.selected).toBe(false);
   expect(ver('nota-devolucion')).toBeTruthy();
-  await pulsar('tipos-cancelar');
+  await pulsar('hoja-tipos-cerrar');
   expect(screen.queryByTestId('hoja-tipos')).toBeNull();
   await pulsar('acceso-anadir');
   expect(await verPronto('pantalla-plantillas')).toBeTruthy();
@@ -496,4 +498,50 @@ test('8b: «Entre cuentas»: sin datos cierra sin preguntar; con el importe escr
   await pulsar('cancelar');
   await pulsar('descartar-cambios-descartar');
   expect(screen.queryByTestId('campo-importe')).toBeNull();
+});
+
+// ------------------------------------------------------------------ N3 D5 · cardinalidad real de GuardarPreferencia (§4.1, §7.4)
+describe('N3 D5 · GuardarPreferencia por cardinalidad real (=== 2)', () => {
+  const { StyleSheet } = require('react-native');
+  const { coloresDe } = require('../src/theme/tokens');
+  const propuesta = (q: any) => ({ tipo: q.tipo, campos: { categoria: null, tercero: null, contexto: null, cuenta: { valor: TARJETA, origen: { capa: 'DEFAULT_GENERAL', plantilla_id: null, preferencia_id: null } }, presupuestable: null }, avisos: [] });
+  for (const esquema of ['light', 'dark'] as const) {
+    test(`${esquema} · con tercero y categoría: 2 opciones reales, roles intactos y borde borderStandard 1 en la no elegida`, async () => {
+      const c = fake({ propuesta });
+      await montar(c, esquema);
+      await abrirTipo('GASTO');
+      fireEvent.changeText(ver('campo-importe'), '4');
+      escribirNota('Compra');
+      await pulsar('campo-tercero');
+      await act(async () => fireEvent.press(await verPronto('tercero-ter-aldi')));
+      elegirCategoria('alim', 'super');
+      fireEvent.press(ver('presupuestable-true'));
+      await waitFor(() => expect(ver(`cuenta-${TARJETA}`).props.accessibilityState.checked).toBe(true));
+      await pulsar('registrar');
+      expect(await screen.findByText('Gasto registrado')).toBeTruthy();
+      const col = coloresDe(esquema);
+      const ids = ['pref-ambito-TERCERO', 'pref-ambito-CATEGORIA'];
+      expect(screen.queryAllByTestId(/^pref-ambito-/)).toHaveLength(2); // el Segmentado pintado tiene exactamente 2 opciones
+      for (const id of ids) {
+        expect(ver(id).props.accessibilityRole).toBe('radio');
+        const st = StyleSheet.flatten(ver(id).props.style);
+        if (ver(id).props.accessibilityState?.selected) expect(st).toMatchObject({ borderColor: col.accent, borderWidth: 1.5 });
+        else expect(st).toMatchObject({ borderColor: col.borderStandard, borderWidth: 1 });
+      }
+    }, 30000);
+  }
+  test('con un solo ámbito (sin tercero) el Segmentado no se monta, como en B', async () => {
+    const c = fake({ propuesta });
+    await montar(c);
+    await abrirTipo('GASTO');
+    fireEvent.changeText(ver('campo-importe'), '4');
+    escribirNota('Compra');
+    elegirCategoria('alim', 'super');
+    fireEvent.press(ver('presupuestable-true'));
+    fireEvent.press(await verPronto(`cuenta-${TARJETA}`));
+    await pulsar('registrar');
+    expect(await screen.findByText('Gasto registrado')).toBeTruthy();
+    expect(ver('pref-guardar')).toBeTruthy(); // la oferta de recordar sí está: solo falta el selector, como en B
+    expect(screen.queryAllByTestId(/^pref-ambito-/)).toHaveLength(0);
+  }, 30000);
 });

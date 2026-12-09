@@ -8,6 +8,7 @@
 // Versión: 0.3.0 (F05-01 S7-MAG UI, D59): deshabilitar sin impacto pide confirmación simple («Cancelar» no envía nada; «Deshabilitar» envía UNA llamada sin confirmación de impacto); con impacto visible se mantiene M14.
 // Versión: 0.4.0 (F05-01 S7-MAG UI correctivo AJ-S7MAGUI-01/02/03/08): M09 con el aviso según la obligatoriedad elegida (sin elección, obligatoria, opcional; cambia con la elección); recarga tras un comando con alguna lectura fallida (árbol o catálogo): estado posiblemente desfasado con «Reintentar» (solo lecturas), nunca «Se ha recargado el estado actual»; deshabilitar con impacto visible: hoja M14 ANTES de cualquier POST y POST con el conjunto del catálogo; servidor con impacto vacío o distinto: M15 y nueva confirmación; sin impacto con impacto en el servidor: M15; rehabilitar y usar con fallo del segundo comando: hoja que reintenta solo la asociación.
 // Versión: 0.5.0 (MANT-M5-ARNESES, AJ-M5-CIERRE-06): importa `tiempos_rn` (30 s por test y 5 s de `waitFor`/`findBy`) contra la intermitencia en frío de las suites de pantalla; sin cambios de aserciones.
+// Versión: 0.5.1 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (N3-Q7 a; contrato v0.4 §5): migración del `testID` del «Cancelar»/«Cerrar» retirado al ✕ de la hoja, con la MISMA expectativa sobre el efecto.
 // ============================================================
 
 import './tiempos_rn';
@@ -602,7 +603,7 @@ test('deshabilitar SIN impacto (D59): confirmación simple antes de enviar; Canc
   expect(screen.getByText('¿Deshabilitar «Potencia contratada»?')).toBeTruthy();
   expect(screen.getByText(TEXTO_CONFIRMAR_DESHABILITAR)).toBeTruthy();
   expect(f.cliente.deshabilitarMagnitud).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByTestId('confirmar-deshabilitar-cancelar'));
+  fireEvent.press(screen.getByTestId('hoja-confirmar-deshabilitar-cerrar'));
   expect(screen.queryByTestId('hoja-confirmar-deshabilitar')).toBeNull();
   expect(f.cliente.deshabilitarMagnitud).not.toHaveBeenCalled();
   await act(async () => fireEvent.press(screen.getByTestId('bloque-deshabilitar')));
@@ -623,7 +624,7 @@ test('deshabilitar con impacto visible (D59 corregida): hoja M14 con el impacto 
   expect(screen.getByText(NOTA_DESHABILITAR)).toBeTruthy();
   expect(screen.queryByTestId('deshabilitar-cambiado')).toBeNull();
   expect(f.cliente.deshabilitarMagnitud).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByTestId('deshabilitar-cancelar'));
+  fireEvent.press(screen.getByTestId('hoja-deshabilitar-cerrar'));
   expect(screen.queryByTestId('hoja-deshabilitar')).toBeNull();
   expect(f.cliente.deshabilitarMagnitud).not.toHaveBeenCalled();
 });

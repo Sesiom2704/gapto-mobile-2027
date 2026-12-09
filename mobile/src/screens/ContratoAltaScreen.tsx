@@ -9,6 +9,7 @@
 // Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En el alta de contrato cuenta el borrador (también el del contrato sucesor, que parte del anterior).
 // Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este contrato?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: el selector de propiedad recibe `onCerrar` = `setElegirPropiedad(false)` (el callback exacto de su «Cerrar», que se retira).
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -303,7 +304,7 @@ export function ContratoAltaScreen(p: {
   if (elegirPropiedad) {
     const lista = (p.propiedades ?? (vistaProp ? [vistaProp] : [])).filter((x) => x.enabled);
     return (
-      <Hoja titulo="Propiedad" testID="contrato-selector-propiedad">
+      <Hoja titulo="Propiedad" testID="contrato-selector-propiedad" onCerrar={() => setElegirPropiedad(false)}>
         <ScrollView style={{ maxHeight: 360 }}>
           {lista.map((x) => (
             <OpcionFila key={x.id} testID={`contrato-propiedad-${x.id}`} titulo={x.nombre} detalle={x.habitaciones ? `${x.habitaciones} habitaciones` : undefined} seleccionada={b.propiedadId === x.id}
@@ -316,7 +317,6 @@ export function ContratoAltaScreen(p: {
           ))}
         </ScrollView>
         <Text testID="contrato-propiedad-ayuda" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_PROPIEDADES_AYUDA}</Text>
-        <BotonSecundario testID="contrato-propiedad-cerrar" titulo="Cerrar" onPress={() => setElegirPropiedad(false)} />
       </Hoja>
     );
   }

@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; reglas de «Desde» sin cambios).
 // Versión: 0.3.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «Añadir persona» se cierra con «✕» y tocando fuera, sin añadir.
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.4.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «Añadir persona» retira su «Cerrar» aparte (ya tenía ✕ y fuera desde W1′, con el mismo `onCerrar`).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -21,7 +22,6 @@ import { EstadoDato } from './Basicos';
 import { CampoFecha } from './CampoFecha';
 import { Campo, CampoTexto } from './Formulario';
 import { Hoja } from './HojasCategoria';
-import { BotonSecundario } from './SelectorCategorias';
 
 export function EditorTitularidad(p: {
   cliente: ClienteApi;
@@ -187,7 +187,6 @@ export function HojaCotitular(p: { cliente: ClienteApi; excluidos: string[]; onE
           <Text testID="cotitular-vacio" style={[tipo.footnote, { color: c.textSecondary }]}>No hay terceros activos que coincidan. Créalos en Ajustes › Terceros.</Text>
         ) : null}
       </ScrollView>
-      <BotonSecundario testID="cotitular-cerrar" titulo="Cerrar" onPress={p.onCerrar} />
     </Hoja>
   );
 }

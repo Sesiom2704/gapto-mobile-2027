@@ -12,6 +12,7 @@
 // Versión: 0.6.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.7.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): el importe de la fila escala con `escalarTexto` (tamaño y altura de línea).
 // Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.8.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (F2): `HojaBase` lleva ✕ en la cabecera (`${testID}-cerrar`, «Cerrar», el literal de su velo) con el MISMO `onCerrar` que el velo (que conserva `${testID}-velo`), `accessibilityViewIsModal` y `onAccessibilityEscape`; se retiran los «Cancelar» de Omitir, Dar por cubierta, Más y Reabrir. `AvisoEstadoActual` conserva «Entendido» (el ✕ usa su mismo `onEntendido`). N3 D5: `QuedaCubierta` usa la variante `segmento` de `Chip` (nulo inicial, `radiogroup` y callbacks sin cambios).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -119,7 +120,14 @@ function HojaBase(p: { testID: string; children: React.ReactNode; onCerrar: () =
       <Pressable testID={`${p.testID}-velo`} accessibilityLabel="Cerrar" onPress={p.onCerrar} style={StyleSheet.absoluteFill}>
         <Velo />
       </Pressable>
-      <View testID={p.testID} style={[s.hoja, { backgroundColor: c.surfacePrimary, paddingBottom: inset.bottom + espacio.l }]}>{p.children}</View>
+      <View testID={p.testID} accessibilityViewIsModal onAccessibilityEscape={p.onCerrar} style={[s.hoja, { backgroundColor: c.surfacePrimary, paddingBottom: inset.bottom + espacio.l }]}>
+        <View style={s.cerrarFila}>
+          <Pressable testID={`${p.testID}-cerrar`} accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={12} onPress={p.onCerrar}>
+            <Ionicons name="close" size={24} color={c.textSecondary} />
+          </Pressable>
+        </View>
+        {p.children}
+      </View>
     </View>
   );
 }
@@ -210,7 +218,6 @@ export function HojaOmitir(p: {
       />
       {p.error ? <Text testID="omitir-error" accessibilityRole="alert" style={[tipo.footnote, { color: c.criticalText }]}>{p.error}</Text> : null}
       <BotonPrimario testID="omitir-confirmar" titulo="No hubo este mes" onPress={p.onConfirmar} cargando={p.enviando} />
-      <BotonTexto testID="omitir-cancelar" titulo="Cancelar" onPress={p.onCerrar} />
     </HojaBase>
   );
 }
@@ -287,7 +294,6 @@ export function HojaDarPorCubierta(p: {
       <MotivoConSugerencias testIDBase="dar" sugerencias={MOTIVOS_DAR_POR_CUBIERTA} motivo={p.motivo} onMotivo={p.onMotivo} />
       {p.error ? <Text testID="dar-error" accessibilityRole="alert" style={[tipo.footnote, { color: c.criticalText }]}>{p.error}</Text> : null}
       <BotonPrimario testID="dar-confirmar" titulo="Dar por cubierta" onPress={p.onConfirmar} cargando={p.enviando} deshabilitado={!p.motivo.trim()} />
-      <BotonTexto testID="dar-cancelar" titulo="Cancelar" onPress={p.onCerrar} />
     </HojaBase>
   );
 }
@@ -300,7 +306,6 @@ export function HojaMas(p: { reabrir: AccionPrevisionWire; onReabrir: () => void
     <HojaBase testID="hoja-mas" onCerrar={p.onCerrar}>
       <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary }]}>Más</Text>
       <AccionPrevision testID="mas-reabrir" titulo="Reabrir" disponible={p.reabrir.disponible} motivo={p.reabrir.motivo} onPress={p.onReabrir} />
-      <BotonTexto testID="mas-cancelar" titulo="Cancelar" onPress={p.onCerrar} />
     </HojaBase>
   );
 }
@@ -329,7 +334,6 @@ export function HojaReabrir(p: {
       <MotivoConSugerencias testIDBase="reabrir" sugerencias={MOTIVOS_REABRIR} motivo={p.motivo} onMotivo={p.onMotivo} />
       {p.error ? <Text testID="reabrir-error" accessibilityRole="alert" style={[tipo.footnote, { color: c.criticalText }]}>{p.error}</Text> : null}
       <BotonPrimario testID="reabrir-confirmar" titulo="Reabrir" onPress={p.onConfirmar} cargando={p.enviando} deshabilitado={!p.motivo.trim()} />
-      <BotonTexto testID="reabrir-cancelar" titulo="Cancelar" onPress={p.onCerrar} />
     </HojaBase>
   );
 }
@@ -345,8 +349,8 @@ export function QuedaCubierta(p: { valor: boolean | null; onCambiar: (v: boolean
         ¿Queda cubierta la previsión?{p.valor === null ? <Text style={{ fontWeight: '400' }}> elige una</Text> : null}
       </Text>
       <View style={s.chips}>
-        <Chip testID={`${base}-si`} etiqueta="Sí, queda cubierta" seleccionado={p.valor === true} onPress={() => p.onCambiar(true)} />
-        <Chip testID={`${base}-no`} etiqueta="No, falta una parte" seleccionado={p.valor === false} onPress={() => p.onCambiar(false)} />
+        <Chip variante="segmento" testID={`${base}-si`} etiqueta="Sí, queda cubierta" seleccionado={p.valor === true} onPress={() => p.onCambiar(true)} />
+        <Chip variante="segmento" testID={`${base}-no`} etiqueta="No, falta una parte" seleccionado={p.valor === false} onPress={() => p.onCambiar(false)} />
       </View>
     </View>
   );
@@ -394,6 +398,7 @@ const s = StyleSheet.create({
   importeFila: { fontSize: 17, lineHeight: 22 },
   campana: { minWidth: TACTIL_MIN, minHeight: TACTIL_MIN, alignItems: 'center', justifyContent: 'center' },
   contador: { position: 'absolute', top: 4, right: 2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  cerrarFila: { flexDirection: 'row', justifyContent: 'flex-end' },
   hoja: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: radio.xl, borderTopRightRadius: radio.xl, padding: espacio.l, gap: espacio.m },
   dato: { flexDirection: 'row', justifyContent: 'space-between', gap: espacio.m },
   input: { borderWidth: 1, borderRadius: radio.s, paddingHorizontal: espacio.m, minHeight: TACTIL_MIN + 4 },

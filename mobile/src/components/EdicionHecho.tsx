@@ -8,6 +8,7 @@
 // Versión: 0.2.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.3.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «Corregir categoría» se cierra con «✕» y tocando fuera, sin guardar.
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.4.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «Más» y «¿Anular?» reciben `onCerrar` (el callback exacto de su «Cancelar», que se retira); «Corregir categoría» retira su «Cancelar» (ya tenía ✕ y fuera). Cerrar no anula ni guarda; sin guardas nuevas.
 // ============================================================
 
 import React from 'react';
@@ -17,7 +18,7 @@ import type { AccionEdicionWire } from '../api/cliente';
 import { DECLARACION_DUPLICADO, MOTIVOS_ANULAR, MOTIVOS_CATEGORIA, TEXTO_ANULAR, TEXTO_ANULAR_DEVOLUCION, TEXTO_SOLO_CATEGORIA } from '../domain/edicion';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
-import { BotonPrimario, BotonTexto, Chip } from './Basicos';
+import { BotonPrimario, Chip } from './Basicos';
 import { Hoja } from './HojasCategoria';
 
 /** Acción de «Más»: atenuada con su motivo cuando el servidor no la admite. */
@@ -46,13 +47,12 @@ export function HojaMasHecho(p: {
 }) {
   const categoria = p.acciones.corregir_categoria;
   return (
-    <Hoja titulo="Más" testID="hoja-mas-hecho">
+    <Hoja titulo="Más" testID="hoja-mas-hecho" onCerrar={p.onCerrar}>
       {categoria && p.onCorregirCategoria ? (
         <AccionMas testID="mas-corregir-categoria" titulo="Corregir categoría" accion={categoria} onPress={p.onCorregirCategoria} />
       ) : null}
       <AccionMas testID="mas-corregir" titulo="Corregir" accion={p.acciones.corregir} onPress={p.onCorregir} />
       <AccionMas testID="mas-anular" titulo="Anular por duplicado" accion={p.acciones.anular_duplicado} critico onPress={p.onAnular} />
-      <BotonTexto testID="mas-hecho-cerrar" titulo="Cancelar" onPress={p.onCerrar} />
     </Hoja>
   );
 }
@@ -73,7 +73,7 @@ export function HojaAnularDuplicado(p: {
   const { c } = useTema();
   const listo = p.declarado && !!p.motivo.trim() && !p.enviando;
   return (
-    <Hoja titulo={`¿Anular «${p.titulo}»?`} testID="hoja-anular-duplicado">
+    <Hoja titulo={`¿Anular «${p.titulo}»?`} testID="hoja-anular-duplicado" onCerrar={p.onCerrar}>
       <Text testID="anular-efecto" style={[tipo.body, { color: c.textSecondary }]}>{TEXTO_ANULAR}</Text>
       <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_ANULAR_DEVOLUCION}</Text>
       <Pressable testID="anular-declaracion" accessibilityRole="checkbox" accessibilityState={{ checked: p.declarado }}
@@ -101,7 +101,6 @@ export function HojaAnularDuplicado(p: {
         style={[s.critico, { backgroundColor: c.critical, opacity: listo ? 1 : 0.4 }]}>
         <Text style={[tipo.bodyEmphasis, { color: c.onAccent }]}>{p.enviando ? 'Anulando…' : 'Anular registro'}</Text>
       </Pressable>
-      <BotonTexto testID="anular-cancelar" titulo="Cancelar" onPress={p.onCerrar} />
     </Hoja>
   );
 }
@@ -144,7 +143,6 @@ export function HojaCorregirCategoria(p: {
       ) : null}
       {p.error ? <Text testID="categoria-error" accessibilityRole="alert" style={[tipo.footnote, { color: c.criticalText }]}>{p.error}</Text> : null}
       <BotonPrimario testID="categoria-guardar" titulo={p.enviando ? 'Guardando…' : 'Guardar categoría'} deshabilitado={!puede} onPress={() => { if (puede) p.onGuardar(); }} />
-      <BotonTexto testID="categoria-cancelar" titulo="Cancelar" onPress={p.onCerrar} />
     </Hoja>
   );
 }
