@@ -7,6 +7,8 @@
 //   previa: 0.1.0 (F06 T2-F06 CAT-VIV N1 (L-04, lámina SET-CAT/REG-CAT v1.0))
 // Versión: 0.4.0 (F06 T6 · S2 FORM-AGIL; F09 0.55 §12.107.1 puntos 1 y 2): los controles se buscan con `ver`/`verPronto` (form_agil.ts), que tocan antes la línea de «Se registrará así», «Más opciones» o «‹ Exprés» como haría el usuario. Mismas aserciones; las de ausencia siguen con queryByTestId.
 // Versión: 0.5.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» de «Registrar desde la previsión» pregunta «¿Descartar cambios?» solo si se cambió lo propuesto.
+// Versión: 0.5.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.6.0] (F06 T6 · S6 N1 conservador; dictamen 1 Q3/A4, DF-14): la pregunta «¿Qué tipo de gasto es?» ya no se muestra; se comprueba su ausencia y el payload sigue enviando clase GASTO_CORRIENTE.
+// Versión: 0.6.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
 // ============================================================
 
 import './tiempos_rn';
@@ -206,8 +208,8 @@ test('O-CV-12: con marca, «Propiedad» obligatoria (R01); sin ella no se regist
   await verPronto('vivienda-titularidad');
   expect(marcado('vivienda-titularidad')).toBe(true);
   expect(ver('vivienda-partes').props.children).toBe('Tu parte: 60,00 € · Lucía: 60,00 €');
-  expect(marcado('vivienda-clase-GASTO_CORRIENTE')).toBe(true);
-  expect(screen.queryByTestId('vivienda-clase-MEJORA')).toBeNull();
+  // F06 T6 · S6 (DF-14): sin «¿Qué tipo de gasto es?»; la clase sigue siendo GASTO_CORRIENTE en el bloque (ver el payload).
+  for (const k of ['GASTO_CORRIENTE', 'REPARACION', 'MEJORA']) expect(screen.queryByTestId(`vivienda-clase-${k}`)).toBeNull();
   // «¿Quién pagó?» sin valor por defecto.
   expect(ver('faltan').props.children).toBe('Para registrar falta: quién pagó.');
   await actVer('vivienda-quien-yo', async () => fireEvent.press(ver('vivienda-quien-yo')));

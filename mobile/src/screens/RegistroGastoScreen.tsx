@@ -29,6 +29,8 @@
 // Versión: 0.20.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
 // Versión: 0.19.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.21.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
+// Versión: 0.19.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.22.0] (F06 T6 · S4 N1, presupuesto «Sí» por defecto; dictamen 1 Q1/A2, DF-04/06/12, F09 0.55 §12.107.3; enmienda REG-01, FORM-VS01, E1 y D-F0507L-02): tras la propuesta de hoy, si el presupuesto sigue sin valor y no lo ha elegido el usuario, `completarPresupuesto` pide `GET /v1/registro/presupuesto-propuesto` y lo aplica como INFERIDO con su origen visible («Propuesta: lo indica la categoría …» o «Por defecto · puedes cambiarlo.»), editable. El wire y el sellado no cambian (presupuestable explícito en el payload).
+// Versión: 0.22.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -348,7 +350,8 @@ export function RegistroGastoScreen(p: {
       });
       if (pendiente) setAvisos((a) => [...a, ...nuevos, ...avisosPlantilla(r2.datos.avisos)]);
       p.traza?.('propuesta_aplicada', { via: 'registro' });
-      return;
+      return void completarPresupuesto(n, { tipo: tipoRef.current, fecha, plantillaId: plantilla?.id ?? null,
+        ...(categoriaId ? { categoriaId } : { sinCategoria: true }), ...(actual.terceroId ? { terceroId: actual.terceroId } : { sinTercero: true }) });
     }
     const r = await p.cliente.propuestaPreferencias(fecha, categoriaId);
     if (caducada()) return;
@@ -368,6 +371,24 @@ export function RegistroGastoScreen(p: {
     }
     setB((x) => aplicarPropuesta(x, ap, lista));
     p.traza?.('propuesta_aplicada', { via: 'preferencias' });
+    void completarPresupuesto(n, { tipo: 'GASTO', fecha, ...(categoriaId ? { categoriaId } : { sinCategoria: true }), sinTercero: true });
+  };
+
+  /**
+   * F06 T6 · S4 (N1; dictamen 1 Q1/A2; DF-04/06/12): si tras la propuesta de hoy el presupuesto sigue sin valor y el usuario
+   * no lo ha elegido, se pide el presupuesto propuesto (preferencia > categoría, incluido No > «Sí» por defecto) y se aplica
+   * como INFERIDO con su origen visible y editable. Nunca pisa un valor del usuario ni una propuesta ya aplicada; no cuenta
+   * como modificación; tras sellar no toca nada (la intención sellada no se recalcula).
+   */
+  const completarPresupuesto = async (n: number, q: Parameters<NonNullable<ClienteApi['presupuestoPropuesto']>>[0]) => {
+    if (!p.cliente.presupuestoPropuesto) return;
+    const r = await p.cliente.presupuestoPropuesto(q);
+    if (n !== peticionPropuesta.current || !editable.current || r.tipo !== 'OK') return;
+    if (r.datos.origen !== 'CATEGORIA' && r.datos.origen !== 'POR_DEFECTO') return; // preferencia o plantilla: ya aplicadas arriba
+    const origen = r.datos.origen;
+    setB((x) => (x.presupuestableOrigen === 'USUARIO' || x.presupuestable !== null ? x
+      : { ...x, presupuestable: r.datos.valor, presupuestableOrigen: 'INFERIDO', presupuestablePropuesta: origen }));
+    p.traza?.('presupuesto_propuesto', { via: origen });
   };
 
   /**

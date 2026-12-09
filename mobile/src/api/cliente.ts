@@ -40,6 +40,10 @@
 // v0.30.0 (F06 T4 · token BETA_LOCAL, mandato 4f0e40af…; dictamen AJ-TOK-01/06, M-TOK-05/09): `ConfigApi` admite `credencial` (el token se lee en CADA petición, no al crear el cliente: las copias `{ ...cfg }` de revisión y compra lo heredan) y `alNoAutorizado`. Con `credencial`: sin credencial validada la petición NO se envía (INDETERMINADO con texto propio, nada salió); un 401 avisa al proveedor y se clasifica INDETERMINADO, nunca RECHAZADO, para que ninguna escritura pendiente se dé por rechazada ni se rehaga con otra intención (COLA-AR la conserva y la reconcilia con la MISMA intención al reconectar). Sin `credencial` (dobles de test con `token` fijo) nada cambia.
 // v0.31.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): L-REN-02, tipos aditivos `FilaPrevision.codigo` admite PREVISION_DE_RENTA y `FilaPrevision.contrato_id?`. Ninguna llamada ni clasificación cambia.
 // v0.32.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): L-ACT, tipo aditivo `DetalleActividad.actores?` (solo en el detalle de un cobro de renta con el flag). Ninguna llamada ni clasificación cambia.
+// v0.31.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.34.0] (F06 T6 · S4 N1; dictamen 1 Q1/A2): `presupuestoPropuesto` (GET /v1/registro/presupuesto-propuesto), aditivo y opcional en la interfaz; el resto del cliente no cambia.
+// v0.32.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.34.0] (F06 T6 · S5 N1; dictamen 1 Q2/A3): `preferenciasAmbos` (POST /v1/preferencias/ambos), opcional en la interfaz; tipos `OperacionAmbos` y `ConflictoAmbos`.
+// v0.33.0 (F06 T6 · S7-A N2; DP-09, DT-04): `listarTerceros({ rol: 'ENTIDAD_FINANCIERA' })` lista solo los bancos (GET /v1/terceros?rol=…); sin opciones, igual que antes.
+// Versión: 0.34.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
 // ============================================================
 
 import type { Ambito, CategoriaNodo } from '../domain/categoria';
@@ -216,6 +220,21 @@ export interface PropuestaRegistro {
 }
 
 /** Contenido COMPLETO de una preferencia (alta y edición: E05, sin parches). */
+/** F06 T6 · S5: una operación de «Ambos» (alta o edición de la preferencia de un ámbito). */
+export interface OperacionAmbos {
+  ambito: 'TERCERO' | 'CATEGORIA';
+  accion: 'ALTA' | 'EDITAR';
+  id: string;
+  row_version?: number;
+  contenido: ContenidoPreferencia;
+}
+/** Conflicto que devuelve el rechazo de «Ambos»: ámbito, código y campos que chocan. */
+export interface ConflictoAmbos {
+  ambito: 'TERCERO' | 'CATEGORIA';
+  codigo: string;
+  campos: string[];
+}
+
 export interface ContenidoPreferencia {
   tipo_hecho_id: string | null;
   categoria_id: string | null;
@@ -355,6 +374,12 @@ export interface PropuestaRegistroTipo {
     presupuestable: { valor: boolean; origen: OrigenCampoRegistro } | null;
   };
   avisos: AvisoCampo[];
+}
+
+/** F06 T6 · S4: presupuesto propuesto por el servidor (precedencia preferencia > categoría > «Sí» por defecto). */
+export interface PresupuestoPropuesto {
+  valor: boolean;
+  origen: 'EXPLICITO' | 'PREFERENCIA' | 'CATEGORIA' | 'POR_DEFECTO';
 }
 
 export interface ConsultaPropuestaRegistro {
@@ -929,9 +954,12 @@ export interface ClienteApi {
   editarPreferencia(id: string, c: { row_version: number } & ContenidoPreferencia): Promise<Respuesta<ResultadoComandoPreferencia>>;
   desactivarPreferencia(id: string, row_version: number): Promise<Respuesta<ResultadoComandoPreferencia>>;
   reactivarPreferencia(id: string, row_version: number): Promise<Respuesta<ResultadoComandoPreferencia>>;
+  /** F06 T6 · S5: «Ambos» (dos preferencias independientes en una transacción; todas o ninguna). Opcional en los dobles de prueba. */
+  preferenciasAmbos?(c: { operaciones: OperacionAmbos[] }): Promise<Respuesta<{ resultados: { ambito: string; idempotente: boolean }[] }>>;
   // F05-03/F05-04 J2
   cuentasElegibles(operacion: OperacionCuenta, fecha: string): Promise<Respuesta<{ operacion: OperacionCuenta; cuentas: CuentaElegible[] }>>;
-  listarTerceros(): Promise<Respuesta<{ terceros: Tercero[] }>>;
+  /** F06 T6 · S7-A: con `{ rol: 'ENTIDAD_FINANCIERA' }`, solo los terceros marcados como banco. */
+  listarTerceros(opciones?: { rol?: 'ENTIDAD_FINANCIERA' }): Promise<Respuesta<{ terceros: Tercero[] }>>;
   candidatosTercero(nombre: string): Promise<Respuesta<{ terceros: Tercero[] }>>;
   altaTercero(c: { id: string; nombre: string; naturaleza: NaturalezaTercero | null }): Promise<Respuesta<ResultadoComandoTercero>>;
   editarTercero(id: string, c: { row_version: number; nombre: string; naturaleza: NaturalezaTercero | null }): Promise<Respuesta<ResultadoComandoTercero>>;
@@ -952,6 +980,8 @@ export interface ClienteApi {
   desactivarAccion(id: string, row_version: number): Promise<Respuesta<ResultadoComandoAccion>>;
   reordenarAcciones(acciones: { id: string; row_version: number }[]): Promise<Respuesta<{ acciones: AccionRapida[]; idempotente: boolean; modificadas: string[] }>>;
   propuestaRegistro(q: ConsultaPropuestaRegistro): Promise<Respuesta<PropuestaRegistroTipo>>;
+  /** F06 T6 · S4 (aditivo): presupuesto propuesto con su origen; las propuestas de hoy no cambian. Opcional en los dobles de prueba. */
+  presupuestoPropuesto?(q: ConsultaPropuestaRegistro): Promise<Respuesta<PresupuestoPropuesto>>;
   registrarIngresoCobrado(p: PayloadIngresoCobrado): Promise<Respuesta<ResultadoRegistroTipo>>;
   registrarTransferencia(p: PayloadTransferencia): Promise<Respuesta<ResultadoRegistroTipo>>;
   categoriasSugeridas(): Promise<Respuesta<{ version: number; nodos: NodoSugerido[] }>>;
@@ -1136,12 +1166,13 @@ export function crearCliente(cfg: ConfigApi, fetchImpl: typeof fetch = fetch): C
       ),
     listarPreferencias: () => llamar(PREF, { method: 'GET' }, false),
     altaPreferencia: (c) => llamar(PREF, post(c), 'CAMBIO'),
+    preferenciasAmbos: (c) => llamar(`${PREF}/ambos`, post(c), 'CAMBIO'),
     editarPreferencia: (id, c) => llamar(`${PREF}/${encodeURIComponent(id)}/editar`, post(c), 'CAMBIO'),
     desactivarPreferencia: (id, row_version) => llamar(`${PREF}/${encodeURIComponent(id)}/desactivar`, post({ row_version }), 'CAMBIO'),
     reactivarPreferencia: (id, row_version) => llamar(`${PREF}/${encodeURIComponent(id)}/reactivar`, post({ row_version }), 'CAMBIO'),
     cuentasElegibles: (operacion, fecha) =>
       llamar(`/v1/cuentas/elegibles?operacion=${encodeURIComponent(operacion)}&fecha=${encodeURIComponent(fecha)}`, { method: 'GET' }, false),
-    listarTerceros: () => llamar(TER, { method: 'GET' }, false),
+    listarTerceros: (opciones) => llamar(opciones?.rol ? `${TER}?rol=${opciones.rol}` : TER, { method: 'GET' }, false),
     candidatosTercero: (nombre) => llamar(`${TER}/candidatos?nombre=${encodeURIComponent(nombre)}`, { method: 'GET' }, false),
     altaTercero: (c) => llamar(TER, post(c), 'CAMBIO'),
     editarTercero: (id, c) => llamar(`${TER}/${encodeURIComponent(id)}/editar`, post(c), 'CAMBIO'),
@@ -1169,6 +1200,15 @@ export function crearCliente(cfg: ConfigApi, fetchImpl: typeof fetch = fetch): C
       if (q.terceroId) ps.set('tercero_id', q.terceroId);
       if (q.sinTercero) ps.set('sin_tercero', 'true');
       return llamar(`/v1/registro/propuesta?${ps.toString()}`, { method: 'GET' }, false);
+    },
+    presupuestoPropuesto: (q) => {
+      const ps = new URLSearchParams({ tipo: q.tipo, fecha: q.fecha });
+      if (q.plantillaId) ps.set('plantilla_id', q.plantillaId);
+      if (q.categoriaId) ps.set('categoria_id', q.categoriaId);
+      if (q.sinCategoria) ps.set('sin_categoria', 'true');
+      if (q.terceroId) ps.set('tercero_id', q.terceroId);
+      if (q.sinTercero) ps.set('sin_tercero', 'true');
+      return llamar(`/v1/registro/presupuesto-propuesto?${ps.toString()}`, { method: 'GET' }, false);
     },
     registrarIngresoCobrado: (p) => llamar('/v1/intenciones/ingreso-cobrado', post(p), true),
     registrarTransferencia: (p) => llamar('/v1/intenciones/transferencia', post(p), true),

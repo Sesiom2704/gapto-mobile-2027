@@ -312,6 +312,16 @@
 #   previsiones de renta y acciones genericas no disponibles en su detalle) y L-ACT (`actores` en el detalle del hecho
 #   de un cobro de renta). Con el flag apagado (por defecto) NADA de eso existe: ni rutas ni claves (la frontera es el
 #   servidor). Las respuestas con ampliacion se validan con su modelo v1 y se amplian despues (v1 intacta).
+# Version: 0.41.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.44.0] (F06 T6 · S4 N1, presupuesto «Si» por defecto; dictamen 1 Q1/A2, DF-04/06/12, F09 0.55 §12.107.3):
+#   ruta NUEVA y aditiva `GET /v1/registro/presupuesto-propuesto` (mismos parametros que `/v1/registro/propuesta`):
+#   {valor, origen EXPLICITO|PREFERENCIA|CATEGORIA|POR_DEFECTO} con la precedencia de
+#   `app.preferencias.presupuesto_defecto`. Las rutas de propuesta de hoy, el registro y el sellado no cambian.
+# Version: 0.42.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.44.0] (F06 T6 · S5 N1, «Ambos» al recordar; dictamen 1 Q2/A3, DF-10/13): ruta NUEVA
+#   `POST /v1/preferencias/ambos` (app.preferencias.ambos): preflight de todas las operaciones y escritura atomica de
+#   las dos preferencias; un fallo tras el preflight revierte la transaccion entera. Las rutas de una preferencia no cambian.
+# Version: 0.43.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.44.0] (F06 T6 · S7-A N2, bancos; DP-09, DT-04): `GET /v1/terceros` acepta `rol=ENTIDAD_FINANCIERA` (aditivo,
+#   opcional): solo los terceros con ese rol (`lecturas.bancos`). Sin el parametro, la ruta no cambia.
+# Version: 0.44.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
 # ============================================================
 
 from __future__ import annotations
@@ -510,6 +520,9 @@ from app.inicio import lecturas as lect_ini
 from app.contextos import lecturas as lect_ctx
 from app.plantillas import lecturas as lect_plt
 from app.plantillas import propuesta as prop_plt
+from app.preferencias import presupuesto_defecto as pres_def
+from app.api.dto_t6 import PeticionAmbos, PresupuestoPropuesto, ResultadoAmbos
+from app.preferencias import ambos as pref_ambos
 from app.plantillas import servicio as serv_plt
 from app.contextos import servicio as serv_ctx
 from app.propiedades import lecturas as lect_prop
@@ -938,6 +951,34 @@ def create_app(
             tercero_id=c.tercero_id, entidad_id=c.entidad_id, cuenta_default_id=c.cuenta_default_id,
             presupuestable_default=c.presupuestable_default, prioridad=c.prioridad, reloj=reloj))
 
+    @app.post("/v1/preferencias/ambos", response_model=ResultadoAmbos, dependencies=[Depends(autorizar)])
+    def preferencias_ambos(c: PeticionAmbos):
+        # F06 T6 · S5: dos preferencias independientes (tercero y categoria) en UNA transaccion; todas o ninguna.
+        operaciones = [{"ambito": o.ambito, "accion": o.accion, "id": o.id, "row_version": o.row_version,
+                        "contenido": o.contenido.model_dump()} for o in c.operaciones]
+
+        def _rechazo(codigo: str, conflictos: list[dict]) -> JSONResponse:
+            status, cuerpo = eh.rechazo_preferencia(codigo, None)
+            cuerpo["detalle"] = {"conflictos": [{k: (str(v) if isinstance(v, uuid.UUID) else v) for k, v in x.items()}
+                                                for x in conflictos]}
+            return JSONResponse(cuerpo, status_code=status)
+
+        try:
+            salida = unidad.ejecutar(contexto(), lambda s: pref_ambos.ambos(s, operaciones=operaciones, reloj=reloj),
+                                     nombre="F06 T6 S5 ambos")
+        except ErrorMotor as exc:
+            fallo = exc.__cause__
+            if not isinstance(fallo, pref_ambos.FalloAmbos):
+                raise
+            # La transaccion se revirtio entera: ninguna de las dos preferencias se ha guardado.
+            return _rechazo(fallo.rechazo.codigo, [{"ambito": fallo.ambito, "codigo": fallo.rechazo.codigo, "campos": []}])
+        if isinstance(salida, serv_pref.Rechazo):
+            return _rechazo(salida.codigo, (salida.detalle or {}).get("conflictos", []))
+        campos = PreferenciaNodo.model_fields
+        return {"resultados": [{"ambito": r["ambito"], "idempotente": r["idempotente"],
+                                "preferencia": {k: v for k, v in r["preferencia"].items() if k in campos}}
+                               for r in salida["resultados"]]}
+
     @app.post("/v1/preferencias/{preferencia_id}/editar", **_RP)
     def editar_preferencia(preferencia_id: uuid.UUID, c: EditarPreferencia):
         return _comando_preferencia("editar", lambda s: serv_pref.editar(
@@ -1034,7 +1075,11 @@ def create_app(
     _RC = {"response_model": ResultadoComandoContexto, "dependencies": [Depends(autorizar)]}
 
     @app.get("/v1/terceros", response_model=ListaTerceros, dependencies=[Depends(autorizar)])
-    def terceros(q: str | None = Query(None, max_length=160), incluir_inactivos: bool = Query(False)) -> dict:
+    def terceros(q: str | None = Query(None, max_length=160), incluir_inactivos: bool = Query(False),
+                 rol: Literal["ENTIDAD_FINANCIERA"] | None = Query(None)) -> dict:
+        if rol is not None:
+            # F06 T6 · S7-A: solo los terceros marcados como banco o entidad financiera (selector de Banco).
+            return {"terceros": unidad.ejecutar(contexto(), lect_ter.bancos, nombre="F06 T6 S7-A bancos")}
         if q is None:
             return {"terceros": unidad.ejecutar(contexto(), lect_ter.listar, nombre="F05-04 terceros")}
         return {"terceros": unidad.ejecutar(contexto(), lambda s: lect_ter.buscar(s, q, incluir_inactivos),
@@ -1263,6 +1308,24 @@ def create_app(
             s, tipo=tipo, fecha=fecha, plantilla_id=plantilla_id, categoria_id=categoria_id,
             sin_categoria=sin_categoria, tercero_id=tercero_id, sin_tercero=sin_tercero),
             nombre="F05-03 propuesta_registro")
+        if isinstance(salida, str):
+            status, cuerpo = eh.rechazo_integracion(salida)
+            mensaje = MENSAJE_PROPUESTA_NO_ELEGIBLE if tipo == "GASTO" else MENSAJE_PROPUESTA_NO_ELEGIBLE_INGRESO
+            return JSONResponse({**cuerpo, "mensaje": mensaje}, status_code=status)
+        return salida
+
+    @app.get("/v1/registro/presupuesto-propuesto", response_model=PresupuestoPropuesto, dependencies=[Depends(autorizar)])
+    def presupuesto_propuesto(
+        tipo: Literal["GASTO", "INGRESO"] = Query(...), fecha: dt.date = Query(...),
+        plantilla_id: uuid.UUID | None = Query(None), categoria_id: uuid.UUID | None = Query(None),
+        sin_categoria: bool = Query(False), tercero_id: uuid.UUID | None = Query(None),
+        sin_tercero: bool = Query(False),
+    ):
+        # F06 T6 · S4: lectura aditiva; la precedencia vive en app.preferencias.presupuesto_defecto.
+        salida = unidad.ejecutar(contexto(), lambda s: pres_def.presupuesto_propuesto(
+            s, tipo=tipo, fecha=fecha, plantilla_id=plantilla_id, categoria_id=categoria_id,
+            sin_categoria=sin_categoria, tercero_id=tercero_id, sin_tercero=sin_tercero),
+            nombre="F06 T6 S4 presupuesto_propuesto")
         if isinstance(salida, str):
             status, cuerpo = eh.rechazo_integracion(salida)
             mensaje = MENSAJE_PROPUESTA_NO_ELEGIBLE if tipo == "GASTO" else MENSAJE_PROPUESTA_NO_ELEGIBLE_INGRESO

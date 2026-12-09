@@ -19,13 +19,17 @@
 // Versión: 0.10.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En la compra cuentan el borrador y la hipoteca; en «Gasto de la compra», el gasto y su reparto.
 // Versión: 0.11.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta compra / este gasto de la compra?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // Versión: 0.11.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.8.0 (F06 T6 · S7-A N2; DP-09, DT-04): «Banco» de la hipoteca usa el selector común en modo `soloBancos`: lista solo los terceros marcados como banco o entidad financiera y «+ Crear banco» crea el tercero ya marcado (rol ENTIDAD_FINANCIERA con `anadirRoles`). El payload no cambia (`financiador.tercero_id`).
+// Versión: 0.12.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { ClienteApi, CuentaElegible } from '../api/cliente';
+import type { ClienteApi, CuentaElegible, Tercero } from '../api/cliente';
+import { configApi } from '../api/config';
+import { type ClienteContratos, crearClienteContratos } from '../api/contratos';
 import type { CuadroPrevio } from '../api/hipoteca';
 import type { ClientePatrimonio, ParteEnFecha } from '../api/patrimonio';
 import type { VistaPropiedad } from '../api/propiedades';
@@ -141,12 +145,20 @@ export function CompraScreen(p: {
   ahora: () => Date;
   onCerrar: (actualizada: VistaPropiedad | null) => void;
   onRecargar: () => void;
+  /** F06 T6 · S7-A: cliente de roles de tercero para «+ Crear banco» (por defecto, el de `configApi`). */
+  contratos?: ClienteContratos;
 }) {
   const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoyIso = isoLocal(p.ahora());
   const [paso, setPaso] = useState<Paso>('PRECIO');
+  const contratosApi = useRef(p.contratos ?? crearClienteContratos(configApi)).current;
+  /** S7-A: marca el banco recién creado con el rol ENTIDAD_FINANCIERA (ruta de roles de siempre). */
+  const marcarBanco = async (t: Tercero): Promise<boolean> => {
+    const r = await contratosApi.anadirRoles(t.id, { intencion_id: p.nuevoId(), row_version_esperada: t.row_version, anadir: ['ENTIDAD_FINANCIERA'] });
+    return r.tipo === 'OK';
+  };
   const [b, setB] = useState<BorradorCompra>(() => ({
     ...borradorInicial(hoyIso),
     pagos: [{ id: p.nuevoId(), rol: 'FIRMA', cuentaId: null, fecha: hoyIso, importe: '' }],
@@ -462,6 +474,7 @@ export function CompraScreen(p: {
           cliente={p.cliente}
           nuevoId={p.nuevoId}
           titulo="Banco"
+          soloBancos={{ marcar: marcarBanco }}
           seleccionadoId={hip.financiadorId}
           onElegir={(t) => {
             setSelectorBanco(false);

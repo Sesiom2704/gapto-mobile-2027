@@ -482,6 +482,12 @@
 #     altas de M3 (0.51.0: A11/A11b) y de T6 S2 (0.46.0-T6: FormAgil, RevisarVivienda, BotonSecundario y
 #     useCerrarTecladoAlAbrir). Solo se suman los dos bloques de altas; ninguna regla ni entrada previa cambia y la
 #     igualdad exacta de I13a se conserva.
+# Version: 0.47.0 (F06 T6 · S4–S7-A, mandato MANDATO_F06-T6_S4S7_LAB_v1.2 45edfc8d…98e5 §1; ampliacion autorizada por
+#     Moises el 2026-11-23, precedente adenda 01 de MANT 21): I1 da de alta SOLO las funciones productivas NUEVAS de
+#     S4–S7-A que mencionan categoria_id (bloque «F06 T6 S4–S7-A» al final, cada alta con slice, funcion y motivo;
+#     tabla ALTAS_I1_T6.md en la evidencia). Ninguna entrada existente se quita, renombra ni relaja; la logica de la
+#     guarda no cambia. Discriminantes: M-I1-T6-A (consumidor nuevo sin registrar) y M-I1-T6-B (alta quitada), MUERTOS.
+# Version: 0.53.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
 # ============================================================
 
 from __future__ import annotations
@@ -2592,3 +2598,39 @@ IMPORTS_CAMINO[REG] = IMPORTS_CAMINO[REG] | {
     ("../components/RevisarVivienda", "TEXTO_REVISION_CAMBIADA"),
 }
 IMPORTS_CAMINO[SEL] = IMPORTS_CAMINO[SEL] | {("./Basicos", "BotonSecundario"), ("./PantallaSelector", "useCerrarTecladoAlAbrir")}
+
+# ------------------------------------------------------------------ F06 T6 S4–S7-A (ampliacion autorizada de I1, mandato 45edfc8d… §1)
+# Solo altas de funciones NUEVAS que consumen categoria_id; ninguna entrada previa cambia.
+REGISTRO.update({
+    # S4 · presupuesto «Si» por defecto (lectura): ruta aditiva GET /v1/registro/presupuesto-propuesto.
+    ("backend/app/api/app.py", "create_app.presupuesto_propuesto"): (
+        "PREFERENCIA", "F06 T6 S4 GET /v1/registro/presupuesto-propuesto",
+        "lectura: parametro de contexto de la propuesta por tipo; no escribe"),
+    # S4 · lee presupuestable_default de la categoria efectiva (owner por RLS + GUC).
+    ("backend/app/preferencias/presupuesto_defecto.py", "_categoria_default"): (
+        "PREFERENCIA", "F06 T6 S4 lectura de presupuestable_default",
+        "lectura: SELECT de una columna de la categoria; no escribe"),
+    # S4 · compone la precedencia preferencia > categoria > «Si» por defecto.
+    ("backend/app/preferencias/presupuesto_defecto.py", "presupuesto_propuesto"): (
+        "PREFERENCIA", "F06 T6 S4 presupuesto propuesto",
+        "lectura: reutiliza propuesta_registro y la categoria efectiva; no escribe"),
+    # S5 · «Ambos»: DTO de la ruta nueva POST /v1/preferencias/ambos (declaracion de campo).
+    ("backend/app/api/dto_t6.py", "ContenidoAmbos"): (
+        "R", "F06 T6 S5 DTO de «Ambos»", "declaracion de campo de preferencia; no lee ni escribe"),
+    # S5 · nivel de modulo: campo afectado por cada codigo de rechazo (constante, sin acceso a datos).
+    ("backend/app/preferencias/ambos.py", "<modulo>"): (
+        "PREFERENCIA", "F06 T6 S5 campos de los rechazos", "constante de presentacion del rechazo; no lee ni escribe"),
+    # S5 · coherencia del ambito declarado (TERCERO solo con tercero_id, CATEGORIA solo con categoria_id).
+    ("backend/app/preferencias/ambos.py", "_ambito_coherente"): (
+        "PREFERENCIA", "F06 T6 S5 ambito de la operacion", "validacion en memoria; no lee ni escribe"),
+    # S5 · traduce el contenido de la operacion a los valores del writer de siempre.
+    ("backend/app/preferencias/ambos.py", "_valores"): (
+        "PREFERENCIA", "F06 T6 S5 valores de la operacion", "copia en memoria; no lee ni escribe"),
+    # S5 · preflight: validaciones y empate del writer de siempre, sin escribir.
+    ("backend/app/preferencias/ambos.py", "preflight"): (
+        "PREFERENCIA", "F06 T6 S5 preflight de «Ambos»", "lectura bajo el advisory PREFERENCIAS; no escribe"),
+    # S5 · escritura atomica de las dos preferencias con servicio.alta/editar (unico escritor runtime de siempre).
+    ("backend/app/preferencias/ambos.py", "ambos"): (
+        "PREFERENCIA", "F06 T6 S5 POST /v1/preferencias/ambos",
+        "escritura: delega en servicio.alta/editar bajo el advisory, en una transaccion; todas o ninguna"),
+})

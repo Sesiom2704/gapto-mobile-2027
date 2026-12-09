@@ -14,6 +14,8 @@
 // Versión: 0.8.0 (F06 T6 · Retoques 2 R7, «Mejoras» punto 7): las filas de «Categorías habituales» y de «Según tu historial» usan la fila de lista de las demás fichas (`ef.filaTarjeta`: altura, márgenes) y la acción («Quitar», «Guardar») alineada a la derecha (`ef.accionFila`); sin cambios de lectura ni de escritura.
 // Versión: 0.8.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.9.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «¿Quitar…?» recibe `onCerrar` = `setQuitar(null)` (el callback exacto de su «Cancelar», que se retira); cerrar no quita.
+// Versión: 0.8.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.10.0] (F06 T6 · S7-A N2; DP-09, DT-04): casilla «Es banco o entidad financiera» en el alta y la edición; al guardar añade el rol ENTIDAD_FINANCIERA (`anadirRoles`, solo añade: el contrato C-TER-01 no admite quitar roles). Si el rol no se escribe, se avisa.
+// Versión: 0.10.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -28,6 +30,8 @@ import { BotonPrimario, CabeceraNavegacion, Chip, EstadoDato, Segmentado } from 
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, Tarjeta } from '../components/Formulario';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { BotonCritico, Hoja } from '../components/HojasCategoria';
+import { configApi } from '../api/config';
+import { type ClienteContratos, crearClienteContratos } from '../api/contratos';
 import { TEXTO_DUPLICADO, TEXTO_INACTIVO } from '../components/SelectorTercero';
 import { BotonSecundario, CargaArbol, SelectorCategorias } from '../components/SelectorCategorias';
 import { construirArbol } from '../domain/categoria';
@@ -53,12 +57,20 @@ type Vista = { v: 'LISTA' } | { v: 'NUEVO' } | { v: 'EDITAR'; id: string };
 interface Form {
   nombre: string;
   naturaleza: NaturalezaTercero | null;
+  /** F06 T6 · S7-A: marcar como banco o entidad financiera al guardar (solo añade: el rol no se quita). */
+  banco?: boolean;
 }
 
 export const TEXTO_HABITUALES = (t: string) => `Las categorías habituales se sugieren primero al registrar con ${t}. Nunca se eligen solas.`;
 export const TEXTO_QUITAR = (t: string) => `Dejará de sugerirse como guardada. Puede seguir apareciendo si la usas a menudo con ${t}. Tus registros no cambian.`;
 
+/** F06 T6 · S7-A: ayuda de la casilla de banco (el rol solo se añade; la ruta de roles no admite quitarlo). */
+export const TEXTO_BANCO_AYUDA = 'Aparecerá al elegir el banco de una hipoteca. Una vez marcado no se puede desmarcar.';
+export const TEXTO_BANCO_NO_MARCADO = 'Se ha guardado, pero no se ha podido marcar como banco. Vuelve a intentarlo.';
+
 export function TercerosAjustesScreen(p: {
+  /** F06 T6 · S7-A: cliente de roles de tercero (por defecto, el de `configApi`). */
+  contratos?: ClienteContratos;
   cliente: ClienteApi;
   nuevoId: () => string;
   onAtras: () => void;
@@ -224,6 +236,16 @@ export function TercerosAjustesScreen(p: {
     const r = actual
       ? await p.cliente.editarTercero(actual.id, { row_version: actual.row_version, nombre, naturaleza: form.naturaleza })
       : await p.cliente.altaTercero({ id: idAlta!, nombre, naturaleza: form.naturaleza });
+    // F06 T6 · S7-A (DP-09): «Es banco o entidad financiera» añade el rol ENTIDAD_FINANCIERA con la ruta de roles de siempre.
+    if (r.tipo === 'OK' && form.banco) {
+      const api = p.contratos ?? crearClienteContratos(configApi);
+      const m = await api.anadirRoles(r.datos.tercero.id, { intencion_id: p.nuevoId(), row_version_esperada: r.datos.tercero.row_version, anadir: ['ENTIDAD_FINANCIERA'] });
+      if (m.tipo !== 'OK') {
+        await cargar(true);
+        setOcupado(false);
+        return setAviso({ tipo: 'AVISO', texto: TEXTO_BANCO_NO_MARCADO });
+      }
+    }
     await tratar(r, actual, null);
     setOcupado(false);
   };
@@ -265,6 +287,8 @@ export function TercerosAjustesScreen(p: {
               ))}
             </View>
           </Campo>
+          <Chip testID="ajter-banco" etiqueta="Es banco o entidad financiera" seleccionado={!!form.banco} onPress={() => setForm({ ...form, banco: !form.banco })} />
+          <Text testID="ajter-banco-ayuda" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_BANCO_AYUDA}</Text>
           {actual ? <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_S02}</Text> : null}
           {candidatos ? (
             <View testID="ajter-duplicado" style={{ gap: espacio.s }}>
