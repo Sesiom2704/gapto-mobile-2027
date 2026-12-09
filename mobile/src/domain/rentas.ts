@@ -5,6 +5,7 @@
 // Descripción: Lógica pura de las rentas de F06-04a M3 (contrato v0.4; §9 prevalece). (a) `decidirGesto`: precedencia del gesto de cobro (§9.5), en este orden y con el PRIMERO que aplique: 1 L-REN-03 falla → B3b SIN datos propuestos y aviso «No se ha podido comprobar el cobro»; 2 previsión no abierta o INCONSISTENTE → ninguna acción (gesto deshabilitado, se muestra el estado); 3 `cubierto > 0` → B5; 4 `fecha_esperada > hoy` → B3b con la fecha de hoy editable (anticipo); 5 `obligaciones_previstas` no vacía → B3b con las obligaciones; 6 sin cuenta previa o cuenta no elegible → B3b con la cuenta por elegir y el motivo; 7 `admisible = true` → cobra. Cualquier otro caso abre B3b (§5.2). (b) Día funcional y congelación (§9.6): `admisionVigente` exige una admisión del día funcional actual (si la de la caché es de otro día, se vuelve a consultar ANTES de fijar la intención); `congelarCobro` fija la intención (fecha, importe, versión, cuenta e identidad) en un objeto inmutable que no cambia nunca: ni durante Deshacer, ni en la restauración, ni en un reenvío. (c) Recuperación (§5.4 y §9.8): A rechazo tipado 4xx (no se reenvía; con `VERSION_DESFASADA`, `ESTADO_PREVISION_INCOMPATIBLE` o `PREVISION_DE_RENTA` se relee y B10/B10b SOLO si la relectura da `CANCELADA_POR_TERMINACION` para esa previsión; si no, «No se ha registrado este cobro» con el estado observado y su acción; si la relectura falla, «Volver a cargar»); B resultado desconocido (misma intención y mismo payload, «Comprobando el cobro…», nunca «No se ha registrado»); C estado observado: informa, nunca confirma una intención; una cancelación nunca se presenta como perdón. (d) Estimación de A10/A12 (§9.1): «Podrían dejar de preverse: n meses» (solo abiertas con `cubierto = 0` y `fecha_esperada` posterior al nuevo fin) y «Con cobros: se revisarán» (parcialmente cubiertas), separada del resultado del servidor. (e) L2: «Lleva X / Duró X · desde el inicio». Textos de la sección D. Los textos nunca salen de `modo` (contrato §3). Sin estado ni red.
 // Versión: 0.1.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…))
 // Versión: 0.2.0 (F06-04a M3 F3, laboratorio): `tituloFilaRenta` («Renta ALLE · diciembre»): el servidor manda en la fila el concepto genérico de la regla («ocurrencia de regla»), que no dice de qué renta se trata.
+// Versión: 0.4.0 (F06-04a M3 subsanación P3 (mandato 997f5115…, decisión 09b-1; DES-M3-05, AJ-CU3-07)): DES-M3-05. `renovarPorZona` (zona del dispositivo distinta de `zona_propietario`, o caché sin ella → una consulta por gesto, sin bucle), `diaFuncionalPropietario` y `diaEnZona` (Intl), `zonaDelDispositivo`; `admisionVigente` acepta la zona del dispositivo (opcional).
 // Versión: 0.3.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): `esFilaRenta` y `ofreceGestoRenta` (el gesto B1 de una fila de renta, común a Pendientes e Inicio); `esRamaAlquiler` (A11/A11b: la categoría es la raíz de alquileres o está dentro, a cualquier profundidad, por su código y nunca por su nombre) y sus textos; A2 «Vivienda / Tu parte» (`textoRepartoVivienda`, `textoRepartoCuenta`, `textoTuParte`); B2/B3 «Parte de ‹persona›» con L-ACT (`partesCobroRenta`).
 // ============================================================
 
@@ -111,18 +112,63 @@ export function requiereNuevaAdmision(cache: AdmisionCobro | null, diaActual: st
   return cache.dia_funcional !== diaActual;
 }
 
+/** Día natural (YYYY-MM-DD) de un instante en una zona IANA, con Intl; null si la zona no se reconoce o Intl falla. */
+export function diaEnZona(instante: Date, zona: string): string | null {
+  try {
+    const p = new Intl.DateTimeFormat('en-CA', { timeZone: zona, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(instante);
+    const v = (t: string) => p.find((x) => x.type === t)?.value ?? '';
+    const dia = `${v('year')}-${v('month')}-${v('day')}`;
+    return /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Zona IANA del dispositivo (Intl); '' si no se puede saber (cuenta como distinta de la del propietario). */
+export function zonaDelDispositivo(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+  } catch {
+    return '';
+  }
+}
+
 /**
- * Admisión con la que decide el gesto: la de la caché si es del día funcional actual; si no, una nueva consulta
- * (§9.6). Si la consulta falla, la lectura es FALLO (fila 1 de §9.5).
+ * DES-M3-05 (§9.12; decisión 09b-1): true si hay que volver a consultar L-REN-03 en ESTE gesto por la zona: sin caché,
+ * caché sin `zona_propietario` (antigua) o zona del dispositivo distinta de la del propietario. `undefined` = el llamador
+ * no aporta la zona del dispositivo (solo regla de día, §9.6).
  */
-export async function admisionVigente(cache: AdmisionCobro | null, diaActual: string, consultar: () => Promise<Respuesta<AdmisionCobro>>): Promise<LecturaAdmision> {
-  if (!requiereNuevaAdmision(cache, diaActual)) return { tipo: 'OK', datos: cache as AdmisionCobro };
+export function renovarPorZona(cache: AdmisionCobro | null, zonaDispositivo?: string): boolean {
+  if (zonaDispositivo === undefined) return false;
+  if (cache === null || !cache.zona_propietario) return true;
+  return cache.zona_propietario !== zonaDispositivo;
+}
+
+/** Día funcional del propietario en `ahora` (zona de la caché); null si no se puede calcular (se consultará). */
+export function diaFuncionalPropietario(cache: AdmisionCobro | null, ahora: Date): string | null {
+  if (cache === null || !cache.zona_propietario) return null;
+  return diaEnZona(ahora, cache.zona_propietario);
+}
+
+/** UNA sola consulta a L-REN-03 (sin bucle aunque el día devuelto sea otro): OK o FALLO (fila 1 de §9.5). */
+async function consultarUnaVez(consultar: () => Promise<Respuesta<AdmisionCobro>>): Promise<LecturaAdmision> {
   try {
     const r = await consultar();
     return r.tipo === 'OK' ? { tipo: 'OK', datos: r.datos } : { tipo: 'FALLO' };
   } catch {
     return { tipo: 'FALLO' };
   }
+}
+
+/**
+ * Admisión con la que decide el gesto: la de la caché si es del día funcional actual y (DES-M3-05) la zona del
+ * dispositivo es la del propietario; si no, UNA nueva consulta (§9.6, §9.12). Si la consulta falla, la lectura es FALLO
+ * (fila 1 de §9.5).
+ */
+export async function admisionVigente(cache: AdmisionCobro | null, diaActual: string, consultar: () => Promise<Respuesta<AdmisionCobro>>, zonaDispositivo?: string): Promise<LecturaAdmision> {
+  if (renovarPorZona(cache, zonaDispositivo)) return consultarUnaVez(consultar);
+  if (!requiereNuevaAdmision(cache, diaActual)) return { tipo: 'OK', datos: cache as AdmisionCobro };
+  return consultarUnaVez(consultar);
 }
 
 function congelarProfundo<T>(o: T): T {

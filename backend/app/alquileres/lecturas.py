@@ -23,6 +23,9 @@
 #   si no esta determinada) y en cada prevision `tu_parte` (parte propia del importe esperado segun la titularidad en la
 #   fecha esperada -R-07-, con el MISMO reparto que W2/W3: cobro._titularidad y cobro.reparto_del_periodo; None si no se
 #   determina). Sin escritura, sin lock y sin DDL; la ruta solo existe con el flag.
+# Version: 0.3.0 (F06-04a M3 subsanacion P3, mandato 997f5115…, decision 09b-1; DES-M3-05, AJ-CU3-07): L-REN-03 anade, de forma
+#   ADITIVA, `zona_propietario` (IANA de gapto.usuarios.timezone, la MISMA con la que se calcula dia_funcional; fallback
+#   Europe/Madrid como fecha_funcional.zona). Sin cambiar ningun otro campo ni la semantica de dia_funcional; sin DDL.
 # Version: 0.1.0 (F06-04a M3, mandato 0e9c3045…, contrato v0.4 cc3e8185…)
 # ============================================================
 
@@ -38,7 +41,7 @@ from app.alquileres import actores as act
 from app.alquileres import cobro
 from app.alquileres import repositorio as repo_alq
 from app.alquileres import terminacion as w6
-from app.comun.fecha_funcional import Reloj, hoy_owner, reloj_sistema
+from app.comun.fecha_funcional import Reloj, hoy_en, hoy_owner, reloj_sistema, zona_owner
 from app.contratos import repositorio as repo_con
 from app.propiedades import repositorio as repo_prop
 from app.services.previsiones_service import (CASO_RENTA, CASOS_FAIL_CLOSED, CASOS_GENERICOS, clasificar_renta,
@@ -298,12 +301,14 @@ def admision_cobro(sesion, prevision_id: uuid.UUID, reloj: Reloj = reloj_sistema
     caso, contrato_id = caso_regla(sesion, p["regla_id"])
     if caso in CASOS_GENERICOS:
         return None                                         # no es renta: la ruta no existe para previsiones genericas
-    hoy = hoy_owner(sesion, reloj)
+    zona = zona_owner(sesion)                               # DES-M3-05 (09b-1): la MISMA zona que fija dia_funcional
+    hoy = hoy_en(zona, reloj)
     esperado = None if p["importe_esperado"] is None else D(p["importe_esperado"])
     cubierto = D(p["conciliado"])
     queda = _queda(esperado, cubierto)
     salida: dict[str, Any] = {
-        "prevision_id": prevision_id, "contrato_id": contrato_id, "dia_funcional": hoy, "admisible": False,
+        "prevision_id": prevision_id, "contrato_id": contrato_id, "dia_funcional": hoy, "zona_propietario": zona.key,
+        "admisible": False,
         "motivo": None, "estado": p["estado"], "cubierto": _txt(cubierto), "queda": _txt(queda),
         "fecha_esperada": p["fecha_esperada"], "propuesta": None, "modo_previsto": None, "obligaciones_previstas": []}
     c = None if contrato_id is None else repo_con.contrato(sesion, contrato_id)

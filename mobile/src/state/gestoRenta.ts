@@ -3,12 +3,13 @@
 // Fichero: gestoRenta.ts
 // Ruta: mobile/src/state/gestoRenta.ts
 // Descripción: Gesto de cobro de una renta (B1; contrato v0.4 §5.2, §9.5 y §9.6), sin React. `gestoCobroRenta` toma la admisión de la caché si es del día funcional actual y, si no, vuelve a consultar L-REN-03 ANTES de fijar nada (§9.6); decide con `decidirGesto` (§9.5) y SOLO en la fila 7 entrega a la cola COLA-AR una intención `COBRO_RENTA` cuyo payload se congela al deslizar (previsión, versión, importe, fecha funcional de ese momento, cuenta e identidad). En cualquier otra fila devuelve la decisión para que la pantalla abra B3b, B5 o nada; nunca escribe. El gesto no hace ningún POST: el envío sale de la cola al vencer los 5 s de «Deshacer».
+// Versión: 0.2.0 (F06-04a M3 subsanación P3 (mandato 997f5115…, decisión 09b-1; DES-M3-05, AJ-CU3-07)): DES-M3-05. El día actual de §9.6 es el día funcional del PROPIETARIO (Intl en `zona_propietario`) y, si la zona del dispositivo difiere, se consulta L-REN-03 en cada gesto (una vez, sin bucle). Sin cambios en la cola, el escritor ni la congelación.
 // Versión: 0.1.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…))
 // ============================================================
 
 import type { Respuesta } from '../api/cliente';
 import type { AdmisionCobro } from '../api/rentas';
-import { admisionVigente, congelarCobro, decidirGesto, type DecisionGesto } from '../domain/rentas';
+import { admisionVigente, congelarCobro, decidirGesto, diaFuncionalPropietario, type DecisionGesto } from '../domain/rentas';
 import { textosCobroRenta } from '../domain/textosCola';
 import type { RutaCola, TextosCola } from './colaAccionRapida';
 
@@ -25,15 +26,21 @@ export interface DependenciasGesto {
   fila: { id: string; concepto: string };
   /** Admisiones leídas con las filas (por previsión). Se actualiza con la nueva consulta. */
   cache: Map<string, AdmisionCobro>;
-  /** Día funcional actual (al deslizar). */
+  /** Día funcional actual (al deslizar) cuando no se conoce la zona del propietario (caché sin `zona_propietario`). */
   diaActual: string;
+  /** DES-M3-05: instante del gesto; con él, el día actual es el del PROPIETARIO (`zona_propietario` de la caché). */
+  ahora?: Date;
+  /** DES-M3-05: zona IANA del dispositivo; si difiere de la del propietario se vuelve a consultar en cada gesto. */
+  zonaDispositivo?: string;
   consultar: (previsionId: string) => Promise<Respuesta<AdmisionCobro>>;
   lanzar: (a: AccionCobroRenta) => boolean;
 }
 
 /** B1: decide y, solo si cobra, lanza la intención congelada. Devuelve la decisión (la pantalla abre lo que toque). */
 export async function gestoCobroRenta(d: DependenciasGesto): Promise<DecisionGesto> {
-  const l = await admisionVigente(d.cache.get(d.fila.id) ?? null, d.diaActual, () => d.consultar(d.fila.id));
+  const cache = d.cache.get(d.fila.id) ?? null;
+  const diaActual = (d.ahora ? diaFuncionalPropietario(cache, d.ahora) : null) ?? d.diaActual;
+  const l = await admisionVigente(cache, diaActual, () => d.consultar(d.fila.id), d.zonaDispositivo);
   if (l.tipo === 'OK') d.cache.set(d.fila.id, l.datos);
   const decision = decidirGesto(l);
   if (decision.accion !== 'COBRAR') return decision;

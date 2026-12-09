@@ -33,6 +33,16 @@
 #   EXPLICITO de 5460 a 5469 (clusters desechables; rechazo propio del 5434 = ENV-DEV y del 5432 = instancia por
 #   defecto) y dbname «postgres». Asi el script no puede crear ni sembrar bases en ENV-DEV ni en ningun cluster que no
 #   sea desechable. Test sin base: tests/scripts/test_lab_001_lab_rentas_m3_guarda.py.
+# Version: 0.4.0 (F06-04a M3 subsanacion P3, mandato 997f5115…, AJ-CU3-08; dictamen P3 v1.1 §9): destino SANEADO y
+#   EXPLICITO en TODAS las conexiones. Antes de conectar: (1) se rechazan las variables libpq heredadas que pueden desviar
+#   el destino (PGHOST, PGHOSTADDR, PGPORT, PGDATABASE, PGSERVICE, PGSERVICEFILE, PGSYSCONFDIR; solo nombres en el
+#   mensaje). PGPASSFILE no cambia el destino (solo aporta contrasena): se neutraliza con passfile explicito vacio en la
+#   configuracion saneada en lugar de rechazarlo. (2) El DSN de administracion solo admite las claves host, hostaddr, port,
+#   user y dbname (se rechaza service y cualquier otra), un solo host, y hostaddr, si viene, solo loopback (127.0.0.1 o
+#   ::1). (3) Las DOS conexiones (administracion y siembra: GAPTO_TEST_DATABASE_URL de los helpers y la de cuenta())
+#   usan la configuracion construida por destino_saneado(): host y hostaddr loopback, puerto validado, user y dbname
+#   explicitos, passfile vacio; la de siembra se revalida con exigir_destino_lab() antes de usarla. Como el entorno se
+#   comprueba al empezar y el proceso no lo modifica, las conexiones posteriores conservan la restriccion.
 # ============================================================
 
 from __future__ import annotations
@@ -57,13 +67,33 @@ ADMIN = "host=127.0.0.1 port=5466 user=postgres dbname=postgres"
 PUERTOS_LAB = range(5460, 5470)
 #: Rechazos con mensaje propio (decision 08d D1).
 PUERTOS_PROHIBIDOS = {5434: "ENV-DEV", 5432: "instancia PostgreSQL por defecto (no desechable)"}
+#: AJ-CU3-08: claves admitidas en el DSN de administracion; cualquier otra (service, options, sslmode...) se rechaza.
+CLAVES_ADMITIDAS = ("host", "hostaddr", "port", "user", "dbname")
+#: AJ-CU3-08: variables libpq heredadas que pueden desviar el destino de una conexion (se rechazan; solo nombres).
+ENTORNO_QUE_DESVIA = ("PGHOST", "PGHOSTADDR", "PGPORT", "PGDATABASE", "PGSERVICE", "PGSERVICEFILE", "PGSYSCONFDIR")
+HOSTS_LOCALES = ("127.0.0.1", "localhost")
+LOOPBACK = ("127.0.0.1", "::1")
+
+
+def exigir_entorno_sin_desvio(entorno=None) -> None:
+    """AJ-CU3-08: rechaza si el entorno heredado lleva una variable libpq capaz de desviar el destino."""
+    entorno = os.environ if entorno is None else entorno
+    hay = sorted(n for n in entorno if n.upper() in ENTORNO_QUE_DESVIA)
+    if hay:
+        raise SystemExit(f"FALLO: variables libpq heredadas que pueden desviar el destino: {', '.join(hay)} (retiralas del entorno)")
 
 
 def exigir_local(dsn: str) -> dict:
     """Valida el DSN de administracion SIN conectarse: host local, puerto 5460-5469 explicito y dbname postgres."""
+    exigir_entorno_sin_desvio()
     d = conninfo.conninfo_to_dict(dsn)
-    if d.get("host", "") not in ("127.0.0.1", "localhost"):
+    otras = sorted(set(d) - set(CLAVES_ADMITIDAS))
+    if otras:
+        raise SystemExit(f"FALLO: parametros de conexion no admitidos (pueden desviar el destino): {', '.join(otras)}")
+    if d.get("host", "") not in HOSTS_LOCALES:
         raise SystemExit(f"FALLO: solo PostgreSQL LOCAL (host {d.get('host')!r})")
+    if d.get("hostaddr") is not None and d.get("hostaddr") not in LOOPBACK:
+        raise SystemExit(f"FALLO: solo PostgreSQL LOCAL (hostaddr {d.get('hostaddr')!r} no es loopback)")
     puerto = str(d.get("port") or "").strip()
     if not puerto:
         raise SystemExit("FALLO: el DSN de administracion debe llevar un puerto explicito de 5460 a 5469")
@@ -76,6 +106,24 @@ def exigir_local(dsn: str) -> dict:
     if d.get("dbname") != "postgres":
         raise SystemExit(f"FALLO: el DSN de administracion debe apuntar a dbname «postgres» (recibido {d.get('dbname')!r})")
     return d
+
+
+def destino_saneado(d: dict, dbname: str) -> str:
+    """AJ-CU3-08: configuracion de conexion EXPLICITA construida a partir de un DSN ya validado por exigir_local:
+    host y hostaddr loopback, puerto validado, user y dbname, passfile vacio. Nada se hereda del DSN original."""
+    host = "::1" if d.get("hostaddr") == "::1" else "127.0.0.1"
+    return conninfo.make_conninfo(host=host, hostaddr=host, port=str(d["port"]), user=d.get("user") or "postgres",
+                                  dbname=dbname, passfile=os.devnull)
+
+
+def exigir_destino_lab(cadena: str) -> None:
+    """Revalida la configuracion de la siembra antes de usarla: solo las claves saneadas, loopback y base del laboratorio."""
+    exigir_entorno_sin_desvio()
+    d = conninfo.conninfo_to_dict(cadena)
+    if set(d) - set(CLAVES_ADMITIDAS) - {"passfile"} or d.get("host") not in LOOPBACK or d.get("hostaddr") not in LOOPBACK:
+        raise SystemExit("FALLO: la conexion de siembra no es la configuracion saneada")
+    if not str(d.get("dbname", "")).startswith(PREFIJO) or int(d.get("port", 0)) not in PUERTOS_LAB:
+        raise SystemExit("FALLO: la conexion de siembra no apunta a la base del laboratorio en 5460-5469")
 
 
 def crear_base(admin: str, base: str, plantilla: str, recrear: bool) -> None:
@@ -102,8 +150,9 @@ def main() -> None:
     ap.add_argument("--salida", required=True)
     a = ap.parse_args()
     adm = exigir_local(a.admin_dsn)
-    crear_base(a.admin_dsn, a.base, a.plantilla, a.recrear)
-    dsn = f"postgresql://{adm.get('user', 'postgres')}@{adm['host']}:{adm.get('port', '5432')}/{a.base}"
+    crear_base(destino_saneado(adm, "postgres"), a.base, a.plantilla, a.recrear)
+    dsn = destino_saneado(adm, a.base)
+    exigir_destino_lab(dsn)
     os.environ["GAPTO_TEST_DATABASE_URL"] = dsn
     sys.path.insert(0, str(RAIZ / "tests" / "api"))
 
