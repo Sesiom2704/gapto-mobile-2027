@@ -129,6 +129,14 @@
 #   - FRONTERA (H-V431-05): la plantilla certifica el AISLAMIENTO de variables del instrumento respecto del entorno heredado y del
 #     CONFIG, y la DECLARACION COOPERATIVA del CONFIG; no detecta un CONFIG deshonesto que falsifique su declaracion dentro de su hijo
 #     (lo que exporte ahi no llega al instrumento). La separacion de procesos no es aislamiento del sistema operativo.
+# Version: 0.4.3.3 (F06 09-12, cola 0912G, mandato dcbe505e…, decision 09s-1 de Moises; cierra R-V432-01 de HANDOFF_D2v432):
+#   - Prohibidas tambien BASH_ENV, ENV, SHELLOPTS y BASHOPTS (variables de arranque de bash), con el mismo tratamiento que
+#     PYTHONPATH/PYTEST_PLUGINS (vr__prohibida: sin distinguir mayusculas, vacias incluidas; STOP_ENV_CONTAMINADO, rc 3). Con -p el
+#     instrumento no las aplica, pero el bash que lanza la plantilla (y la primera rama, sin -p) si: BASH_ENV ya se ha ejecutado
+#     y SHELLOPTS/BASHOPTS ya se han aplicado cuando la guarda las ve. La guarda no deshace eso: rechaza el lanzamiento.
+#   - SHELLOPTS y BASHOPTS son READONLY en bash: 'unset' falla. vr_entorno_previo las saca del entorno exportado con 'export -n'
+#     (siguen anotadas como heredadas); cualquier otro nombre se retira con 'unset', como antes. Comprobado en MSYS (bash 5.2.37):
+#     con -p las cuatro siguen en environ y builtin compgen -e las lista; tras 'export -n' ni compgen -e ni un hijo las ven.
 # ============================================================
 
 # _vr_w RUTA -> ruta en forma Windows (C:/...) para python.exe, venga en forma /c/... o C:\...
@@ -362,10 +370,11 @@ vr_retirar_residuos() {
 }
 
 # vr__prohibida NOMBRE -> rc 0 si el nombre (sin distinguir mayusculas: python en Windows las normaliza) es de una familia prohibida
-#   en el entorno HEREDADO (politica de entorno inicial cerrado, AJ-CU-01; inventario_variables_v43.md)
+#   en el entorno HEREDADO (politica de entorno inicial cerrado, AJ-CU-01; inventario_variables_v43.md). (v0.4.3.3) Tambien las
+#   variables de arranque de bash BASH_ENV, ENV, SHELLOPTS y BASHOPTS (decision 09s-1, R-V432-01)
 vr__prohibida() {
   case "${1^^}" in
-    GAPTO_*|PG*|DATABASE_URL|PYTHONPATH|PYTHONHOME|PYTEST_ADDOPTS|PYTEST_PLUGINS) return 0 ;;
+    GAPTO_*|PG*|DATABASE_URL|PYTHONPATH|PYTHONHOME|PYTEST_ADDOPTS|PYTEST_PLUGINS|BASH_ENV|ENV|SHELLOPTS|BASHOPTS) return 0 ;;
   esac
   return 1
 }
@@ -387,7 +396,13 @@ vr_entorno_previo() {
     vr__prohibida "$n" || continue
     VR_PROHIBIDAS_HEREDADAS="$VR_PROHIBIDAS_HEREDADAS $n"
   done
-  for n in $VR_PROHIBIDAS_HEREDADAS; do unset "$n" || { readonly VR_PROHIBIDAS_HEREDADAS VR_ENTORNO_TOMADO; return 1; }; done
+  # (v0.4.3.3) SHELLOPTS y BASHOPTS son readonly en bash: no se pueden retirar con unset; se dejan de exportar (export -n)
+  for n in $VR_PROHIBIDAS_HEREDADAS; do
+    case $n in
+      SHELLOPTS|BASHOPTS) export -n "$n" || { readonly VR_PROHIBIDAS_HEREDADAS VR_ENTORNO_TOMADO; return 1; } ;;
+      *) unset "$n" || { readonly VR_PROHIBIDAS_HEREDADAS VR_ENTORNO_TOMADO; return 1; } ;;
+    esac
+  done
   fun="$(vr__funciones_heredadas)" || { readonly VR_PROHIBIDAS_HEREDADAS VR_ENTORNO_TOMADO; return 1; }
   for n in $fun; do VR_PROHIBIDAS_HEREDADAS="$VR_PROHIBIDAS_HEREDADAS $n"; done
   VR_ENTORNO_TOMADO=1
@@ -576,7 +591,7 @@ vr_guarda_entorno() {
   if [ $r -ne 0 ]; then res=STOP_ENV_COMPROBACION_FALLIDA; rc=3
   elif [ -n "$det" ]; then res=STOP_ENV_CONTAMINADO; rc=3; mot="variables prohibidas en el entorno heredado o exportadas por el CONFIG"
   else res=ENTORNO_LIMPIO; rc=0; mot="ninguno"; fi
-  texto="GUARDA DEL ENTORNO DE LANZAMIENTO (D2 v4.3.2; AJ-CU-01..03, AJ-P1F-01..03, AJ-P1G-01..04)
+  texto="GUARDA DEL ENTORNO DE LANZAMIENTO (D2 v4.3.3; AJ-CU-01..03, AJ-P1F-01..03, AJ-P1G-01..04, 09s-1)
 intento: ${intento:-desconocido}
 instrumento (sha256sum de plantilla, lib y comprobador):
 ${herr:-desconocido}
@@ -585,7 +600,7 @@ variables prohibidas detectadas (solo nombres): ${det:-ninguna}
 heredadas (decision previa al CONFIG): ${VR_PROHIBIDAS_HEREDADAS:-ninguna} · exportadas por el CONFIG (proceso hijo): ${VR_PROHIBIDAS_CONFIG:-ninguna}
 motivo: $mot
 rc: $rc
-politica: entorno inicial cerrado; prohibidas GAPTO_*, PG*, DATABASE_URL, PYTHONPATH, PYTHONHOME, PYTEST_ADDOPTS, PYTEST_PLUGINS (sin distinguir mayusculas; vacias incluidas) y toda funcion heredada (BASH_FUNC_*; lista blanca vacia)"
+politica: entorno inicial cerrado; prohibidas GAPTO_*, PG*, DATABASE_URL, PYTHONPATH, PYTHONHOME, PYTEST_ADDOPTS, PYTEST_PLUGINS, BASH_ENV, ENV, SHELLOPTS, BASHOPTS (sin distinguir mayusculas; vacias incluidas) y toda funcion heredada (BASH_FUNC_*; lista blanca vacia)"
   # una orden simple: si la redireccion falla, su rc es != 0 (la evidencia es parte de la comprobacion)
   printf '%s\n' "$texto" > "$out" || { res=STOP_ENV_COMPROBACION_FALLIDA; rc=3; }
   case $res in

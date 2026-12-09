@@ -96,6 +96,10 @@
 #   - Frontera (H-V431-05): se certifica el aislamiento de variables del instrumento y la declaracion cooperativa del CONFIG, no la
 #     deteccion de un CONFIG deshonesto dentro de su propio hijo. Lo que se ejecute ANTES de la primera linea (BASH_ENV del bash que
 #     lanza la plantilla) es confianza en el interprete y en el lanzador (R-V432-01).
+# Version: 0.4.3.3 (F06 09-12, cola 0912G, mandato dcbe505e…, decision 09s-1 de Moises; cierra R-V432-01):
+#   - BASH_ENV, ENV, SHELLOPTS y BASHOPTS heredadas son contaminacion: la guarda (plantilla_suite_lib.sh 0.4.3.3) rechaza el
+#     lanzamiento con STOP_ENV_CONTAMINADO, rc 3. Lo que BASH_ENV ya ejecuto antes de la primera linea no se deshace: el gate no
+#     da PASS con ese entorno. Sin cambios en el cuerpo de la plantilla.
 # ============================================================
 if [[ $- != *p* ]]; then
 /usr/bin/bash --noprofile --norc -p "$0" "$@"
