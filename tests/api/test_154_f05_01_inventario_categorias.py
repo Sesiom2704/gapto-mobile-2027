@@ -468,6 +468,20 @@
 #     TEXTO_A11, TEXTO_A11_FALTA (../domain/rentas). Omision legitima de registro (entraron en 8a4300a): leen la
 #     categoria YA elegida para bloquear o avisar; no resuelven, proponen ni completan categoria. Ninguna otra regla ni
 #     entrada cambia; la igualdad exacta del conjunto de I13a se conserva.
+# Version: 0.46.0-T6 [numeracion de la rama T6 S1–S3 (6147862); integrada en la 0.52.0] (F06 T6 · UX agil S2, mandato F06-T6 NOCHE v1.2 P3; adaptacion declarada con el precedente de la
+#     adenda 01 de MANT 21, patron L-06): I13a da de alta SOLO imports de presentacion que no participan en resolver la
+#     categoria (F09 0.55 §12.107.1, FORM-AGIL):
+#     - RegistroGastoScreen.tsx: '../components/FormAgil' (BloqueNumerado, LineaResumen, ResumenExpres,
+#       RotuloSeRegistrara: lineas del expres y bloques de 'Mas opciones') y '../components/RevisarVivienda'
+#       (RevisarVivienda, huellaRevision, TEXTO_REVISION_CAMBIADA: 'Revisar' del gasto de vivienda, A6);
+#     - SelectorCategorias.tsx: './Basicos' BotonSecundario (el boton se mueve a Basicos y SelectorCategorias lo
+#       reexporta, AJ-UX2-10) y './PantallaSelector' useCerrarTecladoAlAbrir (cierra el teclado al abrir, FA-04).
+#     La lista cerrada (igualdad exacta del conjunto de imports), las demas entradas y las demas guardas no cambian.
+#     Discriminante: mutante M-A01-154 (import ajeno en RegistroGastoScreen.tsx) MUERTO.
+# Version: 0.52.0 (F06 0912D · integ-tren-b, mandato 190381b7…; adaptacion declarada, regla de T1-F06): union de las
+#     altas de M3 (0.51.0: A11/A11b) y de T6 S2 (0.46.0-T6: FormAgil, RevisarVivienda, BotonSecundario y
+#     useCerrarTecladoAlAbrir). Solo se suman los dos bloques de altas; ninguna regla ni entrada previa cambia y la
+#     igualdad exacta de I13a se conserva.
 # ============================================================
 
 from __future__ import annotations
@@ -2567,3 +2581,14 @@ REGISTRO.update({
     ("backend/app/alquileres/cobro.py", "cobrar_renta"): (
         "A_MOTOR", "F06-04a W2/W3 (OP-22 de renta)", "pasa la categoria leida de la regla a la composicion"),
 })
+
+# ------------------------------------------------------------------ F06 T6 UX agil S2 (adaptacion declarada, precedente adenda 01 MANT 21)
+# FORM-AGIL (F09 0.55 §12.107.1): presentacion pura, sin efecto en el camino categorial. Solo altas; la igualdad exacta
+# del conjunto de imports de I13a se conserva.
+IMPORTS_CAMINO[REG] = IMPORTS_CAMINO[REG] | {
+    ("../components/FormAgil", "BloqueNumerado"), ("../components/FormAgil", "LineaResumen"),
+    ("../components/FormAgil", "ResumenExpres"), ("../components/FormAgil", "RotuloSeRegistrara"),
+    ("../components/RevisarVivienda", "RevisarVivienda"), ("../components/RevisarVivienda", "huellaRevision"),
+    ("../components/RevisarVivienda", "TEXTO_REVISION_CAMBIADA"),
+}
+IMPORTS_CAMINO[SEL] = IMPORTS_CAMINO[SEL] | {("./Basicos", "BotonSecundario"), ("./PantallaSelector", "useCerrarTecladoAlAbrir")}
