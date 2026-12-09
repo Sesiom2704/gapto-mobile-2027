@@ -75,6 +75,15 @@
 #     limpia y continua: la retirada solo sirve al camino de rechazo, que siempre para. Las variables que la plantilla fija
 #     DESPUES (GAPTO_CLEANROOM_URL de 04_database y del runner, concurrencia de las fases, GAPTO_D2_*, PYTEST_ADDOPTS) no se miran.
 #   - AJ-CU-03: evidencia $G.lanzamiento.txt (FUERA de $G): instrumento, intento, resultado, SOLO NOMBRES y rc; nunca valores.
+# Version: 0.4.3.1 (F06 09-12, mandato 4d67002b…, decision 09a-3: D2 v4.3.1, dictamen P1f; H-V43-01/02, AJ-P1F-01..03):
+#   - Corrige la v0.4.3, cuyo «el CONFIG solo se carga para localizar E» no lo materializaba ninguna restriccion (H-V43-01): el CONFIG
+#     YA NO se ejecuta en el proceso de la plantilla. vr_cargar_config lo ejecuta ('source "$1"') en un proceso HIJO con entorno
+#     minimo y solo importa los valores de la lista cerrada de la libreria (vr__nombres_config); sus funciones, sus export y cualquier
+#     cambio de VR_* se quedan en el hijo. La decision previa (vr_entorno_previo) es readonly y vive en este proceso: el CONFIG no la
+#     puede deshacer ni sustituir las funciones que la consumen. Frontera de confianza completa: cabecera de plantilla_suite_lib.sh.
+#   - AJ-P1F-02: si la enumeracion previa no se puede acreditar, la plantilla NO para a ciegas: anota el fallo (decision FALLIDA,
+#     readonly), localiza E con el CONFIG en el hijo (que no ve el entorno heredado) y vr_guarda_entorno deja la evidencia y para:
+#     STOP_ENV_COMPROBACION_FALLIDA, rc 3, sin comprobar-alcance. Si no se puede localizar E: rc 3 sin evidencia (R-V43-01).
 # ============================================================
 set -u
 [ $# -eq 1 ] && [ -f "$1" ] || { echo "uso: $0 CONFIG"; exit 2; }
@@ -82,9 +91,9 @@ AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "$AQUI/plantilla_suite_lib.sh"
 # AJ-CU-01/02 (v0.4.3): decision sobre el entorno HEREDADO antes de ejecutar el CONFIG (solo nombres; sin valores ni procesos)
-vr_entorno_previo || { echo "STOP_ENV_COMPROBACION_FALLIDA: no se pudo evaluar el entorno heredado; NO-PASS, rc 3"; exit 3; }
-# shellcheck disable=SC1090
-source "$1"
+vr_entorno_previo || echo "STOP_ENV_COMPROBACION_FALLIDA: no se pudo evaluar el entorno heredado; se localiza E para dejar evidencia y se para; NO-PASS, rc 3"
+# AJ-P1F-01/03 (v0.4.3.1): el CONFIG corre en un proceso HIJO; solo vuelven los valores de la lista cerrada (nunca funciones ni VR_*)
+vr_cargar_config "$1" 'source "$1"' || { echo "STOP_ENV_COMPROBACION_FALLIDA: no se pudo localizar E desde el CONFIG; NO-PASS, rc 3"; exit 3; }
 VR="${VR:-$AQUI/veredicto_replay.py}"; HEAD_MIG="${HEAD_MIG:-0356}"
 RESERVAS="${RESERVAS:-$AQUI/reservas_m2_v3.json}"; FASES="${FASES:-$AQUI/fases_m2_v4.json}"; PLANTILLA="$AQUI/$(basename "${BASH_SOURCE[0]}")"
 G="$E/suite"

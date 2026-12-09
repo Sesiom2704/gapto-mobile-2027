@@ -74,6 +74,30 @@
 #     instrumento o no se pudo escribir la evidencia). Evidencia FUERA de $G ($G.lanzamiento.txt) con instrumento, intento,
 #     resultado, SOLO NOMBRES y rc; nunca valores. Sin procesos capaces de usar credenciales (solo builtins, date y sha256sum).
 #   - vr_retirar_residuos retira tambien un $G.lanzamiento.txt de otra ejecucion.
+# Version: 0.4.3.1 (F06 09-12, mandato 4d67002b…, decision 09a-3: D2 v4.3.1, dictamen P1f; H-V43-01/02, AJ-P1F-01..05):
+#   - AJ-P1F-01/03: la decision sobre el entorno heredado (VR_PROHIBIDAS_HEREDADAS, VR_ENTORNO_TOMADO) y lo que el CONFIG declara
+#     (VR_PROHIBIDAS_CONFIG, VR_CONFIG_FALLO) quedan readonly en el proceso del INSTRUMENTO, y el CONFIG YA NO se ejecuta en ese
+#     proceso: vr_cargar_config lo ejecuta en un proceso HIJO (bash --noprofile --norc bajo /usr/bin/env -i con un entorno minimo) y
+#     solo importa, por un volcado en el descriptor 3, los valores de una LISTA CERRADA de nombres (vr__nombres_config). Readonly no es
+#     la garantia; lo es la frontera de proceso. FRONTERA DE CONFIANZA DEL CONFIG:
+#       * que puede ejecutar: cualquier codigo Bash y cualquier programa, pero SOLO en su proceso hijo (y sus descendientes). No es un
+#         sandbox del sistema operativo: no se le impide escribir ficheros, abrir conexiones o terminar procesos (R-P1F-03; la
+#         certificacion presupone interprete, PATH, herramientas y perimetro de ejecucion confiables).
+#       * que variables puede modificar en el instrumento: SOLO las de vr__nombres_config (NOMBRE E WT P DU HEAD_ESP BASE PERMITIDOS
+#         INS MUT_SPEC MUT_ESPERADO TMPDIR_W HEAD_MIG VR RESERVAS FASES AUTORIZADO AUTORIZADO_SHA), de una linea, como texto (printf -v,
+#         sin eval). Ninguna es de las familias prohibidas. Sus export no llegan al instrumento ni a ninguna fase.
+#       * que funciones puede definir: las que quiera en su hijo; ninguna llega al instrumento (no se hace source en su proceso).
+#       * estado exclusivo del instrumento: las funciones de la libreria y de la plantilla, VR_PROHIBIDAS_HEREDADAS, VR_ENTORNO_TOMADO,
+#         VR_PROHIBIDAS_CONFIG, VR_CONFIG_FALLO, VR_AUTORIZADO_SHA, RUN_ID, G y el resto de variables que fija la plantilla.
+#       * como se garantiza: frontera de proceso (el hijo no puede escribir en la memoria del instrumento); el volcado se valida (nombres
+#         de la lista cerrada, una vez cada uno, sin saltos de linea, terminado en FIN): cualquier desviacion -> STOP_ENV_COMPROBACION_
+#         FALLIDA. Lo que el hijo DECLARA (exportadas prohibidas) solo puede AÑADIR motivos de rechazo; nunca quitar los del instrumento.
+#   - AJ-P1F-02: enumeracion verificable (vr__enumerar): builtin compgen -e con rc comprobado y CENTINELA exportado que debe aparecer en
+#     la lista (distingue «sin coincidencias» de «la enumeracion no funciono»); se hace antes del CONFIG (vr_entorno_previo), en el hijo
+#     tras el CONFIG (vr__volcado_config) y en el instrumento en la guarda. Un fallo -> STOP_ENV_COMPROBACION_FALLIDA, rc 3, sin
+#     comprobar-alcance. Si falla la enumeracion previa, el CONFIG solo corre en el hijo con entorno minimo (no ve el heredado) para
+#     localizar E y dejar la evidencia; la decision ya es FALLIDA.
+#   - Evidencia: linea «motivo:» con el motivo real del rechazo (solo nombres y textos fijos; nunca valores).
 # ============================================================
 
 # _vr_w RUTA -> ruta en forma Windows (C:/...) para python.exe, venga en forma /c/... o C:\...
@@ -319,15 +343,97 @@ vr__prohibida() {
 #   NOMBRES prohibidos del entorno heredado (aunque esten vacios; solo builtins, sin valores) y los retira del proceso para que el
 #   CONFIG, codigo ejecutable no verificado, no los vea. NO decide continuar: vr_guarda_entorno rechazara el lanzamiento. rc != 0 si no
 #   puede completar (la plantilla para entonces sin cargar el CONFIG).
+#   (v0.4.3.1) Enumeracion verificada (vr__enumerar): si falla, VR_ENTORNO_TOMADO queda 0 (readonly) y rc 1. La decision queda
+#   readonly en el proceso del instrumento; el CONFIG no corre en este proceso (vr_cargar_config).
 vr_entorno_previo() {
-  local n
+  local n lista
   VR_PROHIBIDAS_HEREDADAS=""; VR_ENTORNO_TOMADO=0
-  for n in $(compgen -e); do
+  lista="$(vr__enumerar)" || { readonly VR_PROHIBIDAS_HEREDADAS VR_ENTORNO_TOMADO; return 1; }
+  for n in $lista; do
     vr__prohibida "$n" || continue
     VR_PROHIBIDAS_HEREDADAS="$VR_PROHIBIDAS_HEREDADAS $n"
   done
-  for n in $VR_PROHIBIDAS_HEREDADAS; do unset "$n" || return 1; done
+  for n in $VR_PROHIBIDAS_HEREDADAS; do unset "$n" || { readonly VR_PROHIBIDAS_HEREDADAS VR_ENTORNO_TOMADO; return 1; }; done
   VR_ENTORNO_TOMADO=1
+  readonly VR_PROHIBIDAS_HEREDADAS VR_ENTORNO_TOMADO
+}
+
+# vr__enumerar -> AJ-P1F-02 (v0.4.3.1). Nombres de las variables exportadas, uno por linea, con la enumeracion VERIFICADA: rc de
+#   builtin compgen -e comprobado y CENTINELA exportado que tiene que aparecer en la lista. rc 1 si no se puede acreditar.
+vr__enumerar() {
+  local l
+  export VR__CENTINELA_ENUM=1
+  l="$(builtin compgen -e)" && vr__enum_valida "$l" || return 1
+  unset VR__CENTINELA_ENUM
+  printf '%s\n' "$l" | while IFS= read -r n; do [ "$n" = VR__CENTINELA_ENUM ] || printf '%s\n' "$n"; done
+}
+
+# vr__enum_valida LISTA -> rc 0 si la lista contiene el centinela (la enumeracion vio el entorno real)
+vr__enum_valida() {
+  local n
+  for n in $1; do [ "$n" = VR__CENTINELA_ENUM ] && return 0; done
+  return 1
+}
+
+# vr__nombres_config -> LISTA CERRADA de variables que el CONFIG puede fijar en el instrumento (AJ-P1F-03)
+vr__nombres_config() {
+  echo "NOMBRE E WT P DU HEAD_ESP BASE PERMITIDOS INS MUT_SPEC MUT_ESPERADO TMPDIR_W HEAD_MIG VR RESERVAS FASES AUTORIZADO AUTORIZADO_SHA"
+}
+
+# vr__volcado_config -> corre en el proceso HIJO tras cargar el CONFIG: escribe en el descriptor 3 «V nombre valor» de la lista
+#   cerrada, «X nombre» si el valor tiene caracteres de control (saltos de linea), «P nombre» por cada prohibida exportada (solo nombres; enumeracion
+#   verificada) o «ENUM_FALLIDA», y «FIN».
+vr__volcado_config() {
+  local n v lista
+  for n in $(vr__nombres_config); do
+    [[ -v $n ]] || continue
+    v="${!n}"
+    case $v in *[[:cntrl:]]*) printf 'X %s\n' "$n" >&3; continue ;; esac   # sin $'..': declare -f los altera en MSYS
+    printf 'V %s %s\n' "$n" "$v" >&3
+  done
+  if lista="$(vr__enumerar)"; then
+    for n in $lista; do if vr__prohibida "$n"; then printf 'P %s\n' "$n" >&3; fi; done
+  else
+    printf 'ENUM_FALLIDA\n' >&3
+  fi
+  printf 'FIN\n' >&3
+}
+
+# vr_cargar_config CONFIG CARGA -> AJ-P1F-01/03 (v0.4.3.1). Ejecuta CARGA (la plantilla pasa 'source "$1"') en un proceso HIJO con
+#   entorno minimo (/usr/bin/env -i: PATH y las de sistema de Windows, ninguna prohibida) y solo importa los valores de la lista
+#   cerrada. Fija readonly VR_PROHIBIDAS_CONFIG (nombres prohibidos que el CONFIG exporto) y VR_CONFIG_FALLO (motivo si el volcado no
+#   se puede acreditar). rc 0 si hay E (la guarda decidira); rc 1 si no se pudo localizar E (la plantilla para con rc 3).
+vr_cargar_config() {
+  local cfg="$1" carga="$2" envbin=/usr/bin/env datos linea n v fin=0 vistos=" " hijo x pas=()
+  VR_PROHIBIDAS_CONFIG=""; VR_CONFIG_FALLO=""
+  for x in PATH SYSTEMROOT SystemRoot WINDIR windir TEMP TMP HOME USERPROFILE MSYSTEM LANG; do [[ -v $x ]] && pas+=("$x=${!x}"); done
+  hijo="$(declare -f vr__prohibida vr__enumerar vr__enum_valida vr__nombres_config vr__volcado_config)"$'\n'"$carga"$'\n'"vr__volcado_config"
+  if [ -x "$envbin" ] && [ -n "${BASH:-}" ]; then
+    datos="$("$envbin" -i "${pas[@]}" "$BASH" --noprofile --norc -c "$hijo" vr_config "$cfg" 3>&1 1>&2)" || VR_CONFIG_FALLO="el proceso del CONFIG termino con error"
+  else
+    VR_CONFIG_FALLO="no se pudo crear el proceso del CONFIG"; datos=""
+  fi
+  while IFS= read -r linea; do
+    [ -n "$linea" ] || continue
+    [ $fin = 0 ] || VR_CONFIG_FALLO="volcado del CONFIG con lineas tras FIN"   # se sigue leyendo solo para localizar E
+    case $linea in
+      FIN) fin=1 ;;
+      ENUM_FALLIDA) VR_CONFIG_FALLO="enumeracion posterior al CONFIG no verificable" ;;
+      "P "*) n="${linea#P }"
+             if [[ $n =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && vr__prohibida "$n"; then VR_PROHIBIDAS_CONFIG="$VR_PROHIBIDAS_CONFIG $n"
+             else VR_CONFIG_FALLO="volcado del CONFIG con un nombre prohibido no valido"; fi ;;
+      "X "*) VR_CONFIG_FALLO="el CONFIG fija un valor de varias lineas" ;;
+      "V "*) linea="${linea#V }"; n="${linea%% *}"; v="${linea#* }"
+             case " $(vr__nombres_config) " in *" $n "*) ;; *) VR_CONFIG_FALLO="volcado del CONFIG con un nombre fuera de la lista cerrada"; continue ;; esac
+             case "$vistos" in *" $n "*) VR_CONFIG_FALLO="volcado del CONFIG con un nombre repetido"; continue ;; esac
+             vistos="$vistos$n "; printf -v "$n" '%s' "$v" ;;
+      *) VR_CONFIG_FALLO="volcado del CONFIG con una linea no reconocida" ;;
+    esac
+  done <<< "$datos"
+  [ $fin = 1 ] || VR_CONFIG_FALLO="${VR_CONFIG_FALLO:-volcado del CONFIG incompleto (sin FIN)}"
+  VR_PROHIBIDAS_CONFIG="${VR_PROHIBIDAS_CONFIG# }"
+  readonly VR_PROHIBIDAS_CONFIG VR_CONFIG_FALLO
+  [ -n "${E:-}" ]
 }
 
 # vr_guarda_entorno G -> AJ-CU-01/02/03 (v0.4.3). Se llama justo despues de vr_retirar_residuos y ANTES de cualquier efecto. Rechaza si
@@ -336,24 +442,29 @@ vr_entorno_previo() {
 #   y nunca se continua. Evidencia $G.lanzamiento.txt (fuera de $G): instrumento, intento, resultado, SOLO NOMBRES y rc. Nunca valores
 #   (ni en la evidencia, ni en la salida; sin trazas de shell).
 vr_guarda_entorno() {
-  local out="$1.lanzamiento.txt" intento herr n det="" r=0 res rc texto
-  [ "${VR_ENTORNO_TOMADO:-}" = 1 ] || r=1
+  local out="$1.lanzamiento.txt" intento herr n det="" r=0 res rc texto lista mot=""
+  [ "${VR_ENTORNO_TOMADO:-}" = 1 ] || { r=1; mot="enumeracion del entorno heredado no verificable o no realizada"; }
+  [ -z "${VR_CONFIG_FALLO:-}" ] || { r=1; mot="${mot:+$mot; }$VR_CONFIG_FALLO"; }
   intento="$(date -u +%Y%m%dT%H%M%SZ)_$$" || r=1
   herr="$(sha256sum "${PLANTILLA:-/sin_plantilla}" "${BASH_SOURCE[0]}" "${VR:-/sin_comprobador}")" || r=1
-  det="${VR_PROHIBIDAS_HEREDADAS:-}"
-  for n in $(compgen -e); do
+  [ $r -eq 0 ] || [ -n "$mot" ] || mot="identificador del intento o identidad del instrumento no calculables"
+  det="${VR_PROHIBIDAS_HEREDADAS:-}${VR_PROHIBIDAS_CONFIG:+ $VR_PROHIBIDAS_CONFIG}"
+  lista="$(vr__enumerar)" || { r=1; mot="${mot:+$mot; }enumeracion del entorno del instrumento no verificable"; }
+  for n in $lista; do
     vr__prohibida "$n" && det="$det $n"
   done
   det="${det# }"
   if [ $r -ne 0 ]; then res=STOP_ENV_COMPROBACION_FALLIDA; rc=3
-  elif [ -n "$det" ]; then res=STOP_ENV_CONTAMINADO; rc=3
-  else res=ENTORNO_LIMPIO; rc=0; fi
-  texto="GUARDA DEL ENTORNO DE LANZAMIENTO (D2 v4.3; AJ-CU-01..03)
+  elif [ -n "$det" ]; then res=STOP_ENV_CONTAMINADO; rc=3; mot="variables prohibidas en el entorno heredado o exportadas por el CONFIG"
+  else res=ENTORNO_LIMPIO; rc=0; mot="ninguno"; fi
+  texto="GUARDA DEL ENTORNO DE LANZAMIENTO (D2 v4.3.1; AJ-CU-01..03, AJ-P1F-01..03)
 intento: ${intento:-desconocido}
 instrumento (sha256sum de plantilla, lib y comprobador):
 ${herr:-desconocido}
 resultado: $res
 variables prohibidas detectadas (solo nombres): ${det:-ninguna}
+heredadas (decision previa al CONFIG): ${VR_PROHIBIDAS_HEREDADAS:-ninguna} · exportadas por el CONFIG (proceso hijo): ${VR_PROHIBIDAS_CONFIG:-ninguna}
+motivo: $mot
 rc: $rc
 politica: entorno inicial cerrado; prohibidas GAPTO_*, PG*, DATABASE_URL, PYTHONPATH, PYTHONHOME, PYTEST_ADDOPTS, PYTEST_PLUGINS (sin distinguir mayusculas; vacias incluidas)"
   # una orden simple: si la redireccion falla, su rc es != 0 (la evidencia es parte de la comprobacion)
