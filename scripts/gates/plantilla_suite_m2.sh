@@ -84,7 +84,22 @@
 #   - AJ-P1F-02: si la enumeracion previa no se puede acreditar, la plantilla NO para a ciegas: anota el fallo (decision FALLIDA,
 #     readonly), localiza E con el CONFIG en el hijo (que no ve el entorno heredado) y vr_guarda_entorno deja la evidencia y para:
 #     STOP_ENV_COMPROBACION_FALLIDA, rc 3, sin comprobar-alcance. Si no se puede localizar E: rc 3 sin evidencia (R-V43-01).
+# Version: 0.4.3.2 (F06 09-12, mandato a14c328b…, decision 09a-3: D2 v4.3.2, dictamen P1g; H-V431-01..05, AJ-P1G-01..07):
+#   - AJ-P1G-01: una funcion heredada (BASH_FUNC_*) puede suplantar CUALQUIER orden de la shell (source, set, builtin, printf...) y
+#     con ella el instrumento entero. Antes de su primera orden la plantilla se REEJECUTA con «/usr/bin/bash -p»: con -p bash no
+#     importa funciones del entorno, ni ejecuta BASH_ENV, ni aplica SHELLOPTS/BASHOPTS. La rama de reejecucion solo usa palabras
+#     reservadas ([[ ]], if) y una ruta absoluta (bash no importa funciones con «/» en el nombre); su rc es el del instrumento. Si
+#     /usr/bin/bash no existe el rc es 127 (sin evidencia ni PASS). Las funciones heredadas se rechazan despues en la guarda
+#     (plantilla_suite_lib.sh 0.4.3.2): FALLIDA si suplantan una orden, CONTAMINADO si no. Todo el cuerpo queda en la rama -p.
+#   - AJ-P1G-04: tras copiar el alcance y antes del primer uso, STOP si el CONFIG no fija las variables de etapa (BASE PERMITIDOS
+#     INS MUT_SPEC MUT_ESPERADO); un valor heredado ya no puede sustituirlas (la libreria las retira antes de importar).
+#   - Frontera (H-V431-05): se certifica el aislamiento de variables del instrumento y la declaracion cooperativa del CONFIG, no la
+#     deteccion de un CONFIG deshonesto dentro de su propio hijo. Lo que se ejecute ANTES de la primera linea (BASH_ENV del bash que
+#     lanza la plantilla) es confianza en el interprete y en el lanzador (R-V432-01).
 # ============================================================
+if [[ $- != *p* ]]; then
+/usr/bin/bash --noprofile --norc -p "$0" "$@"
+else
 set -u
 [ $# -eq 1 ] && [ -f "$1" ] || { echo "uso: $0 CONFIG"; exit 2; }
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -113,6 +128,8 @@ cp "$1" "$G/00_config.sh" || { echo "STOP: copia del CONFIG fallida"; exit 3; }
 # AJ-P1C-03 / AJ-P1D-02: desde aqui solo se consumen las COPIAS (solo lectura), comprobadas contra el SHA fijado antes de copiar
 vr_copiar_alcance || exit 3
 export VR_AUTORIZADO_SHA
+# AJ-P1G-04 (v0.4.3.2): variables de etapa del CONFIG, antes de su primer uso (ninguna puede venir heredada)
+for x in BASE PERMITIDOS INS MUT_SPEC MUT_ESPERADO; do [[ -v $x ]] || { echo "STOP: el CONFIG no fija $x"; exit 3; }; done
 R="$G/resumen.txt"; anota(){ echo "$(date -u +%FT%TZ) $*" >> "$R"; }
 anota "run_id $RUN_ID · herramientas $VR_HERR"
 anota "plantilla $(sha256sum "$AQUI/plantilla_suite_m2.sh" | cut -c1-16) lib $(sha256sum "$AQUI/plantilla_suite_lib.sh" | cut -c1-16) vr $(sha256sum "$VR" | cut -c1-16)"
@@ -207,3 +224,4 @@ vr_sellado_final; rsel=$?
 #   consumidor valide un PASS de ESTA ejecucion (run_id, candidato, instrumento, manifest y parada)
 vr_resultado_final "$NOMBRE" "$rcs" "$rp" "$rsel"; rf=$?
 vr_rc_final "$NOMBRE" "$rf"; exit $?
+fi

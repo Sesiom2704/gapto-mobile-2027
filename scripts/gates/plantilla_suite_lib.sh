@@ -98,6 +98,37 @@
 #     comprobar-alcance. Si falla la enumeracion previa, el CONFIG solo corre en el hijo con entorno minimo (no ve el heredado) para
 #     localizar E y dejar la evidencia; la decision ya es FALLIDA.
 #   - Evidencia: linea «motivo:» con el motivo real del rechazo (solo nombres y textos fijos; nunca valores).
+#   - (Nota de v0.4.3.2) El texto «si falla la enumeracion previa, el CONFIG solo corre en el hijo...» describe el flujo vigente;
+#     el comentario antiguo de vr_entorno_previo («la plantilla para entonces sin cargar el CONFIG») ya no lo describia y se corrige.
+# Version: 0.4.3.2 (F06 09-12, mandato a14c328b…, decision 09a-3: D2 v4.3.2, dictamen P1g; H-V431-01..05, AJ-P1G-01..07):
+#   CLASE DE ATAQUE CERRADA (H-V431-01): una FUNCION HEREDADA (BASH_FUNC_<nombre>%% en el entorno) puede suplantar cualquier orden
+#   de la shell (builtin, compgen, source, set, printf, [ ...) y, con ello, cualquier mecanismo del instrumento, no solo la
+#   enumeracion. Se cierra en tres capas:
+#   - AJ-P1G-01 (a) la plantilla se reejecuta con «/usr/bin/bash -p» antes de su primera orden (solo palabras reservadas y una ruta
+#     absoluta, que una funcion importada no puede suplantar: bash no importa nombres con «/»). Con -p bash NO importa funciones
+#     del entorno, ni ejecuta BASH_ENV, ni aplica SHELLOPTS/BASHOPTS: el instrumento corre con su propia tabla de funciones.
+#     Comprobado en MSYS (bash 5.2.37): las entradas BASH_FUNC_* siguen en environ y se ven desde una orden externa.
+#   - AJ-P1G-01 (b) enumeracion CONTRASTADA (vr__enum_valida): ademas del rc y del CENTINELA, la lista de builtin compgen -e se
+#     compara en los dos sentidos con la de una orden EXTERNA por ruta absoluta (vr__enum_externa: /usr/bin/env -0; existe, es
+#     ejecutable y es un fichero segun type -t, rc comprobado con wait y gramatica NOMBRE=valor estricta, separador NUL). Una lista
+#     parcial (aunque traiga el centinela) no coincide -> enumeracion no fiable. Un segundo centinela no se usa: no prueba nada.
+#   - AJ-P1G-01 (c) funciones heredadas: si suplantan una orden (type -t no vacio: builtin, palabra reservada, fichero o funcion de
+#     la libreria) la enumeracion es NO FIABLE (vr__enum_valida; STOP_ENV_COMPROBACION_FALLIDA, N14b); si no, son CONTAMINACION
+#     heredada (vr__funciones_heredadas -> VR_PROHIBIDAS_HEREDADAS; STOP_ENV_CONTAMINADO). Lista blanca: VACIA. En el proceso HIJO
+#     del CONFIG las funciones exportadas solo pueden ser del propio CONFIG (env -i) y no llegan al instrumento: frontera H-V431-05.
+#   - AJ-P1G-02: el hijo vuelca el rc de la carga (registro «R rc», tomado justo tras 'source') y el receptor lo comprueba aparte del
+#     volcado: rc != 0 -> «fallo de carga del CONFIG (rc N)», STOP_ENV_COMPROBACION_FALLIDA, rc 3, sin efectos y sin PASS si hay E;
+#     sin E, el contrato de R-V43-01 (rc 3 sin evidencia propia).
+#   - AJ-P1G-03: el receptor valida POR SI MISMO cada linea (gramatica completa por expresion regular, nombre de la lista cerrada,
+#     separador, valor sin caracteres de control -CR incluido-, registros V unicos, R unico, FIN unico y final) y el resultado de cada
+#     asignacion (printf -v con rc y relectura). Lo que el hijo omita no se da por bueno.
+#   - AJ-P1G-04: antes de importar se RETIRAN del instrumento todos los nombres de la lista cerrada (valores heredados o residuales):
+#     E y las obligatorias en la carga (vr__obligatorias_config) solo existen si llegan en un registro V valido; las que tienen
+#     default autorizado (VR HEAD_MIG RESERVAS FASES) toman el default de la plantilla, nunca el heredado; las de etapa (BASE
+#     PERMITIDOS INS MUT_SPEC MUT_ESPERADO) las exige la plantilla antes de su primer uso.
+#   - FRONTERA (H-V431-05): la plantilla certifica el AISLAMIENTO de variables del instrumento respecto del entorno heredado y del
+#     CONFIG, y la DECLARACION COOPERATIVA del CONFIG; no detecta un CONFIG deshonesto que falsifique su declaracion dentro de su hijo
+#     (lo que exporte ahi no llega al instrumento). La separacion de procesos no es aislamiento del sistema operativo.
 # ============================================================
 
 # _vr_w RUTA -> ruta en forma Windows (C:/...) para python.exe, venga en forma /c/... o C:\...
@@ -342,11 +373,14 @@ vr__prohibida() {
 # vr_entorno_previo -> AJ-CU-01/02 (v0.4.3). La plantilla la llama ANTES de cargar el CONFIG. Anota en VR_PROHIBIDAS_HEREDADAS los
 #   NOMBRES prohibidos del entorno heredado (aunque esten vacios; solo builtins, sin valores) y los retira del proceso para que el
 #   CONFIG, codigo ejecutable no verificado, no los vea. NO decide continuar: vr_guarda_entorno rechazara el lanzamiento. rc != 0 si no
-#   puede completar (la plantilla para entonces sin cargar el CONFIG).
+#   puede completar: la decision queda FALLIDA (readonly) y la plantilla sigue SOLO para localizar E con el CONFIG en su hijo (que no
+#   ve el entorno heredado) y dejar la evidencia; vr_guarda_entorno para con STOP_ENV_COMPROBACION_FALLIDA (corregido en v0.4.3.2).
 #   (v0.4.3.1) Enumeracion verificada (vr__enumerar): si falla, VR_ENTORNO_TOMADO queda 0 (readonly) y rc 1. La decision queda
 #   readonly en el proceso del instrumento; el CONFIG no corre en este proceso (vr_cargar_config).
+#   (v0.4.3.2) AJ-P1G-01: las funciones heredadas que no suplantan una orden se anotan como prohibidas heredadas (no se pueden
+#   retirar del environ, pero el instrumento, bash -p, no las importa y el lanzamiento se rechaza).
 vr_entorno_previo() {
-  local n lista
+  local n lista fun
   VR_PROHIBIDAS_HEREDADAS=""; VR_ENTORNO_TOMADO=0
   lista="$(vr__enumerar)" || { readonly VR_PROHIBIDAS_HEREDADAS VR_ENTORNO_TOMADO; return 1; }
   for n in $lista; do
@@ -354,6 +388,8 @@ vr_entorno_previo() {
     VR_PROHIBIDAS_HEREDADAS="$VR_PROHIBIDAS_HEREDADAS $n"
   done
   for n in $VR_PROHIBIDAS_HEREDADAS; do unset "$n" || { readonly VR_PROHIBIDAS_HEREDADAS VR_ENTORNO_TOMADO; return 1; }; done
+  fun="$(vr__funciones_heredadas)" || { readonly VR_PROHIBIDAS_HEREDADAS VR_ENTORNO_TOMADO; return 1; }
+  for n in $fun; do VR_PROHIBIDAS_HEREDADAS="$VR_PROHIBIDAS_HEREDADAS $n"; done
   VR_ENTORNO_TOMADO=1
   readonly VR_PROHIBIDAS_HEREDADAS VR_ENTORNO_TOMADO
 }
@@ -368,11 +404,71 @@ vr__enumerar() {
   printf '%s\n' "$l" | while IFS= read -r n; do [ "$n" = VR__CENTINELA_ENUM ] || printf '%s\n' "$n"; done
 }
 
-# vr__enum_valida LISTA -> rc 0 si la lista contiene el centinela (la enumeracion vio el entorno real)
+# vr__enum_valida LISTA -> rc 0 si la lista de compgen contiene el centinela Y (v0.4.3.2, AJ-P1G-01) coincide en los dos sentidos con
+#   la enumeracion EXTERNA del environ real (vr__enum_externa); fuera de la comparacion solo quedan «_» (lo fija bash al lanzar la
+#   orden) y los nombres que no son identificadores (ProgramFiles(x86)...; si uno es de una familia prohibida -> rc 1). Una funcion
+#   heredada que suplanta una orden (type -t no vacio) hace la enumeracion NO FIABLE (rc 1), salvo en el hijo del CONFIG, donde solo
+#   puede ser del propio CONFIG (llamada desde vr__volcado_config; frontera H-V431-05).
 vr__enum_valida() {
-  local n
-  for n in $1; do [ "$n" = VR__CENTINELA_ENUM ] && return 0; done
-  return 1
+  local n c=" " e=" " x f cent=0 hijo=0
+  for n in $1; do c="$c$n "; [ "$n" = VR__CENTINELA_ENUM ] && cent=1; done
+  [ $cent = 1 ] || return 1
+  case " ${FUNCNAME[*]} " in *" vr__volcado_config "*) hijo=1 ;; esac
+  x="$(vr__enum_externa)" || return 1
+  while IFS= read -r n; do
+    case $n in
+      BASH_FUNC_*%%) f="${n#BASH_FUNC_}"; f="${f%'%%'}"
+                     [ $hijo = 1 ] || [ -z "$(type -t -- "$f" 2>/dev/null)" ] || return 1 ;;
+      _) ;;
+      *) if [[ $n =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+           e="$e$n "
+           case $c in *" $n "*) ;; *) return 1 ;; esac
+         elif vr__prohibida "$n"; then return 1
+         fi ;;
+    esac
+  done <<< "$x"
+  case $e in *" VR__CENTINELA_ENUM "*) ;; *) return 1 ;; esac
+  for n in $1; do case $e in *" $n "*) ;; *) return 1 ;; esac; done
+  return 0
+}
+
+# vr__enum_externa -> AJ-P1G-01 (v0.4.3.2). NOMBRES del environ real del proceso, uno por linea, leidos de una orden EXTERNA por ruta
+#   absoluta (/usr/bin/env -0): existe, es ejecutable y type -t dice «file» (no funcion ni alias); su rc se comprueba (wait); cada
+#   registro NUL tiene que ser NOMBRE=valor con nombre no vacio y sin caracteres de control, y el ultimo tiene que estar terminado.
+#   rc 1 si algo no se puede acreditar (la salida parcial no se usa).
+vr__enum_externa() {
+  local envbin=/usr/bin/env x="" n r=0
+  [ -x "$envbin" ] && [ "$(type -t "$envbin")" = file ] || return 1
+  while IFS= read -r -d '' x; do
+    case $x in *=*) ;; *) r=1; break ;; esac
+    n="${x%%=*}"
+    case $n in ""|*[[:cntrl:]]*) r=1; break ;; esac
+    printf '%s\n' "$n"
+    x=""
+  done < <("$envbin" -0)
+  wait $! || r=1
+  [ -z "$x" ] || r=1
+  return $r
+}
+
+# vr__funciones_heredadas -> AJ-P1G-01 (v0.4.3.2). Nombres BASH_FUNC_*%% del environ (funciones exportadas heredadas) que NO suplantan
+#   ninguna orden: son contaminacion heredada (STOP_ENV_CONTAMINADO). Las que suplantan una orden las rechaza vr__enum_valida
+#   (enumeracion no fiable). Lista blanca de funciones heredadas: VACIA. rc 1 si la enumeracion externa no se puede acreditar.
+vr__funciones_heredadas() {
+  local x n f
+  x="$(vr__enum_externa)" || return 1
+  while IFS= read -r n; do
+    case $n in
+      BASH_FUNC_*%%) f="${n#BASH_FUNC_}"; f="${f%'%%'}"; [ -n "$(type -t -- "$f" 2>/dev/null)" ] || printf '%s\n' "$n" ;;
+    esac
+  done <<< "$x"
+}
+
+# vr__obligatorias_config -> AJ-P1G-04 (v0.4.3.2). Variables de la lista cerrada SIN default autorizado que la plantilla usa antes de
+#   su primer efecto: solo valen si llegan en un registro V valido del CONFIG. Con default de la plantilla: VR HEAD_MIG RESERVAS
+#   FASES. De etapa (las exige la plantilla antes de su primer uso): BASE PERMITIDOS INS MUT_SPEC MUT_ESPERADO.
+vr__obligatorias_config() {
+  echo "E NOMBRE HEAD_ESP WT DU TMPDIR_W P AUTORIZADO AUTORIZADO_SHA"
 }
 
 # vr__nombres_config -> LISTA CERRADA de variables que el CONFIG puede fijar en el instrumento (AJ-P1F-03)
@@ -383,8 +479,11 @@ vr__nombres_config() {
 # vr__volcado_config -> corre en el proceso HIJO tras cargar el CONFIG: escribe en el descriptor 3 «V nombre valor» de la lista
 #   cerrada, «X nombre» si el valor tiene caracteres de control (saltos de linea), «P nombre» por cada prohibida exportada (solo nombres; enumeracion
 #   verificada) o «ENUM_FALLIDA», y «FIN».
+#   (v0.4.3.2, AJ-P1G-02) RC = rc de la carga ('source'), tomado justo despues de ella; se vuelca como «R rc» antes que nada. El
+#   receptor (vr_cargar_config) lo comprueba aparte y repite TODAS las validaciones (AJ-P1G-03): lo que haga el hijo no se da por bueno.
 vr__volcado_config() {
   local n v lista
+  printf 'R %s\n' "${1:-}" >&3
   for n in $(vr__nombres_config); do
     [[ -v $n ]] || continue
     v="${!n}"
@@ -403,34 +502,54 @@ vr__volcado_config() {
 #   entorno minimo (/usr/bin/env -i: PATH y las de sistema de Windows, ninguna prohibida) y solo importa los valores de la lista
 #   cerrada. Fija readonly VR_PROHIBIDAS_CONFIG (nombres prohibidos que el CONFIG exporto) y VR_CONFIG_FALLO (motivo si el volcado no
 #   se puede acreditar). rc 0 si hay E (la guarda decidira); rc 1 si no se pudo localizar E (la plantilla para con rc 3).
+#   (v0.4.3.2) AJ-P1G-04: antes de importar retira del instrumento TODOS los nombres de la lista cerrada (heredados o residuales), asi
+#   que E y las obligatorias solo existen si llegan en un registro V valido. AJ-P1G-02: el rc de la carga (registro R) se comprueba
+#   aparte del rc del volcado. AJ-P1G-03: el receptor valida cada linea por si mismo (gramatica, lista cerrada, separador, sin
+#   caracteres de control, V/R/FIN unicos, FIN final) y el resultado de cada asignacion. El primer fallo de protocolo es el motivo;
+#   un fallo de carga tiene prioridad. Se sigue leyendo solo para localizar E (registro V bien formado) y dejar la evidencia.
 vr_cargar_config() {
-  local cfg="$1" carga="$2" envbin=/usr/bin/env datos linea n v fin=0 vistos=" " hijo x pas=()
+  local cfg="$1" carga="$2" envbin=/usr/bin/env datos linea n v fin=0 vistos=" " hijo x pas=() rcc="" fp="" fc="" falta=""
+  local re_v='^V ([A-Za-z_][A-Za-z0-9_]*) (.*)$' re_p='^P ([A-Za-z_][A-Za-z0-9_]*)$' re_x='^X ([A-Za-z_][A-Za-z0-9_]*)$' re_r='^R ([0-9]{1,3})$'
   VR_PROHIBIDAS_CONFIG=""; VR_CONFIG_FALLO=""
+  for n in $(vr__nombres_config); do unset "$n" || fp="${fp:-no se pudo retirar un valor heredado de la lista cerrada}"; done
   for x in PATH SYSTEMROOT SystemRoot WINDIR windir TEMP TMP HOME USERPROFILE MSYSTEM LANG; do [[ -v $x ]] && pas+=("$x=${!x}"); done
-  hijo="$(declare -f vr__prohibida vr__enumerar vr__enum_valida vr__nombres_config vr__volcado_config)"$'\n'"$carga"$'\n'"vr__volcado_config"
+  hijo="$(declare -f vr__prohibida vr__enumerar vr__enum_valida vr__enum_externa vr__nombres_config vr__volcado_config)"$'\n'"$carga"$'\n'"vr__volcado_config \"\$?\""
   if [ -x "$envbin" ] && [ -n "${BASH:-}" ]; then
-    datos="$("$envbin" -i "${pas[@]}" "$BASH" --noprofile --norc -c "$hijo" vr_config "$cfg" 3>&1 1>&2)" || VR_CONFIG_FALLO="el proceso del CONFIG termino con error"
+    datos="$("$envbin" -i "${pas[@]}" "$BASH" --noprofile --norc -c "$hijo" vr_config "$cfg" 3>&1 1>&2)" || fp="${fp:-el proceso del CONFIG termino con error}"
   else
-    VR_CONFIG_FALLO="no se pudo crear el proceso del CONFIG"; datos=""
+    fp="${fp:-no se pudo crear el proceso del CONFIG}"; datos=""
   fi
-  while IFS= read -r linea; do
-    [ -n "$linea" ] || continue
-    [ $fin = 0 ] || VR_CONFIG_FALLO="volcado del CONFIG con lineas tras FIN"   # se sigue leyendo solo para localizar E
-    case $linea in
-      FIN) fin=1 ;;
-      ENUM_FALLIDA) VR_CONFIG_FALLO="enumeracion posterior al CONFIG no verificable" ;;
-      "P "*) n="${linea#P }"
-             if [[ $n =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && vr__prohibida "$n"; then VR_PROHIBIDAS_CONFIG="$VR_PROHIBIDAS_CONFIG $n"
-             else VR_CONFIG_FALLO="volcado del CONFIG con un nombre prohibido no valido"; fi ;;
-      "X "*) VR_CONFIG_FALLO="el CONFIG fija un valor de varias lineas" ;;
-      "V "*) linea="${linea#V }"; n="${linea%% *}"; v="${linea#* }"
-             case " $(vr__nombres_config) " in *" $n "*) ;; *) VR_CONFIG_FALLO="volcado del CONFIG con un nombre fuera de la lista cerrada"; continue ;; esac
-             case "$vistos" in *" $n "*) VR_CONFIG_FALLO="volcado del CONFIG con un nombre repetido"; continue ;; esac
-             vistos="$vistos$n "; printf -v "$n" '%s' "$v" ;;
-      *) VR_CONFIG_FALLO="volcado del CONFIG con una linea no reconocida" ;;
-    esac
-  done <<< "$datos"
-  [ $fin = 1 ] || VR_CONFIG_FALLO="${VR_CONFIG_FALLO:-volcado del CONFIG incompleto (sin FIN)}"
+  if [ -n "$datos" ]; then
+    while IFS= read -r linea; do
+      [ $fin = 0 ] || fp="${fp:-volcado del CONFIG con lineas tras FIN}"
+      if [[ $linea == *[[:cntrl:]]* ]]; then fp="${fp:-volcado del CONFIG con caracteres de control}"; continue; fi
+      if [[ $linea =~ $re_v ]]; then
+        n="${BASH_REMATCH[1]}"; v="${BASH_REMATCH[2]}"
+        case " $(vr__nombres_config) " in *" $n "*) ;; *) fp="${fp:-volcado del CONFIG con un nombre fuera de la lista cerrada}"; continue ;; esac
+        case "$vistos" in *" $n "*) fp="${fp:-volcado del CONFIG con un nombre repetido}"; continue ;; esac
+        vistos="$vistos$n "
+        if ! printf -v "$n" '%s' "$v" || [ "${!n-}" != "$v" ]; then fp="${fp:-volcado del CONFIG: asignacion fallida de $n}"; unset "$n"; fi
+      elif [[ $linea =~ $re_p ]]; then
+        n="${BASH_REMATCH[1]}"
+        if vr__prohibida "$n"; then VR_PROHIBIDAS_CONFIG="$VR_PROHIBIDAS_CONFIG $n"; else fp="${fp:-volcado del CONFIG con un nombre prohibido no valido}"; fi
+      elif [[ $linea =~ $re_x ]]; then fp="${fp:-el CONFIG fija un valor de varias lineas}"
+      elif [[ $linea =~ $re_r ]]; then
+        if [ -n "$rcc" ]; then fp="${fp:-volcado del CONFIG con el rc de carga repetido}"; else rcc="${BASH_REMATCH[1]}"; fi
+      elif [ "$linea" = ENUM_FALLIDA ]; then fp="${fp:-enumeracion posterior al CONFIG no verificable}"
+      elif [ "$linea" = FIN ]; then [ $fin = 0 ] || fp="${fp:-volcado del CONFIG con FIN repetido}"; fin=1
+      else fp="${fp:-volcado del CONFIG con una linea no reconocida}"
+      fi
+    done <<< "$datos"
+  fi
+  [ $fin = 1 ] || fp="${fp:-volcado del CONFIG incompleto (sin FIN)}"
+  case $rcc in
+    "") fp="${fp:-volcado del CONFIG sin el rc de la carga}" ;;
+    0) ;;
+    *) fc="fallo de carga del CONFIG (rc $rcc)" ;;
+  esac
+  for n in $(vr__obligatorias_config); do [[ -v $n ]] || falta="$falta $n"; done
+  [ -z "$falta" ] || fp="${fp:-el CONFIG no fija variables obligatorias:$falta}"
+  VR_CONFIG_FALLO="${fc:-$fp}"
   VR_PROHIBIDAS_CONFIG="${VR_PROHIBIDAS_CONFIG# }"
   readonly VR_PROHIBIDAS_CONFIG VR_CONFIG_FALLO
   [ -n "${E:-}" ]
@@ -457,7 +576,7 @@ vr_guarda_entorno() {
   if [ $r -ne 0 ]; then res=STOP_ENV_COMPROBACION_FALLIDA; rc=3
   elif [ -n "$det" ]; then res=STOP_ENV_CONTAMINADO; rc=3; mot="variables prohibidas en el entorno heredado o exportadas por el CONFIG"
   else res=ENTORNO_LIMPIO; rc=0; mot="ninguno"; fi
-  texto="GUARDA DEL ENTORNO DE LANZAMIENTO (D2 v4.3.1; AJ-CU-01..03, AJ-P1F-01..03)
+  texto="GUARDA DEL ENTORNO DE LANZAMIENTO (D2 v4.3.2; AJ-CU-01..03, AJ-P1F-01..03, AJ-P1G-01..04)
 intento: ${intento:-desconocido}
 instrumento (sha256sum de plantilla, lib y comprobador):
 ${herr:-desconocido}
@@ -466,7 +585,7 @@ variables prohibidas detectadas (solo nombres): ${det:-ninguna}
 heredadas (decision previa al CONFIG): ${VR_PROHIBIDAS_HEREDADAS:-ninguna} · exportadas por el CONFIG (proceso hijo): ${VR_PROHIBIDAS_CONFIG:-ninguna}
 motivo: $mot
 rc: $rc
-politica: entorno inicial cerrado; prohibidas GAPTO_*, PG*, DATABASE_URL, PYTHONPATH, PYTHONHOME, PYTEST_ADDOPTS, PYTEST_PLUGINS (sin distinguir mayusculas; vacias incluidas)"
+politica: entorno inicial cerrado; prohibidas GAPTO_*, PG*, DATABASE_URL, PYTHONPATH, PYTHONHOME, PYTEST_ADDOPTS, PYTEST_PLUGINS (sin distinguir mayusculas; vacias incluidas) y toda funcion heredada (BASH_FUNC_*; lista blanca vacia)"
   # una orden simple: si la redireccion falla, su rc es != 0 (la evidencia es parte de la comprobacion)
   printf '%s\n' "$texto" > "$out" || { res=STOP_ENV_COMPROBACION_FALLIDA; rc=3; }
   case $res in
