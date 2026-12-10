@@ -26,6 +26,9 @@
 #   test_o11_22): el inventario de llamadas al 0P admite las 8 de los writers de contratos/servicios/terceros que el
 #   contrato v1.2 §1.3 exige (INV-ALQ-11). Se conservan las 6 anteriores y el resto del oraculo (import, sin advisory
 #   propio, primera llamada de `declarar`).
+# Version: 0.2.2 (F06 0912K CAT-CLAS, decision de Moises 2026-12-10j `dc053e64…`, solo test_o11_22; N1): el writer
+#   nuevo de «desactivar clasificacion» (0912K S-01) toma el 0P antes del advisory como manda S-05, asi que
+#   terceros.py pasa de 3 a 4 llamadas. El resto del inventario y del oraculo no cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -528,11 +531,12 @@ def test_o11_22_cinco_llamadas_a_la_funcion_unica_del_0p():
     # B1-R (L-06): seis llamadas productivas; el nombre de la funcion se conserva (discriminante de los arneses)
     # Bloque 3 F06-02/03 (L-06-T3): + 8 llamadas de los writers de contratos, servicios y terceros (0P como primer
     # recurso, contrato v1.2 §1.3 e INV-ALQ-11), importada de propiedades/servicio.py y nunca copiada (contratos/base.py)
+    # 0912K (decision 10j): + 1 en terceros.py, el writer S-01 de desactivar clasificacion (0P antes del advisory, S-05)
     assert _llamadas("bloquear_intencion_propiedad") == {"backend/app/propiedades/servicio.py": 5,
                                                          "backend/app/patrimonio/completitud.py": 1,
                                                          "backend/app/contratos/servicio.py": 2,
                                                          "backend/app/contratos/servicios.py": 3,
-                                                         "backend/app/contratos/terceros.py": 3}
+                                                         "backend/app/contratos/terceros.py": 4}
     texto = (RAIZ / "backend" / "app" / "patrimonio" / "completitud.py").read_text(encoding="utf-8")
     assert "from app.propiedades.servicio import bloquear_intencion_propiedad" in texto
     assert "pg_advisory" not in texto and "gapto:INTENCION" not in texto
