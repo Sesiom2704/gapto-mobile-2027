@@ -17,6 +17,10 @@
 #   python scripts/mutantes/f06_catclas_jest.py              # todos
 #   python scripts/mutantes/f06_catclas_jest.py M-CJ-01      # subconjunto
 # Version: 0.1.0 (F06 0912K CAT-CLAS, implementacion a riesgo; decision 09w)
+# Version: 0.2.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-02/D-03/D-05): M-CJ-06/07/08 reapuntados a la recuperacion v0.2
+#   (M-CJ-07 pasa a ser la regla D-03: una evolucion ajena de la version para, en vez de usar la leida); suite
+#   catclas_0912k2.test.tsx anadida; M-CJ-V21-01..11, uno o mas por mecanismo nuevo (persistencia previa, identidad,
+#   misma intencion, ausencia confirmada, salidas B/C/D, VERSION_DESFASADA del reenvio sellado, respuesta tardia).
 # ============================================================
 from __future__ import annotations
 
@@ -41,7 +45,7 @@ PCL = "mobile/src/screens/ClasificacionesAjustesScreen.tsx"
 PCA = "mobile/src/screens/CategoriasAjustesScreen.tsx"
 FIC = "mobile/src/screens/TerceroFichaScreen.tsx"
 
-SUITES = ("__tests__/catclas_0912k.test.tsx", "__tests__/ajustes_edicion.test.tsx")
+SUITES = ("__tests__/catclas_0912k.test.tsx", "__tests__/catclas_0912k2.test.tsx", "__tests__/ajustes_edicion.test.tsx")
 
 
 @dataclass(frozen=True)
@@ -73,25 +77,26 @@ MUTANTES = (
             "    if (r.tipo === 'INDETERMINADO') continue;\n    if (pasos.length < 0) return { estado: 'INDETERMINADO',",
             ("INDETERMINADO para y no sigue ni reintenta",)),
     Mutante("M-CJ-05", "U-05 la marca de vivienda SOLO tras el alta confirmada", ALTA,
-            "  const r = await cliente.crearCategoria(alta);\n",
-            "  if (vivienda && cliente.viviendaCategoria) await cliente.viviendaCategoria(alta.id, { row_version: 1, asociada_vivienda: true });\n"
-            "  const r = await cliente.crearCategoria(alta);\n",
+            "  const r = await cliente.crearCategoria(f.alta);\n",
+            "  if (f.vivienda && cliente.viviendaCategoria) await cliente.viviendaCategoria(f.alta.id, { row_version: 1, asociada_vivienda: true });\n"
+            "  const r = await cliente.crearCategoria(f.alta);\n",
             ("orden: el alta primero; la marca SOLO con el alta confirmada",
              "con «Sí», el alta primero y la marca después con row_version 1")),
     Mutante("M-CJ-06", "U-11 al recuperar, el alta nunca se repite", ALTA,
-            "  if (!f) return null;\n  const arbol = await cliente.arbolCategorias();\n",
-            "  if (!f) return null;\n  await cliente.crearCategoria(f.alta);\n  const arbol = await cliente.arbolCategorias();\n",
+            "  const l = await leerPorId(cliente, f.categoriaId);\n",
+            "  await cliente.crearCategoria(f.alta);\n  const l = await leerPorId(cliente, f.categoriaId);\n",
             ("al recuperar existe → el alta NUNCA se repite",
-             "relee por id, marca con la versión leída y nunca repite el alta")),
-    Mutante("M-CJ-07", "U-11/AJ08 la marca usa la versión LEÍDA", ALTA,
-            "  return marcar(cliente, almacen, { ...f, paso: 'ALTA_OK' }, nodo.row_version);",
-            "  return marcar(cliente, almacen, { ...f, paso: 'ALTA_OK' }, 1);",
-            ("cambiada entre medias con la vivienda en su valor inicial",)),
+             "relee por id, marca con la versión leída y nunca repite el alta",
+             "BINT-V21-07 (A/C)")),
+    Mutante("M-CJ-07", "D-03 (10i-3) una evolucion ajena de la version para (no se usa la leida)", ALTA,
+            "  if (actual !== f.viviendaInicial || n.row_version !== f.rvSellada) {",
+            "  if (actual !== f.viviendaInicial) {",
+            ("cambiada entre medias con la vivienda en su valor inicial", "ABA: la vivienda sigue en su valor inicial")),
     Mutante("M-CJ-08", "U-11 «no consta»: sin reintento automático", ALTA,
-            "    if (f.paso === 'ALTA_ENVIADA') return { estado: 'ALTA_NO_CONSTA', texto: TEXTO_ALTA_NO_CONSTA };",
-            "    if (f.paso === 'ALTA_ENVIADA') return crearCategoriaConVivienda(cliente, f.alta, f.vivienda, almacen);",
+            "    if (f.paso === 'ALTA_ENVIADA') return { estado: 'ALTA_NO_CONSTA', texto: TEXTO_ALTA_NO_CONSTA };   // E",
+            "    if (f.paso === 'ALTA_ENVIADA') return enviarAlta(cliente, almacen, f);",
             ("no consta el alta: se informa y NO se reintenta sola",
-             "el alta no consta → se dice y SOLO la persona reintenta")),
+             "el alta no consta → se dice y SOLO la persona reintenta", "BINT-V21-06 (E)")),
     Mutante("M-CJ-09", "U-10 invalidan OK e INDETERMINADO", INV,
             "  if (tipo === 'OK' || tipo === 'INDETERMINADO') invalidarClasificaciones();",
             "  if (tipo === 'INDETERMINADO') invalidarClasificaciones();",
@@ -133,6 +138,53 @@ MUTANTES = (
             "    void flujoPendiente(almacen).then((f) => (f ? recuperarAltaCategoria(p.cliente, almacen).then(avisoAlta) : undefined));",
             "    void almacen;",
             ("U-11 al abrir: alta confirmada y marca pendiente", "U-11 al abrir: el alta no consta")),
+    # ---------------------------------------------------------------- 0912K2 · contrato v0.3 (D-05: uno por mecanismo)
+    Mutante("M-CJ-V21-01", "D-02 el flujo se guarda ANTES del primer comando", ALTA,
+            "  if (!(await guardar(almacen, f))) return { estado: 'NO_ENVIADA', texto: TEXTO_NO_ENVIADA };   // antes del 1.er envío\n"
+            "  return enviarAlta(cliente, almacen, f);\n",
+            "  const enviado = enviarAlta(cliente, almacen, f);\n  await guardar(almacen, f);\n  return enviado;\n",
+            ("ya guardados al enviar CREATE-M", "si no se puede guardar, o no hay identidad")),
+    Mutante("M-CJ-V21-02", "D-02 sin identidad de servidor y owner no sale nada", ALTA,
+            "  if (!id) return { estado: 'NO_ENVIADA', texto: TEXTO_NO_ENVIADA };\n",
+            "",
+            ("si no se puede guardar, o no hay identidad",)),
+    Mutante("M-CJ-V21-03", "D-02 el reintento es la MISMA intencion (nunca un UUID nuevo)", ALTA,
+            "  return enviarAlta(cliente, almacen, f);\n}\n\nexport async function descartarAltaCategoria",
+            "  return enviarAlta(cliente, almacen, { ...f, alta: { ...f.alta, id: `${f.alta.id}-2` } });\n}\n\n"
+            "export async function descartarAltaCategoria",
+            ("BINT-V21-06 (E)", "el alta no consta → se dice y SOLO la persona reintenta")),
+    Mutante("M-CJ-V21-04", "D-02 solo el 404 AGREGADO_NO_ENCONTRADO del owner es ausencia confirmada (E frente a F)", ALTA,
+            "    if (uso.tipo === 'RECHAZADO' && uso.codigo === 'AGREGADO_NO_ENCONTRADO') return { tipo: 'AUSENTE' };",
+            "    if (uso.tipo !== 'OK') return { tipo: 'AUSENTE' };",
+            ("F: un 404 sin código de ausencia",)),
+    Mutante("M-CJ-V21-05", "D-02 B: vivienda ya en el valor deseado → se termina sin escribir", ALTA,
+            "  if (f.vivienda === f.viviendaInicial || actual === f.vivienda) {",
+            "  if (f.vivienda === f.viviendaInicial) {",
+            ("BINT-V21-08 (B)",)),
+    Mutante("M-CJ-V21-06", "D-02 una intencion de otro owner u otro servidor no se restaura ni se envia", ALTA,
+            "  if (antes !== f.identidad) return null;",
+            "  if (false) return null;",
+            ("BINT-V21-10",)),
+    Mutante("M-CJ-V21-07", "D-02 D: contenido distinto con la version del alta → STOP", ALTA,
+            "  if (n.row_version === RV_ALTA && !mismoContenido(f.alta, n)) {",
+            "  if (false) {",
+            ("D: existe con la versión del alta y otro contenido",)),
+    Mutante("M-CJ-V21-08", "D-03 C: respuesta perdida y nada cambio → el MISMO comando sellado", ALTA,
+            "  return marcar(cliente, almacen, f);                                                          // C: el MISMO comando sellado",
+            "  return { estado: 'CREADA_SIN_VIVIENDA', categoriaId: f.categoriaId, texto: TEXTO_SIN_VIVIENDA };",
+            ("respuesta perdida y nada cambió", "BINT-V21-07 (A/C)")),
+    Mutante("M-CJ-V21-09", "D-03 VERSION_DESFASADA del reenvio sellado → STOP y aviso", ALTA,
+            "  if (r.codigo === 'VERSION_DESFASADA') return { estado: 'DETENIDA', categoriaId: f.categoriaId, texto: TEXTO_CAMBIADA };\n",
+            "",
+            ("el reenvío sellado responde VERSION_DESFASADA",)),
+    Mutante("M-CJ-V21-10", "BINT-V21-14 el arbol no reinstala una respuesta tardia", PCL,
+            "    if (!vigente()) return null;                                       // BINT-V21-14: respuesta tardía, no se instala\n",
+            "",
+            ("árbol de clasificaciones (M-CJ-V21-10)",)),
+    Mutante("M-CJ-V21-11", "BINT-V21-14 la ficha no reinstala una respuesta tardia", FIC,
+            "    if (!vigente()) return;                                            // BINT-V21-14: respuesta tardía, no se instala\n",
+            "",
+            ("ficha del tercero (M-CJ-V21-11)",)),
 )
 
 

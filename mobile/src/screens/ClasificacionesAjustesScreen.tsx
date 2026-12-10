@@ -15,6 +15,7 @@
 //   cadena de arriba activa (si no, «primero reactiva «X»», B7) y el choque de nombre explicado. U-10: toda orden del árbol
 //   con éxito o INDETERMINADO invalida las cachés (árbol, fichas de terceros, selectores).
 // Versión: 0.1.0 (F06 0912K CAT-CLAS, implementación a riesgo; decisión 09w)
+// Versión: 0.2.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-05 / BINT-V21-14): el árbol solo instala la respuesta de su ÚLTIMA lectura y si no hubo invalidación desde que salió (`lectorVigente`).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -34,7 +35,7 @@ import {
 } from '../domain/clasificaciones';
 import { textoErrorContrato } from '../domain/contratos';
 import { ejecutarEdicion, planEdicion, type RespuestaPaso, textoGuardadoAMedias } from '../domain/edicionSecuencial';
-import { invalidarSiProcede, useGeneracionClasificaciones } from '../state/invalidacionClasificaciones';
+import { invalidarSiProcede, lectorVigente, useGeneracionClasificaciones } from '../state/invalidacionClasificaciones';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, TACTIL_MIN } from '../theme/tokens';
 
@@ -76,9 +77,12 @@ export function ClasificacionesAjustesScreen(p: {
   const [ubicacion, setUbicacion] = useState<string | null>(null);
   const intencionAlta = useRef<{ clave: string; id: string } | null>(null);
 
+  const lector = useRef(lectorVigente());
   const cargar = useCallback(async (): Promise<ArbolClasificaciones | null> => {
     setError(false);
+    const vigente = lector.current.empezar();
     const r = await p.contratos.clasificacionesTercero();
+    if (!vigente()) return null;                                       // BINT-V21-14: respuesta tardía, no se instala
     if (r.tipo !== 'OK') { setError(true); return null; }
     const a = construirArbolClasificaciones(r.datos.clasificaciones as ClasificacionTercero[]);
     setArbol(a);

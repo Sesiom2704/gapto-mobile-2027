@@ -28,6 +28,20 @@
 #   - principal elegible (S-10): asignada o en `anadir`, activa y con la cadena activa; si no,
 #     CLASIFICACION_PRINCIPAL_NO_ELEGIBLE. Una principal ya persistida y desactivada se conserva (09o D3): enviarla
 #     otra vez como principal no se valida (no cambia nada).
+# Version: 0.3.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-01 y D-04; dictamen 10 AJ-V21-01/04):
+#   - D-01 ancla RAMA: toda RAMA aceptada deja EXACTAMENTE UN registro ancla en gapto.auditoria, con el request_id de
+#     la intencion, sobre la raiz (tabla clasificaciones_tercero), con la ACCION EXISTENTE `ACTUALIZAR` (sin literal
+#     nuevo: el CHECK ck_auditoria__accion no lo admite) y el discriminador `datos_despues.detalle.tipo =
+#     "INTENCION_RAMA"`. Contiene la intencion normalizada (operacion, nodo, contenido con `modo` y
+#     `row_version_esperada`) y el resultado sellado (ids desactivados, vacia en un no-op, y la vista de la raiz).
+#     Las auditorias de MODIFICACION de la raiz y de los descendientes son las de siempre (una por nodo cambiado,
+#     raiz incluida). El replay busca SOLO el ancla por su discriminador, ANTES de bloquear filas: 0 escrituras, 0
+#     recorridos y devuelve el resultado sellado (nunca un estado leido despues). Ancla duplicada o corrupta, o
+#     modificaciones que no cuadran con ella: INTENCION_RAMA_INCONSISTENTE, sin elegir ninguna. Ancla y cambios en el
+#     mismo savepoint de la misma UdT. Sin ancla, el replay historico (SOLO y el formato de 0912K) no cambia. SOLO no
+#     se generaliza (sigue sin rastro en el no-op).
+#   - D-04: la principal se valida contra el CONJUNTO RESULTANTE de la orden ((asignadas - quitar) | anadir), bajo el
+#     advisory TERCEROS; si la orden no fija una principal nueva, la historica desactivada se conserva.
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, paso 4)
 # ============================================================
 
@@ -45,6 +59,7 @@ from app.contratos.base import auditar, bloquear_intencion_propiedad, ejecutar_e
 from app.contratos.modelos import Rechazo, Resultado
 from app.core.unidad_trabajo import SesionMotor
 from app.propiedades import repositorio as repo_prop
+from app.repositories import auditoria_repository as auditoria
 from app.terceros import repositorio as repo_ter
 
 OP_ROLES, OP_ASIGNAR = "TERCERO_ROLES", "TERCERO_CLASIFICACIONES"
@@ -52,6 +67,8 @@ OP_CLAS_ALTA, OP_CLAS_RENOMBRAR, OP_CLAS_MOVER = "CLASIFICACION_ALTA", "CLASIFIC
 OP_CLAS_DESACTIVAR, OP_CLAS_REACTIVAR = "CLASIFICACION_DESACTIVAR", "CLASIFICACION_REACTIVAR"
 MODO_SOLO, MODO_RAMA = "SOLO_SI_SIN_HIJOS_ACTIVOS", "RAMA"
 MODOS_DESACTIVAR = (MODO_SOLO, MODO_RAMA)
+#: D-01: accion existente y campo discriminador del ancla RAMA (datos_despues.detalle.tipo).
+ACCION_ANCLA_RAMA, TIPO_ANCLA_RAMA = auditoria.ACCION_ACTUALIZAR, "INTENCION_RAMA"
 MOTIVOS = {
     OP_ROLES: "F06-02/03 TERCERO ROLES", OP_ASIGNAR: "F06-02/03 TERCERO CLASIFICACIONES",
     OP_CLAS_ALTA: "F06-02/03 CLASIFICACION ALTA", OP_CLAS_RENOMBRAR: "F06-02/03 CLASIFICACION RENOMBRAR",
@@ -151,11 +168,12 @@ def asignar_clasificaciones(sesion: SesionMotor, *, tercero_id: uuid.UUID, inten
             return Rechazo(e.ENTRADA_INVALIDA)
     filas = repo.clasificaciones_de_tercero(sesion, tercero_id)
     asignadas = {f["clasificacion_id"] for f in filas}
+    resultante = (asignadas - set(quitar or [])) | set(anadir)       # D-04: altas y bajas de la orden, ya resueltas
     persistida = next((f["clasificacion_id"] for f in filas if f["principal"]), None)
     if principal_presente and principal is not None and principal != persistida:       # 09o D3: se conserva
         elegida = repo.clasificacion(sesion, principal)
-        if principal not in asignadas | set(anadir) or elegida is None:
-            return Rechazo(e.CLASIFICACION_PRINCIPAL_NO_ELEGIBLE)                         # S-10: asignada
+        if principal not in resultante or elegida is None:
+            return Rechazo(e.CLASIFICACION_PRINCIPAL_NO_ELEGIBLE)                         # S-10/D-04: en el conjunto final
         if not elegida["enabled"]:
             return Rechazo(e.CLASIFICACION_PRINCIPAL_NO_ELEGIBLE)                         # S-10: activa
         if not _cadena_activa(sesion, elegida["parent_id"]):
@@ -322,11 +340,66 @@ def mover_clasificacion(sesion: SesionMotor, *, clasificacion_id: uuid.UUID, int
                           preparar=preparar)
 
 
-def _replay_desactivar(sesion: SesionMotor, intencion_id: uuid.UUID, clasificacion_id: uuid.UUID,
+def _es_ancla_rama(a: dict[str, Any]) -> bool:
+    """D-01: el discriminador del ancla es `datos_despues.detalle.tipo`, nunca la accion ni la posicion."""
+    try:
+        d = json.loads(a["despues"]) if a["despues"] else None
+    except ValueError:
+        return False
+    return isinstance(d, dict) and isinstance(d.get("detalle"), dict) and d["detalle"].get("tipo") == TIPO_ANCLA_RAMA
+
+
+def _replay_rama(auditadas: list[dict[str, Any]], clasificacion_id: uuid.UUID,
+                 contenido: dict[str, Any]) -> Resultado | Rechazo | None:
+    """D-01. None = no hay ancla (intencion nueva o historica); Resultado = el sellado (sin leer el arbol);
+    Rechazo = ancla duplicada/corrupta (INTENCION_RAMA_INCONSISTENTE) o intencion reutilizada con otro contenido."""
+    anclas = [a for a in auditadas if _es_ancla_rama(a)]
+    if not anclas:
+        return None
+    if len(anclas) != 1:
+        return Rechazo(e.INTENCION_RAMA_INCONSISTENTE)                      # duplicidad: no se elige ninguna
+    ancla = anclas[0]
+    detalle = json.loads(ancla["despues"])["detalle"]
+    intencion, resultado = detalle.get("intencion"), detalle.get("resultado")
+    if not (isinstance(intencion, dict) and isinstance(resultado, dict)
+            and isinstance(intencion.get("contenido"), dict) and isinstance(intencion.get("nodo"), str)
+            and isinstance(resultado.get("desactivadas"), list) and isinstance(resultado.get("clasificacion"), dict)
+            and all(isinstance(x, str) for x in resultado["desactivadas"])
+            and ancla["tabla"] == TABLA_CLASIFICACIONES and str(ancla["registro_id"]) == intencion["nodo"]):
+        return Rechazo(e.INTENCION_RAMA_INCONSISTENTE)                      # corrupcion
+    desactivadas = list(resultado["desactivadas"])
+    modificaciones = [a for a in auditadas if a is not ancla]
+    if (any(a["tabla"] != TABLA_CLASIFICACIONES for a in modificaciones)
+            or sorted(str(a["registro_id"]) for a in modificaciones) != sorted(desactivadas)):
+        return Rechazo(e.INTENCION_RAMA_INCONSISTENTE)                      # modificaciones que no cuadran con el ancla
+    if (intencion.get("operacion") != OP_CLAS_DESACTIVAR or intencion["nodo"] != str(clasificacion_id)
+            or intencion["contenido"] != contenido):
+        return Rechazo(e.IDENTIDAD_REUTILIZADA)
+    return Resultado(dato=dict(resultado["clasificacion"]), idempotente=True, extra={"desactivadas": desactivadas})
+
+
+def _vista_sellable(sesion: SesionMotor, clasificacion_id: uuid.UUID) -> dict[str, Any]:
+    v = _vista_clasificacion(sesion, clasificacion_id)
+    return {"id": str(v["id"]), "parent_id": m.texto(v["parent_id"]), "nombre": v["nombre"], "enabled": v["enabled"],
+            "row_version": v["row_version"]}
+
+
+def _anclar_rama(sesion: SesionMotor, clasificacion_id: uuid.UUID, contenido: dict[str, Any],
+                 desactivadas: list[str]) -> None:
+    """D-01: el registro ancla (uno por intencion RAMA aceptada), con la accion existente y el discriminador."""
+    detalle = {"tipo": TIPO_ANCLA_RAMA,
+               "intencion": {"operacion": OP_CLAS_DESACTIVAR, "nodo": str(clasificacion_id), "contenido": contenido},
+               "resultado": {"desactivadas": desactivadas,
+                             "clasificacion": _vista_sellable(sesion, clasificacion_id)}}
+    auditoria.registrar(sesion, tabla=TABLA_CLASIFICACIONES, registro_id=clasificacion_id, accion=ACCION_ANCLA_RAMA,
+                        datos_antes_json=None, datos_despues_json=json.dumps({"detalle": detalle}, ensure_ascii=False),
+                        motivo=MOTIVOS[OP_CLAS_DESACTIVAR] + " (intencion RAMA)")
+
+
+def _replay_desactivar(auditadas: list[dict[str, Any]], clasificacion_id: uuid.UUID,
                        contenido: dict[str, Any]) -> bool | list[str] | Rechazo:
-    """S-11/S-12. False = intencion nueva; lista = reintento identico (ids desactivados ENTONCES, leidos del ancla,
-    sin recorrer el arbol); Rechazo = intencion reutilizada con otro contenido u otra operacion."""
-    auditadas = repo_prop.auditorias_de_intencion(sesion, intencion_id)
+    """Replay HISTORICO (sin ancla D-01: SOLO y el formato de 0912K; S-11/S-12 de la v0.2). False = intencion nueva;
+    lista = reintento identico (ids desactivados ENTONCES, sin recorrer el arbol); Rechazo = reutilizada."""
     if not auditadas:
         return False
     raiz = [a for a in auditadas if a["tabla"] == TABLA_CLASIFICACIONES and a["registro_id"] == clasificacion_id]
@@ -352,10 +425,14 @@ def desactivar_clasificacion(sesion: SesionMotor, *, clasificacion_id: uuid.UUID
     contenido = {"row_version_esperada": row_version, "modo": modo}
     bloquear_intencion_propiedad(sesion, intencion_id)
     repo_ter.tomar_advisory(sesion)                               # S-05: el conjunto se calcula BAJO el advisory
+    auditadas = repo_prop.auditorias_de_intencion(sesion, intencion_id)
+    sellado = _replay_rama(auditadas, clasificacion_id, contenido)
+    if sellado is not None:                                       # D-01: sin bloquear filas, recorrer ni escribir
+        return sellado
     actual = repo.clasificacion(sesion, clasificacion_id, bloquear=True)
     if actual is None:
         return Rechazo(e.AGREGADO_NO_ENCONTRADO)
-    previo = _replay_desactivar(sesion, intencion_id, clasificacion_id, contenido)
+    previo = _replay_desactivar(auditadas, clasificacion_id, contenido)
     if isinstance(previo, Rechazo):
         return previo
     if previo is not False:                                       # S-12: sin recorrer, escribir ni auditar
@@ -377,7 +454,7 @@ def desactivar_clasificacion(sesion: SesionMotor, *, clasificacion_id: uuid.UUID
     def _desactivar_nodo(cid: uuid.UUID) -> None:
         antes = repo.snapshot_clasificacion(sesion, cid)
         repo.actualizar_clasificacion(sesion, cid, {"enabled": False})
-        if cid != clasificacion_id:                               # la raiz lleva el ancla (abajo): una sola auditoria
+        if modo == MODO_RAMA or cid != clasificacion_id:          # D-01: en RAMA la raiz cambiada lleva SU auditoria
             auditar(sesion, cid, operacion=OP_CLAS_DESACTIVAR, motivo=MOTIVOS[OP_CLAS_DESACTIVAR], antes=antes,
                     despues=repo.snapshot_clasificacion(sesion, cid), contenido=contenido,
                     extra={"raiz": str(clasificacion_id)}, tabla=TABLA_CLASIFICACIONES)
@@ -385,9 +462,12 @@ def desactivar_clasificacion(sesion: SesionMotor, *, clasificacion_id: uuid.UUID
     def escribir() -> None:
         for cid in objetivo:
             _desactivar_nodo(cid)
+        if modo == MODO_RAMA:                                     # D-01: el ancla, en el mismo savepoint
+            _anclar_rama(sesion, clasificacion_id, contenido, desactivadas)
+            return
         auditar(sesion, clasificacion_id, operacion=OP_CLAS_DESACTIVAR, motivo=MOTIVOS[OP_CLAS_DESACTIVAR],
                 antes=antes_raiz, despues=repo.snapshot_clasificacion(sesion, clasificacion_id), contenido=contenido,
-                extra={"desactivadas": desactivadas}, tabla=TABLA_CLASIFICACIONES)
+                extra={"desactivadas": desactivadas}, tabla=TABLA_CLASIFICACIONES)       # SOLO: como en 0912K
 
     rechazo = ejecutar_escritura(sesion, escribir)               # S-04: UN savepoint para nodos y auditorias
     if rechazo is not None:

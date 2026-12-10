@@ -13,6 +13,7 @@
 //   real; tocar la principal no hace nada; una doble pulsación no envía dos órdenes. «Editar» (C2) asigna con casillas por niveles: las
 //   que ya tiene, bloqueadas («Ya la tiene»); las desactivadas no salen; la principal ya no se elige aquí (09k-3). U-10: la ficha y el
 //   selector se releen cuando cambia el árbol de clasificaciones (y al montarse, que es ganar el foco).
+// Versión: 0.3.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-05 / BINT-V21-14): la ficha y el selector solo instalan la respuesta de su ÚLTIMA lectura y si no hubo invalidación desde que salió (`lectorVigente`).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -34,7 +35,7 @@ import {
 } from '../domain/clasificaciones';
 import { diaMesAnioIso } from '../domain/fechas';
 import { Hoja } from '../components/HojasCategoria';
-import { useGeneracionClasificaciones } from '../state/invalidacionClasificaciones';
+import { lectorVigente, useGeneracionClasificaciones } from '../state/invalidacionClasificaciones';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio } from '../theme/tokens';
 
@@ -65,16 +66,22 @@ export function TerceroFichaScreen(p: {
   const [ocupado, setOcupado] = useState(false);
   const intencion = useRef<Record<string, string>>({});
 
+  const lectorFicha = useRef(lectorVigente());
+  const lectorLista = useRef(lectorVigente());
   const cargar = useCallback(async () => {
     setError(false);
+    const vigente = lectorFicha.current.empezar();
     const r = await p.contratos.fichaTercero(p.terceroId);
+    if (!vigente()) return;                                            // BINT-V21-14: respuesta tardía, no se instala
     if (r.tipo === 'OK') setF(r.datos);
     else setError(true);
   }, [p.terceroId]);
   useEffect(() => { void cargar(); }, [cargar, generacion]);
   useEffect(() => { setLista(null); }, [generacion]);                 // U-10: el selector se relee al abrirlo
   useEffect(() => {
-    if (lista === null) void p.contratos.clasificacionesTercero().then((r) => setLista(r.tipo === 'OK' ? r.datos.clasificaciones : []));
+    if (lista !== null) return;
+    const vigente = lectorLista.current.empezar();
+    void p.contratos.clasificacionesTercero().then((r) => { if (vigente()) setLista(r.tipo === 'OK' ? r.datos.clasificaciones : []); });
   }, [lista, p.contratos]);
   const arbol: ArbolClasificaciones | null = lista ? construirArbolClasificaciones(lista) : null;
 

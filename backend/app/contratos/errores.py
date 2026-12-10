@@ -20,6 +20,8 @@
 #   propuesto en el contrato): con renta, `fecha_fin_prevista` solo cambia por la prorroga (W5) o la terminacion (W6).
 # Version: 0.3.0 (F06 0912K CAT-CLAS, contrato v0.1 S-02/S-07 y v0.2 S-10): CLASIFICACION_TIENE_DESCENDIENTES_ACTIVOS,
 #   CLASIFICACION_ANCESTRO_INACTIVO y CLASIFICACION_PRINCIPAL_NO_ELEGIBLE (409, codigos fijados por el contrato).
+# Version: 0.4.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-01): INTENCION_RAMA_INCONSISTENTE (409): ancla RAMA duplicada o
+#   corrupta, o modificaciones de la intencion que no cuadran con ella; rechazo tipado sin elegir ninguna (STOP).
 # ============================================================
 
 from __future__ import annotations
@@ -74,6 +76,7 @@ CLASIFICACION_NOMBRE_REPETIDO = "CLASIFICACION_NOMBRE_REPETIDO"
 CLASIFICACION_TIENE_DESCENDIENTES_ACTIVOS = "CLASIFICACION_TIENE_DESCENDIENTES_ACTIVOS"
 CLASIFICACION_ANCESTRO_INACTIVO = "CLASIFICACION_ANCESTRO_INACTIVO"
 CLASIFICACION_PRINCIPAL_NO_ELEGIBLE = "CLASIFICACION_PRINCIPAL_NO_ELEGIBLE"
+INTENCION_RAMA_INCONSISTENTE = "INTENCION_RAMA_INCONSISTENTE"
 RETIRADA_NO_ADMITIDA = "RETIRADA_NO_ADMITIDA"
 RENTA_NO_DISPONIBLE = "RENTA_NO_DISPONIBLE"
 HABITACIONES_EN_USO = "HABITACIONES_EN_USO"
@@ -138,6 +141,7 @@ RECHAZOS: dict[str, tuple[int, str]] = {
     CLASIFICACION_TIENE_DESCENDIENTES_ACTIVOS: (409, "Dentro hay clasificaciones activas. Para desactivarla, desactiva también todas sus clasificaciones activas."),
     CLASIFICACION_ANCESTRO_INACTIVO: (409, "Para reactivarla, toda la cadena de grupos de arriba tiene que estar activa. Reactiva antes el grupo."),
     CLASIFICACION_PRINCIPAL_NO_ELEGIBLE: (409, "Esa clasificación no puede ser la principal: tiene que estar asignada y activa, con su grupo activo."),
+    INTENCION_RAMA_INCONSISTENTE: (409, "No se puede confirmar esta orden: su registro está duplicado o dañado. No se ha cambiado nada."),
     RETIRADA_NO_ADMITIDA: (409, "En esta versión se puede añadir y editar, pero no quitar."),
     RENTA_NO_DISPONIBLE: (422, "La renta y la fianza llegarán con la parte de cobros. De momento el contrato se crea sin ellas."),
     HABITACIONES_EN_USO: (409, "Hay contratos que usan esas habitaciones. Revisa el número de habitaciones."),

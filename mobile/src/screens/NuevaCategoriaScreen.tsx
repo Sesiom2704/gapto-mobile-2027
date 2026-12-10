@@ -14,6 +14,7 @@
 //   confirmada, C-CAT-VIV con row_version 1; los pasos quedan guardados para recuperarse tras un cierre (U-11). «Reintentar» tras
 //   un alta sin confirmar sigue siendo la MISMA petición sellada (decisión de la persona); si lo pendiente es la marca, «Comprobar»
 //   relee por id y nunca repite el alta. Si la marca no se aplica, la categoría queda creada y se dice (U-05).
+// Versión: 0.5.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-02/D-03): la recuperación puede terminar DETENIDA (STOP y aviso, la categoría existe: se cierra con el aviso) o NO_ENVIADA (sin identidad o sin poder guardar el flujo antes del primer envío: no salió nada).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -102,8 +103,9 @@ export function NuevaCategoriaScreen(p: {
           : await crearCategoriaConVivienda(p.cliente, sellada, vivienda, almacen);
       if (!r) return setEnvio({ fase: 'EDITANDO' });
       if (r.estado === 'CREADA') return p.onCreada(sellada.parent_id);
-      if (r.estado === 'CREADA_SIN_VIVIENDA') return p.onCreada(sellada.parent_id, r.texto);
+      if (r.estado === 'CREADA_SIN_VIVIENDA' || r.estado === 'DETENIDA') return p.onCreada(sellada.parent_id, r.texto);
       if (r.estado === 'PENDIENTE' || r.estado === 'ALTA_NO_CONSTA') return setEnvio({ fase: 'INDETERMINADO', sellada, mensaje: r.texto });
+      if (r.estado === 'NO_ENVIADA') { setEnvio({ fase: 'EDITANDO' }); return setAviso(r.texto); }   // nada salió ni quedó guardado
       // Rechazo definitivo: nada persistido; se libera la edición (el siguiente envío usa id nuevo).
       setEnvio({ fase: 'EDITANDO' });
       if (r.codigo === 'CATEGORIA_NOMBRE_DUPLICADO') setErrorNombre('Ya hay una categoría activa con ese nombre en el mismo nivel.');

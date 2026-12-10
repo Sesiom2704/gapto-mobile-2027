@@ -9,6 +9,9 @@
 #   rollback con fallo inyectado, conflicto de version, reactivar con ancestro desactivado y sin cascada, crear y mover
 #   con un ancestro lejano desactivado) y BINT-AJ01..12 de la v0.2 (AJ02 en serie: la concurrencia con pausa esta en
 #   test_371). Cada test nombra el requisito y el mutante que lo discrimina (arnes 0912K, M-CC-xx).
+# Version: 0.2.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-01): el ancla RAMA es un registro PROPIO (detalle.tipo =
+#   INTENCION_RAMA) y la raiz cambiada lleva ademas su auditoria de modificacion: test_s03 y test_aj06 leen la lista
+#   sellada del ancla. Los casos BINT-V21 estan en test_372.
 # Version: 0.1.0 (F06 0912K CAT-CLAS, implementacion a riesgo; decision 09w)
 # ============================================================
 
@@ -147,11 +150,13 @@ def test_s03_rama_de_mas_de_dos_niveles_desactiva_todo_el_subarbol_activo(t):
     assert r.json()["desactivadas"] == [r_] + esperadas
     for n in [r_, a, b, cc, s]:
         assert _nodo(owner, n) == (False, 2), n
-    auditadas = _auditorias(owner, i)
-    assert sorted(str(x[1]) for x in auditadas) == sorted([r_, a, b, cc, s])          # una por nodo, raiz incluida
-    raiz = [json.loads(x[2]) for x in auditadas if str(x[1]) == r_]
-    assert len(raiz) == 1 and raiz[0]["intencion"]["desactivadas"] == [r_] + esperadas
-    assert raiz[0]["intencion"]["contenido"]["modo"] == "RAMA"
+    auditadas = [(x[0], x[1], json.loads(x[2])) for x in _auditorias(owner, i)]
+    anclas = [x for x in auditadas if (x[2].get("detalle") or {}).get("tipo") == "INTENCION_RAMA"]
+    modificaciones = [x for x in auditadas if x not in anclas]
+    assert sorted(str(x[1]) for x in modificaciones) == sorted([r_, a, b, cc, s])     # una por nodo, raiz incluida
+    assert len(anclas) == 1 and str(anclas[0][1]) == r_                               # D-01: un ancla propia
+    assert anclas[0][2]["detalle"]["resultado"]["desactivadas"] == [r_] + esperadas
+    assert anclas[0][2]["detalle"]["intencion"]["contenido"]["modo"] == "RAMA"
 
 
 def test_s03_rama_atraviesa_intermedio_desactivado(t):
@@ -204,7 +209,7 @@ def test_aj06_todo_desactivado_solo_deja_el_registro_de_intencion(t):
     assert {n: _rv(owner, n) for n in versiones} == versiones
     auditadas = _auditorias(owner, i)
     assert [str(x[1]) for x in auditadas] == [r_]
-    assert json.loads(auditadas[0][2])["intencion"]["desactivadas"] == []
+    assert json.loads(auditadas[0][2])["detalle"]["resultado"]["desactivadas"] == []          # D-01: el ancla
 
 
 def test_s04_asignaciones_y_principal_intactas_y_ningun_tercero_sube_version(t):

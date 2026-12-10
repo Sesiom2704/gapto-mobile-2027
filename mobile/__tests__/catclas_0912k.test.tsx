@@ -7,6 +7,9 @@
 //   requisito y el mutante de cliente que lo discrimina (arnés scripts/mutantes/f06_catclas_jest.py, M-CJ-xx).
 // Versión: 0.1.0 (F06 0912K CAT-CLAS, implementación a riesgo; decisión 09w)
 // Versión: 0.1.1 (F06 0912K, M-CJ-13 vivo en la tirada 1): C3 toca otra etiqueta elegible con la orden en vuelo (la doble pulsación sobre la misma ya la frena «tocar la principal no hace nada»).
+// Versión: 0.2.0 (F06 0912K2, contrato v0.3 D-02/D-03): el almacén es el de COLA-AR (leer/escribir) y el flujo guardado lleva identidad (v2);
+//   la recuperación lee por id (`usoCategoria`) y el caso «cambiada entre medias con la vivienda inicial» pasa a STOP y aviso (D-03, 10i-3).
+//   Los casos BINT-V21 de cliente están en catclas_0912k2.test.tsx.
 // ============================================================
 
 import './tiempos_rn';
@@ -24,10 +27,11 @@ import { CategoriasAjustesScreen } from '../src/screens/CategoriasAjustesScreen'
 import { ClasificacionesAjustesScreen } from '../src/screens/ClasificacionesAjustesScreen';
 import { TerceroFichaScreen } from '../src/screens/TerceroFichaScreen';
 import {
-  type Almacen, CLAVE_ALTA_CATEGORIA, crearCategoriaConVivienda, flujoPendiente, recuperarAltaCategoria, reintentarAltaCategoria, TEXTO_ALTA_NO_CONSTA, TEXTO_SIN_VIVIENDA,
+  type Almacen, CLAVE_ALTA_CATEGORIA, crearCategoriaConVivienda, flujoPendiente, recuperarAltaCategoria, reintentarAltaCategoria, TEXTO_ALTA_NO_CONSTA, TEXTO_CAMBIADA, TEXTO_SIN_VIVIENDA,
 } from '../src/state/altaCategoriaRecuperable';
 import { generacionClasificaciones, invalidarSiProcede } from '../src/state/invalidacionClasificaciones';
 import { ProveedorTema } from '../src/theme/tema';
+import { configApi } from '../src/api/config';
 import { clienteContratos, ficha, indeterminado, METRICAS, nuevoId, ok, rechazo, reiniciarIds, T_CARLOS } from './contratos_fixtures';
 import { clienteCategoriasStub, LISTA as LISTA_CAT } from './fixtures_categorias';
 
@@ -93,11 +97,15 @@ function almacen(inicial: Record<string, string> = {}): Almacen & { datos: Recor
   const datos = { ...inicial };
   return {
     datos,
-    getItem: async (k) => datos[k] ?? null,
-    setItem: async (k, v) => { datos[k] = v; },
-    removeItem: async (k) => { delete datos[k]; },
+    leer: async (k: string) => datos[k] ?? null,
+    escribir: async (k: string, v: string) => { datos[k] = v; },
   };
 }
+const IDENTIDAD = `${configApi.baseUrl}|`;
+const flujoV2 = (alta: AltaCategoria, vivienda: boolean, paso: string, rvSellada = 1) => JSON.stringify({
+  version: 2, identidad: IDENTIDAD, flujo: alta.id, pasos: { crear: `${alta.id}:CREATE-M`, vivienda: null }, categoriaId: alta.id,
+  alta, vivienda, viviendaInicial: false, rvSellada, paso,
+});
 const ALTA: AltaCategoria = Object.freeze({ id: 'cat-1', nombre: 'Fruterías', parent_id: null, ambito: 'GASTO', presupuestable_default: true, icon_key: null });
 const nodoCat = (o: Record<string, unknown> = {}) => ({ id: 'cat-1', parent_id: null, nombre: 'Fruterías', codigo: null, ambito: 'GASTO', enabled: true, orden: 0, icon_key: null,
   presupuestable_default: true, row_version: 1, magnitudes: [], capturable: true, motivo_no_capturable: null, asociada_vivienda: false, ...o });
@@ -106,6 +114,8 @@ function clienteCat(o: Partial<Record<keyof ClienteApi, unknown>> = {}) {
     crearCategoria: jest.fn(async () => ok({ categoria: nodoCat(), idempotente: false, modificadas: ['cat-1'] })),
     viviendaCategoria: jest.fn(async () => ok({ categoria: nodoCat({ asociada_vivienda: true, row_version: 2 }), idempotente: false, modificadas: ['cat-1'] })),
     arbolCategorias: jest.fn(async () => ok({ categorias: [nodoCat()] })),
+    yo: jest.fn(async () => ok({ nombre: null })),
+    usoCategoria: jest.fn(async (id: string) => ok({ categoria_id: id, ambito: 'GASTO', efectos_activos: {} })),
     ...o,
   } as unknown as jest.Mocked<ClienteApi>;
 }
@@ -120,7 +130,7 @@ describe('U-05 / U-11 · alta y después C-CAT-VIV', () => {
     const al = almacen();
     expect(await crearCategoriaConVivienda(cl, ALTA, true, al)).toEqual({ estado: 'CREADA', categoriaId: 'cat-1', marcada: true });
     expect(orden).toEqual(['ALTA', 'VIV {"row_version":1,"asociada_vivienda":true}']);
-    expect(al.datos[CLAVE_ALTA_CATEGORIA]).toBeUndefined();
+    expect(al.datos[CLAVE_ALTA_CATEGORIA]).toBeFalsy();
   });
 
   test('alta rechazada: no se marca nunca', async () => {
@@ -148,23 +158,23 @@ describe('U-05 / U-11 · alta y después C-CAT-VIV', () => {
   });
 
   test('AJ09: al recuperar ya está marcada → se termina sin enviar nada', async () => {
-    const al = almacen({ [CLAVE_ALTA_CATEGORIA]: JSON.stringify({ alta: ALTA, vivienda: true, paso: 'VIV_ENVIADA' }) });
+    const al = almacen({ [CLAVE_ALTA_CATEGORIA]: flujoV2(ALTA, true, 'VIV_ENVIADA') });
     const cl = clienteCat({ arbolCategorias: jest.fn(async () => ok({ categorias: [nodoCat({ asociada_vivienda: true, row_version: 2 })] })) });
     expect(await recuperarAltaCategoria(cl, al)).toEqual({ estado: 'CREADA', categoriaId: 'cat-1', marcada: true });
     expect(cl.crearCategoria).not.toHaveBeenCalled();
     expect(cl.viviendaCategoria).not.toHaveBeenCalled();
   });
 
-  test('AJ08 (3): cambiada entre medias con la vivienda en su valor inicial → C-CAT-VIV con la versión LEÍDA (M-CJ-07)', async () => {
-    const al = almacen({ [CLAVE_ALTA_CATEGORIA]: JSON.stringify({ alta: ALTA, vivienda: true, paso: 'ALTA_OK' }) });
+  test('AJ08 (3) → D-03 (v0.3, 10i-3): cambiada entre medias con la vivienda en su valor inicial → STOP y aviso, sin escribir (M-CJ-07)', async () => {
+    const al = almacen({ [CLAVE_ALTA_CATEGORIA]: flujoV2(ALTA, true, 'ALTA_OK') });
     const cl = clienteCat({ arbolCategorias: jest.fn(async () => ok({ categorias: [nodoCat({ nombre: 'Fruterías y verdulerías', row_version: 3 })] })) });
-    expect(await recuperarAltaCategoria(cl, al)).toMatchObject({ estado: 'CREADA', marcada: true });
-    expect(cl.viviendaCategoria).toHaveBeenCalledWith('cat-1', { row_version: 3, asociada_vivienda: true });
+    expect(await recuperarAltaCategoria(cl, al)).toEqual({ estado: 'DETENIDA', categoriaId: 'cat-1', texto: TEXTO_CAMBIADA });
+    expect(cl.viviendaCategoria).not.toHaveBeenCalled();
   });
 
   test('no consta el alta: se informa y NO se reintenta sola; el reintento decidido usa la MISMA petición (M-CJ-08)', async () => {
-    const al = almacen({ [CLAVE_ALTA_CATEGORIA]: JSON.stringify({ alta: ALTA, vivienda: false, paso: 'ALTA_ENVIADA' }) });
-    const cl = clienteCat({ arbolCategorias: jest.fn(async () => ok({ categorias: [] })) });
+    const al = almacen({ [CLAVE_ALTA_CATEGORIA]: flujoV2(ALTA, false, 'ALTA_ENVIADA') });
+    const cl = clienteCat({ usoCategoria: jest.fn(async () => rechazo('AGREGADO_NO_ENCONTRADO')) });
     expect(await recuperarAltaCategoria(cl, al)).toMatchObject({ estado: 'ALTA_NO_CONSTA' });
     expect(cl.crearCategoria).not.toHaveBeenCalled();
     expect(await reintentarAltaCategoria(cl, al)).toMatchObject({ estado: 'CREADA' });
@@ -410,6 +420,7 @@ function clienteCatPantalla(o: Partial<Record<keyof ClienteApi, unknown>> = {}) 
     viviendaCategoria: jest.fn(async (id: string, c: { row_version: number }) => conRv(id, c.row_version + 1)),
     moverCategoria: jest.fn(async (id: string, c: { row_version: number }) => conRv(id, c.row_version + 1)),
     renombrarCategoria: jest.fn(async (id: string, c: { row_version: number }) => conRv(id, c.row_version + 1)),
+    usoCategoria: jest.fn(async (id: string) => (LISTA_CAT.some((x) => x.id === id) ? ok({ categoria_id: id, ambito: 'GASTO', efectos_activos: {} }) : rechazo('AGREGADO_NO_ENCONTRADO'))),
     ...o,
   } as unknown as jest.Mocked<ClienteApi>;
 }
@@ -449,7 +460,7 @@ describe('A1–A11 · Categorías', () => {
     await waitFor(() => expect(orden).toHaveLength(2));
     expect(orden[0]).toBe('ALTA');
     expect(orden[1]).toMatch(/^VIV \S+ \{"row_version":1,"asociada_vivienda":true\}$/);
-    expect(al.datos[CLAVE_ALTA_CATEGORIA]).toBeUndefined();
+    expect(al.datos[CLAVE_ALTA_CATEGORIA]).toBeFalsy();
   });
 
   test('U-05: la marca falla → la categoría queda creada y se dice', async () => {
@@ -466,7 +477,7 @@ describe('A1–A11 · Categorías', () => {
   });
 
   test('U-11 al abrir: alta confirmada y marca pendiente → relee por id, marca con la versión leída y nunca repite el alta (M-CJ-06)', async () => {
-    const al = almacen({ [CLAVE_ALTA_CATEGORIA]: JSON.stringify({ alta: { ...ALTA, id: 'hogar' }, vivienda: true, paso: 'ALTA_OK' }) });
+    const al = almacen({ [CLAVE_ALTA_CATEGORIA]: flujoV2({ ...ALTA, id: 'hogar', nombre: 'Hogar' }, true, 'ALTA_OK') });
     const cl = clienteCatPantalla();
     montarCat(cl, al);
     await waitFor(() => expect(cl.viviendaCategoria).toHaveBeenCalledWith('hogar', { row_version: 1, asociada_vivienda: true }));
@@ -474,7 +485,7 @@ describe('A1–A11 · Categorías', () => {
   });
 
   test('U-11 al abrir: el alta no consta → se dice y SOLO la persona reintenta, con la misma petición (M-CJ-08)', async () => {
-    const al = almacen({ [CLAVE_ALTA_CATEGORIA]: JSON.stringify({ alta: ALTA, vivienda: false, paso: 'ALTA_ENVIADA' }) });
+    const al = almacen({ [CLAVE_ALTA_CATEGORIA]: flujoV2(ALTA, false, 'ALTA_ENVIADA') });
     const cl = clienteCatPantalla();
     montarCat(cl, al);
     await waitFor(() => screen.getByTestId('alta-recuperar-reintentar'));

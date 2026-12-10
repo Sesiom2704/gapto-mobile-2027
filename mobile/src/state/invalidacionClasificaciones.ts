@@ -9,6 +9,10 @@
 //   al ganar el foco, que sin librería de navegación es al montarse). Prohibido subir la versión de los terceros: aquí
 //   no se escribe nada en el servidor.
 // Versión: 0.1.0 (F06 0912K CAT-CLAS, implementación a riesgo; decisión 09w)
+// Versión: 0.2.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-05 / BINT-V21-14; dictamen 10 R-V21-06): `lectorVigente` — una
+//   lectura solo se instala si, al responder, sigue siendo la ÚLTIMA lanzada por quien la pidió y no ha habido una
+//   invalidación desde que salió: la respuesta tardía de una lectura anterior a una escritura no reinstala una
+//   representación obsoleta.
 // ============================================================
 
 import { useEffect, useState } from 'react';
@@ -38,4 +42,16 @@ export function useGeneracionClasificaciones(): number {
     return () => { oyentes.delete(setG); };
   }, []);
   return g;
+}
+
+/** BINT-V21-14: `empezar()` al lanzar una lectura; la función devuelta dice si su respuesta aún se puede instalar. */
+export function lectorVigente(): { empezar(): () => boolean } {
+  let ultima = 0;
+  return {
+    empezar() {
+      const n = ++ultima;
+      const g = generacion;
+      return () => n === ultima && g === generacion;
+    },
+  };
 }

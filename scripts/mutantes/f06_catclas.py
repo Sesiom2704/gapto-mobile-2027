@@ -15,6 +15,13 @@
 # Uso:
 #   python scripts/mutantes/f06_catclas.py              # todos
 #   python scripts/mutantes/f06_catclas.py M-CC-01      # subconjunto
+# Version: 0.2.1 (F06 0912K2, tirada del 10-12): M-CC-V21-06 sobrevivia; su oraculo suma
+#   test_d01_ancla_duplicada_que_cuadraria_como_modificacion (el segundo ancla cuadraria como modificacion).
+# Version: 0.2.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-01/D-04/D-05): M-CC-11 apunta al replay por el ancla D-01 (el
+#   replay historico ya no es el de RAMA); mutantes M-CC-V21-01..11, uno o mas por mecanismo nuevo (ancla y su
+#   discriminador, no-op sin modificacion ficticia, replay sin recorrer, atomicidad del ancla, duplicidad,
+#   corrupcion, modificaciones que no cuadran, conjunto resultante y principal historica), cada uno con SU caso de
+#   test_372. Los de v0.1/v0.2 se mantienen.
 # Version: 0.1.0 (F06 0912K CAT-CLAS, implementacion a riesgo; decision 09w)
 # ============================================================
 from __future__ import annotations
@@ -35,6 +42,7 @@ TER = "backend/app/contratos/terceros.py"
 REPO = "backend/app/contratos/repositorio.py"
 T370 = "tests/api/test_370_f06_catclas_clasificaciones_servidor.py"
 T371 = "tests/api/test_371_f06_catclas_concurrencia_serial.py"
+T372 = "tests/api/test_372_f06_catclas_v03_ancla_y_principal.py"
 MARCADOR = RAIZ / ".mutante_f06_catclas_en_curso"
 
 
@@ -103,10 +111,12 @@ MUTANTES = (
             "    modo = MODO_RAMA if modo_pedido is None else modo_pedido\n",
             (n(T370, "test_s02_solo_rechaza_con_descendiente_activo_bajo_intermedio_desactivado"),
              n(T370, "test_aj04_omitir_modo_y_enviar_solo_son_la_misma_intencion"))),
-    Mutante("M-CC-11", "S-12 el replay no recorre el arbol (devuelve lo registrado)", TER,
-            "    if previo is not False:                                       # S-12: sin recorrer, escribir ni auditar\n",
-            "    if previo is not False and False:\n",
-            (n(T370, "test_aj03_replay_de_rama_no_recorre_ni_escribe"),)),
+    Mutante("M-CC-11", "S-12/D-01 el replay devuelve lo sellado en el ancla (sin recorrer)", TER,
+            "    if sellado is not None:                                       # D-01: sin bloquear filas, recorrer ni escribir\n",
+            "    if isinstance(sellado, Rechazo):\n",
+            (n(T370, "test_aj03_replay_de_rama_no_recorre_ni_escribe"),
+             n(T372, "test_bint_v21_03_replay_de_no_op_tras_evolucionar_el_arbol_devuelve_el_vacio_original"),
+             n(T372, "test_bint_v21_04_replay_tras_reactivar_un_descendiente_no_vuelve_a_aplicar_la_cascada"))),
     Mutante("M-CC-12", "S-14 (a) mover un nodo activo exige la cadena activa", TER,
             "            if actual[\"enabled\"] and not _cadena_activa(sesion, parent_id):\n",
             "            if actual[\"enabled\"] and not padre[\"enabled\"]:\n",
@@ -135,6 +145,58 @@ MUTANTES = (
             '            ") CYCLE id SET es_ciclo USING ruta SELECT 1 FROM a WHERE NOT es_ciclo AND NOT a.enabled) "\n',
             '            ") CYCLE id SET es_ciclo USING ruta SELECT 1 FROM a WHERE NOT es_ciclo AND false) "\n',
             (n(T370, "test_aj10_ficha_con_enabled_actual_y_ancestro_inactivo"),)),
+    # ---------------------------------------------------------------- 0912K2 · contrato v0.3 (D-05: uno por mecanismo)
+    Mutante("M-CC-V21-01", "D-01 la raiz cambiada lleva su auditoria de MODIFICACION ademas del ancla", TER,
+            "        if modo == MODO_RAMA or cid != clasificacion_id:          # D-01: en RAMA la raiz cambiada lleva SU auditoria\n",
+            "        if cid != clasificacion_id:\n",
+            (n(T372, "test_bint_v21_01_rama_con_raiz_activa_un_ancla_y_auditorias_solo_de_cambios_reales"),)),
+    Mutante("M-CC-V21-02", "D-01 el ancla lleva el discriminador detalle.tipo = INTENCION_RAMA", TER,
+            '    detalle = {"tipo": TIPO_ANCLA_RAMA,\n',
+            '    detalle = {"tipo": "ACTUALIZAR",\n',
+            (n(T372, "test_bint_v21_01_rama_con_raiz_activa_un_ancla_y_auditorias_solo_de_cambios_reales"),)),
+    Mutante("M-CC-V21-03", "D-01 no-op: ninguna auditoria de modificacion ficticia (solo el ancla)", TER,
+            "        if modo == MODO_RAMA:                                     # D-01: el ancla, en el mismo savepoint\n",
+            "        if modo == MODO_RAMA and not objetivo:\n"
+            "            auditar(sesion, clasificacion_id, operacion=OP_CLAS_DESACTIVAR, motivo='x', antes=antes_raiz,"
+            " despues=antes_raiz, contenido=contenido, tabla=TABLA_CLASIFICACIONES)\n"
+            "        if modo == MODO_RAMA:\n",
+            (n(T372, "test_bint_v21_02_rama_sin_cambios_una_ancla_y_ninguna_modificacion"),)),
+    Mutante("M-CC-V21-04", "D-01 el replay no recorre el arbol", TER,
+            "    sellado = _replay_rama(auditadas, clasificacion_id, contenido)\n",
+            "    sellado = (repo.subarbol_clasificacion(sesion, clasificacion_id) and None) or "
+            "_replay_rama(auditadas, clasificacion_id, contenido)\n",
+            (n(T372, "test_bint_v21_03_replay_de_no_op_tras_evolucionar_el_arbol_devuelve_el_vacio_original"),
+             n(T372, "test_bint_v21_04_replay_tras_reactivar_un_descendiente_no_vuelve_a_aplicar_la_cascada"))),
+    Mutante("M-CC-V21-05", "D-01 atomicidad: el ancla va en el savepoint de los cambios", TER,
+            "    rechazo = ejecutar_escritura(sesion, escribir)               # S-04: UN savepoint para nodos y auditorias\n",
+            "    rechazo = (ejecutar_escritura(sesion, lambda: _anclar_rama(sesion, clasificacion_id, contenido, desactivadas))"
+            " if modo == MODO_RAMA else None) or ejecutar_escritura(sesion, escribir)\n",
+            (n(T372, "test_bint_v21_05_fallo_intermedio_revierte_cambios_y_ancla[segundo_nodo]"),)),
+    Mutante("M-CC-V21-06", "D-01 ancla duplicada: rechazo tipado, sin elegir", TER,
+            "    if len(anclas) != 1:\n",
+            "    if len(anclas) < 1:\n",
+            (n(T372, "test_d01_ancla_duplicada_rechazo_tipado_sin_elegir"),
+             n(T372, "test_d01_ancla_duplicada_que_cuadraria_como_modificacion"))),
+    Mutante("M-CC-V21-07", "D-01 ancla corrupta: rechazo tipado", TER,
+            "    if not (isinstance(intencion, dict) and isinstance(resultado, dict)\n",
+            "    if False and not (isinstance(intencion, dict) and isinstance(resultado, dict)\n",
+            (n(T372, "test_d01_ancla_corrupta_rechazo_tipado"),)),
+    Mutante("M-CC-V21-08", "D-01 las modificaciones de la intencion cuadran con el ancla", TER,
+            "    if (any(a[\"tabla\"] != TABLA_CLASIFICACIONES for a in modificaciones)\n",
+            "    if False and (any(a[\"tabla\"] != TABLA_CLASIFICACIONES for a in modificaciones)\n",
+            (n(T372, "test_d01_modificaciones_que_no_cuadran_con_el_ancla"),)),
+    Mutante("M-CC-V21-09", "D-04 la nueva principal pertenece al conjunto resultante", TER,
+            "        if principal not in resultante or elegida is None:\n",
+            "        if elegida is None:\n",
+            (n(T372, "test_bint_v21_12_principal_fuera_del_conjunto_resultante_se_rechaza"),)),
+    Mutante("M-CC-V21-10", "D-04 sin principal nueva, la historica desactivada se conserva", TER,
+            "        if principal_presente:\n",
+            "        if principal_presente or persistida is not None:\n",
+            (n(T372, "test_d04_principal_historica_desactivada_se_conserva_si_la_orden_no_fija_otra"),)),
+    Mutante("M-CC-V21-11", "09o D3/D-04 reenviar la principal persistida no se valida", TER,
+            "    if principal_presente and principal is not None and principal != persistida:       # 09o D3: se conserva\n",
+            "    if principal_presente and principal is not None:\n",
+            (n(T372, "test_d04_principal_historica_desactivada_se_conserva_si_la_orden_no_fija_otra"),)),
 )
 
 
