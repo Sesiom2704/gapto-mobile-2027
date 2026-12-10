@@ -43,6 +43,13 @@
 #   usan la configuracion construida por destino_saneado(): host y hostaddr loopback, puerto validado, user y dbname
 #   explicitos, passfile vacio; la de siembra se revalida con exigir_destino_lab() antes de usarla. Como el entorno se
 #   comprueba al empezar y el proceso no lo modifica, las conexiones posteriores conservan la restriccion.
+# Version: 0.5.0 (F06-04a M3 cola 0912H, mandato 90f4fa28…, AJ-M3-DELTA-03): identidad EFECTIVA de la base conectada, no
+#   solo la declarada. exigir_identidad_efectiva() comprueba host(inet_server_addr()) loopback, inet_server_port() = el
+#   puerto validado (5460-5469) y current_database() = la base autorizada; solo lectura y rollback despues. Se aplica
+#   (a) en crear_base, justo tras conectar y ANTES de cualquier otra sentencia (DROP/CREATE), y (b) a TODA conexion de la
+#   siembra: main() instala conectar_verificado() en psycopg.connect antes de importar los helpers, de modo que cada
+#   conexion nueva (las de los helpers y la de cuenta(); no hay pool ni reutilizacion entre destinos) se valida antes de
+#   devolverse; ademas se abre una primera conexion verificada antes de la primera escritura de la siembra.
 # ============================================================
 
 from __future__ import annotations
@@ -126,10 +133,39 @@ def exigir_destino_lab(cadena: str) -> None:
         raise SystemExit("FALLO: la conexion de siembra no apunta a la base del laboratorio en 5460-5469")
 
 
+def exigir_identidad_efectiva(cx, puerto, base: str) -> None:
+    """AJ-M3-DELTA-03: identidad EFECTIVA del servidor y la base a los que se ha conectado (no la configuracion declarada):
+    direccion del servidor loopback, puerto = el validado y dentro de 5460-5469, base = la autorizada. Solo lectura."""
+    fila = cx.execute("SELECT host(inet_server_addr()), inet_server_port(), current_database()").fetchone()
+    direccion, puerto_efectivo, base_efectiva = fila if fila else (None, None, None)
+    if not cx.autocommit:
+        cx.rollback()                                           # sin transaccion abierta para quien recibe la conexion
+    if direccion not in LOOPBACK:
+        raise SystemExit("FALLO: la conexion efectiva no es loopback (inet_server_addr)")
+    if puerto_efectivo is None or int(puerto_efectivo) != int(puerto) or int(puerto_efectivo) not in PUERTOS_LAB:
+        raise SystemExit("FALLO: el puerto efectivo no es el autorizado del laboratorio (inet_server_port)")
+    if base_efectiva != base:
+        raise SystemExit("FALLO: la base efectiva no es la autorizada (current_database)")
+
+
+def conectar_verificado(conectar, puerto, base: str):
+    """AJ-M3-DELTA-03: envoltorio de psycopg.connect para la siembra: toda conexion nueva se valida antes de devolverse."""
+    def _conectar(*a, **k):
+        cx = conectar(*a, **k)
+        try:
+            exigir_identidad_efectiva(cx, puerto, base)
+        except BaseException:
+            cx.close()
+            raise
+        return cx
+    return _conectar
+
+
 def crear_base(admin: str, base: str, plantilla: str, recrear: bool) -> None:
     if not base.startswith(PREFIJO):
         raise SystemExit(f"FALLO: la base del laboratorio debe empezar por {PREFIJO}")
     with psycopg.connect(admin, autocommit=True) as c:
+        exigir_identidad_efectiva(c, conninfo.conninfo_to_dict(admin)["port"], "postgres")   # antes de cualquier sentencia
         existe = c.execute("SELECT 1 FROM pg_database WHERE datname = %s", (base,)).fetchone()
         if existe and not recrear:
             raise SystemExit(f"FALLO: {base} ya existe (usa --recrear)")
@@ -153,6 +189,8 @@ def main() -> None:
     crear_base(destino_saneado(adm, "postgres"), a.base, a.plantilla, a.recrear)
     dsn = destino_saneado(adm, a.base)
     exigir_destino_lab(dsn)
+    psycopg.connect = conectar_verificado(psycopg.connect, adm["port"], a.base)   # toda conexion de la siembra, verificada
+    psycopg.connect(dsn).close()                                # primera conexion verificada, antes de escribir nada
     os.environ["GAPTO_TEST_DATABASE_URL"] = dsn
     sys.path.insert(0, str(RAIZ / "tests" / "api"))
 
