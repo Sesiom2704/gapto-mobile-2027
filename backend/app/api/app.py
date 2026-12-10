@@ -322,6 +322,8 @@
 # Version: 0.43.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.44.0] (F06 T6 · S7-A N2, bancos; DP-09, DT-04): `GET /v1/terceros` acepta `rol=ENTIDAD_FINANCIERA` (aditivo,
 #   opcional): solo los terceros con ese rol (`lecturas.bancos`). Sin el parametro, la ruta no cambia.
 # Version: 0.44.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+# Version: 0.45.0-A2 [numeración de la rama ta-a2-saldar] (F06 0912L tanda A · A2, Saldar; contrato §A2, R-A2-09): parámetro nuevo `saldar_a2` (False por defecto): SOLO con True se registran
+#   `GET/POST /v1/terceros/{tercero_id}/saldar` (app.saldar.rutas). create_app_desde_entorno no lo pasa nunca: exposición bloqueada hasta el registro de #132.
 # ============================================================
 
 from __future__ import annotations
@@ -602,6 +604,7 @@ def create_app(
     reloj: Reloj = reloj_sistema,
     registro: regp.RegistroPeticiones | None = None,
     rentas_04a: bool = False,
+    saldar_a2: bool = False,
 ) -> FastAPI:
     cfg = cfg or cargar_desde_entorno()
     proveedor = proveedor_conexion or _proveedor_por_defecto(cfg.dsn)
@@ -1221,6 +1224,11 @@ def create_app(
     rutas_patrimonio_pag.registrar(app, unidad=unidad, contexto=contexto, autorizar=autorizar)
     # ------------------------------------------------------------ T3-F06 F06-01H hipoteca (modulo hipotecas)
     rutas_hipotecas.registrar(app, unidad=unidad, contexto=contexto, autorizar=autorizar, reloj=reloj)
+    # ------------------------------------------------------------ F06-M2 Saldar (EXPOSICION BLOQUEADA, R-A2-09)
+    if saldar_a2:
+        from app.saldar import rutas as rutas_saldar
+        rutas_saldar.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
+                               autorizar=autorizar, reloj=reloj)
     # ------------------------------------------------------------ T3-F06 Bloque 3 F06-02/03 contratos (modulo contratos)
     rutas_contratos.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
                               autorizar=autorizar, reloj=reloj, l2=rentas_04a)
