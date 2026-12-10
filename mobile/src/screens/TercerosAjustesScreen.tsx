@@ -16,6 +16,8 @@
 // Versión: 0.9.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «¿Quitar…?» recibe `onCerrar` = `setQuitar(null)` (el callback exacto de su «Cancelar», que se retira); cerrar no quita.
 // Versión: 0.8.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.10.0] (F06 T6 · S7-A N2; DP-09, DT-04): casilla «Es banco o entidad financiera» en el alta y la edición; al guardar añade el rol ENTIDAD_FINANCIERA (`anadirRoles`, solo añade: el contrato C-TER-01 no admite quitar roles). Si el rol no se escribe, se avisa.
 // Versión: 0.10.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+// Versión: 0.11.0 (F06 0912K CAT-CLAS; lámina v0.6 B0): entrada «Clasificaciones» arriba de la lista (Ajustes › Terceros › Clasificaciones) que abre
+//   ClasificacionesAjustesScreen; no es una tarea inmersiva. Sin recuento en la fila (no se añade ninguna lectura a esta pantalla).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -31,6 +33,7 @@ import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { BotonCritico, Hoja } from '../components/HojasCategoria';
 import { configApi } from '../api/config';
+import { ClasificacionesAjustesScreen } from './ClasificacionesAjustesScreen';
 import { type ClienteContratos, crearClienteContratos } from '../api/contratos';
 import { TEXTO_DUPLICADO, TEXTO_INACTIVO } from '../components/SelectorTercero';
 import { BotonSecundario, CargaArbol, SelectorCategorias } from '../components/SelectorCategorias';
@@ -53,7 +56,7 @@ export const TEXTO_VACIO = 'Aún no tienes terceros. Se crean al registrar o des
 
 type Filtro = 'TODOS' | 'ACTIVOS' | 'INACTIVOS';
 type Carga = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; lista: Tercero[] };
-type Vista = { v: 'LISTA' } | { v: 'NUEVO' } | { v: 'EDITAR'; id: string };
+type Vista = { v: 'LISTA' } | { v: 'NUEVO' } | { v: 'EDITAR'; id: string } | { v: 'CLASIFICACIONES' };
 interface Form {
   nombre: string;
   naturaleza: NaturalezaTercero | null;
@@ -121,7 +124,7 @@ export function TercerosAjustesScreen(p: {
     void cargar();
   }, [cargar]);
   useEffect(() => {
-    p.onInmersiva(vista.v !== 'LISTA');
+    p.onInmersiva(vista.v !== 'LISTA' && vista.v !== 'CLASIFICACIONES');
   }, [vista.v]);
   useEffect(() => () => p.onInmersiva(false), []);
 
@@ -268,6 +271,9 @@ export function TercerosAjustesScreen(p: {
       : undefined;
 
   // ---------------------------------------------------------------- formulario (S02 / P02)
+  if (vista.v === 'CLASIFICACIONES') {
+    return <ClasificacionesAjustesScreen contratos={p.contratos ?? crearClienteContratos(configApi)} nuevoId={p.nuevoId} etiquetaAtras="Terceros" onAtras={() => setVista({ v: 'LISTA' })} />;
+  }
   if (vista.v !== 'LISTA') {
     const nombre = form.nombre.trim();
     return (
@@ -457,6 +463,7 @@ export function TercerosAjustesScreen(p: {
           valor={filtro}
           onCambiar={setFiltro}
         />
+        <FilaLista testID="ajter-clasificaciones" titulo="Clasificaciones" detalle="Tu forma de agrupar personas y empresas" onPress={() => setVista({ v: 'CLASIFICACIONES' })} enTarjeta />
         <CampoTexto testID="ajter-buscar" etiqueta="Filtrar por nombre" marcador="Filtrar por nombre" valor={texto} onCambiar={setTexto} />
         {carga.fase === 'CARGANDO' ? <EstadoDato testID="ajter-cargando" estado="CARGANDO" /> : null}
         {carga.fase === 'ERROR' ? (

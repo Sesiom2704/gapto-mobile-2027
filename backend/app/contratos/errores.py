@@ -18,6 +18,8 @@
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, paso 3)
 # Version: 0.2.0 (F06-04a M2 B1; contrato F06-04 E2 §5 GC (c-3), O-REN-33): FIN_PREVISTO_CON_RENTA (409, nombre
 #   propuesto en el contrato): con renta, `fecha_fin_prevista` solo cambia por la prorroga (W5) o la terminacion (W6).
+# Version: 0.3.0 (F06 0912K CAT-CLAS, contrato v0.1 S-02/S-07 y v0.2 S-10): CLASIFICACION_TIENE_DESCENDIENTES_ACTIVOS,
+#   CLASIFICACION_ANCESTRO_INACTIVO y CLASIFICACION_PRINCIPAL_NO_ELEGIBLE (409, codigos fijados por el contrato).
 # ============================================================
 
 from __future__ import annotations
@@ -69,6 +71,9 @@ SERVICIO_DADO_DE_BAJA = "SERVICIO_DADO_DE_BAJA"
 ROL_DESCONOCIDO = "ROL_DESCONOCIDO"
 CLASIFICACION_CICLO = "CLASIFICACION_CICLO"
 CLASIFICACION_NOMBRE_REPETIDO = "CLASIFICACION_NOMBRE_REPETIDO"
+CLASIFICACION_TIENE_DESCENDIENTES_ACTIVOS = "CLASIFICACION_TIENE_DESCENDIENTES_ACTIVOS"
+CLASIFICACION_ANCESTRO_INACTIVO = "CLASIFICACION_ANCESTRO_INACTIVO"
+CLASIFICACION_PRINCIPAL_NO_ELEGIBLE = "CLASIFICACION_PRINCIPAL_NO_ELEGIBLE"
 RETIRADA_NO_ADMITIDA = "RETIRADA_NO_ADMITIDA"
 RENTA_NO_DISPONIBLE = "RENTA_NO_DISPONIBLE"
 HABITACIONES_EN_USO = "HABITACIONES_EN_USO"
@@ -130,6 +135,9 @@ RECHAZOS: dict[str, tuple[int, str]] = {
     ROL_DESCONOCIDO: (422, "Ese papel no existe."),
     CLASIFICACION_CICLO: (422, "Una clasificación no puede colgar de una de sus descendientes."),
     CLASIFICACION_NOMBRE_REPETIDO: (409, "Ya hay una clasificación con ese nombre en ese nivel."),
+    CLASIFICACION_TIENE_DESCENDIENTES_ACTIVOS: (409, "Dentro hay clasificaciones activas. Para desactivarla, desactiva también todas sus clasificaciones activas."),
+    CLASIFICACION_ANCESTRO_INACTIVO: (409, "Para reactivarla, toda la cadena de grupos de arriba tiene que estar activa. Reactiva antes el grupo."),
+    CLASIFICACION_PRINCIPAL_NO_ELEGIBLE: (409, "Esa clasificación no puede ser la principal: tiene que estar asignada y activa, con su grupo activo."),
     RETIRADA_NO_ADMITIDA: (409, "En esta versión se puede añadir y editar, pero no quitar."),
     RENTA_NO_DISPONIBLE: (422, "La renta y la fianza llegarán con la parte de cobros. De momento el contrato se crea sin ellas."),
     HABITACIONES_EN_USO: (409, "Hay contratos que usan esas habitaciones. Revisa el número de habitaciones."),

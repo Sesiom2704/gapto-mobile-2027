@@ -1,0 +1,167 @@
+// ============================================================
+// GAPTO MOBILE 2027
+// Fichero: HojaEditarCategoria.tsx
+// Ruta: mobile/src/components/HojaEditarCategoria.tsx
+// Descripción: «Editar categoría» de Ajustes › Categorías (F06 0912K CAT-CLAS; contrato v0.1 U-02/U-04; lámina v0.6 A6, A8,
+//   A9, A10 y A11). Hoja con ✕: nombre, ubicación (el selector de hoy, solo elige: nada se envía hasta «Guardar»), ámbito en
+//   3 botones, presupuesto por defecto en 2 botones VISIBLE pero bloqueado (09j-7), «Asociada a vivienda» con la casa
+//   (no con ámbito Ingreso), «Guardar» y «Desactivar» (o, si está desactivada, «Reactivar» con la nota de A11). La hoja
+//   no envía nada: entrega lo editado a la pantalla, que guarda por pasos (U-02) y le devuelve el guardado a medias (A9).
+//   `HojaConfirmarAmbito` es la confirmación A8 con el uso leído ANTES de enviar.
+// Versión: 0.1.0 (F06 0912K CAT-CLAS, implementación a riesgo; decisión 09w)
+// ============================================================
+
+import { Ionicons } from '@expo/vector-icons';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import type { Ambito, CategoriaNodo } from '../domain/categoria';
+import type { CamposEdicion } from '../domain/edicionSecuencial';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
+import { BotonCritico, BotonPrimario, Segmentado } from './Basicos';
+import { Hoja } from './HojasCategoria';
+
+export const TEXTO_VIVIENDA_SI = 'Sí, asociada a viviendas';
+export const TEXTO_VIVIENDA_NO = 'No, sin asociación a viviendas';
+const ETIQUETA_AMBITO: Record<Ambito, string> = { GASTO: 'Gasto', INGRESO: 'Ingreso', AMBOS: 'Ambos' };
+
+/** A11: reactivar solo esta; sin cascada; la cadena de grupos tiene que estar activa. */
+export const textoReactivarSolo = (nombre: string) =>
+  `Se reactiva solo «${nombre}»; sus subcategorías siguen como estén. Para reactivar una subcategoría, su grupo tiene que estar activo.`;
+
+export type EdicionCategoria = Required<Pick<CamposEdicion, 'parent_id' | 'nombre'>> & { ambito: Ambito; asociada_vivienda: boolean };
+
+export function HojaEditarCategoria(p: {
+  nodo: CategoriaNodo;
+  /** Ruta de la ubicación elegida («Arriba del todo» en la raíz). */
+  rutaDe: (parentId: string | null) => string;
+  /** Ubicación elegida en el selector (la pantalla lo abre y la devuelve aquí). */
+  ubicacion: string | null;
+  onAbrirUbicacion: () => void;
+  guardando: boolean;
+  /** A9: lo aplicado y lo pendiente del último guardado a medias. */
+  resultado: { hecho: string | null; pendiente: string } | null;
+  onGuardar: (editado: EdicionCategoria) => void;
+  onDesactivar: () => void;
+  onReactivar: () => void;
+  onCerrar: () => void;
+}) {
+  const { tipo } = useEscala();
+  const { c } = useTema();
+  const n = p.nodo;
+  const [nombre, setNombre] = useState(n.nombre);
+  const [ambito, setAmbito] = useState<Ambito>(n.ambito);
+  const [vivienda, setVivienda] = useState(n.asociada_vivienda === true);
+  const editado: EdicionCategoria = { parent_id: p.ubicacion, nombre: nombre.trim(), ambito, asociada_vivienda: ambito === 'INGRESO' ? false : vivienda };
+  const sinCambios = editado.parent_id === n.parent_id && editado.nombre === n.nombre && editado.ambito === n.ambito
+    && editado.asociada_vivienda === (n.asociada_vivienda === true);
+  return (
+    <Hoja titulo="Editar categoría" testID="hoja-editar" onCerrar={p.onCerrar} etiquetaCerrar="Cerrar sin guardar">
+      {p.resultado ? (
+        <View testID="editar-resultado" accessibilityRole="alert" style={[s.aviso, { backgroundColor: c.partialSurface }]}>
+          {p.resultado.hecho ? <Text testID="editar-resultado-hecho" style={[tipo.subheadline, { color: c.textPrimary, fontWeight: '600' }]}>{p.resultado.hecho}</Text> : null}
+          <Text testID="editar-resultado-pendiente" style={[tipo.subheadline, { color: c.textPrimary }]}>{p.resultado.pendiente}</Text>
+        </View>
+      ) : null}
+      <Text style={[tipo.footnote, s.rotulo, { color: c.textSecondary }]}>Nombre</Text>
+      <TextInput
+        testID="editar-nombre"
+        accessibilityLabel="Nombre"
+        value={nombre}
+        onChangeText={setNombre}
+        editable={!p.guardando}
+        maxLength={200}
+        style={[tipo.body, s.input, { color: c.textPrimary, backgroundColor: c.surfacePrimary, borderColor: c.borderStandard }]}
+      />
+      <Text style={[tipo.footnote, s.rotulo, { color: c.textSecondary }]}>Ubicación</Text>
+      <Pressable testID="editar-ubicacion" accessibilityRole="button" disabled={p.guardando || !n.enabled} onPress={p.onAbrirUbicacion}
+        style={[s.elegir, { backgroundColor: c.surfacePrimary, borderColor: c.borderStandard }]}>
+        <Text testID="editar-ubicacion-valor" style={[tipo.body, { color: c.textPrimary, flex: 1 }]}>
+          {p.ubicacion === null ? 'Arriba del todo' : `Dentro de ${p.rutaDe(p.ubicacion)}`}
+        </Text>
+        {n.enabled ? <Ionicons name="chevron-forward" size={18} color={c.textSecondary} /> : null}
+      </Pressable>
+      {n.enabled ? (
+        <>
+          <Text style={[tipo.footnote, s.rotulo, { color: c.textSecondary }]}>Ámbito</Text>
+          <Segmentado<Ambito>
+            testIDBase="editar-ambito"
+            etiquetaGrupo="Ámbito"
+            opciones={(['GASTO', 'INGRESO', 'AMBOS'] as Ambito[]).map((v) => ({ valor: v, etiqueta: ETIQUETA_AMBITO[v] }))}
+            valor={ambito}
+            onCambiar={(v) => { if (!p.guardando) setAmbito(v); }}
+          />
+          <Text style={[tipo.footnote, s.rotulo, { color: c.textSecondary }]}>¿Cuenta para el presupuesto por defecto? (no se puede cambiar)</Text>
+          <View testID="editar-presupuesto" pointerEvents="none" accessibilityState={{ disabled: true }} style={{ opacity: 0.5 }}>
+            <Segmentado<boolean>
+              testIDBase="editar-presupuesto"
+              etiquetaGrupo="¿Cuenta para el presupuesto por defecto? No se puede cambiar"
+              opciones={[{ valor: true, etiqueta: 'Sí' }, { valor: false, etiqueta: 'No' }]}
+              valor={n.presupuestable_default}
+              onCambiar={() => undefined}
+            />
+          </View>
+          {ambito !== 'INGRESO' ? (
+            <>
+              <Text style={[tipo.footnote, s.rotulo, { color: c.textSecondary }]}>Asociada a vivienda</Text>
+              <Pressable testID="editar-vivienda" accessibilityRole="switch" accessibilityState={{ checked: vivienda, disabled: p.guardando }}
+                accessibilityLabel={`Asociada a vivienda: ${vivienda ? 'Sí' : 'No'}`} disabled={p.guardando} onPress={() => setVivienda((v) => !v)}
+                style={[s.elegir, { backgroundColor: c.surfacePrimary, borderColor: c.borderStandard }]}>
+                <Ionicons name={vivienda ? 'home' : 'home-outline'} size={20} color={vivienda ? c.accentText : c.textSecondary} />
+                <Text testID="editar-vivienda-valor" style={[tipo.body, { color: c.textPrimary, flex: 1 }]}>{vivienda ? TEXTO_VIVIENDA_SI : TEXTO_VIVIENDA_NO}</Text>
+              </Pressable>
+            </>
+          ) : null}
+          <BotonPrimario testID="editar-guardar" titulo="Guardar" cargando={p.guardando} deshabilitado={p.guardando || sinCambios || editado.nombre === ''}
+            onPress={() => p.onGuardar(editado)} />
+          <BotonCritico testID="editar-desactivar" titulo="Desactivar" deshabilitado={p.guardando} onPress={p.onDesactivar} />
+        </>
+      ) : (
+        <>
+          <BotonPrimario testID="editar-guardar" titulo="Guardar" cargando={p.guardando} deshabilitado={p.guardando || sinCambios || editado.nombre === ''}
+            onPress={() => p.onGuardar(editado)} />
+          <BotonPrimario testID="editar-reactivar" titulo="Reactivar" cargando={p.guardando} deshabilitado={p.guardando} onPress={p.onReactivar} />
+          <Text testID="editar-reactivar-nota" style={[tipo.footnote, { color: c.textSecondary }]}>{textoReactivarSolo(n.nombre)}</Text>
+        </>
+      )}
+    </Hoja>
+  );
+}
+
+/** A8: «Ahora la usan 14 gastos. Al pasar a «Ambos» también podrás usarla en ingresos. Lo ya registrado no cambia.» */
+export function textoUsoAmbito(efectos: Record<string, number>, desde: Ambito, hacia: Ambito): string {
+  const partes = Object.entries(efectos).filter(([, v]) => v > 0).map(([k, v]) => {
+    if (k === 'GASTO') return `${v} ${v === 1 ? 'gasto' : 'gastos'}`;
+    if (k === 'INGRESO') return `${v} ${v === 1 ? 'ingreso' : 'ingresos'}`;
+    return `${v} ${v === 1 ? 'registro' : 'registros'} (${k.toLowerCase()})`;
+  });
+  const uso = partes.length === 0 ? 'Ahora no la usa ningún registro.'
+    : `Ahora la usan ${partes.length === 1 ? partes[0] : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`}.`;
+  const efecto = hacia === 'AMBOS'
+    ? `Al pasar a «Ambos» también podrás usarla en ${desde === 'INGRESO' ? 'gastos' : 'ingresos'}.`
+    : `Al pasar a «${ETIQUETA_AMBITO[hacia]}» solo podrás usarla en ${hacia === 'GASTO' ? 'gastos' : 'ingresos'}.`;
+  return `${uso} ${efecto} Lo ya registrado no cambia.`;
+}
+
+export function HojaConfirmarAmbito(p: {
+  desde: Ambito; hacia: Ambito; efectos: Record<string, number>; usoCambiado: boolean; guardando: boolean;
+  onConfirmar: () => void; onCerrar: () => void;
+}) {
+  const { tipo } = useEscala();
+  const { c } = useTema();
+  return (
+    <Hoja titulo={`Cambiar a «${ETIQUETA_AMBITO[p.hacia]}»`} testID="hoja-confirmar-ambito" onCerrar={p.onCerrar}>
+      {p.usoCambiado ? <Text testID="ambito-uso-cambiado" style={[tipo.subheadline, { color: c.warningText }]}>El uso ha cambiado. Revísalo y confirma de nuevo.</Text> : null}
+      <Text testID="ambito-uso-texto" style={[tipo.body, { color: c.textPrimary }]}>{textoUsoAmbito(p.efectos, p.desde, p.hacia)}</Text>
+      <BotonPrimario testID="ambito-confirmar" titulo="Confirmar y guardar" cargando={p.guardando} deshabilitado={p.guardando} onPress={p.onConfirmar} />
+    </Hoja>
+  );
+}
+
+const s = StyleSheet.create({
+  rotulo: { fontWeight: '600', marginBottom: -espacio.s },
+  input: { borderWidth: 1, borderRadius: radio.s, paddingHorizontal: espacio.m, minHeight: TACTIL_MIN + 4 },
+  elegir: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, borderWidth: 1, borderRadius: radio.s, paddingHorizontal: espacio.m, minHeight: TACTIL_MIN + 4 },
+  aviso: { gap: espacio.xs, borderRadius: radio.m, padding: espacio.m },
+});

@@ -9,6 +9,7 @@
 //   «¿Descartar cambios?»; «Seguir editando» conserva lo escrito; «Descartar» vuelve al menú.
 // Versión: 0.1.0 (F06 T1 UX-1 · M-03)
 // Versión: 0.2.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): salir de un formulario de la pila de «Más» por «Cancelar» con cambios pregunta «¿Descartar cambios?»; «Seguir editando» conserva lo escrito y «Descartar» sale; sin cambios sale sin preguntar (alta de categoría en la app y formulario de prueba).
+// Versión: 0.3.0 (F06 0912K CAT-CLAS, lámina v0.6 A1/A5): crear es el «+» de arriba (`categorias-mas`; se retira «Nueva categoría» de abajo) y la ficha lleva «Editar» en lugar de la lista de acciones; mismas expectativas sobre el efecto.
 // ============================================================
 
 import './tiempos_rn';
@@ -167,7 +168,7 @@ async function abrirAltaCategoria() {
   await pulsar('mas-ajustes');
   await pulsar('ajustes-categorias');
   expect(await screen.findByTestId('fila-hogar')).toBeTruthy();
-  await pulsar('nueva-categoria');
+  await pulsar('categorias-mas');
   expect(await screen.findByTestId('nueva-categoria-pantalla')).toBeTruthy();
 }
 

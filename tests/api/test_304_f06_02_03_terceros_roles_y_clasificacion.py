@@ -9,6 +9,9 @@
 #   tercero (decision 2 = A). Arbol: sin ciclos y sin nombre repetido entre hermanos activos. Sin DELETE: el rol
 #   `gapto_runtime` no puede borrar en ninguna de estas tablas (0351). C-TER-02 (direcciones) NO existe en el bloque.
 #   ESCRITO SIN EJECUTAR (sin base esta noche).
+# Version: 0.2.0 (F06 0912K CAT-CLAS, contrato v0.2 S-10): una principal no asignada se rechaza con el codigo tipado
+#   CLASIFICACION_PRINCIPAL_NO_ELEGIBLE (409), que sustituye a ENTRADA_INVALIDA (422) para este caso; y (S-02) desactivar
+#   un nodo con un descendiente activo exige `modo: RAMA` (por defecto SOLO rechaza).
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, paso 4)
 # ============================================================
 
@@ -165,7 +168,7 @@ def test_desasignar_es_retirada_no_admitida_y_principal_debe_estar_asignada(t):
     c.rechazo_sin_cambios(cli, r, 409, "RETIRADA_NO_ADMITIDA", antes)
     r = c.post(cli, f"/v1/terceros/{tid}/clasificaciones", {"intencion_id": str(uuid.uuid4()),
                                                               "row_version_esperada": _ver(owner, tid), "principal": b["id"]})
-    c.rechazo_sin_cambios(cli, r, 422, "ENTRADA_INVALIDA", antes)
+    c.rechazo_sin_cambios(cli, r, 409, "CLASIFICACION_PRINCIPAL_NO_ELEGIBLE", antes)   # S-10 (0912K)
 
 
 def test_arbol_ciclo_y_nombre_repetido_entre_hermanos_activos(t):
@@ -186,8 +189,12 @@ def test_arbol_ciclo_y_nombre_repetido_entre_hermanos_activos(t):
     c.rechazo_sin_cambios(cli, r, 409, "CLASIFICACION_NOMBRE_REPETIDO", antes)
     # mismo nombre en otro nivel: OK; un hermano desactivado libera el nombre
     assert c.post(cli, "/v1/clasificaciones-tercero", {"intencion_id": str(uuid.uuid4()), "nombre": "Hija"}).status_code == 200
+    # 0912K S-02: «Hija» tiene a «Nieta» activa, asi que por defecto (SOLO) se rechaza; se desactiva en RAMA
     r = c.post(cli, f"/v1/clasificaciones-tercero/{hija['id']}/desactivar",
                {"intencion_id": str(uuid.uuid4()), "row_version_esperada": hija["row_version"]})
+    c.rechazo(r, 409, "CLASIFICACION_TIENE_DESCENDIENTES_ACTIVOS")
+    r = c.post(cli, f"/v1/clasificaciones-tercero/{hija['id']}/desactivar",
+               {"intencion_id": str(uuid.uuid4()), "row_version_esperada": hija["row_version"], "modo": "RAMA"})
     assert r.status_code == 200
     assert c.post(cli, "/v1/clasificaciones-tercero", {"intencion_id": str(uuid.uuid4()), "nombre": "Hija", "parent_id": raiz["id"]}).status_code == 200
     # reactivar la desactivada choca con la nueva hermana activa

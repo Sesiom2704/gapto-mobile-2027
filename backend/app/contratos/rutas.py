@@ -29,6 +29,8 @@
 #   V-ter reutiliza GET /v1/terceros/candidatos y POST /v1/terceros/{id}/reactivar de F05, sin cambios.
 #   Las rutas de DIRECCIONES de terceros (C-TER-02) NO existen en este bloque.
 #   (Rutas del arbol de clasificaciones: el contrato v1.1 no fija su ruta; esta es una propuesta a confirmar.)
+# Version: 0.3.0 (F06 0912K CAT-CLAS, contrato v0.1 S-01 y v0.2 S-11): desactivar clasificacion con `modo` opcional
+#   (DesactivarClasificacion); la respuesta de RAMA anade `desactivadas` (los ids de entonces en el replay).
 # Version: 0.2.0 (F06-04a M3, mandato 0e9c3045…, contrato v0.4 §2 L2 y §9.4): parametro `l2` (False por defecto; el
 #   adaptador lo pasa con el flag de rentas): L-CON-02 anade `duracion` y `fin_actual` (lecturas.duracion_contrato).
 #   Sin el flag la respuesta no cambia ni un byte. app.contratos sigue sin importar app.alquileres (test_299).
@@ -263,11 +265,11 @@ def registrar(app: FastAPI, *, unidad, owner: Callable[[], uuid.UUID], contexto:
             parent_id=c.parent_id))
 
     @app.post("/v1/clasificaciones-tercero/{clasificacion_id}/desactivar", dependencies=dep)
-    def desactivar_clasificacion(clasificacion_id: uuid.UUID, c: dto.EstadoClasificacion):
+    def desactivar_clasificacion(clasificacion_id: uuid.UUID, c: dto.DesactivarClasificacion):
         return _comando("clasificacion_desactivar", c.intencion_id, "clasificacion",
                         lambda s: ter.desactivar_clasificacion(
                             s, clasificacion_id=clasificacion_id, intencion_id=c.intencion_id,
-                            row_version=c.row_version_esperada))
+                            row_version=c.row_version_esperada, modo=c.modo))
 
     @app.post("/v1/clasificaciones-tercero/{clasificacion_id}/reactivar", dependencies=dep)
     def reactivar_clasificacion(clasificacion_id: uuid.UUID, c: dto.EstadoClasificacion):

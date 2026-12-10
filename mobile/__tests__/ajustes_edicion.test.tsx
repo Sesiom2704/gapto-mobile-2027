@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F05-01 S6-WIRE+UI (este mandato))
 // Versión: 0.2.0 (MANT-M5-ARNESES, AJ-M5-CIERRE-06): importa `tiempos_rn` (30 s por test y 5 s de `waitFor`/`findBy`) contra la intermitencia en frío de las suites de pantalla; sin cambios de aserciones.
 // Versión: 0.2.1 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (N3-Q7 a; contrato v0.4 §5): migración del `testID` del «Cancelar»/«Cerrar» retirado al ✕ de la hoja, con la MISMA expectativa sobre el efecto.
+// Versión: 0.3.0 (F06 0912K CAT-CLAS; contrato v0.1 U-02/U-04; lámina v0.6 A5–A11): las acciones EDIT-* pasan por «Editar» (una hoja que guarda por pasos): mismos comandos y payloads con el `row_version` cargado; renombrar/mover que fallan se dicen en la hoja (A9) y no se reintentan; INDETERMINADO cierra y relee; la ubicación solo se elige hasta «Guardar»; el ámbito confirma con el uso leído antes (A8) y cancelar deja lo anterior (U-04); desactivar con el texto de rama A10; reactivar desde la hoja con la nota A11.
 // ============================================================
 
 import './tiempos_rn';
@@ -16,7 +17,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Raiz } from '../App';
 import { crearCliente } from '../src/api/cliente';
 import type { ClienteApi, Respuesta, ResultadoComandoCategoria, ResultadoReordenar } from '../src/api/cliente';
-import { MICROCOPY_DESACTIVAR, MICROCOPY_RENOMBRAR } from '../src/components/HojasCategoria';
+import { MICROCOPY_DESACTIVAR } from '../src/components/HojasCategoria';
 import type { CategoriaNodo } from '../src/domain/categoria';
 import {
   MSG_CONJUNTO_DESFASADO,
@@ -82,50 +83,59 @@ async function abrirDetalle(cliente: ClienteApi, id: string, o: { dentroDe?: str
 
 const conRv = (id: string, rv: number) => LISTA.map((x) => (x.id === id ? { ...x, row_version: rv } : x));
 
-// ------------------------------------------------------------------ detalle
-test('detalle: acciones EDIT-* según estado (activa: Desactivar; desactivada: Reactivar) y nota de Renombrar', async () => {
+// ------------------------------------------------------------------ detalle · «Editar» (lámina v0.6 A5/A6/A11)
+const editar = () => fireEvent.press(screen.getByTestId('detalle-editar'));
+const guardar = async () => act(async () => fireEvent.press(screen.getByTestId('editar-guardar')));
+const conMinuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+test('detalle: «Editar» abre la hoja (activa: Guardar y Desactivar; desactivada: Reactivar con la nota A11); presupuesto bloqueado', async () => {
   const f = fake();
   await abrirDetalle(f.cliente, 'luz', { dentroDe: 'hogar' });
-  for (const t of ['accion-renombrar', 'accion-mover', 'accion-ambito', 'accion-desactivar']) expect(screen.getByTestId(t)).toBeTruthy();
-  expect(screen.queryByTestId('accion-reactivar')).toBeNull();
-  expect(screen.getByText(/Renombrar corrige el nombre también en lo ya registrado/)).toBeTruthy();
+  expect(screen.queryByTestId('accion-renombrar')).toBeNull();
+  editar();
+  for (const t of ['editar-nombre', 'editar-ubicacion', 'editar-ambito-GASTO', 'editar-guardar', 'editar-desactivar']) expect(screen.getByTestId(t)).toBeTruthy();
+  expect(screen.getByTestId('editar-presupuesto').props.pointerEvents).toBe('none');
+  expect(screen.getByTestId('editar-guardar')).toBeDisabled();                 // sin cambios no se envía
+  expect(screen.queryByTestId('editar-reactivar')).toBeNull();
+  fireEvent.press(screen.getByTestId('hoja-editar-cerrar'));
   fireEvent.press(screen.getByTestId('detalle-atras'));
   fireEvent.press(screen.getByTestId('categorias-atras'));
   fireEvent.press(screen.getByTestId('filtro-TODAS'));
   fireEvent.press(screen.getByTestId('fila-viejo'));
-  expect(screen.getByTestId('accion-reactivar')).toBeTruthy();
-  expect(screen.queryByTestId('accion-desactivar')).toBeNull();
+  editar();
+  expect(screen.getByTestId('editar-reactivar')).toBeTruthy();
+  expect(screen.getByTestId('editar-reactivar-nota')).toHaveTextContent('Se reactiva solo «Viajes 2025»; sus subcategorías siguen como estén. Para reactivar una subcategoría, su grupo tiene que estar activo.');
+  expect(screen.queryByTestId('editar-desactivar')).toBeNull();
 });
 
 // ------------------------------------------------------------------ renombrar
-test('renombrar: microcopy, payload exacto con el row_version cargado y nombre recortado; una llamada; recarga', async () => {
+test('renombrar: payload exacto con el row_version cargado y nombre recortado; una llamada; cierra y recarga', async () => {
   const f = fake(conRv('luz', 4));
   const llamada = jest.fn(async (id: string, c: { row_version: number; nombre: string }) =>
     ok({ ...LISTA.find((x) => x.id === id)!, nombre: c.nombre, row_version: 5 }));
   (f.cliente as any).renombrarCategoria = llamada;
   await abrirDetalle(f.cliente, 'luz', { dentroDe: 'hogar' });
-  fireEvent.press(screen.getByTestId('accion-renombrar'));
-  expect(screen.getByTestId('renombrar-microcopy')).toHaveTextContent(MICROCOPY_RENOMBRAR, { exact: false });
-  expect(MICROCOPY_RENOMBRAR).toBe('Corrige la etiqueta también en la historia. Si cambia el significado, crea una categoría nueva y desactiva esta.');
-  expect(screen.getByTestId('renombrar-guardar')).toBeDisabled(); // sin cambio no se envía
+  editar();
   expect(screen.queryByTestId('tab-INICIO')).toBeNull();
-  fireEvent.changeText(screen.getByTestId('renombrar-nombre'), '  Electricidad  ');
-  await act(async () => fireEvent.press(screen.getByTestId('renombrar-guardar')));
+  fireEvent.changeText(screen.getByTestId('editar-nombre'), '  Electricidad  ');
+  await guardar();
   expect(llamada.mock.calls).toEqual([['luz', { row_version: 4, nombre: 'Electricidad' }]]);
-  await waitFor(() => expect(screen.queryByTestId('hoja-renombrar')).toBeNull());
+  await waitFor(() => expect(screen.queryByTestId('hoja-editar')).toBeNull());
   expect(f.cliente.arbolCategorias).toHaveBeenCalledTimes(2);
 });
 
-test('renombrar: CATEGORIA_NOMBRE_DUPLICADO junto al nombre; la hoja sigue abierta y no se reintenta', async () => {
+test('renombrar: CATEGORIA_NOMBRE_DUPLICADO se dice en la hoja (A9), que sigue abierta, y no se reintenta', async () => {
   const f = fake();
   const llamada = jest.fn(async () => rechazo('CATEGORIA_NOMBRE_DUPLICADO'));
   (f.cliente as any).renombrarCategoria = llamada;
   await abrirDetalle(f.cliente, 'luz', { dentroDe: 'hogar' });
-  fireEvent.press(screen.getByTestId('accion-renombrar'));
-  fireEvent.changeText(screen.getByTestId('renombrar-nombre'), 'Agua');
-  await act(async () => fireEvent.press(screen.getByTestId('renombrar-guardar')));
-  expect(screen.getByTestId('renombrar-error')).toHaveTextContent(MSG_NOMBRE_DUPLICADO, { exact: false });
-  expect(screen.getByTestId('hoja-renombrar')).toBeTruthy();
+  editar();
+  fireEvent.changeText(screen.getByTestId('editar-nombre'), 'Agua');
+  await guardar();
+  expect(await screen.findByTestId('editar-resultado-pendiente'))
+    .toHaveTextContent('No se ha podido cambiar el nombre: ya hay una «Agua» activa en «Hogar». Puedes corregirlo y volver a guardar.');
+  expect(screen.getByTestId('hoja-editar')).toBeTruthy();
+  expect(screen.getByTestId('editar-nombre').props.value).toBe('Agua');      // lo escrito se conserva
   expect(llamada).toHaveBeenCalledTimes(1);
 });
 
@@ -135,82 +145,91 @@ test('renombrar: VERSION_DESFASADA recarga y muestra el estado actual SIN reinte
   (f.cliente as any).renombrarCategoria = llamada;
   await abrirDetalle(f.cliente, 'luz', { dentroDe: 'hogar' });
   f.fijarArbol(LISTA.map((x) => (x.id === 'luz' ? { ...x, nombre: 'Luz (otro dispositivo)', row_version: 7 } : x)));
-  fireEvent.press(screen.getByTestId('accion-renombrar'));
-  fireEvent.changeText(screen.getByTestId('renombrar-nombre'), 'Electricidad');
-  await act(async () => fireEvent.press(screen.getByTestId('renombrar-guardar')));
-  expect(await screen.findByTestId('detalle-aviso')).toHaveTextContent(MSG_VERSION, { exact: false });
+  editar();
+  fireEvent.changeText(screen.getByTestId('editar-nombre'), 'Electricidad');
+  await guardar();
+  expect(await screen.findByTestId('editar-resultado-pendiente')).toHaveTextContent(conMinuscula(MSG_VERSION), { exact: false });
   expect(await screen.findAllByText('Luz (otro dispositivo)')).not.toHaveLength(0);
   expect(llamada).toHaveBeenCalledTimes(1);
   expect(f.cliente.arbolCategorias).toHaveBeenCalledTimes(2);
 });
 
-test('renombrar: INDETERMINADO recarga antes de cualquier repetición y no duplica', async () => {
+test('renombrar: INDETERMINADO cierra, recarga antes de cualquier repetición y no duplica', async () => {
   const f = fake();
   const llamada = jest.fn(async () => ({ tipo: 'INDETERMINADO' as const, mensaje: '' }));
   (f.cliente as any).renombrarCategoria = llamada;
   await abrirDetalle(f.cliente, 'luz', { dentroDe: 'hogar' });
-  fireEvent.press(screen.getByTestId('accion-renombrar'));
-  fireEvent.changeText(screen.getByTestId('renombrar-nombre'), 'Electricidad');
-  await act(async () => fireEvent.press(screen.getByTestId('renombrar-guardar')));
+  editar();
+  fireEvent.changeText(screen.getByTestId('editar-nombre'), 'Electricidad');
+  await guardar();
   expect(await screen.findByTestId('detalle-aviso')).toHaveTextContent(MSG_INDETERMINADO, { exact: false });
   expect(llamada).toHaveBeenCalledTimes(1);
   expect(f.cliente.arbolCategorias).toHaveBeenCalledTimes(2);
 });
 
-// ------------------------------------------------------------------ mover
-test('mover: selector AJUSTES sin el propio subárbol ni desactivadas; payload exacto; una llamada', async () => {
+// ------------------------------------------------------------------ mover (ubicación de «Editar»)
+test('mover: selector AJUSTES sin el propio subárbol ni desactivadas; solo elige; payload exacto al guardar; una llamada', async () => {
   const f = fake(conRv('hogar', 3));
   const llamada = jest.fn(async (id: string, c: { row_version: number; parent_id: string | null }) =>
     ok({ ...LISTA.find((x) => x.id === id)!, parent_id: c.parent_id, row_version: 4 }));
   (f.cliente as any).moverCategoria = llamada;
   await abrirDetalle(f.cliente, 'hogar', { dentroDe: 'hogar' });
-  fireEvent.press(screen.getByTestId('accion-mover'));
+  editar();
+  fireEvent.press(screen.getByTestId('editar-ubicacion'));
   const sel = screen.getByTestId('selector-mover');
   for (const id of ['hogar', 'luz', 'agua', 'gas', 'ocio', 'cine', 'viejo']) expect(within(sel).queryByTestId(`cat-${id}`)).toBeNull();
   expect(within(sel).getByTestId('mover-raiz')).toBeTruthy();
   fireEvent.press(within(sel).getByTestId('cat-trabajo'));
   await act(async () => fireEvent.press(screen.getByTestId('selector-usar')));
+  expect(llamada).not.toHaveBeenCalled();                                     // elegir no envía (A6)
+  expect(screen.getByTestId('editar-ubicacion-valor')).toHaveTextContent('Dentro de Trabajo');
+  await guardar();
   expect(llamada.mock.calls).toEqual([['hogar', { row_version: 3, parent_id: 'trabajo' }]]);
 });
 
 test('mover a la ubicación actual no envía nada', async () => {
   const f = fake();
   await abrirDetalle(f.cliente, 'hogar', { dentroDe: 'hogar' });
-  fireEvent.press(screen.getByTestId('accion-mover'));
+  editar();
+  fireEvent.press(screen.getByTestId('editar-ubicacion'));
   await act(async () => fireEvent.press(screen.getByTestId('mover-raiz')));
   expect(screen.queryByTestId('selector-mover')).toBeNull();
+  expect(screen.getByTestId('editar-guardar')).toBeDisabled();
   expect(f.cliente.moverCategoria).not.toHaveBeenCalled();
 });
 
 test.each([
   ['CATEGORIA_MOVIMIENTO_BLOQUEADO_POR_PRESUPUESTO', MSG_MOVER_PRESUPUESTO],
   ['CATEGORIA_PADRE_DESHABILITADO', MSG_MOVER_PADRE_DESHABILITADO],
-])('mover: %s se explica en texto, se recarga y no se reintenta', async (codigo, texto) => {
+])('mover: %s se explica en la hoja, se recarga y no se reintenta', async (codigo, texto) => {
   const f = fake();
   const llamada = jest.fn(async () => rechazo(codigo));
   (f.cliente as any).moverCategoria = llamada;
   await abrirDetalle(f.cliente, 'luz', { dentroDe: 'hogar' });
-  fireEvent.press(screen.getByTestId('accion-mover'));
+  editar();
+  fireEvent.press(screen.getByTestId('editar-ubicacion'));
   await act(async () => fireEvent.press(screen.getByTestId('mover-raiz')));
-  expect(await screen.findByTestId('detalle-aviso')).toHaveTextContent(texto, { exact: false });
+  await guardar();
+  expect(await screen.findByTestId('editar-resultado-pendiente')).toHaveTextContent(`No se ha podido cambiar la ubicación: ${conMinuscula(texto)}`, { exact: false });
   expect(llamada).toHaveBeenCalledTimes(1);
-  expect(f.cliente.arbolCategorias).toHaveBeenCalledTimes(2);
+  await waitFor(() => expect(f.cliente.arbolCategorias).toHaveBeenCalledTimes(2));
 });
 
-// ------------------------------------------------------------------ ámbito
-test('ámbito: consulta el uso ANTES, lo muestra por naturaleza y confirma con confirmacion_uso igual a ese uso', async () => {
+// ------------------------------------------------------------------ ámbito (A8)
+test('ámbito: consulta el uso ANTES, lo dice (A8) y confirma con confirmacion_uso igual a ese uso', async () => {
   const f = fake(conRv('luz', 2));
   (f.cliente as any).usoCategoria = jest.fn(async (id: string) => ({ tipo: 'OK', datos: { categoria_id: id, ambito: 'GASTO', efectos_activos: { GASTO: 12 } } }));
   const llamada = jest.fn(async (id: string, c: any) => ok({ ...LISTA.find((x) => x.id === id)!, ambito: c.ambito, row_version: 3 }));
   (f.cliente as any).cambiarAmbitoCategoria = llamada;
   await abrirDetalle(f.cliente, 'luz', { dentroDe: 'hogar' });
-  fireEvent.press(screen.getByTestId('accion-ambito'));
+  editar();
+  fireEvent.press(screen.getByTestId('editar-ambito-AMBOS'));
+  await guardar();
   expect(f.cliente.usoCategoria).toHaveBeenCalledWith('luz');
-  expect(await screen.findByTestId('ambito-uso-GASTO')).toHaveProp('accessibilityLabel', 'Gastos: 12');
-  expect(screen.getByTestId('ambito-uso-INGRESO')).toHaveProp('accessibilityLabel', 'Ingresos: 0');
-  expect(screen.getByTestId('ambito-confirmar')).toBeDisabled(); // mismo ámbito
-  fireEvent.press(screen.getByTestId('ambito-nuevo-AMBOS'));
-  expect(screen.getByText('Cambiar a Ambos')).toBeTruthy();
+  expect(await screen.findByTestId('ambito-uso-texto'))
+    .toHaveTextContent('Ahora la usan 12 gastos. Al pasar a «Ambos» también podrás usarla en ingresos. Lo ya registrado no cambia.');
+  expect(screen.getByText('Cambiar a «Ambos»')).toBeTruthy();
+  expect(llamada).not.toHaveBeenCalled();                                     // nada sin confirmar
   await act(async () => fireEvent.press(screen.getByTestId('ambito-confirmar')));
   expect(llamada.mock.calls).toEqual([['luz', { row_version: 2, ambito: 'AMBOS', confirmacion_uso: { GASTO: 12 } }]]);
 });
@@ -224,31 +243,50 @@ test('ámbito: CAMBIO_AMBITO_REQUIERE_CONFIRMACION muestra el uso nuevo y pide c
     .mockResolvedValueOnce(ok({ ...LISTA.find((x) => x.id === 'luz')!, ambito: 'AMBOS', row_version: 2 }));
   (f.cliente as any).cambiarAmbitoCategoria = llamada;
   await abrirDetalle(f.cliente, 'luz', { dentroDe: 'hogar' });
-  fireEvent.press(screen.getByTestId('accion-ambito'));
-  await screen.findByTestId('ambito-uso-GASTO');
-  fireEvent.press(screen.getByTestId('ambito-nuevo-AMBOS'));
-  await act(async () => fireEvent.press(screen.getByTestId('ambito-confirmar')));
-  expect(screen.getByTestId('ambito-uso-cambiado')).toBeTruthy();
-  expect(screen.getByTestId('ambito-uso-GASTO')).toHaveProp('accessibilityLabel', 'Gastos: 13');
-  expect(screen.getByTestId('ambito-uso-INGRESO')).toHaveProp('accessibilityLabel', 'Ingresos: 1');
+  editar();
+  fireEvent.press(screen.getByTestId('editar-ambito-AMBOS'));
+  await guardar();
+  await act(async () => fireEvent.press(await screen.findByTestId('ambito-confirmar')));
+  expect(await screen.findByTestId('ambito-uso-cambiado')).toBeTruthy();
+  expect(screen.getByTestId('ambito-uso-texto')).toHaveTextContent('Ahora la usan 13 gastos y 1 ingreso.', { exact: false });
   expect(llamada).toHaveBeenCalledTimes(1);
   await act(async () => fireEvent.press(screen.getByTestId('ambito-confirmar')));
   expect(llamada.mock.calls[1]).toEqual(['luz', { row_version: 1, ambito: 'AMBOS', confirmacion_uso: { GASTO: 13, INGRESO: 1 } }]);
 });
 
-// ------------------------------------------------------------------ desactivar
-test('desactivar con subcategorías activas: solo «Desactivar también sus N subcategorías» (RAMA) o Cancelar', async () => {
+test('ámbito U-04: cerrar la confirmación con ✕ no envía el ámbito y deja guardado lo anterior (renombrado)', async () => {
+  const f = fake();
+  (f.cliente as any).usoCategoria = jest.fn(async (id: string) => ({ tipo: 'OK', datos: { categoria_id: id, ambito: 'GASTO', efectos_activos: {} } }));
+  (f.cliente as any).renombrarCategoria = jest.fn(async (id: string, c: { nombre: string }) => ok({ ...LISTA.find((x) => x.id === id)!, nombre: c.nombre, row_version: 2 }));
+  await abrirDetalle(f.cliente, 'luz', { dentroDe: 'hogar' });
+  editar();
+  fireEvent.changeText(screen.getByTestId('editar-nombre'), 'Electricidad');
+  fireEvent.press(screen.getByTestId('editar-ambito-INGRESO'));
+  await guardar();
+  expect(await screen.findByTestId('ambito-uso-texto')).toHaveTextContent('Ahora no la usa ningún registro. Al pasar a «Ingreso» solo podrás usarla en ingresos.', { exact: false });
+  await act(async () => fireEvent.press(screen.getByTestId('hoja-confirmar-ambito-cerrar')));
+  expect(f.cliente.cambiarAmbitoCategoria).not.toHaveBeenCalled();
+  expect(f.cliente.renombrarCategoria).toHaveBeenCalledTimes(1);
+  expect(await screen.findByTestId('editar-resultado-hecho')).toHaveTextContent('✓ El nombre se ha actualizado.');
+  expect(screen.getByTestId('editar-resultado-pendiente')).toHaveTextContent('No se ha podido cambiar el ámbito: lo has cancelado.');
+});
+
+// ------------------------------------------------------------------ desactivar (A10)
+test('desactivar con subcategorías activas: solo «Desactivar también todas sus subcategorías activas» (RAMA) o ✕', async () => {
   const f = fake(conRv('hogar', 6));
   const llamada = jest.fn(async (id: string) => ok({ ...LISTA.find((x) => x.id === id)!, enabled: false, row_version: 7 }));
   (f.cliente as any).desactivarCategoria = llamada;
   await abrirDetalle(f.cliente, 'hogar', { dentroDe: 'hogar' });
-  fireEvent.press(screen.getByTestId('accion-desactivar'));
-  expect(screen.getByTestId('desactivar-subcategorias')).toHaveTextContent('Tiene 3 subcategorías activas: Luz, Agua y Gas.', { exact: false });
+  editar();
+  fireEvent.press(screen.getByTestId('editar-desactivar'));
+  expect(screen.getByTestId('desactivar-subcategorias'))
+    .toHaveTextContent('Dentro hay subcategorías activas (ahora 3). Se desactivan también todas las que haya al confirmar. Lo ya registrado no cambia. No se borra nada y se puede reactivar.');
   expect(screen.queryByTestId('desactivar-confirmar')).toBeNull(); // sin la opción simple
   fireEvent.press(screen.getByTestId('hoja-desactivar-cerrar'));
   expect(llamada).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByTestId('accion-desactivar'));
-  expect(screen.getByText('Desactivar también sus 3 subcategorías')).toBeTruthy();
+  editar();
+  fireEvent.press(screen.getByTestId('editar-desactivar'));
+  expect(screen.getByText('Desactivar también todas sus subcategorías activas')).toBeTruthy();
   await act(async () => fireEvent.press(screen.getByTestId('desactivar-rama')));
   expect(llamada.mock.calls).toEqual([['hogar', { row_version: 6, modo: 'RAMA' }]]);
 });
@@ -258,7 +296,8 @@ test('desactivar sin subcategorías activas: confirmación simple SOLO_SI_SIN_HI
   const llamada = jest.fn(async (id: string) => ok({ ...LISTA.find((x) => x.id === id)!, enabled: false, row_version: 2 }));
   (f.cliente as any).desactivarCategoria = llamada;
   await abrirDetalle(f.cliente, 'luz', { dentroDe: 'hogar' });
-  fireEvent.press(screen.getByTestId('accion-desactivar'));
+  editar();
+  fireEvent.press(screen.getByTestId('editar-desactivar'));
   expect(screen.getByTestId('desactivar-microcopy')).toHaveTextContent(MICROCOPY_DESACTIVAR, { exact: false });
   expect(MICROCOPY_DESACTIVAR).toBe('Sigue en la historia y deja de poder elegirse.');
   expect(llamada).not.toHaveBeenCalled(); // nada sin confirmar
@@ -272,25 +311,27 @@ test('desactivar: CATEGORIA_TIENE_HIJOS_ACTIVOS recarga y ofrece RAMA; no se rei
   (f.cliente as any).desactivarCategoria = llamada;
   await abrirDetalle(f.cliente, 'luz', { dentroDe: 'hogar' });
   f.fijarArbol([...LISTA, nodo({ id: 'luz2', nombre: 'Luz garaje', parent_id: 'luz' })]);
-  fireEvent.press(screen.getByTestId('accion-desactivar'));
+  editar();
+  fireEvent.press(screen.getByTestId('editar-desactivar'));
   await act(async () => fireEvent.press(screen.getByTestId('desactivar-confirmar')));
   expect(await screen.findByTestId('desactivar-rama')).toBeTruthy();
-  expect(screen.getByTestId('desactivar-subcategorias')).toHaveTextContent('Tiene 1 subcategoría activa: Luz garaje.', { exact: false });
+  expect(screen.getByTestId('desactivar-subcategorias')).toHaveTextContent('Dentro hay subcategorías activas (ahora 1).', { exact: false });
   expect(screen.getByTestId('detalle-aviso')).toHaveTextContent(MSG_HIJOS_ACTIVOS, { exact: false });
   expect(llamada).toHaveBeenCalledTimes(1);
 });
 
-// ------------------------------------------------------------------ reactivar
-test('reactivar: solo este nodo (sin cascada en cliente), payload exacto y nota de las subcategorías desactivadas', async () => {
+// ------------------------------------------------------------------ reactivar (A11)
+test('reactivar: solo este nodo (sin cascada en cliente) y payload exacto', async () => {
   const lista = LISTA.map((x) => (x.id === 'cine' ? { ...x, enabled: false } : x.id === 'ocio' ? { ...x, row_version: 9 } : x));
   const f = fake(lista);
   const llamada = jest.fn(async (id: string) => ok({ ...lista.find((x) => x.id === id)!, enabled: true, row_version: 10 }));
   (f.cliente as any).reactivarCategoria = llamada;
   await abrirDetalle(f.cliente, 'ocio', { dentroDe: 'ocio', todas: true });
-  fireEvent.press(screen.getByTestId('accion-reactivar'));
-  expect(screen.getByTestId('reactivar-sin-cascada')).toHaveTextContent('Su subcategoría desactivada seguirá desactivada', { exact: false });
-  await act(async () => fireEvent.press(screen.getByTestId('reactivar-confirmar')));
+  editar();
+  expect(screen.getByTestId('editar-reactivar-nota')).toHaveTextContent('Se reactiva solo «Ocio»; sus subcategorías siguen como estén.', { exact: false });
+  await act(async () => fireEvent.press(screen.getByTestId('editar-reactivar')));
   expect(llamada.mock.calls).toEqual([['ocio', { row_version: 9 }]]);
+  expect(f.cliente.reactivarCategoria).toHaveBeenCalledTimes(1);
 });
 
 test.each([
@@ -301,8 +342,8 @@ test.each([
   const llamada = jest.fn(async () => rechazo(codigo));
   (f.cliente as any).reactivarCategoria = llamada;
   await abrirDetalle(f.cliente, 'viejo', { todas: true });
-  fireEvent.press(screen.getByTestId('accion-reactivar'));
-  await act(async () => fireEvent.press(screen.getByTestId('reactivar-confirmar')));
+  editar();
+  await act(async () => fireEvent.press(screen.getByTestId('editar-reactivar')));
   expect(await screen.findByTestId('detalle-aviso')).toHaveTextContent(new RegExp(texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   expect(llamada).toHaveBeenCalledTimes(1);
   expect(f.cliente.arbolCategorias).toHaveBeenCalledTimes(2);

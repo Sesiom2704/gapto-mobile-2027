@@ -8,6 +8,12 @@
 // Versión: 0.2.0 (F06 T1 UX-1 · M-03, Q-UX-06: publica la señal «hay cambios sin guardar» de su formulario (`usarCambiosSinGuardar`; prop opcional `onCambiosSinGuardar`); sin cambios de escritura).
 // Versión: 0.3.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): salir del formulario con cambios por «Cancelar» pregunta «¿Descartar cambios?» (Descartar / Seguir editando, `salir` de `usarCambiosSinGuardar`); sin cambios sale sin preguntar.
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.4.0 (F06 0912K CAT-CLAS; contrato v0.1 U-05 y v0.2 U-11; lámina v0.6 A3/A4): cierre con ✕ (mismo `alta-cancelar`, mismo
+//   «¿Descartar cambios?»); campo «Asociada a vivienda» con la casa y «No, sin asociación a viviendas» / «Sí, asociada a viviendas»
+//   (no se ofrece con ámbito Ingreso). El envío pasa por `crearCategoriaConVivienda`: el alta primero y, SOLO con el alta
+//   confirmada, C-CAT-VIV con row_version 1; los pasos quedan guardados para recuperarse tras un cierre (U-11). «Reintentar» tras
+//   un alta sin confirmar sigue siendo la MISMA petición sellada (decisión de la persona); si lo pendiente es la marca, «Comprobar»
+//   relee por id y nunca repite el alta. Si la marca no se aplica, la categoría queda creada y se dice (U-05).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -17,7 +23,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 
 import type { AltaCategoria, ClienteApi } from '../api/cliente';
-import { BotonPrimario, BotonTexto, Segmentado } from '../components/Basicos';
+import {
+  type Almacen, almacenLocal, crearCategoriaConVivienda, flujoPendiente, recuperarAltaCategoria, reintentarAltaCategoria, type ResultadoAlta,
+} from '../state/altaCategoriaRecuperable';
+import { BotonPrimario, Segmentado } from '../components/Basicos';
 import { IconoCategoriaVista, SelectorCategorias } from '../components/SelectorCategorias';
 import { SelectorIconos } from '../components/SelectorIconos';
 import { Ambito, Arbol, ancestros } from '../domain/categoria';
@@ -30,6 +39,10 @@ type Envio =
   | { fase: 'ENVIANDO'; sellada: AltaCategoria }
   | { fase: 'INDETERMINADO'; sellada: AltaCategoria; mensaje: string };
 
+
+export { TEXTO_VIVIENDA_NO, TEXTO_VIVIENDA_SI } from '../components/HojaEditarCategoria';
+import { TEXTO_VIVIENDA_NO, TEXTO_VIVIENDA_SI } from '../components/HojaEditarCategoria';
+
 export const AVISO_D198 = 'Las nuevas subcategorías pueden quedar incluidas en presupuestos que cubran esta rama.';
 
 export function NuevaCategoriaScreen(p: {
@@ -39,7 +52,10 @@ export function NuevaCategoriaScreen(p: {
   padreInicial: string | null;
   onRecargarArbol: () => Promise<void> | void;
   onCancelar: () => void;
-  onCreada: (padre: string | null) => void;
+  /** `aviso`: la categoría se creó, pero la marca de vivienda no (U-05). */
+  onCreada: (padre: string | null, aviso?: string) => void;
+  /** U-11: dónde se guardan los pasos del alta con vivienda (por defecto, el almacén local). */
+  almacen?: Almacen;
   /** UX-1 M-03: publica si su formulario tiene cambios sin guardar (Q-UX-06). */
   onCambiosSinGuardar?: (hay: boolean) => void;
 }) {
@@ -51,10 +67,11 @@ export function NuevaCategoriaScreen(p: {
   const [ambito, setAmbito] = useState<Ambito | null>(null);
   const [presupuestable, setPresupuestable] = useState<boolean | null>(null);
   const [iconKey, setIconKey] = useState<string | null>(null);
+  const [vivienda, setVivienda] = useState(false);
   const [selector, setSelector] = useState<'UBICACION' | 'ICONO' | null>(null);
   const [envio, setEnvio] = useState<Envio>({ fase: 'EDITANDO' });
   const [errorNombre, setErrorNombre] = useState<string | null>(null);
-  const salida = usarCambiosSinGuardar(true, { nombre, padre, ambito, presupuestable, iconKey }, p.onCambiosSinGuardar);
+  const salida = usarCambiosSinGuardar(true, { nombre, padre, ambito, presupuestable, iconKey, vivienda }, p.onCambiosSinGuardar);
   const [aviso, setAviso] = useState<string | null>(null);
   const enVuelo = useRef(false);
 
@@ -75,9 +92,18 @@ export function NuevaCategoriaScreen(p: {
     enVuelo.current = true;
     setEnvio({ fase: 'ENVIANDO', sellada });
     try {
-      const r = await p.cliente.crearCategoria(sellada);
-      if (r.tipo === 'OK') return p.onCreada(sellada.parent_id);
-      if (r.tipo === 'INDETERMINADO') return setEnvio({ fase: 'INDETERMINADO', sellada, mensaje: r.mensaje });
+      const almacen = p.almacen ?? almacenLocal();
+      // U-11: si lo pendiente es la marca (el alta ya se confirmó), se comprueba leyendo; nunca se repite el alta.
+      const pendiente = envio.fase === 'INDETERMINADO' ? await flujoPendiente(almacen) : null;
+      const r: ResultadoAlta | null = pendiente && pendiente.alta.id === sellada.id && pendiente.paso !== 'ALTA_ENVIADA'
+        ? await recuperarAltaCategoria(p.cliente, almacen)
+        : pendiente && pendiente.alta.id === sellada.id
+          ? await reintentarAltaCategoria(p.cliente, almacen)
+          : await crearCategoriaConVivienda(p.cliente, sellada, vivienda, almacen);
+      if (!r) return setEnvio({ fase: 'EDITANDO' });
+      if (r.estado === 'CREADA') return p.onCreada(sellada.parent_id);
+      if (r.estado === 'CREADA_SIN_VIVIENDA') return p.onCreada(sellada.parent_id, r.texto);
+      if (r.estado === 'PENDIENTE' || r.estado === 'ALTA_NO_CONSTA') return setEnvio({ fase: 'INDETERMINADO', sellada, mensaje: r.texto });
       // Rechazo definitivo: nada persistido; se libera la edición (el siguiente envío usa id nuevo).
       setEnvio({ fase: 'EDITANDO' });
       if (r.codigo === 'CATEGORIA_NOMBRE_DUPLICADO') setErrorNombre('Ya hay una categoría activa con ese nombre en el mismo nivel.');
@@ -89,6 +115,9 @@ export function NuevaCategoriaScreen(p: {
         setIconKey(null);
         setAviso('Ese icono no está disponible. Elige otro o «Sin icono».');
         await p.onRecargarArbol();
+      } else if (r.codigo === 'AMBITO_NO_ADMITE_VIVIENDA') {
+        setVivienda(false);
+        setAviso(`No se ha creado. ${r.mensaje}`);
       } else setAviso(`No se ha creado. ${r.mensaje}`);
     } finally {
       enVuelo.current = false;
@@ -111,9 +140,12 @@ export function NuevaCategoriaScreen(p: {
     <KeyboardAvoidingView testID="nueva-categoria-pantalla" style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {salida.hojaDescartar}
       <View style={[s.cab, { paddingTop: inset.top + espacio.s, borderBottomColor: c.borderDefault }]}>
-        <BotonTexto testID="alta-cancelar" titulo="Cancelar" onPress={() => salida.salir(p.onCancelar)} />
+        <View style={{ width: TACTIL_MIN }} />
         <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary }]}>Nueva categoría</Text>
-        <View style={{ width: 72 }} />
+        <Pressable testID="alta-cancelar" accessibilityRole="button" accessibilityLabel="Cerrar sin guardar" hitSlop={8} onPress={() => salida.salir(p.onCancelar)}
+          style={{ width: TACTIL_MIN, minHeight: TACTIL_MIN, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="close" size={24} color={c.textSecondary} />
+        </Pressable>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.form, { paddingBottom: inset.bottom + espacio.xxl }]}>
         <Campo etiqueta="Nombre" error={errorNombre ?? undefined}>
@@ -149,7 +181,7 @@ export function NuevaCategoriaScreen(p: {
             etiquetaGrupo="Ámbito"
             opciones={[{ valor: 'GASTO', etiqueta: 'Gasto' }, { valor: 'INGRESO', etiqueta: 'Ingreso' }, { valor: 'AMBOS', etiqueta: 'Ambos' }]}
             valor={ambito}
-            onCambiar={(v) => !bloqueado && setAmbito(v)}
+            onCambiar={(v) => { if (bloqueado) return; setAmbito(v); if (v === 'INGRESO') setVivienda(false); }}
           />
         </Campo>
 
@@ -166,6 +198,24 @@ export function NuevaCategoriaScreen(p: {
           </Text>
         </Campo>
 
+        {ambito !== 'INGRESO' ? (
+          <Campo etiqueta="Asociada a vivienda">
+            <Pressable
+              testID="alta-vivienda"
+              accessibilityRole="switch"
+              accessibilityState={{ checked: vivienda, disabled: bloqueado }}
+              accessibilityLabel={`Asociada a vivienda: ${vivienda ? 'Sí' : 'No'}`}
+              disabled={bloqueado}
+              onPress={() => setVivienda((v) => !v)}
+              style={[s.elegir, { backgroundColor: c.surfacePrimary, borderColor: c.borderStandard }]}
+            >
+              <Ionicons testID={vivienda ? 'alta-vivienda-casa-si' : 'alta-vivienda-casa-no'} name={vivienda ? 'home' : 'home-outline'} size={20}
+                color={vivienda ? c.accentText : c.textSecondary} />
+              <Text testID="alta-vivienda-valor" style={[tipo.body, { color: c.textPrimary, flex: 1 }]}>{vivienda ? TEXTO_VIVIENDA_SI : TEXTO_VIVIENDA_NO}</Text>
+            </Pressable>
+          </Campo>
+        ) : null}
+
         {padre !== null ? (
           <View testID="aviso-d198" style={[s.aviso, { backgroundColor: c.unknownSurface }]}>
             <Ionicons name="information-circle-outline" size={18} color={c.textSecondary} />
@@ -181,8 +231,8 @@ export function NuevaCategoriaScreen(p: {
         ) : null}
         {envio.fase === 'INDETERMINADO' ? (
           <View testID="alta-indeterminado" accessibilityRole="alert" style={[s.aviso, { backgroundColor: c.partialSurface }]}>
-            <Text style={[tipo.subheadline, { color: c.textPrimary, flexShrink: 1 }]}>
-              No se ha podido confirmar el alta. Puedes reintentar: no se duplicará.
+            <Text testID="alta-indeterminado-texto" style={[tipo.subheadline, { color: c.textPrimary, flexShrink: 1 }]}>
+              {envio.mensaje}
             </Text>
           </View>
         ) : null}

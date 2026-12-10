@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+# ============================================================
+# GAPTO MOBILE 2027
+# Fichero: f06_catclas_jest.py
+# Ruta: scripts/mutantes/f06_catclas_jest.py
+# Descripcion: Arnes de mutacion de F06 0912K · CAT-CLAS, CLIENTE (contrato CAT-CLAS v0.1 §3 «al menos uno por
+#   mecanismo» y v0.2 B-INT «cada uno muerto por SU caso, nombrado»): U-02 (orden, propagacion de row_version, parada
+#   al primer rechazo, INDETERMINADO sin seguir), U-04 (cancelar la confirmacion de ambito), A8 (nada sin confirmar),
+#   U-05 (alta y despues C-CAT-VIV), U-11 (nunca repetir el alta al recuperar; version leida; sin reintento solo;
+#   recuperacion al abrir), U-10 (invalidacion), U-12 (elegibilidad), B5 (SOLO por defecto), B7 (cadena activa),
+#   C3/U-06 (doble pulsacion, reversion solo ante rechazo definitivo, relectura ante INDETERMINADO o version).
+#   Motor del arnes de servidor f06_catclas.py (texto exacto con una sola aparicion, journal antes del primer byte,
+#   restauracion verificada por SHA-256, preflight verde, veredicto a disco) con Jest en lugar de pytest: el veredicto
+#   MUERTO exige que caiga un test discriminante NOMBRADO (salida --json de Jest).
+#   Variables opcionales: GAPTO_CATCLAS_JEST_VEREDICTOS (jsonl) y GAPTO_CATCLAS_JEST_SALIDA (carpeta de salidas).
+# Uso:
+#   python scripts/mutantes/f06_catclas_jest.py              # todos
+#   python scripts/mutantes/f06_catclas_jest.py M-CJ-01      # subconjunto
+# Version: 0.1.0 (F06 0912K CAT-CLAS, implementacion a riesgo; decision 09w)
+# ============================================================
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+
+RAIZ = pathlib.Path(__file__).resolve().parents[2]
+MOVIL = RAIZ / "mobile"
+MARCADOR = RAIZ / ".mutante_f06_catclas_jest_en_curso"
+
+EDI = "mobile/src/domain/edicionSecuencial.ts"
+ALTA = "mobile/src/state/altaCategoriaRecuperable.ts"
+INV = "mobile/src/state/invalidacionClasificaciones.ts"
+CLA = "mobile/src/domain/clasificaciones.ts"
+PCL = "mobile/src/screens/ClasificacionesAjustesScreen.tsx"
+PCA = "mobile/src/screens/CategoriasAjustesScreen.tsx"
+FIC = "mobile/src/screens/TerceroFichaScreen.tsx"
+
+SUITES = ("__tests__/catclas_0912k.test.tsx", "__tests__/ajustes_edicion.test.tsx")
+
+
+@dataclass(frozen=True)
+class Mutante:
+    ident: str
+    invariante: str
+    fichero: str
+    viejo: str
+    nuevo: str
+    discriminantes: tuple[str, ...]   # fragmentos del nombre completo del test (describe + test)
+
+
+MUTANTES = (
+    Mutante("M-CJ-01", "U-02 orden fijo mover → renombrar → ámbito", EDI,
+            "export const ORDEN_PASOS: readonly PasoEdicion[] = ['MOVER', 'RENOMBRAR', 'AMBITO', 'VIVIENDA'];",
+            "export const ORDEN_PASOS: readonly PasoEdicion[] = ['RENOMBRAR', 'MOVER', 'AMBITO', 'VIVIENDA'];",
+            ("plan: solo lo cambiado y en el orden fijo",)),
+    Mutante("M-CJ-02", "U-02 cada orden con el row_version que devolvió la anterior", EDI,
+            "      rowVersion = r.rowVersion;\n",
+            "\n",
+            ("propagación del row_version que devolvió la anterior",
+             "mover y renombrar en serie con la versión devuelta; el rechazo del segundo se dice en la hoja")),
+    Mutante("M-CJ-03", "U-02 parada al primer rechazo definitivo (A9)", EDI,
+            "    return { estado: 'RECHAZADO', hechos, fallido: paso, faltan,",
+            "    if (pasos.length < 0) return { estado: 'RECHAZADO', hechos, fallido: paso, faltan,",
+            ("parada al primer rechazo definitivo con lo guardado y lo que falta",)),
+    Mutante("M-CJ-04", "U-02 INDETERMINADO para y no sigue", EDI,
+            "    if (r.tipo === 'INDETERMINADO') return { estado: 'INDETERMINADO',",
+            "    if (r.tipo === 'INDETERMINADO') continue;\n    if (pasos.length < 0) return { estado: 'INDETERMINADO',",
+            ("INDETERMINADO para y no sigue ni reintenta",)),
+    Mutante("M-CJ-05", "U-05 la marca de vivienda SOLO tras el alta confirmada", ALTA,
+            "  const r = await cliente.crearCategoria(alta);\n",
+            "  if (vivienda && cliente.viviendaCategoria) await cliente.viviendaCategoria(alta.id, { row_version: 1, asociada_vivienda: true });\n"
+            "  const r = await cliente.crearCategoria(alta);\n",
+            ("orden: el alta primero; la marca SOLO con el alta confirmada",
+             "con «Sí», el alta primero y la marca después con row_version 1")),
+    Mutante("M-CJ-06", "U-11 al recuperar, el alta nunca se repite", ALTA,
+            "  if (!f) return null;\n  const arbol = await cliente.arbolCategorias();\n",
+            "  if (!f) return null;\n  await cliente.crearCategoria(f.alta);\n  const arbol = await cliente.arbolCategorias();\n",
+            ("al recuperar existe → el alta NUNCA se repite",
+             "relee por id, marca con la versión leída y nunca repite el alta")),
+    Mutante("M-CJ-07", "U-11/AJ08 la marca usa la versión LEÍDA", ALTA,
+            "  return marcar(cliente, almacen, { ...f, paso: 'ALTA_OK' }, nodo.row_version);",
+            "  return marcar(cliente, almacen, { ...f, paso: 'ALTA_OK' }, 1);",
+            ("cambiada entre medias con la vivienda en su valor inicial",)),
+    Mutante("M-CJ-08", "U-11 «no consta»: sin reintento automático", ALTA,
+            "    if (f.paso === 'ALTA_ENVIADA') return { estado: 'ALTA_NO_CONSTA', texto: TEXTO_ALTA_NO_CONSTA };",
+            "    if (f.paso === 'ALTA_ENVIADA') return crearCategoriaConVivienda(cliente, f.alta, f.vivienda, almacen);",
+            ("no consta el alta: se informa y NO se reintenta sola",
+             "el alta no consta → se dice y SOLO la persona reintenta")),
+    Mutante("M-CJ-09", "U-10 invalidan OK e INDETERMINADO", INV,
+            "  if (tipo === 'OK' || tipo === 'INDETERMINADO') invalidarClasificaciones();",
+            "  if (tipo === 'INDETERMINADO') invalidarClasificaciones();",
+            ("invalidan OK e INDETERMINADO; un rechazo no", "una orden del árbol con éxito hace releer la ficha montada",
+             "una orden OK relee el árbol")),
+    Mutante("M-CJ-10", "U-12 principal elegible: activa y con su cadena activa", CLA,
+            "  return x.enabled !== false && x.ancestro_inactivo !== true;",
+            "  return x.enabled !== false;",
+            ("candidatas = asignadas activas con su cadena activa", "tocar la principal o una no elegible")),
+    Mutante("M-CJ-11", "B5 SOLO por defecto sin activas dentro", PCL,
+            "onPress={() => void desactivar(activas > 0 ? 'RAMA' : 'SOLO_SI_SIN_HIJOS_ACTIVOS')}",
+            "onPress={() => void desactivar('RAMA')}",
+            ("hoja sin activas dentro → SOLO",)),
+    Mutante("M-CJ-12", "B7 reactivar exige la cadena de arriba activa", CLA,
+            "  return ancestrosClasificacion(a, id).find((x) => !x.enabled) ?? null;",
+            "  return null;",
+            ("reactivar con el grupo desactivado",)),
+    Mutante("M-CJ-13", "C3 una doble pulsación no envía dos órdenes", FIC,
+            "    if (!f || enVuelo.current) return;",
+            "    if (!f) return;",
+            ("tocar otra activa la hace principal al momento",)),
+    Mutante("M-CJ-14", "U-06 la principal optimista se revierte ante un rechazo definitivo", FIC,
+            "    setOptimista(null);\n    enVuelo.current = false;",
+            "    if (r.tipo === 'OK') setOptimista(null);\n    enVuelo.current = false;",
+            ("rechazo definitivo → se revierte la principal optimista",)),
+    Mutante("M-CJ-15", "U-06 INDETERMINADO o versión desfasada → relectura", FIC,
+            "    else if (r.tipo === 'INDETERMINADO' || r.codigo === 'VERSION_DESFASADA') {\n      await cargar();",
+            "    else if (r.tipo === 'INDETERMINADO' || r.codigo === 'VERSION_DESFASADA') {\n      void 0;",
+            ("INDETERMINADO o conflicto de versión → se relee la ficha",)),
+    Mutante("M-CJ-16", "U-04 cancelar la confirmación de ámbito no lo envía", PCA,
+            "      if (!confirmado) { setConfAmbito(null); return { tipo: 'CANCELADO' }; }",
+            "      if (!confirmado) { setConfAmbito(null); }",
+            ("cerrar la confirmación con ✕ no envía el ámbito",)),
+    Mutante("M-CJ-17", "A8 el ámbito no se envía sin confirmar", PCA,
+            "      const confirmado = await new Promise<boolean>((resolver) => setConfAmbito({ desde, hacia, efectos, usoCambiado, resolver }));",
+            "      const confirmado = true;",
+            ("consulta el uso ANTES, lo dice (A8)",)),
+    Mutante("M-CJ-18", "U-11 la pantalla recupera el alta a medias al abrirse", PCA,
+            "    void flujoPendiente(almacen).then((f) => (f ? recuperarAltaCategoria(p.cliente, almacen).then(avisoAlta) : undefined));",
+            "    void almacen;",
+            ("U-11 al abrir: alta confirmada y marca pendiente", "U-11 al abrir: el alta no consta")),
+)
+
+
+def _sha(datos: bytes) -> str:
+    return hashlib.sha256(datos).hexdigest()
+
+
+def _recuperar_si_aborto_previo() -> None:
+    if MARCADOR.exists():
+        ruta_rel, original_hex = MARCADOR.read_text("ascii").split("\n", 1)
+        (RAIZ / ruta_rel).write_bytes(bytes.fromhex(original_hex.strip()))
+        MARCADOR.unlink()
+        raise SystemExit(f"ABORTADO: habia una mutacion a medias en {ruta_rel}; restaurada. "
+                         "Revisa el arbol y vuelve a ejecutar.")
+
+
+def _estado_arbol() -> str:
+    return subprocess.run(["git", "status", "--porcelain"], cwd=RAIZ, capture_output=True, text=True).stdout
+
+
+def _jest() -> tuple[int, str, list[str]]:
+    """Una tirada de Jest sobre las suites; devuelve (rc, salida, nombres completos de los tests caídos)."""
+    with tempfile.TemporaryDirectory() as d:
+        destino = pathlib.Path(d) / "r.json"
+        p = subprocess.run(
+            ["node", "node_modules/jest/bin/jest.js", *SUITES, "--json", f"--outputFile={destino}", "--silent"],
+            cwd=MOVIL, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        caidos: list[str] = []
+        if destino.exists():
+            r = json.loads(destino.read_text(encoding="utf-8"))
+            for s in r.get("testResults", []):
+                for a in s.get("assertionResults", []):
+                    if a.get("status") == "failed":
+                        caidos.append(a.get("fullName", ""))
+                if s.get("status") == "failed" and not s.get("assertionResults"):
+                    caidos.append(f"SUITE {s.get('name')}: {s.get('message', '')[:300]}")
+        return p.returncode, p.stdout + p.stderr, caidos
+
+
+def _a_disco(registro: dict) -> None:
+    destino = os.environ.get("GAPTO_CATCLAS_JEST_VEREDICTOS")
+    if destino:
+        with open(destino, "a", encoding="utf-8") as f:
+            f.write(json.dumps(registro, ensure_ascii=False) + "\n")
+
+
+def _guardar_salida(m: Mutante, salida: str, caidos: list[str]) -> None:
+    carpeta = os.environ.get("GAPTO_CATCLAS_JEST_SALIDA")
+    if carpeta:
+        pathlib.Path(carpeta).mkdir(parents=True, exist_ok=True)
+        (pathlib.Path(carpeta) / f"{m.ident}.log").write_text(salida + "\n--- CAIDOS ---\n" + "\n".join(caidos), encoding="utf-8")
+
+
+def comprobar_patrones(seleccion) -> list[str]:
+    malos = []
+    for m in seleccion:
+        apariciones = (RAIZ / m.fichero).read_bytes().decode("utf-8").count(m.viejo)
+        if apariciones != 1:
+            malos.append(f"{m.ident}: patron encontrado {apariciones} veces en {m.fichero}")
+    return malos
+
+
+def ejecutar(m: Mutante) -> tuple[str, list[str]]:
+    ruta = RAIZ / m.fichero
+    original = ruta.read_bytes()
+    sha_original = _sha(original)
+    texto = original.decode("utf-8")
+    MARCADOR.write_text(f"{m.fichero}\n{original.hex()}", "ascii")          # journal antes del primer byte
+    try:
+        ruta.write_bytes(texto.replace(m.viejo, m.nuevo, 1).encode("utf-8"))
+        codigo, salida, caidos = _jest()
+        _guardar_salida(m, salida, caidos)
+    finally:
+        ruta.write_bytes(original)
+        if _sha(ruta.read_bytes()) != sha_original:
+            raise SystemExit(f"ABORTADO: restauracion fallida en {m.fichero}")
+        MARCADOR.unlink()
+    if codigo == 0:
+        return "VIVO      ningun discriminante cae", caidos
+    if "Tests:" not in salida:
+        return "NO_CLASIFICABLE Jest no llego a ejecutar los tests", caidos
+    if not any(d in nombre for d in m.discriminantes for nombre in caidos):
+        return f"NO_CLASIFICABLE caen {len(caidos)} tests pero no un discriminante", caidos
+    return f"MUERTO    fallos={len(caidos)}", caidos
+
+
+def main(argv: list[str]) -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
+    _recuperar_si_aborto_previo()
+    seleccion = [m for m in MUTANTES if not argv or m.ident in argv]
+    malos = comprobar_patrones(seleccion)
+    if malos:
+        print("\n".join(malos))
+        raise SystemExit("ABORTADO (NO_CLASIFICABLE): patron con 0 o mas de 1 apariciones; no se muta nada.")
+    arbol = _estado_arbol()
+    codigo, salida, caidos = _jest()
+    if codigo != 0:
+        print(salida[-4000:])
+        raise SystemExit("ABORTADO: las suites no estan verdes antes de mutar.")
+    print(f"PREFLIGHT VERDE: {', '.join(SUITES)}", flush=True)
+    print("=== F06 0912K CAT-CLAS · MUTANTES DE CLIENTE (Jest) ===", flush=True)
+    muertos = 0
+    for m in seleccion:
+        veredicto, caidos = ejecutar(m)
+        muertos += veredicto.startswith("MUERTO")
+        matan = [nm for nm in caidos if any(d in nm for d in m.discriminantes)]
+        _a_disco({"id": m.ident, "invariante": m.invariante, "fichero": m.fichero, "veredicto": veredicto.split()[0],
+                  "detalle": veredicto, "discriminantes": list(m.discriminantes), "matan": matan})
+        print(f"  {m.ident:8}  {veredicto}   [{m.invariante}]", flush=True)
+        if veredicto.startswith("NO_CLASIFICABLE"):
+            raise SystemExit(f"ABORTADO: {m.ident} NO_CLASIFICABLE")
+    if _estado_arbol() != arbol:
+        raise SystemExit("ABORTADO: el estado del arbol cambio durante la tirada.")
+    print(f"RESULTADO: {muertos}/{len(seleccion)} muertos")
+    return 0 if muertos == len(seleccion) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

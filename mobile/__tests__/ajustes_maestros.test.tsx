@@ -5,6 +5,7 @@
 // Descripción: Ajustes › Terceros, Contextos y Plantillas, y la oferta de categorías sugeridas (F05-03 J2 §2.5/§2.6; láminas REG-DYN / SET-TH / SET-CTX v0.1 S01–S03, C01, P02 y SET-PLT / HOME-QA v0.2 S01–S05, O01/O02). Terceros: filtro Todos/Activos/Inactivos y por nombre, alta con duplicados (P02: usar, reactivar, crear otro) y UUID sellado al abrir, edición, desactivar y reactivar con row_version, VERSION_DESFASADA recarga y avisa. Contextos: texto de la lámina, «Viaje · 10–12 oct», alta C01 sin tipo preseleccionado y fechas validadas. Plantillas: grupos y resumen, «No disponible», alta con tipo/categoría por tipo y acceso en Inicio, nombre repetido S04, límite S03, detalle S05 y desactivar. Onboarding: solo sin categorías; crea con el comando del servidor.
 // Versión: 0.1.0 (F05-03/F05-04 J2 §2.5/§2.6)
 // Versión: 0.2.0 (MANT-M5-ARNESES, AJ-M5-CIERRE-06): importa `tiempos_rn` (30 s por test y 5 s de `waitFor`/`findBy`) contra la intermitencia en frío de las suites de pantalla; sin cambios de aserciones.
+// Versión: 0.3.0 (F06 0912K CAT-CLAS, lámina v0.6 A1/A5): crear es el «+» de arriba (`categorias-mas`; se retira «Nueva categoría» de abajo) y la ficha lleva «Editar» en lugar de la lista de acciones; mismas expectativas sobre el efecto.
 // ============================================================
 
 import './tiempos_rn';
@@ -376,5 +377,5 @@ test('O01: con categorías no se ofrece; «Empezar desde cero» deja el estado v
   await abrir(g.cliente, 'categorias');
   await pulsar('onboarding-desde-cero');
   expect(screen.queryByTestId('onboarding-oferta')).toBeNull();
-  expect(screen.getByTestId('nueva-categoria')).toBeTruthy();
+  expect(screen.getByTestId('categorias-mas')).toBeTruthy();
 });

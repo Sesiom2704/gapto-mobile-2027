@@ -7,6 +7,8 @@
 #   que su presencia llegue al servicio y se rechace con RENTA_NO_DISPONIBLE (R-E-01) en su lugar del orden de
 #   validaciones, en vez del 422 generico de `extra="forbid"`. Los terceros nuevos llevan `id` de cliente (como
 #   AltaTercero de F05): el replay es determinista.
+# Version: 0.2.0 (F06 0912K CAT-CLAS, contrato v0.1 S-01 y v0.2 S-11): DesactivarClasificacion con `modo` opcional
+#   (SOLO_SI_SIN_HIJOS_ACTIVOS | RAMA; omitido = SOLO en el servicio, nunca se infiere RAMA).
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, pasos 3 y 4)
 # ============================================================
 
@@ -303,6 +305,10 @@ class MoverClasificacion(_Estricto):
 class EstadoClasificacion(_Estricto):
     intencion_id: uuid.UUID
     row_version_esperada: int = Field(ge=1)
+
+
+class DesactivarClasificacion(EstadoClasificacion):
+    modo: Literal["SOLO_SI_SIN_HIJOS_ACTIVOS", "RAMA"] | None = None
 
 
 def presentes(c: BaseModel, campos: tuple[str, ...]) -> dict:

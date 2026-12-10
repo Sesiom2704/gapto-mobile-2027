@@ -11,6 +11,7 @@
 //   - Además de las aserciones, cada caso registra lo observado; con `GAPTO_N3_OBS` (ruta de un directorio) lo escribe en
 //     `<caso>.json`, y la evidencia compara los ficheros de B y de la punta byte a byte.
 // Versión: 0.1.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar)
+// Versión: 0.2.0 (F06 0912K CAT-CLAS, lámina v0.6 A5/A6): «Renombrar» pasa por «Editar» (`detalle-editar`, `editar-nombre`, `editar-guardar`, ✕ `hoja-editar-cerrar`); misma comparativa: cerrar mientras se guarda, respuesta tardía, volver a entrar sin otra orden.
 // ============================================================
 
 import './tiempos_rn';
@@ -248,19 +249,19 @@ describe('[B=punta] HojasCategoria · Renombrar: cerrar mientras se guarda y vol
       fireEvent.press(await screen.findByTestId('fila-hogar'));
       fireEvent.press(screen.getByTestId('fila-luz'));
       await screen.findByTestId('detalle-categoria');
-      fireEvent.press(screen.getByTestId('accion-renombrar'));
-      fireEvent.changeText(screen.getByTestId('renombrar-nombre'), 'Electricidad');
-      await pulsar('renombrar-guardar');
-      await pulsar('renombrar-guardar'); // doble toque mientras se guarda
+      fireEvent.press(screen.getByTestId('detalle-editar'));
+      fireEvent.changeText(screen.getByTestId('editar-nombre'), 'Electricidad');
+      await pulsar('editar-guardar');
+      await pulsar('editar-guardar'); // doble toque mientras se guarda
       expect(renombrar).toHaveBeenCalledTimes(1);
-      await cerrarHoja('hoja-renombrar-cerrar', 'renombrar-cancelar');
-      const trasCerrar = { hoja: hay('hoja-renombrar'), detalle: hay('detalle-categoria') };
+      await cerrarHoja('hoja-editar-cerrar', 'hoja-editar-cerrar');
+      const trasCerrar = { hoja: hay('hoja-editar'), detalle: hay('detalle-categoria') };
       await act(async () => d.resolver(respuesta()));
       await asentar();
       const aviso = hay('detalle-aviso') ? 'sí' : null;
-      const trasRespuesta = { hoja: hay('hoja-renombrar'), detalle: hay('detalle-categoria'), aviso, llamadas: renombrar.mock.calls.length };
-      if (hay('accion-renombrar')) fireEvent.press(screen.getByTestId('accion-renombrar'));
-      const reentrada = { hoja: hay('hoja-renombrar'), llamadas: renombrar.mock.calls.length };
+      const trasRespuesta = { hoja: hay('hoja-editar'), detalle: hay('detalle-categoria'), aviso, llamadas: renombrar.mock.calls.length };
+      if (hay('detalle-editar')) fireEvent.press(screen.getByTestId('detalle-editar'));
+      const reentrada = { hoja: hay('hoja-editar'), llamadas: renombrar.mock.calls.length };
       expect(trasCerrar.hoja).toBe(false);
       expect(trasRespuesta.llamadas).toBe(1);
       expect(reentrada.llamadas).toBe(1);

@@ -15,6 +15,13 @@
 // Versión: 0.9.0 (F06 T1 UX-1 · M-03, Q-UX-06: publica la señal «hay cambios sin guardar» de su formulario (`usarCambiosSinGuardar`; prop opcional `onCambiosSinGuardar`); sin cambios de escritura; la pasa al alta de categoría).
 // Versión: 0.10.0 (F06 T2-F06 CAT-VIV N1 (L-04, lámina SET-CAT/REG-CAT v1.0) S01–S05; C-CAT-VIV-01; VP-1): fila «Asociada a vivienda» (casa rellena «Sí» / contorno «No», se toca entera) entre «Icono» y las magnitudes/acciones, con su nota; en categorías de INGRESO no hay fila y la nota explica por qué (Q-CV-11); en «Ambos» la nota aclara que los ingresos no cambian. VP-1: al tocarla solo cambian la fila y su nota (valor mostrado al momento), guarda con el `row_version` vigente y relee el árbol EN SILENCIO (sin «Cargando», sin desmontar el detalle ni volver arriba); si el guardado falla, la fila vuelve a su valor con un aviso. La marca es de esta categoría: no pasa a sus subcategorías.
 // Versión: 0.10.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.11.0 (F06 0912K CAT-CLAS; contrato v0.1 U-02/U-04/U-05 y v0.2 U-11; lámina v0.6 A1–A11): solo «+» arriba para crear (se
+//   retira «Nueva categoría» de abajo; «Editar orden» se queda, A1). La ficha lleva «Editar» (A5) en lugar de la lista de acciones; la
+//   fila de vivienda se sigue pudiendo tocar (VP-1). «Editar categoría» (A6) guarda POR PASOS (U-02: mover → renombrar → ámbito →
+//   vivienda; cada orden con el row_version que devolvió la anterior; se para al primer rechazo definitivo y dice qué quedó, A9;
+//   INDETERMINADO cierra y relee). El ámbito se confirma con el uso leído antes (A8); cancelar esa confirmación deja guardado lo
+//   anterior (U-04). Desactivar (A10) con el texto de rama «todas las que haya»; Reactivar (A11) solo esta, sin cascada. Al abrir la
+//   pantalla se recupera un alta con vivienda a medias (U-11): se relee por id y nunca se repite el alta por su cuenta.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -26,8 +33,13 @@ import { FilaDeslizable, accesibilidadLados, propsScrollSwipe, propsZonaSwipe, u
 
 import type { ClienteApi } from '../api/cliente';
 import type { Respuesta } from '../api/cliente';
-import { BotonPrimario, CabeceraNavegacion, EstadoDato, Segmentado } from '../components/Basicos';
-import { HojaAmbito, HojaDesactivar, HojaReactivar, HojaRenombrar, UsoCarga } from '../components/HojasCategoria';
+import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato, Segmentado } from '../components/Basicos';
+import { HojaDesactivar } from '../components/HojasCategoria';
+import { type EdicionCategoria, HojaConfirmarAmbito, HojaEditarCategoria } from '../components/HojaEditarCategoria';
+import { ejecutarEdicion, planEdicion, type ResultadoEdicion, type RespuestaPaso, textoGuardadoAMedias } from '../domain/edicionSecuencial';
+import {
+  type Almacen, almacenLocal, descartarAltaCategoria, flujoPendiente, recuperarAltaCategoria, reintentarAltaCategoria, type ResultadoAlta,
+} from '../state/altaCategoriaRecuperable';
 import { useMagnitudesCategoria } from '../components/MagnitudesCategoria';
 import { CategoriasSugeridas, OfertaOnboarding } from '../components/OnboardingCategorias';
 import { BotonSecundario, CargaArbol, IconoCategoriaVista, SelectorCategorias } from '../components/SelectorCategorias';
@@ -60,7 +72,7 @@ export const MSG_HIJOS_ACTIVOS = 'Ahora tiene subcategorías activas. Revisa cu�
 
 type Tarea =
   | { tipo: 'ALTA'; padre: string | null }
-  | { tipo: 'ICONO' | 'RENOMBRAR' | 'MOVER' | 'AMBITO' | 'DESACTIVAR' | 'REACTIVAR' }
+  | { tipo: 'ICONO' | 'EDITAR' | 'DESACTIVAR' }
   | { tipo: 'ORDEN'; padre: string | null }
   | { tipo: 'ONBOARDING' }
   | null;
@@ -87,6 +99,8 @@ export function CategoriasAjustesScreen(p: {
   onInmersiva: (inmersiva: boolean) => void;
   /** UX-1 M-03: publica si su formulario tiene cambios sin guardar (Q-UX-06). */
   onCambiosSinGuardar?: (hay: boolean) => void;
+  /** U-11: almacén de los pasos del alta con vivienda (por defecto, el local). */
+  almacen?: Almacen;
 }) {
   const { tipo } = useEscala();
   const { c } = useTema();
@@ -98,9 +112,14 @@ export function CategoriasAjustesScreen(p: {
   const [tarea, setTarea] = useState<Tarea>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
-  const [errorNombre, setErrorNombre] = useState<string | null>(null);
-  const [uso, setUso] = useState<UsoCarga>({ fase: 'CARGANDO' });
-  const [usoCambiado, setUsoCambiado] = useState(false);
+  // «Editar categoría» (A6): ubicación elegida, selector abierto, resultado a medias (A9) y confirmación de ámbito (A8).
+  const [ubicacionEd, setUbicacionEd] = useState<string | null>(null);
+  const [selUbicacion, setSelUbicacion] = useState(false);
+  const [resultadoEd, setResultadoEd] = useState<{ hecho: string | null; pendiente: string } | null>(null);
+  const [confAmbito, setConfAmbito] = useState<{ desde: Ambito; hacia: Ambito; efectos: Record<string, number>; usoCambiado: boolean;
+    resolver: (confirmado: boolean) => void } | null>(null);
+  // U-11: alta con vivienda a medias que no consta (la persona decide reintentar o descartar).
+  const [altaNoConsta, setAltaNoConsta] = useState(false);
   const [desdeCero, setDesdeCero] = useState(false);
   /** CAT-VIV VP-1: valor de «Asociada a vivienda» mostrado mientras se guarda (solo cambia la fila). */
   const [viviendaEnCurso, setViviendaEnCurso] = useState<{ id: string; valor: boolean } | null>(null);
@@ -119,6 +138,20 @@ export function CategoriasAjustesScreen(p: {
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  /** U-11: aviso del resultado de recuperar o reintentar un alta con vivienda a medias. */
+  const avisoAlta = (r: ResultadoAlta | null) => {
+    if (!r) return;
+    setAltaNoConsta(r.estado === 'ALTA_NO_CONSTA');
+    if (r.estado === 'CREADA') setAviso(null);
+    else if (r.estado === 'RECHAZADA') setAviso(`No se ha creado. ${r.mensaje}`);
+    else setAviso(r.texto);
+    void cargar(true);
+  };
+  useEffect(() => {
+    const almacen = p.almacen ?? almacenLocal();
+    void flujoPendiente(almacen).then((f) => (f ? recuperarAltaCategoria(p.cliente, almacen).then(avisoAlta) : undefined));
+  }, [p.cliente]);
 
   const arbol = carga.fase === 'OK' ? carga.arbol : null;
   const visible = (n: CategoriaNodo) => filtro === 'TODAS' || n.enabled;
@@ -182,56 +215,65 @@ export function CategoriasAjustesScreen(p: {
     void cargar();
   };
 
-  const renombrar = async (nombre: string) => {
-    if (!detalle || guardando) return;
-    setGuardando(true);
-    const r = await p.cliente.renombrarCategoria(detalle.id, { row_version: detalle.row_version, nombre });
-    setGuardando(false);
-    if (r.tipo === 'RECHAZADO' && r.codigo === 'CATEGORIA_NOMBRE_DUPLICADO') return setErrorNombre(MSG_NOMBRE_DUPLICADO);
-    cerrarYRecargar(avisoFinal(r, 'No se ha podido renombrar.'));
-  };
-
-  const mover = async (destino: string | null) => {
-    if (!detalle || guardando) return;
-    if (destino === detalle.parent_id) return setTarea(null); // ubicación actual: no se envía nada
-    setGuardando(true);
-    const r = await p.cliente.moverCategoria(detalle.id, { row_version: detalle.row_version, parent_id: destino });
-    setGuardando(false);
-    if (r.tipo === 'RECHAZADO' && r.codigo === 'CATEGORIA_MOVIMIENTO_BLOQUEADO_POR_PRESUPUESTO') return cerrarYRecargar(MSG_MOVER_PRESUPUESTO);
-    if (r.tipo === 'RECHAZADO' && r.codigo === 'CATEGORIA_PADRE_DESHABILITADO') return cerrarYRecargar(MSG_MOVER_PADRE_DESHABILITADO);
-    if (r.tipo === 'RECHAZADO' && r.codigo === 'CATEGORIA_PADRE_NO_VALIDO') return cerrarYRecargar(MSG_MOVER_PADRE_NO_VALIDO);
-    if (r.tipo === 'RECHAZADO' && r.codigo === 'CATEGORIA_NOMBRE_DUPLICADO')
-      return cerrarYRecargar('No se puede mover: ya hay una categoría activa con ese nombre en el destino.');
-    cerrarYRecargar(avisoFinal(r, 'No se ha podido mover la categoría.'));
-  };
-
-  const cargarUso = async (id: string) => {
-    setUso({ fase: 'CARGANDO' });
-    const r = await p.cliente.usoCategoria(id);
-    setUso(r.tipo === 'OK' ? { fase: 'OK', efectos: r.datos.efectos_activos } : { fase: 'ERROR' });
-  };
-
-  const abrirAmbito = () => {
-    if (!detalle) return;
-    setUsoCambiado(false);
-    setTarea({ tipo: 'AMBITO' });
-    void cargarUso(detalle.id);
-  };
-
-  const cambiarAmbito = async (ambito: Ambito) => {
-    if (!detalle || guardando || uso.fase !== 'OK') return;
-    setGuardando(true);
-    const r = await p.cliente.cambiarAmbitoCategoria(detalle.id, { row_version: detalle.row_version, ambito, confirmacion_uso: uso.efectos });
-    setGuardando(false);
-    if (r.tipo === 'RECHAZADO' && r.codigo === 'CAMBIO_AMBITO_REQUIERE_CONFIRMACION') {
-      // El uso cambió: se muestra el vigente y se pide confirmar otra vez (nunca se reenvía solo).
-      const vigente = r.detalle?.efectos_activos;
-      setUsoCambiado(true);
-      if (vigente && typeof vigente === 'object') setUso({ fase: 'OK', efectos: vigente as Record<string, number> });
-      else void cargarUso(detalle.id);
-      return;
+  /** A8 / U-04: uso leído ANTES, confirmación de la persona; ante CAMBIO_AMBITO_REQUIERE_CONFIRMACION se pide confirmar otra vez. */
+  const pasoAmbito = async (id: string, desde: Ambito, hacia: Ambito, rv: number): Promise<RespuestaPaso> => {
+    const u = await p.cliente.usoCategoria(id);
+    if (u.tipo !== 'OK') return u.tipo === 'INDETERMINADO' ? u : { ...u, mensaje: 'No hemos podido consultar el uso de esta categoría.' };
+    let efectos = u.datos.efectos_activos;
+    let usoCambiado = false;
+    for (;;) {
+      const confirmado = await new Promise<boolean>((resolver) => setConfAmbito({ desde, hacia, efectos, usoCambiado, resolver }));
+      if (!confirmado) { setConfAmbito(null); return { tipo: 'CANCELADO' }; }
+      const r = await p.cliente.cambiarAmbitoCategoria(id, { row_version: rv, ambito: hacia, confirmacion_uso: efectos });
+      const vigente = r.tipo === 'RECHAZADO' && r.codigo === 'CAMBIO_AMBITO_REQUIERE_CONFIRMACION' ? r.detalle?.efectos_activos : undefined;
+      if (vigente && typeof vigente === 'object') { efectos = vigente as Record<string, number>; usoCambiado = true; continue; }
+      setConfAmbito(null);
+      return r.tipo === 'OK' ? { tipo: 'OK', rowVersion: r.datos.categoria.row_version } : r;
     }
-    cerrarYRecargar(avisoFinal(r, 'No se ha podido cambiar el ámbito.'));
+  };
+
+  /** Motivo legible de un rechazo de un paso (A9). */
+  const motivoPaso = (r: Extract<ResultadoEdicion, { estado: 'RECHAZADO' }>, e: EdicionCategoria): string => {
+    if (r.codigo === 'VERSION_DESFASADA') return MSG_VERSION;
+    if (r.codigo === 'CATEGORIA_NOMBRE_DUPLICADO') {
+      const destino = e.parent_id ? arbol?.porId.get(e.parent_id)?.nombre : null;
+      return `ya hay una «${e.nombre}» activa en ${destino ? `«${destino}»` : 'el nivel de arriba'}.`;
+    }
+    if (r.codigo === 'CATEGORIA_MOVIMIENTO_BLOQUEADO_POR_PRESUPUESTO') return MSG_MOVER_PRESUPUESTO;
+    if (r.codigo === 'CATEGORIA_PADRE_DESHABILITADO') return MSG_MOVER_PADRE_DESHABILITADO;
+    if (r.codigo === 'CATEGORIA_PADRE_NO_VALIDO') return MSG_MOVER_PADRE_NO_VALIDO;
+    return r.mensaje || 'No se ha podido guardar.';
+  };
+
+  /** A6 / U-02: «Guardar» por pasos; no es atómico (09k-2). */
+  const guardarEdicion = async (e: EdicionCategoria) => {
+    if (!detalle || guardando) return;
+    const d = detalle;
+    const pasos = planEdicion({ parent_id: d.parent_id, nombre: d.nombre, ambito: d.ambito, asociada_vivienda: d.asociada_vivienda === true }, e);
+    if (pasos.length === 0) return setTarea(null);
+    setGuardando(true);
+    setResultadoEd(null);
+    const r = await ejecutarEdicion(pasos, d.row_version, async (paso, rv): Promise<RespuestaPaso> => {
+      const a = (x: Respuesta<{ categoria: { row_version: number } }>): RespuestaPaso => (x.tipo === 'OK' ? { tipo: 'OK', rowVersion: x.datos.categoria.row_version } : x);
+      if (paso === 'MOVER') return a(await p.cliente.moverCategoria(d.id, { row_version: rv, parent_id: e.parent_id }));
+      if (paso === 'RENOMBRAR') return a(await p.cliente.renombrarCategoria(d.id, { row_version: rv, nombre: e.nombre }));
+      if (paso === 'AMBITO') return pasoAmbito(d.id, d.ambito, e.ambito, rv);
+      if (!p.cliente.viviendaCategoria) return { tipo: 'RECHAZADO', codigo: 'NO_DISPONIBLE', mensaje: 'No se puede cambiar la asociación a vivienda.' };
+      return a(await p.cliente.viviendaCategoria(d.id, { row_version: rv, asociada_vivienda: e.asociada_vivienda }));
+    });
+    setGuardando(false);
+    if (r.estado === 'COMPLETO') return cerrarYRecargar(null);
+    if (r.estado === 'INDETERMINADO') return cerrarYRecargar(MSG_INDETERMINADO);   // se relee antes de nada; sin reintento
+    setResultadoEd(textoGuardadoAMedias(r, { motivo: r.estado === 'RECHAZADO' ? motivoPaso(r, e) : undefined }));
+    void cargar(true);                                                              // la base de la hoja pasa a ser lo confirmado
+  };
+
+  const abrirEditar = () => {
+    if (!detalle) return;
+    setUbicacionEd(detalle.parent_id);
+    setResultadoEd(null);
+    setAviso(null);
+    setTarea({ tipo: 'EDITAR' });
   };
 
   const desactivar = async (modo: 'RAMA' | 'SOLO_SI_SIN_HIJOS_ACTIVOS') => {
@@ -255,7 +297,7 @@ export function CategoriasAjustesScreen(p: {
     setGuardando(false);
     if (r.tipo === 'RECHAZADO' && r.codigo === 'CATEGORIA_PADRE_DESHABILITADO') return cerrarYRecargar(MSG_REACTIVAR_ANCESTRO);
     if (r.tipo === 'RECHAZADO' && r.codigo === 'CATEGORIA_NOMBRE_DUPLICADO')
-      return cerrarYRecargar(`No se puede reactivar: ya hay una categoría activa llamada «${detalle.nombre}» en el mismo nivel. Renombra una de las dos antes.`);
+      return cerrarYRecargar(`No se puede reactivar: ya hay una categoría activa llamada «${detalle.nombre}» en el mismo nivel. Cambia el nombre o la ubicación y guarda antes.`);
     cerrarYRecargar(avisoFinal(r, 'No se ha podido reactivar.'));
   };
 
@@ -320,10 +362,12 @@ export function CategoriasAjustesScreen(p: {
         onRecargarArbol={async () => { await cargar(); }}
         onCancelar={() => setTarea(null)}
         onCambiosSinGuardar={p.onCambiosSinGuardar}
-        onCreada={(padre) => {
+        almacen={p.almacen}
+        onCreada={(padre, avisoAlta) => {
           setTarea(null);
           setDetalleId(null);
           setNivel(padre);
+          setAviso(avisoAlta ?? null);
           void cargar();
         }}
       />
@@ -359,6 +403,7 @@ export function CategoriasAjustesScreen(p: {
           titulo={detalle.nombre}
           atras={{ etiqueta: padre?.nombre ?? 'Categorías', onPress: () => { setDetalleId(null); setAviso(null); } }}
           testIDAtras="detalle-atras"
+          derecha={<BotonTexto testID="detalle-editar" titulo="Editar" onPress={abrirEditar} />}
         />
         <ScrollView contentContainerStyle={{ paddingBottom: inset.bottom + espacio.xl }}>
           <View style={s.cabDetalle}>
@@ -396,18 +441,6 @@ export function CategoriasAjustesScreen(p: {
             onCambiar={(v) => void guardarVivienda(v)}
           />
           {mag.seccion}
-          <Text accessibilityRole="header" style={[tipo.footnote, s.seccion, { color: c.textSecondary }]}>Acciones</Text>
-          <FilaAccion testID="accion-renombrar" titulo="Renombrar" onPress={() => { setErrorNombre(null); setTarea({ tipo: 'RENOMBRAR' }); }} />
-          <FilaAccion testID="accion-mover" titulo="Mover a otra categoría" onPress={() => setTarea({ tipo: 'MOVER' })} />
-          <FilaAccion testID="accion-ambito" titulo="Cambiar ámbito" onPress={abrirAmbito} />
-          {detalle.enabled ? (
-            <FilaAccion testID="accion-desactivar" titulo="Desactivar" critica onPress={() => setTarea({ tipo: 'DESACTIVAR' })} />
-          ) : (
-            <FilaAccion testID="accion-reactivar" titulo="Reactivar" onPress={() => setTarea({ tipo: 'REACTIVAR' })} />
-          )}
-          <Text style={[tipo.caption, s.nota, { color: c.textSecondary }]}>
-            Renombrar corrige el nombre también en lo ya registrado. Si cambia su significado, crea otra categoría y desactiva esta.
-          </Text>
         </ScrollView>
         {tarea?.tipo === 'ICONO' ? (
           <SelectorIconos
@@ -419,47 +452,51 @@ export function CategoriasAjustesScreen(p: {
             onCerrar={() => setTarea(null)}
           />
         ) : null}
-        {tarea?.tipo === 'RENOMBRAR' ? (
-          <HojaRenombrar
+        {tarea?.tipo === 'EDITAR' ? (
+          <HojaEditarCategoria
             nodo={detalle}
+            rutaDe={(id) => (id ? rutaDe(id, arbol.porId.get(id)?.nombre ?? '') : 'Arriba del todo')}
+            ubicacion={ubicacionEd}
+            onAbrirUbicacion={() => setSelUbicacion(true)}
             guardando={guardando}
-            errorNombre={errorNombre}
-            onLimpiarError={() => setErrorNombre(null)}
-            onGuardar={(n) => void renombrar(n)}
-            onCancelar={() => setTarea(null)}
+            resultado={resultadoEd}
+            onGuardar={(e) => void guardarEdicion(e)}
+            onDesactivar={() => setTarea({ tipo: 'DESACTIVAR' })}
+            onReactivar={() => void reactivar()}
+            onCerrar={() => { setTarea(null); setResultadoEd(null); }}
           />
         ) : null}
-        {tarea?.tipo === 'MOVER' ? (
+        {tarea?.tipo === 'EDITAR' && selUbicacion ? (
           <SelectorCategorias
             testID="selector-mover"
-            titulo={`Mover ${detalle.nombre}`}
+            titulo={`Mover ${detalle.nombre} a:`}
             modo="AJUSTES"
             carga={carga}
             esVisible={destinoValido}
             esSeleccionable={destinoValido}
             motivo={() => null}
-            seleccionadaId={detalle.parent_id}
+            seleccionadaId={ubicacionEd}
             opcionRaiz={{
-              etiqueta: 'Categoría principal',
-              subtitulo: 'Sin categoría superior (raíz)',
-              seleccionada: detalle.parent_id === null,
-              onPress: () => void mover(null),
+              etiqueta: 'Arriba del todo',
+              subtitulo: 'Sin categoría superior',
+              seleccionada: ubicacionEd === null,
+              onPress: () => { setUbicacionEd(null); setSelUbicacion(false); },
               testID: 'mover-raiz',
             }}
-            onElegir={(n) => void mover(n.id)}
-            onCerrar={() => setTarea(null)}
+            onElegir={(n) => { setUbicacionEd(n.id); setSelUbicacion(false); }}
+            onCerrar={() => setSelUbicacion(false)}
             onReintentar={() => void cargar()}
           />
         ) : null}
-        {tarea?.tipo === 'AMBITO' ? (
-          <HojaAmbito
-            nodo={detalle}
-            uso={uso}
-            usoCambiado={usoCambiado}
-            guardando={guardando}
-            onReintentarUso={() => void cargarUso(detalle.id)}
-            onConfirmar={(a) => void cambiarAmbito(a)}
-            onCancelar={() => setTarea(null)}
+        {confAmbito ? (
+          <HojaConfirmarAmbito
+            desde={confAmbito.desde}
+            hacia={confAmbito.hacia}
+            efectos={confAmbito.efectos}
+            usoCambiado={confAmbito.usoCambiado}
+            guardando={false}
+            onConfirmar={() => confAmbito.resolver(true)}
+            onCerrar={() => confAmbito.resolver(false)}
           />
         ) : null}
         {tarea?.tipo === 'DESACTIVAR' ? (
@@ -468,15 +505,6 @@ export function CategoriasAjustesScreen(p: {
             activas={subcategoriasActivas(arbol, detalle.id)}
             guardando={guardando}
             onDesactivar={(m) => void desactivar(m)}
-            onCancelar={() => setTarea(null)}
-          />
-        ) : null}
-        {tarea?.tipo === 'REACTIVAR' ? (
-          <HojaReactivar
-            nodo={detalle}
-            inactivas={descendientes(arbol, detalle.id).filter((n) => !n.enabled).length}
-            guardando={guardando}
-            onReactivar={() => void reactivar()}
             onCancelar={() => setTarea(null)}
           />
         ) : null}
@@ -541,6 +569,16 @@ export function CategoriasAjustesScreen(p: {
             <Text style={[tipo.subheadline, { color: c.textPrimary, flexShrink: 1 }]}>{aviso}</Text>
           </View>
         ) : null}
+        {altaNoConsta ? (
+          <View style={[s.pie, { borderTopWidth: 0 }]}>
+            <BotonSecundario testID="alta-recuperar-descartar" titulo="Descartar" onPress={() => {
+              setAltaNoConsta(false); setAviso(null); void descartarAltaCategoria(p.almacen ?? almacenLocal());
+            }} />
+            <BotonPrimario testID="alta-recuperar-reintentar" titulo="Reintentar" onPress={() => {
+              setAltaNoConsta(false); void reintentarAltaCategoria(p.cliente, p.almacen ?? almacenLocal()).then(avisoAlta);
+            }} />
+          </View>
+        ) : null}
         {nodoNivel ? (
           <View style={s.tarjetas}>
             <Fila
@@ -590,7 +628,6 @@ export function CategoriasAjustesScreen(p: {
         {arbol && hijosDe(arbol, nivel).length > 1 ? (
           <BotonSecundario testID="editar-orden-abrir" titulo="Editar orden" onPress={() => { setAviso(null); setTarea({ tipo: 'ORDEN', padre: nivel }); }} />
         ) : null}
-        <BotonPrimario testID="nueva-categoria" titulo="Nueva categoría" onPress={() => setTarea({ tipo: 'ALTA', padre: nodoNivel?.enabled ? nodoNivel.id : null })} />
       </View>
     </View>
   );
