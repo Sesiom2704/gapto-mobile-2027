@@ -1,0 +1,70 @@
+# ============================================================
+# GAPTO MOBILE 2027
+# Fichero: te_deben.py
+# Ruta: backend/app/patrimonio/vistas/te_deben.py
+# Descripcion: L-PAT-F · «Te deben y debes» agregado de TODAS las contrapartes a hoy (PAT-08; contrato tanda A §A3.2 y
+#   §A3.2 bis L-PAT-F). Mismo universo y saldo que las posiciones de L-PAT-A (stocks.posiciones: frontera A1, signo,
+#   perimetro, participacion desconocida, M-16 solo en Total, deduplicacion frente a financiaciones), agrupado por
+#   contraparte. Deduplica por posicion entre contextos (una posicion cuenta una vez aunque la vean varios hechos).
+#   Conserva los saldos indeterminados (DESCONOCIDO, nunca 0) y las exclusiones por exposicion: una posicion de renta
+#   oculta por el flag existe y marca el total como NO exhaustivo (`exhaustivo = false` y motivo), sin mostrar su
+#   importe. Solo lectura, sin DDL.
+# Version: 0.1.0 (F06 0912L tanda A · A3)
+# ============================================================
+
+from __future__ import annotations
+
+import datetime as dt
+import uuid
+from typing import Any
+
+from app.patrimonio.vistas import comun as c
+from app.patrimonio.vistas import stocks
+
+
+def _nombres(sesion, actores: list[uuid.UUID]) -> dict[uuid.UUID, str | None]:
+    if not actores:
+        return {}
+    with sesion.conexion.cursor() as cur:
+        cur.execute("SELECT a.id, t.nombre FROM gapto.actores_financieros a LEFT JOIN gapto.terceros t "
+                    "ON t.id = a.tercero_id WHERE a.id = ANY(%s)", (actores,))
+        return dict(cur.fetchall())
+
+
+def leer(sesion, hoy: dt.date, *, rentas_expuestas: bool) -> dict[str, Any]:
+    yo = c.actor_self(sesion)
+    props = stocks.propiedades(sesion, hoy, yo)
+    ctas = stocks.cuentas(sesion, hoy, yo, hoy)
+    fins = stocks.financiaciones(sesion, hoy, yo)
+    poss, dedup = stocks.posiciones(sesion, hoy, yo, hoy, rentas_expuestas=rentas_expuestas, props=props,
+                                    ctas=ctas, fins=fins)
+    unicas = list({p.id: p for p in poss}.values())                     # deduplicacion por posicion
+    ocultas = [p for p in unicas if stocks.OCULTA_RENTAS in p.motivos]
+    visibles = [p for p in unicas if p not in ocultas]
+    actores = sorted({uuid.UUID(p.detalle["contraparte_actor_id"]) for p in visibles}, key=str)
+    nombres = _nombres(sesion, actores)
+    contrapartes = []
+    for actor in actores:
+        suyas = [p for p in visibles if p.detalle["contraparte_actor_id"] == str(actor)]
+        contrapartes.append({
+            "actor_id": str(actor), "nombre": nombres.get(actor),
+            "te_debe": {b: c.agregado_json(c.agregar(
+                [p for p in stocks._base(suyas, b) if p.detalle["tipo"] == "DERECHO_COBRO"], b, vacio=c.NO_APLICA))
+                for b in c.BASES},
+            "debes": {b: c.agregado_json(c.agregar(
+                [p for p in stocks._base(suyas, b) if p.detalle["tipo"] == "OBLIGACION_PAGO"], b, vacio=c.NO_APLICA))
+                for b in c.BASES},
+            "posiciones": [p.json() for p in suyas],
+        })
+    motivos_exh = ([stocks.OCULTA_RENTAS] if ocultas else [])
+    return {
+        "hoy": str(hoy), "moneda": c.EUR, "reglas": stocks.REGLAS,
+        "exhaustivo": not ocultas, "motivos_no_exhaustivo": motivos_exh, "ocultas": len(ocultas),
+        "te_deben": {b: c.agregado_json(c.agregar(
+            [p for p in stocks._base(unicas, b) if p.detalle["tipo"] == "DERECHO_COBRO"], b, vacio=c.NO_APLICA))
+            for b in c.BASES},
+        "debes": {b: c.agregado_json(c.agregar(
+            [p for p in stocks._base(unicas, b) if p.detalle["tipo"] == "OBLIGACION_PAGO"], b, vacio=c.NO_APLICA))
+            for b in c.BASES},
+        "contrapartes": contrapartes, "deduplicadas": dedup,
+    }
