@@ -12,6 +12,7 @@
 // Versión: 0.2.0-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.5.0] (F06 T5 · E5 op 8 mínima, parte B, B7; CONTRATO_E5_OP8_MIN v0.2.3 §7): fila «Fianza ›» en el detalle (A2, prop opcional `onFianza`) y paso `FIANZA` del flujo con `FianzaScreen` (cliente de la fianza inyectable, `colaFianzaDe` para la partición de fianzas de COLA-AR y aviso de pruebas en desarrollo). La fila «Renta y fianza» y el resto del detalle no cambian.
 // Versión: 0.2.1-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.5.0] (F06 T5 · op 8, H-MAP-01; PROPUESTA_HMAP01 v0.1, pendiente de mandato N1): el cliente de la fianza por defecto es UNO por proceso (`clienteFianzaApp`), no uno por montaje de `ContratosFlujo`; así `colaFianzaDe` devuelve siempre la misma instancia de la partición de fianzas. El cliente inyectado (pruebas) no cambia.
 // Versión: 0.5.0 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1 (ac821b5) con las rentas de M3: el detalle muestra el bloque de rentas (o la fila «Renta y fianza») y, además, la fila «Fianza ›»; el flujo tiene los destinos RENTAS y FIANZA. Unión sin otro cambio (la fila «Renta y fianza» de la op 8 ya está en la rama de M3 y no se duplica).
+// Versión: 0.5.1 (F06 0912L tanda A · A4 · I2; ENMIENDA OP8 I2 v0.4 §3, I2-D8): la ficha de la fianza recibe las personas del detalle del contrato (`personas`) para los atajos del acreedor.
 // ============================================================
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -449,7 +450,7 @@ export function ContratosFlujo(p: {
   if (destino.t === 'FIANZA') {
     const ct = destino.ct;
     return <FianzaScreen cliente={p.cliente} fianza={fianza} cola={colaFianzaDe(p.cliente, fianza)} contratoId={ct.contrato_id}
-      contratoNombre={ct.nombre} nuevoId={p.nuevoId} ahora={p.ahora} avisoPrueba={typeof __DEV__ !== 'undefined' && __DEV__}
+      contratoNombre={ct.nombre} personas={ct.personas} nuevoId={p.nuevoId} ahora={p.ahora} avisoPrueba={typeof __DEV__ !== 'undefined' && __DEV__}
       onAtras={() => { setRefresco((n) => n + 1); ir({ t: 'DETALLE', id: ct.contrato_id }); }} />;
   }
   if (destino.t === 'DETALLE') {

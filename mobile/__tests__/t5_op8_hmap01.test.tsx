@@ -8,6 +8,7 @@
 //   controlable, AppState espiado, temporizadores de Jest) y por `ContratosFlujo` (cliente de fianza por defecto).
 //   Cada caso discriminante FALLA sobre 70cdbdb y PASA con la corrección. H-12 = suites existentes sin tocar.
 // Versión: 0.1.0 (F06 T5 · op 8, H-MAP-01, N1; mandato e9ee169c…, decisión b9305eb8…)
+// Versión: 0.2.0 (F06 0912L tanda A · A4 · I2; ENMIENDA OP8 I2 v0.4 §4.1): H-06 y H-08b rehechos para la ruta inmediata (plazo 0, sin EN_PLAZO). H-06: una PENDIENTE_DE_ENVIO durable de la instancia anterior NO sale y la visible la recibe como pregunta y puede descartarla sin POST. H-08b: la retirada llega mientras la anterior espera la escritura de ENVIADA; el POST no sale de la anterior. Las guardas de H-MAP-01 no cambian.
 // ============================================================
 
 import './tiempos_rn';
@@ -295,13 +296,20 @@ test('H-05 (D-1): con la misma intención en duda, todos los POST salen de UNA i
   expect(srv.maxConcurrentes.get(i1.payload.intencion_id)).toBe(1);
 });
 
-test('H-06 (D-2): una intención en plazo en la instancia anterior NO sale y la visible puede descartarla sin POST', async () => {
+test('H-06 (D-2, I2): una PENDIENTE_DE_ENVIO durable de la instancia anterior NO sale y la visible puede descartarla sin POST', async () => {
   const q1 = await instancia('A');
   const i1 = nueva();
+  alm.retenerSi = (t) => t.includes('"estado":"ENVIADA"'); // A se queda con PENDIENTE durable y ENVIADA en espera
   expect(q1.lanzar(i1)).toBe(true);
-  await avanzar(1000);
-  const q2 = await instancia('B');
-  await avanzar(PLAZO_DESHACER_MS);
+  await asentar();
+  expect(alm.guardadas().find((i) => i.intencionId === i1.payload.intencion_id)?.estado).toBe('PENDIENTE_DE_ENVIO');
+  const q2 = K.colaFianzaDe(app(), srv.cliente('B'));
+  await asentar();
+  alm.retenerSi = null;
+  for (const r of alm.retenidas.splice(0)) r.fallar(); // la escritura de ENVIADA de la retirada no llega
+  await avanzar(0);
+  expect(q2.get(i1.clave)?.estado).toBe('PENDIENTE_DE_ENVIO');
+  expect(q2.get(i1.clave)?.pregunta).toBe(true);
   q2.descartar(i1.clave);
   await avanzar(60_000);
   expect(srv.llamadas.filter((l) => l.intencion === i1.payload.intencion_id)).toHaveLength(0);
@@ -344,11 +352,13 @@ test('H-08 (R-P2): retirada con un POST en vuelo: la anterior NO escribe al reci
 test('H-08b: retirada mientras la anterior ESPERA la escritura previa al POST: el POST no sale de la anterior', async () => {
   const q1 = await instancia('A');
   const i1 = nueva();
+  // I2: el envío arranca al lanzar; la retención se arma ANTES
+  alm.retenerSi = (t) => t.includes('"estado":"ENVIADA"');
   expect(q1.lanzar(i1)).toBe(true);
   await asentar();
   // se retiene SOLO la escritura de ENVIADA (la ultima antes del POST): la unica guarda que queda es `ausente`
   alm.retenerSi = (t) => t.includes('"estado":"ENVIADA"');
-  await avanzar(PLAZO_DESHACER_MS);
+  await avanzar(0);
   expect(alm.retenidas).toHaveLength(1);
   expect(srv.llamadas).toHaveLength(0);
   const n0 = srv.llamadas.length;
@@ -377,7 +387,7 @@ test('H-09: si la escritura retenida de la anterior FALLA, la sucesora espera ig
   expect(q2.ilegible()).toBe(false);
 });
 
-test('H-09b: si la LECTURA de la sucesora falla, el almacén es ilegible y bloqueante (C-6 B intacta)', async () => {
+test('H-09b: si la LECTURA de la sucesora falla, el almacén es ilegible y bloqueante (MIN §3.6 B, autorizado por CONT C-6 intacta)', async () => {
   await instancia('A');
   alm.fallarLectura = true;
   const q2 = await instancia('B');

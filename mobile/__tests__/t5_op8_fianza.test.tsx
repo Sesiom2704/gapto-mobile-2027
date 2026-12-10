@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/t5_op8_fianza.test.tsx
 // Descripción: F06 T5 · E5 op 8 mínima · partición de fianzas de COLA-AR (CONTRATO_E5_OP8_MIN v0.2.3 §3.6; decisión C-6; M-12 y M-14) y ficha de la fianza (§7). Casos obligatorios MOV-01..MOV-12 (§8.2 bis), REP-08 del lado del cliente y las precisiones PE-V023-01 (persistencia esperada antes de CADA POST, también en los reenvíos; lo enviado nunca vuelve a ser descartable; una escritura antigua no pisa una más nueva), PE-V023-02 (un rechazo tipado solo es definitivo con UN envío acreditado; inconsistencia y colisión de identidad siempre BLOQUEADA; el reintento de una BLOQUEADA que falla antes del POST la conserva) y PE-V023-03 (aislamiento material de las particiones y estructura inválida). Deterministas: reloj y temporizadores simulados, almacén en memoria y servidor simulado idempotente por intención.
 // Versión: 0.1.0 (F06 T5 E5 op 8 mínima, parte B, B8)
+// Versión: 0.2.0 (F06 0912L tanda A · A4 · I2; ENMIENDA OP8 I2 v0.4 §4.1-§4.2): MOV-01 rehecho para la ruta inmediata (plazo 0): un fallo NOTIFICADO del almacén al escribir PENDIENTE_DE_ENVIO no inicia el POST y, al releer, no hay registro durable (T0a): la intención no existe. A1 abre «Buscar otra persona» (I2-D2) antes de mirar la lista completa. El resto de MOV, REP-08 y PE-V023 pasan sin cambios con plazo 0 (las esperas de PLAZO_DESHACER_MS quedan como margen).
 // ============================================================
 
 import './tiempos_rn';
@@ -133,17 +134,16 @@ async function lanzadaYVencida(c: ColaAccionRapida, reloj: Reloj, n0 = nueva()) 
 const viva = (c: ColaAccionRapida) => c.get(claveFila('FIANZA_V', CONTRATO))!;
 
 // ================================================================== MOV-01..08
-test('MOV-01: si falla la escritura del almacén no sale ningún POST (y lo nunca enviado es descartable)', async () => {
+test('MOV-01 (I2 T6/T0a): si falla la escritura de PENDIENTE_DE_ENVIO no sale ningún POST y, sin registro durable, la intención no existe', async () => {
   const srv = new Servidor(), alm = new Almacen(), reloj = new Reloj();
   const c = cola(srv, alm, reloj);
   await c.restaurar();
   alm.fallar = true;
-  c.lanzar(nueva());
+  expect(c.lanzar(nueva())).toBe(true);
   await reloj.avanzar(PLAZO_DESHACER_MS);
   expect(srv.llamadas).toHaveLength(0);
-  expect(viva(c).estado).toBe('NO_ENVIADA');
-  c.descartar(viva(c).clave);
   expect(c.get(claveFila('FIANZA_V', CONTRATO))).toBeUndefined();
+  expect(JSON.parse(alm.datos.get(CLAVE) ?? '[]')).toEqual([]);            // nada durable de la intención
 });
 
 test('MOV-02/03: cierre tras el POST sin respuesta → al reabrir, la MISMA intención y payload, en resultado desconocido y dudosa', async () => {
@@ -441,6 +441,7 @@ test('A1: importe vacío y sin propuesta; acreedor sin preselección bajo la pre
   expect(screen.getByText(TEXTO_NO_ES_INGRESO)).toBeTruthy();
   expect(screen.getByText(TEXTO_SIN_DEVOLUCION)).toBeTruthy();
   expect(screen.getByTestId('fianza-aviso-prueba')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('fianza-buscar-otra'));              // I2-D2: sin personas del contrato, la búsqueda
   expect(screen.getByTestId('fianza-tercero-t1').props.accessibilityState.selected).toBe(false);
   expect(screen.queryByTestId('fianza-tercero-o1')).toBeNull();          // un ORGANISMO no es acreedor (M-13)
   fireEvent.press(screen.getByTestId('fianza-guardar'));                  // sin importe: el formulario se conserva
