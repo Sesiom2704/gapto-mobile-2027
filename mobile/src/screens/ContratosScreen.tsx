@@ -9,9 +9,12 @@
 // Versión: 0.3.0 (F06-04a M3 · rebase sobre integ-m2-h4-pc (reanudacion 0808, mandato 7fea013a…; decision 08a, N3)): CONDICIONES (Revisión, Primera, Servicios sin edición, renta y fianza) con la sangría de PERSONAS; el aviso «Sin importes» de la lista con la sangría de las filas y de Servicios.
 // Versión: 0.1.2 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.4.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
+// Versión: 0.2.0-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.5.0] (F06 T5 · E5 op 8 mínima, parte B, B7; CONTRATO_E5_OP8_MIN v0.2.3 §7): fila «Fianza ›» en el detalle (A2, prop opcional `onFianza`) y paso `FIANZA` del flujo con `FianzaScreen` (cliente de la fianza inyectable, `colaFianzaDe` para la partición de fianzas de COLA-AR y aviso de pruebas en desarrollo). La fila «Renta y fianza» y el resto del detalle no cambian.
+// Versión: 0.2.1-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.5.0] (F06 T5 · op 8, H-MAP-01; PROPUESTA_HMAP01 v0.1, pendiente de mandato N1): el cliente de la fianza por defecto es UNO por proceso (`clienteFianzaApp`), no uno por montaje de `ContratosFlujo`; así `colaFianzaDe` devuelve siempre la misma instancia de la partición de fianzas. El cliente inyectado (pruebas) no cambia.
+// Versión: 0.5.0 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1 (ac821b5) con las rentas de M3: el detalle muestra el bloque de rentas (o la fila «Renta y fianza») y, además, la fila «Fianza ›»; el flujo tiene los destinos RENTAS y FIANZA. Unión sin otro cambio (la fila «Renta y fianza» de la op 8 ya está en la rama de M3 y no se duplica).
 // ============================================================
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,6 +23,9 @@ import type { ClienteContratos, ContratoDetalle, ContratosPropiedad, FilaContrat
 import type { AmpliacionContratoL2, ClienteRentas } from '../api/rentas';
 import { rentasAsociadas, useRentasDisponiblesOpcional } from '../state/rentasApp';
 import { RentaContratoBloque, RentasFlujo, type DestinoRenta } from './RentasScreens';
+import { configApi } from '../api/config';
+import { crearClienteFianza, type ClienteFianza } from '../api/fianza';
+import { colaFianzaDe } from '../components/ColaAccionRapida';
 import { BotonPrimario, BotonTexto, CabeceraNavegacion, Chip, EstadoDato } from '../components/Basicos';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { CampoFechaIso, FilaInfo, SolapeInfo } from '../components/OpcionesContrato';
@@ -36,6 +42,7 @@ import { useEscala, useTema } from '../theme/tema';
 import { espacio } from '../theme/tokens';
 import { ContratoAltaScreen, PropiedadElegible } from './ContratoAltaScreen';
 import { ContratoServiciosScreen, ServiciosFlujo } from './ServiciosScreens';
+import { FianzaScreen } from './FianzaScreen';
 import { TerceroFichaScreen } from './TerceroFichaScreen';
 
 const TEXTO_INDETERMINADO = 'No se ha podido confirmar el cambio. Vuelve a cargar el contrato antes de repetirlo.';
@@ -137,6 +144,8 @@ export function ContratoDetalleScreen(p: {
   onTratamientos?: (c: ContratoDetalle) => void;
   /** C1: continuar con el contrato nuevo (asistente en modo sucesor). */
   onSucesor?: (s: { actual: ContratoDetalle; fechaFinReal: string; nuevoInicio: string; copiar: { clausula: boolean; servicios: boolean } }) => void;
+  /** F06 T5 op 8: abre la ficha de la fianza (A2). */
+  onFianza?: (c: ContratoDetalle) => void;
   refresco?: number;
   /** F06-04a M3: cliente de rentas (solo si están asociadas) y salida a sus pantallas. */
   rentas?: ClienteRentas | null;
@@ -326,6 +335,9 @@ export function ContratoDetalleScreen(p: {
             ) : (
               <FilaInfo testID="contrato-renta-fianza" etiqueta={TEXTO_RENTA_FIANZA_TITULO} valor={TEXTO_RENTA_FIANZA_FILA} sangria />
             )}
+            {p.onFianza ? (
+              <FilaLista testID="contrato-fianza" titulo="Fianza" detalle="Recepción, depósito y recuperación" onPress={() => p.onFianza!(ct)} />
+            ) : null}
 
             {ct.estado_documental === 'BORRADOR' ? (
               <View testID="contrato-borrador" style={{ gap: espacio.m }}>
@@ -377,7 +389,12 @@ type Destino =
   | { t: 'SERVICIOS' }
   | { t: 'TRATAMIENTOS'; ct: ContratoDetalle }
   | { t: 'TERCERO'; id: string; volver: Destino }
-  | { t: 'RENTAS'; id: string; d: DestinoRenta };
+  | { t: 'RENTAS'; id: string; d: DestinoRenta }
+  | { t: 'FIANZA'; ct: ContratoDetalle };
+
+/** H-MAP-01: el cliente de la fianza de la app es UNO por proceso; un montaje nuevo del flujo no crea otra partición viva. */
+let fianzaPorDefecto: ClienteFianza | null = null;
+const clienteFianzaApp = (): ClienteFianza => (fianzaPorDefecto ??= crearClienteFianza(configApi));
 
 /** Contratos de una propiedad: lista → detalle → asistente / sucesor → servicios → ficha de tercero. Sin librería de navegación. */
 export function ContratosFlujo(p: {
@@ -391,8 +408,11 @@ export function ContratosFlujo(p: {
   onSalir: () => void;
   /** La pila es inmersiva (asistente, tareas): la barra inferior se oculta. */
   onInmersiva?: (i: boolean) => void;
+  /** F06 T5 op 8: cliente de la fianza (pruebas); por defecto, el de la app. */
+  clienteFianza?: ClienteFianza;
 }) {
   const [destino, setDestino] = useState<Destino>({ t: 'LISTA' });
+  const fianza = useMemo(() => p.clienteFianza ?? clienteFianzaApp(), [p.clienteFianza]);
   const [refresco, setRefresco] = useState(0);
   const rec = rentasAsociadas(p.cliente);
   const inmersivo = destino.t === 'ALTA' || destino.t === 'SUCESOR' || destino.t === 'RENTAS';
@@ -426,12 +446,19 @@ export function ContratosFlujo(p: {
     return <RentasFlujo cliente={p.cliente} rentas={rec.rentas} contratos={rec.contratos} contratoId={id} inicial={destino.d} nuevoId={p.nuevoId} ahora={p.ahora}
       etiquetaOrigen="Contrato" onSalir={(cambios) => { if (cambios) setRefresco((n) => n + 1); ir({ t: 'DETALLE', id }); }} />;
   }
+  if (destino.t === 'FIANZA') {
+    const ct = destino.ct;
+    return <FianzaScreen cliente={p.cliente} fianza={fianza} cola={colaFianzaDe(p.cliente, fianza)} contratoId={ct.contrato_id}
+      contratoNombre={ct.nombre} nuevoId={p.nuevoId} ahora={p.ahora} avisoPrueba={typeof __DEV__ !== 'undefined' && __DEV__}
+      onAtras={() => { setRefresco((n) => n + 1); ir({ t: 'DETALLE', id: ct.contrato_id }); }} />;
+  }
   if (destino.t === 'DETALLE') {
     const id = destino.id;
     return <ContratoDetalleScreen contratos={p.contratos} contratoId={id} nuevoId={p.nuevoId} ahora={p.ahora} refresco={refresco} onAtras={volverLista}
       onCambios={() => setRefresco((n) => n + 1)} onTercero={(t) => ir({ t: 'TERCERO', id: t, volver: { t: 'DETALLE', id } })}
       onTratamientos={(ct) => ir({ t: 'TRATAMIENTOS', ct })} onSucesor={(s) => ir({ t: 'SUCESOR', s })}
-      rentas={rec?.rentas ?? null} onRentas={rec ? (d) => ir({ t: 'RENTAS', id, d }) : undefined} />;
+      rentas={rec?.rentas ?? null} onRentas={rec ? (d) => ir({ t: 'RENTAS', id, d }) : undefined}
+      onFianza={(ct) => ir({ t: 'FIANZA', ct })} />;
   }
   return <ContratosListaScreen contratos={p.contratos} propiedad={p.propiedad} refresco={refresco} etiquetaAtras={p.etiquetaAtras} onAtras={p.onSalir}
     onNuevo={() => ir({ t: 'ALTA' })} onAbrir={(id) => ir({ t: 'DETALLE', id })} onServicios={() => ir({ t: 'SERVICIOS' })} />;

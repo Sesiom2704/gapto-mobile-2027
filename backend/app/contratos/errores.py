@@ -18,6 +18,11 @@
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, paso 3)
 # Version: 0.2.0 (F06-04a M2 B1; contrato F06-04 E2 §5 GC (c-3), O-REN-33): FIN_PREVISTO_CON_RENTA (409, nombre
 #   propuesto en el contrato): con renta, `fecha_fin_prevista` solo cambia por la prorroga (W5) o la terminacion (W6).
+# Version: 0.2.0-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.3.0] (F06 T5 E5 op 8 minima, parte B, B2): mapa PROPIO de la fianza (RECHAZOS_FIANZA y
+#   `rechazo_http_fianza`; CONTRATO_E5_OP8_MIN v0.2.3 §6.4 y PE-V023-06: TERCERO_NO_DISPONIBLE con texto
+#   valido tambien para el organismo). Los codigos y textos existentes no cambian.
+# Version: 0.3.0 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1
+#   (t5-op8-hmap01 @ ac821b5) sobre 49b7048; historiales unidos, sin otro cambio que la unión.
 # ============================================================
 
 from __future__ import annotations
@@ -189,3 +194,126 @@ def traducir_fisico(exc: psycopg.Error) -> str | None:
             if patron.search(diag.context):
                 return codigo
     return None
+
+
+# ---------------------------------------------------------------- fianza (op 8 minima; MIN v0.2.3 §6.4)
+CONTRATO_NO_ENCONTRADO = "CONTRATO_NO_ENCONTRADO"
+CONTRATO_ORIGEN_NO_ADMITIDO = "CONTRATO_ORIGEN_NO_ADMITIDO"
+CONTRATO_NO_ADMITE_FIANZA = "CONTRATO_NO_ADMITE_FIANZA"
+FECHA_FUERA_DE_CONTRATO = "FECHA_FUERA_DE_CONTRATO"
+FIANZA_YA_EXISTE = "FIANZA_YA_EXISTE"
+FIANZA_INEXISTENTE = "FIANZA_INEXISTENTE"
+FIANZA_INCONSISTENTE = "FIANZA_INCONSISTENTE"
+DEPOSITO_YA_EXISTE = "DEPOSITO_YA_EXISTE"
+DEPOSITO_SUPERA_FIANZA = "DEPOSITO_SUPERA_FIANZA"
+DEPOSITO_INEXISTENTE = "DEPOSITO_INEXISTENTE"
+DEPOSITO_LIQUIDADO = "DEPOSITO_LIQUIDADO"
+RECUPERACION_SUPERA_DEPOSITO = "RECUPERACION_SUPERA_DEPOSITO"
+SALDO_INDETERMINADO = "SALDO_INDETERMINADO"
+CUENTA_NO_EXCLUSIVA = "CUENTA_NO_EXCLUSIVA"
+CUENTA_SIN_REPARTO_ACREDITADO = "CUENTA_SIN_REPARTO_ACREDITADO"
+CUENTA_NO_ADMITIDA = "CUENTA_NO_ADMITIDA"
+CUENTA_SIN_CAPACIDAD = "CUENTA_SIN_CAPACIDAD"
+PROPIEDAD_NO_EXCLUSIVA = "PROPIEDAD_NO_EXCLUSIVA"
+TITULARIDAD_CAMBIADA = "TITULARIDAD_CAMBIADA"
+CONTINUIDAD_NO_ACREDITADA = "CONTINUIDAD_NO_ACREDITADA"
+CONTRAPARTE_NO_VALIDA = "CONTRAPARTE_NO_VALIDA"
+FECHA_NO_ADMITIDA = "FECHA_NO_ADMITIDA"
+IMPORTE_NO_VALIDO = "IMPORTE_NO_VALIDO"
+#: Motivos de CONTRAPARTE_NO_VALIDA, FECHA_NO_ADMITIDA e IMPORTE_NO_VALIDO.
+NATURALEZA_ACREEDOR = "NATURALEZA_NO_ADMITIDA_ACREEDOR"
+NATURALEZA_ORGANISMO = "NATURALEZA_NO_ADMITIDA_ORGANISMO"
+MISMA_CONTRAPARTE = "ORGANISMO_IGUAL_A_ACREEDOR"
+FECHA_FUTURA = "FECHA_FUTURA"
+ANTERIOR_A_FIANZA = "ANTERIOR_A_LA_FIANZA"
+ANTERIOR_AL_DEPOSITO = "ANTERIOR_AL_DEPOSITO"
+ANTERIOR_A_ULTIMA_RECUPERACION = "ANTERIOR_A_LA_ULTIMA_RECUPERACION"
+IMPORTE_NO_FINITO = "NO_FINITO"
+IMPORTE_NO_POSITIVO = "NO_POSITIVO"
+IMPORTE_ESCALA = "ESCALA"
+
+_TEXTOS_CUENTA = {
+    "NO_ENCONTRADA": "No encontramos esa cuenta. Elige otra.",
+    "DESHABILITADA": "Esa cuenta está desactivada. Elige otra.",
+    "CERRADA": "Esa cuenta ya estaba cerrada en esa fecha. Elige otra.",
+    "LEDGER_POSTERIOR": "Esa cuenta empieza a registrarse después de esa fecha. Elige otra.",
+    "MONEDA": "Solo se puede usar una cuenta en euros.",
+}
+_TEXTOS_ORIGEN = {
+    "LEGACY_V3": "Este contrato viene de la versión anterior. Su fianza no se puede registrar aquí todavía.",
+    "INCIERTO": "No podemos confirmar el origen de este contrato. Su fianza no se puede registrar aquí todavía.",
+}
+_TEXTOS_CONTRAPARTE = {
+    NATURALEZA_ACREEDOR: "Solo se puede elegir una persona o una empresa.",
+    NATURALEZA_ORGANISMO: "El depósito se registra ante un organismo.",
+}
+_TEXTOS_FECHA = {
+    FECHA_FUTURA: "La fecha no puede ser futura.",
+    ANTERIOR_A_FIANZA: "El depósito no puede ser anterior a la fianza.",
+    ANTERIOR_AL_DEPOSITO: "La recuperación no puede ser anterior al depósito.",
+    ANTERIOR_A_ULTIMA_RECUPERACION: "La recuperación no puede ser anterior a la última recuperación registrada.",
+}
+
+#: codigo -> (HTTP, texto). Mapa PROPIO de la fianza: TERCERO_NO_DISPONIBLE con texto valido para el organismo.
+RECHAZOS_FIANZA: dict[str, tuple[int, str]] = {
+    CONTRATO_NO_ENCONTRADO: (404, "No encontramos ese contrato."),
+    CONTRATO_ORIGEN_NO_ADMITIDO: (422, _TEXTOS_ORIGEN["INCIERTO"]),
+    CONTRATO_NO_ADMITE_FIANZA: (422, "Solo se puede registrar en un contrato vigente."),
+    FECHA_FUERA_DE_CONTRATO: (422, "La fecha es anterior al inicio del contrato."),
+    FIANZA_YA_EXISTE: (409, "Este contrato ya tiene su fianza."),
+    FIANZA_INEXISTENTE: (422, "Este contrato aún no tiene fianza registrada."),
+    FIANZA_INCONSISTENTE: (409, "Los datos de esta fianza no cuadran. No se ha registrado nada."),
+    DEPOSITO_YA_EXISTE: (409, "Esta fianza ya tiene un depósito registrado."),
+    DEPOSITO_SUPERA_FIANZA: (422, "El depósito no puede ser mayor que la fianza."),
+    DEPOSITO_INEXISTENTE: (422, "No hay depósito que recuperar."),
+    DEPOSITO_LIQUIDADO: (409, "Ya has recuperado todo el depósito."),
+    RECUPERACION_SUPERA_DEPOSITO: (422, "La recuperación supera lo pendiente de recuperar del organismo."),
+    SALDO_INDETERMINADO: (409, "No se puede calcular lo pendiente. No se ha registrado nada."),
+    CUENTA_NO_EXCLUSIVA: (422, "No se ha registrado. Esa cuenta no es solo tuya. Elige una cuenta solo tuya. "
+                               "El resto se conserva."),
+    CUENTA_SIN_REPARTO_ACREDITADO: (422, "No se ha registrado. Esa cuenta no tiene titulares registrados. "
+                                         "Elige otra cuenta."),
+    CUENTA_NO_ADMITIDA: (422, "Esa cuenta no se puede usar. Elige otra."),
+    CUENTA_SIN_CAPACIDAD: (422, "No se ha registrado. Esa cuenta no admite esta operación. Elige otra cuenta."),
+    PROPIEDAD_NO_EXCLUSIVA: (422, "De momento solo se puede registrar la fianza de una vivienda que es solo tuya."),
+    TITULARIDAD_CAMBIADA: (422, "La vivienda ha cambiado de titulares desde la fianza. Esto aún no se puede registrar."),
+    CONTINUIDAD_NO_ACREDITADA: (422, "No consta quién era titular de la vivienda en todo el periodo. Esto aún no se "
+                                     "puede registrar."),
+    CONTRAPARTE_NO_VALIDA: (422, "Elige a quién corresponde."),
+    TERCERO_NO_DISPONIBLE: (422, "Ese tercero ya no está disponible. Elige otro."),
+    FECHA_NO_ADMITIDA: (422, "Revisa la fecha."),
+    IMPORTE_NO_VALIDO: (422, "Revisa el importe: tiene que ser mayor que cero y con 4 decimales como mucho."),
+    IDENTIDAD_REUTILIZADA: (409, "Este registro ya existe con otros datos. No se ha guardado nada nuevo."),
+    VERSION_DESFASADA: (409, "Este dato ha cambiado desde que lo abriste. Vuelve a cargarlo."),
+}
+
+
+def _importe_es(texto: str) -> str:
+    return texto.replace(".", ",")
+
+
+def rechazo_http_fianza(codigo: str, detalle: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+    """(status, cuerpo) de un rechazo de la fianza: codigo, mensaje, reintentable False, motivo y detalle."""
+    status, mensaje = RECHAZOS_FIANZA[codigo]
+    detalle = dict(detalle or {})
+    motivo = detalle.get("motivo")
+    if codigo == CONTRATO_ORIGEN_NO_ADMITIDO:
+        mensaje = _TEXTOS_ORIGEN.get(motivo, mensaje)
+    elif codigo == CONTRAPARTE_NO_VALIDA:
+        mensaje = _TEXTOS_CONTRAPARTE.get(motivo, mensaje)
+    elif codigo == FECHA_NO_ADMITIDA:
+        mensaje = _TEXTOS_FECHA.get(motivo, mensaje)
+    elif codigo == CUENTA_NO_ADMITIDA:
+        mensaje = _TEXTOS_CUENTA.get(motivo, mensaje)
+    elif codigo == DEPOSITO_SUPERA_FIANZA and detalle.get("fianza"):
+        mensaje = f"El depósito no puede ser mayor que la fianza ({_importe_es(detalle['fianza'])} €)."
+    elif codigo == RECUPERACION_SUPERA_DEPOSITO and detalle.get("pendiente"):
+        mensaje = f"Quedan {_importe_es(detalle['pendiente'])} € pendientes de recuperar del organismo."
+    elif codigo in (CUENTA_NO_EXCLUSIVA, CUENTA_SIN_REPARTO_ACREDITADO) and detalle.get("cuenta"):
+        mensaje = mensaje.replace("Esa cuenta", detalle["cuenta"])
+    cuerpo: dict[str, Any] = {"codigo": codigo, "mensaje": mensaje, "reintentable": False}
+    if motivo is not None:
+        cuerpo["motivo"] = motivo
+    if detalle:
+        cuerpo["detalle"] = detalle
+    return status, cuerpo

@@ -14,6 +14,14 @@
 //   fija el reloj del sistema en el 6 nov 2026 (`jest.useFakeTimers({ now, advanceTimers: true })`). El fallo era PREVIO a
 //   M3: el calendario del alta abre en el mes actual del sistema y el test esperaba «Noviembre 2026», así que fallaba en
 //   cualquier otro mes (en diciembre de 2026 decía «Diciembre 2026»). El oráculo no cambia.
+// Versión: 0.1.1-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.1.2] (F06 T5 · op 8, decisión de Moisés fd1c2406… (b), R-RELOJ-B1; SOLO test): «A1/A2» dependía del reloj
+//   real (el calendario de la adquisición abre en el mes de hoy: `CampoFecha` usa `new Date()` si no recibe `hoyIso`,
+//   y el alta no se lo pasa) y fallaba fuera de noviembre de 2026. El test fija ahora su reloj de pared en el mismo
+//   instante que su `ahora` (06/11/2026) sin tocar la app. Discriminante de cambio de mes: el escenario A1/A2 con el
+//   reloj del dispositivo en el último día del mes y en el día 1 (y fin de año); rojo con el test anterior.
+// Versión: 0.1.2 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1 (ac821b5) con el historial de integ-tren-b @ 49b7048. Las dos ramas corrigieron la MISMA dependencia del reloj real de «A1/A2»; se
+//   conserva la de la op 8 (reloj de pared propio + discriminante de cambio de mes y de año), que incluye la de M3
+//   (mismo instante, 6 nov 2026); el oráculo no cambia.
 // ============================================================
 
 import './tiempos_rn';
@@ -32,6 +40,24 @@ const METRICAS = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top
 const ok = <T,>(datos: T) => ({ tipo: 'OK', datos }) as Respuesta<T>;
 const pulsar = async (id: string) => act(async () => fireEvent.press(screen.getByTestId(id)));
 const escribir = async (id: string, t: string) => act(async () => fireEvent.changeText(screen.getByTestId(id), t));
+
+// R-RELOJ-B1: reloj de pared del test (solo `new Date()` sin argumentos y `Date.now`; los temporizadores no cambian).
+const DateReal = Date;
+function relojDePared(instante: Date): void {
+  const fijo = instante.getTime();
+  class FechaFija extends DateReal {
+    constructor(...a: unknown[]) {
+      super(...((a.length === 0 ? [fijo] : a) as []));
+    }
+    static now(): number {
+      return fijo;
+    }
+  }
+  globalThis.Date = FechaFija as DateConstructor;
+}
+afterEach(() => {
+  globalThis.Date = DateReal;
+});
 
 const VISTA: VistaPropiedad = {
   id: 'p1', nombre: 'Piso Ejemplo', enabled: true, row_version: 3, tipo_propiedad: 'VIVIENDA', fecha_adquisicion: null, superficie_m2: null,
@@ -152,10 +178,10 @@ async function montarAlta(api: ClientePropiedades) {
   await waitFor(() => expect(api.listarPropiedades).toHaveBeenCalled());
 }
 
-test('A1/A2: adquisición y «Desde» con el calendario; «Desde» propuesta con la adquisición; la petición lleva ISO', async () => {
-  // Reloj fijado en el instante de las pruebas (6 nov 2026): el calendario del alta abre en el mes de HOY del sistema.
-  jest.useFakeTimers({ now: new Date(2026, 10, 6, 10), advanceTimers: true });
-  try {
+const AHORA_A1A2 = new Date(2026, 10, 6, 10); // el mismo instante que el `ahora` de montarAlta
+
+async function escenarioA1A2() {
+  relojDePared(AHORA_A1A2); // R-RELOJ-B1: el «hoy» del calendario es el del test, no el del dispositivo
   const srv = servidorAlta();
   await montarAlta(srv.api);
   await pulsar('prop-nueva');
@@ -174,9 +200,21 @@ test('A1/A2: adquisición y «Desde» con el calendario; «Desde» propuesta con
   await pulsar('tit-desde-cal-2026-10-20');
   await pulsar('prop-alta-guardar');
   expect(srv.llamadas[0]).toMatchObject({ fecha_adquisicion: '2026-10-15', titularidad: { modo: 'SOLO_MIA', desde: '2026-10-20' } });
-  } finally {
-    jest.useRealTimers();
-  }
+}
+
+test('A1/A2: adquisición y «Desde» con el calendario; «Desde» propuesta con la adquisición; la petición lleva ISO', escenarioA1A2);
+
+// R-RELOJ-B1, discriminante de cambio de mes: el dispositivo está en el último día de un mes o en el día 1 del
+// siguiente (y en el cambio de año); A1/A2 no depende de ello. Con el test anterior (sin reloj propio) es rojo fuera
+// de noviembre de 2026.
+test.each([
+  ['último día del mes (30/11/2026 23:59)', new Date(2026, 10, 30, 23, 59)],
+  ['día 1 del mes siguiente (01/12/2026 00:00)', new Date(2026, 11, 1, 0, 0)],
+  ['último día del año (31/12/2026 23:59)', new Date(2026, 11, 31, 23, 59)],
+  ['día 1 del año siguiente (01/01/2027 00:00)', new Date(2027, 0, 1, 0, 0)],
+])('A1/A2 frontera de mes · dispositivo en %s: mismo resultado', async (_n, dispositivo) => {
+  relojDePared(dispositivo);
+  await escenarioA1A2();
 });
 
 test('A1: «No la sé» vacía la adquisición y viaja null (nunca 0); DESCONOCIDA sin «Desde» ni partes', async () => {

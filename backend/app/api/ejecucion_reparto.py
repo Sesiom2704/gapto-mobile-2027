@@ -72,6 +72,17 @@
 #   HECHO_DE_FINANCIACION antes de cualquier lock; su lectura dice corregible = false con ese motivo y la de
 #   anulacion lo lista. S10: gasto compartido con bloque `prevision` de una cuota -> PREVISION_DE_CUOTA antes
 #   del advisory por raiz (que sigue siendo el primer lock, il1b).
+# Version: 0.8.0 (F06 T5 E5 op 8 minima, parte B, B3; CONTRATO_E5_OP8_CONTENCION v0.1.3, decisiones C-1..C-6):
+#   - Guarda de M3 (§2): en `_aplicar_reduccion`, justo despues de `leer_posicion` y su POSICION_NO_ENCONTRADA y
+#     antes de la comprobacion de tipo, la funcion unica `fianza_identidad.clasificar` (fail-closed): NOMINAL_SANA o
+#     NOMINAL_INCONSISTENTE -> FIANZA_NO_SE_SALDA_AQUI (409), 0 escrituras, sin locks nuevos ni cambio de orden
+#     (INVERSIONES y la cuenta ya estan tomadas). NO_NOMINAL: comportamiento certificado de hoy.
+#   - «Pendiente con» (§3, opcion B): S1 = la sentencia de OP-20 (NetoService, sin cambios) y S2 = UNA sentencia del
+#     adaptador con los agregados R/D completos (fianza_identidad.leer_agregados); concuerdan si el conjunto de
+#     nominales ACTIVAS de la contraparte en EUR y el saldo de cada una son identicos; si no, hasta 3 intentos y, si se
+#     agotan, las nominales del ULTIMO S1 salen NO_FIABLE (LECTURA_CONCURRENTE) sin cifra. Las nominales van a
+#     `no_compensables` (direccion, estado SANA / INCONSISTENTE / NO_FIABLE) y nunca entran en te_debe, le_debes ni
+#     neto. Sin posiciones nominales en el segmento la respuesta se construye EXACTAMENTE como hoy (equivalencia HTTP).
 # ============================================================
 
 from __future__ import annotations
@@ -109,6 +120,7 @@ from app.api import propiedad_registro as pr
 from app.api.elegibilidad_categoria import exigir_propiedad
 from app.api import guarda_financiacion as gf
 from app.comun.fecha_funcional import CODIGO_FECHA_FUTURA, Reloj, es_futura, hoy_owner, reloj_sistema
+from app.contratos import fianza_identidad
 from app.core.contexto import ContextoOperacion
 from app.core.errores import CodigoError, ErrorMotor
 from app.core.modelos import DatosCreacionHecho
@@ -150,6 +162,12 @@ NOMBRE_POSICION = "Gasto compartido"
 # Rechazos de capa F05 (sin escritura).
 POSICION_NO_ENCONTRADA = "POSICION_NO_ENCONTRADA"
 POSICION_NO_ADMITE_OPERACION = "POSICION_NO_ADMITE_OPERACION"
+FIANZA_NO_SE_SALDA_AQUI = "FIANZA_NO_SE_SALDA_AQUI"
+TEXTO_FIANZA_R = "Esta versión aún no permite registrar la devolución de la fianza."
+TEXTO_FIANZA_D = "Puedes recuperar el depósito desde la ficha de la fianza del contrato."
+#: CON §3 (g): intentos de la pareja S1+S2 antes de degradar las nominales a NO_FIABLE.
+INTENTOS_LECTURA_FIANZA = 3
+LECTURA_CONCURRENTE = "LECTURA_CONCURRENTE"
 REPARTO_NO_CORREGIBLE = "REPARTO_NO_CORREGIBLE"
 REPARTO_NO_DEMOSTRABLE = "REPARTO_NO_DEMOSTRABLE"
 HECHO_NO_ENCONTRADO = "HECHO_NO_ENCONTRADO"
@@ -459,6 +477,9 @@ def _aplicar_reduccion(
         posicion = leer_posicion(sesion, entidad_id)
         if posicion is None:
             return RechazoRegistro(POSICION_NO_ENCONTRADA)
+        fianza = fianza_identidad.clasificar(sesion, entidad_id)  # CON §2: fail-closed (SANA e INCONSISTENTE)
+        if fianza.nominal:
+            return RechazoRegistro(FIANZA_NO_SE_SALDA_AQUI, _detalle_fianza(fianza))
         if (operacion_motor == "COBRO" and posicion["tipo"] != TIPO_DERECHO) or (
                 operacion_motor == "PAGO" and posicion["tipo"] != TIPO_OBLIGACION):
             return RechazoRegistro(POSICION_NO_ADMITE_OPERACION)
@@ -538,12 +559,91 @@ def pendiente_con(sesion: SesionMotor, contexto: ContextoOperacion, tercero_id: 
     actor = repo_actores.leer_actor_de_tercero(sesion, tercero_id)
     if actor is None:
         return vacio
-    neto = NetoService(UnidadDeTrabajoAdscrita(sesion)).posicion_neta(contexto, contraparte_actor_id=actor)
-    segmento = neto.segmento(actor, MONEDA)
+    # CON §3 (g): pareja S1 (OP-20, sin cambios; si falla cerrado, la ruta responde como hoy, f) + S2 (agregados R/D
+    # completos en UNA sentencia). Concordancia o, tras INTENTOS_LECTURA_FIANZA, degradacion sobre el ULTIMO S1.
+    owner = fianza_identidad.owner_actual(sesion)
+    for _ in range(INTENTOS_LECTURA_FIANZA):
+        neto = NetoService(UnidadDeTrabajoAdscrita(sesion)).posicion_neta(contexto, contraparte_actor_id=actor)
+        segmento = neto.segmento(actor, MONEDA)
+        contratos = fianza_identidad.contratos_visibles(sesion)  # despues de S1: cubre todo contrato de S1
+        mapa = {fianza_identidad.id_nominal(owner, c, rol): (c, rol) for c in contratos
+                for rol in (fianza_identidad.R, fianza_identidad.D)}
+        s1 = {} if segmento is None else {
+            p.entidad_id: (p.saldo.importe if p.saldo.conocido else None) for p in segmento.posiciones
+            if p.entidad_id in mapa}
+        datos = fianza_identidad.leer_agregados(sesion, contratos, owner)  # S2
+        if s1 == _nominales_vivas(datos, actor):
+            degradada = False
+            break
+    else:
+        degradada = True
     if segmento is None or not segmento.posiciones:
         return vacio
+    if not s1:
+        return _pendiente_hoy(sesion, tercero_id, tercero[0], segmento)
+    salud = {c: fianza_identidad.evaluar(c, owner, roles) for c, roles in datos.items() if roles}
+    no_compensables = [_no_compensable(entidad, mapa[entidad], saldo, salud.get(mapa[entidad][0]), degradada)
+                       for entidad, saldo in sorted(s1.items(), key=lambda x: str(x[0]))]
+    compensables = [p for p in segmento.posiciones if p.entidad_id not in s1]
+    if not compensables:  # (a) solo no compensables: la estructura `vacio` de hoy + no_compensables
+        return {**vacio, "no_compensables": no_compensables}
+    respuesta = _pendiente_hoy(sesion, tercero_id, tercero[0], segmento, solo=compensables)
+    # (b) neto SOLO de las compensables; nunca segmento.neto ni restas de cifras nominales
+    conocidos = [p.saldo.conocido for p in compensables]
+    determinado = all(conocidos) and (segmento.estado == DETERMINADO or all(
+        p.saldo.conocido or p.entidad_id in s1 for p in segmento.posiciones))
+    te = sum((p.saldo.importe for p in compensables if p.tipo == TIPO_DERECHO and p.saldo.conocido), CERO)
+    le = sum((p.saldo.importe for p in compensables if p.tipo != TIPO_DERECHO and p.saldo.conocido), CERO)
+    respuesta["neto"] = _texto(te - le) if determinado else None
+    respuesta["neto_estado"] = "DETERMINADO" if determinado else "INDETERMINADO"
+    respuesta["no_compensables"] = no_compensables
+    return respuesta
+
+
+def _detalle_fianza(c: "fianza_identidad.Clasificacion") -> dict:
+    """Detalle de FIANZA_NO_SE_SALDA_AQUI: rol y texto contextual (R siempre; D solo si esta ACTIVO y sano)."""
+    est = c.estado_rol
+    texto = TEXTO_FIANZA_R if c.rol == fianza_identidad.R else (
+        TEXTO_FIANZA_D if c.clase == fianza_identidad.NOMINAL_SANA and est is not None
+        and est.estado == fianza_identidad.ACTIVA else None)
+    detalle = {"rol": c.rol, "contrato_id": str(c.contrato_id), "clase": c.clase}
+    if texto is not None:
+        detalle["texto_contextual"] = texto
+    return detalle
+
+
+def _nominales_vivas(datos: dict, actor: uuid.UUID) -> dict:
+    """S2: {entidad: saldo A1 | None} de las nominales ACTIVAS en EUR de la contraparte (misma formula que OP-20)."""
+    vivas = {}
+    for roles in datos.values():
+        for d in roles.values():
+            pos = d.get("pos")
+            if pos is None or pos["estado"] != "ACTIVA" or pos["moneda"] != MONEDA \
+                    or str(pos["contraparte_actor_id"]) != str(actor):
+                continue
+            conocido = pos["saldo_apertura"] is not None and not int(pos["incoherentes"] or 0)
+            vivas[uuid.UUID(d["entidad_id"])] = (decimal.Decimal(pos["saldo_apertura"]) + decimal.Decimal(pos["suma_a1"])
+                                                  if conocido else None)
+    return vivas
+
+
+def _no_compensable(entidad: uuid.UUID, ident: tuple, saldo, agr, degradada: bool) -> dict:
+    contrato, rol = ident
+    r = rol == fianza_identidad.R
+    fila = {"entidad_id": entidad, "contrato_id": contrato, "naturaleza": "FIANZA_RECIBIDA" if r else "DEPOSITO_FIANZA",
+            "direccion": "LE_DEBES" if r else "TE_DEBE", "moneda": MONEDA}
+    if degradada:
+        return {**fila, "saldo": None, "estado": "NO_FIABLE", "motivo": LECTURA_CONCURRENTE}
+    if agr is None or agr.par == fianza_identidad.PAR_INCONSISTENTE:
+        return {**fila, "saldo": None, "estado": "INCONSISTENTE",
+                "motivo": None if agr is None else agr.motivo}
+    return {**fila, "saldo": None if saldo is None else _texto(saldo), "estado": "SANA", "motivo": None}
+
+
+def _pendiente_hoy(sesion: SesionMotor, tercero_id: uuid.UUID, nombre: str, segmento, solo=None) -> dict:
+    """Respuesta de hoy (D-REP-07/09) sobre las posiciones `solo` (por defecto, todas las del segmento)."""
     posiciones, te_debe, le_debes = [], [], []
-    for detalle in segmento.posiciones:
+    for detalle in (segmento.posiciones if solo is None else solo):
         info = leer_posicion(sesion, detalle.entidad_id)
         origen = None if info["origen"] is None else sesion.uno(
             "SELECT h.fecha_hecho, h.concepto, "
@@ -567,7 +667,7 @@ def pendiente_con(sesion: SesionMotor, contexto: ContextoOperacion, tercero_id: 
         return None if any(v is None for v in valores) else _texto(sum(valores, CERO))
 
     return {
-        "tercero_id": tercero_id, "nombre": tercero[0], "te_debe": _suma(te_debe), "le_debes": _suma(le_debes),
+        "tercero_id": tercero_id, "nombre": nombre, "te_debe": _suma(te_debe), "le_debes": _suma(le_debes),
         "neto": None if segmento.estado != DETERMINADO or segmento.neto is None else _texto(segmento.neto),
         "neto_estado": "DETERMINADO" if segmento.estado == DETERMINADO else "INDETERMINADO",
         "posiciones": posiciones,

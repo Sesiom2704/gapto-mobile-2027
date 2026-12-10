@@ -16,6 +16,8 @@
 // Versión: 0.9.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «¿Quitar…?» recibe `onCerrar` = `setQuitar(null)` (el callback exacto de su «Cancelar», que se retira); cerrar no quita.
 // Versión: 0.8.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.10.0] (F06 T6 · S7-A N2; DP-09, DT-04): casilla «Es banco o entidad financiera» en el alta y la edición; al guardar añade el rol ENTIDAD_FINANCIERA (`anadirRoles`, solo añade: el contrato C-TER-01 no admite quitar roles). Si el rol no se escribe, se avisa.
 // Versión: 0.10.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+// Versión: 0.10.0-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.11.0] (F06 T5 · E5 op 8 mínima, parte B, B7; CONTENCION v0.1.3 §4): el acceso «Pendiente con X» de la ficha también aparece con solo fianzas (`hayPendiente` las cuenta), con «Te debe» / «Le debes» de lo compensable (0,00 € sin compensables) y el bloque de fianzas con su nota debajo.
+// Versión: 0.11.0 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1 (ac821b5) con el historial de integ-tren-b @ 49b7048; historiales unidos, sin otro cambio que la unión.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -37,7 +39,8 @@ import { BotonSecundario, CargaArbol, SelectorCategorias } from '../components/S
 import { construirArbol } from '../domain/categoria';
 import { diaMesIso, isoLocal } from '../domain/fechas';
 import { detalleTercero, filtrar, NATURALEZAS } from '../domain/maestros';
-import { hayPendiente, PendienteConPersona, textoSaldo } from '../domain/reparto';
+import { conTotalesCompensables, fianzasDe, hayPendiente, PendienteConPersona, textoSaldo } from '../domain/reparto';
+import { FianzasNoCompensables } from '../components/FianzasNoCompensables';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, TACTIL_MIN } from '../theme/tokens';
 
@@ -330,8 +333,9 @@ export function TercerosAjustesScreen(p: {
                   style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
                   <Text style={[tipo.body, { color: c.accentText }]}>{`Pendiente con ${actual.nombre} ›`}</Text>
                   <Text testID="ajter-pendiente-texto" style={[tipo.footnote, { color: c.textSecondary }]}>
-                    {`Te debe ${textoSaldo(pendiente.te_debe)} · Le debes ${textoSaldo(pendiente.le_debes)}`}
+                    {`Te debe ${textoSaldo(conTotalesCompensables(pendiente).te_debe)} · Le debes ${textoSaldo(conTotalesCompensables(pendiente).le_debes)}`}
                   </Text>
+                  <FianzasNoCompensables filas={fianzasDe(pendiente)} testID="ajter-fianzas" compacto />
                 </Pressable>
               ) : null}
               {p.onVerRegistros ? (

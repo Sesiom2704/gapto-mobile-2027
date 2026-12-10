@@ -24,6 +24,10 @@
 #   por Moises el 2026-11-18): REGISTRO admite hipotecas/pago.py::pagar (W-HIP-02) como SIN_GASTO (GASTO de intereses
 #   sin categoria + DEUDA). Nuevo test_obl_viv_01_pago_hipoteca_sin_categoria: si el pago fija categoria o usa C-a,
 #   falla (reclasificar en EXIGE). El inventario cerrado y el control O-CV-14 no cambian.
+# Version: 0.3.0 (F06 T5 · E5 op 8 minima; L-06-T5 fijacion por huella, ficha FICHA_L06_T5_HUELLA_v1.0 (dictamen DICTAMEN_T5_E5_OP8_L06_v1.3, AJ-L06V13-02/03)): REGISTRO admite, NOMINAL,
+#   contratos/fianza.py::ejecutar como SIN_GASTO (R: DEUDA +X; D: DERECHO -X; V por OP-14; MIN v0.2.3 §5). La
+#   excepcion vale SOLO para los bytes aprobados: guarda de identidad de fuente test_320_l06_huella_op8
+#   (SHA-256 y blob de f312b9f escritos a mano). Cualquier cambio de fianza.py la rompe y exige revision.
 # ============================================================
 from __future__ import annotations
 
@@ -60,6 +64,10 @@ REGISTRO: dict[tuple[str, str], tuple[str, str]] = {
     ("hipotecas/pago.py", "pagar"): (
         "SIN_GASTO", "W-HIP-02: GASTO de intereses SIN categoria (categoria_id None, sin seleccion) + DEUDA -capital; "
         "si el pago llegara a fijar una categoria debe pasar a EXIGE (test_obl_viv_01_pago_hipoteca_sin_categoria)"),
+    # T5 E5 op 8 minima (L-06-T5, fijacion por huella): entrada NOMINAL ligada a test_320_l06_huella_op8
+    ("contratos/fianza.py", "ejecutar"): (
+        "SIN_GASTO", "fianza R/D por OP-22 (DEUDA +X / DERECHO -X, sin efecto GASTO ni INGRESO ni categoria; V por "
+        "OP-14 causa COBRO); valida solo para los bytes fijados por test_320_l06_huella_op8"),
 }
 CLASES = {"EXIGE", "POR_CONSTRUCCION", "SIN_GASTO", "REVERSION"}
 CORRECCIONES = ("api/ejecucion_categoria_v3.py", "patrimonio/correccion_clase.py")

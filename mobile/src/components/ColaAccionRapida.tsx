@@ -15,6 +15,9 @@
 // Versión: 0.8.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // Versión: 0.8.1 (F06 0912D · integ-tren-b, mandato 190381b7…; AJ-SET-APA-04 sobre código de M3): `tipo`/`importe` se leen con useEscala(), como en la migración mecánica de escala; sin cambio de tamaños ni de comportamiento.
 // Versión: 0.9.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra N3 D3–D5 (t6-n3-d3d5) con el historial ya integrado; sin otro cambio que la unión.
+// Versión: 0.7.0-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.10.0] (F06 T5 · E5 op 8 mínima, parte B, B7; decisión C-6): `colaFianzaDe(cliente, fianza)` da la instancia de la PARTICIÓN DE FIANZAS de COLA-AR (`CONFIG_FIANZA`: almacén `gapto.cola_ar.fianza.v1:<identidad>`, BLOQUEADA durable, almacén ilegible bloqueante y clasificación de §3.6 C), con la MISMA identidad servida que la cola histórica y su propio ejecutor `ejecutorFianzaDe` (rutas FIANZA_R / FIANZA_D / FIANZA_V; recurso = el contrato). La cola histórica, `ejecutorDe` y `AvisosCola` no cambian: los avisos de la fianza se pintan en su ficha.
+// Versión: 0.7.1-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.10.0] (F06 T5 · op 8, H-MAP-01; PROPUESTA_HMAP01 v0.1, pendiente de mandato N1): UNA sola autoridad de escritura sobre la partición de fianzas por proceso (`fianzaApp`). Si se pide con otro cliente de fianza, la anterior se RETIRA (se quita su oyente de AppState, deja de enviar y de escribir) y la nueva adopta el almacén solo cuando la anterior ha terminado de escribir. `retirarColaFianza()` (pruebas) retira la vigente. La cola histórica no cambia.
+// Versión: 0.10.0 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1 (ac821b5) con el historial de integ-tren-b @ 49b7048: `colaFianzaDe` (partición de fianzas, una autoridad por proceso) convive con useEscala y N3; historiales unidos, sin otro cambio que la unión.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -24,12 +27,14 @@ import { AccessibilityInfo, Animated, AppState, Pressable, StyleSheet, Text, Vie
 
 import type { ClienteApi, Respuesta } from '../api/cliente';
 import { configApi } from '../api/config';
+import type { ClienteFianza } from '../api/fianza';
 import { textoErrorHipoteca } from '../domain/hipoteca';
 import { motivoRechazoPosicion } from '../domain/reparto';
 import type { PayloadCobroRenta } from '../api/rentas';
 import { recursosRentas, releerRenta } from '../state/rentasApp';
 import {
   ColaAccionRapida,
+  CONFIG_FIANZA,
   type AlmacenCola,
   type EjecutorCola,
   type IntencionCola,
@@ -125,6 +130,58 @@ export function colaDe(cliente: ClienteApi): ColaAccionRapida {
     void nueva.restaurar();
   }
   return cola;
+}
+
+// ---------------------------------------------------------------- partición de fianzas (C-6)
+/** Ejecutor de la partición de fianzas: R, D y V con el cliente de la fianza; la identidad es la de la app. */
+export function ejecutorFianzaDe(cliente: ClienteApi, fianza: ClienteFianza, base: string = configApi.baseUrl): EjecutorCola {
+  return {
+    enviar: async (i: IntencionCola): Promise<Respuesta<unknown>> => {
+      const id = i.recursoId ?? '';
+      const p = i.payload as never;
+      if (!id) return { tipo: 'RECHAZADO', codigo: 'RUTA_DESCONOCIDA', mensaje: 'Esta acción no se puede enviar.' };
+      if (i.ruta === 'FIANZA_R') return fianza.registrar(id, p);
+      if (i.ruta === 'FIANZA_D') return fianza.depositar(id, p);
+      if (i.ruta === 'FIANZA_V') return fianza.recuperar(id, p);
+      return { tipo: 'RECHAZADO', codigo: 'RUTA_DESCONOCIDA', mensaje: 'Esta acción no se puede enviar.' };
+    },
+    identidad: async () => {
+      const r = await cliente.yo();
+      return r.tipo === 'OK' ? `${base}|${r.datos.nombre ?? ''}` : null;
+    },
+    estadoPrevision: async () => null,
+  };
+}
+
+/** H-MAP-01: la ÚNICA autoridad de escritura sobre `gapto.cola_ar.fianza.v1:<identidad>` en el proceso. */
+let fianzaApp: { fianza: ClienteFianza; cola: ColaAccionRapida; baja: () => void } | null = null;
+
+/**
+ * La partición de fianzas de COLA-AR (una sola instancia viva por proceso). Con el mismo cliente de fianza, la misma
+ * instancia. Con otro, la anterior se retira (sin oyente de AppState, sin envíos ni escrituras nuevas) y la nueva solo
+ * lee el almacén cuando la anterior ha terminado de escribir: nunca hay dos escritoras sobre la misma clave.
+ */
+export function colaFianzaDe(cliente: ClienteApi, fianza: ClienteFianza): ColaAccionRapida {
+  if (fianzaApp && fianzaApp.fianza === fianza) return fianzaApp.cola;
+  const anterior = fianzaApp;
+  const nueva = new ColaAccionRapida(ejecutorFianzaDe(cliente, fianza), almacenApp, temporizadoresApp, CONFIG_FIANZA);
+  if (anterior) {
+    anterior.baja();
+    nueva.esperarAntes(anterior.cola.retirar());
+  }
+  const sub = AppState.addEventListener?.('change', (e) => manejarEstadoApp(nueva, e));
+  fianzaApp = { fianza, cola: nueva, baja: () => sub?.remove() };
+  void nueva.restaurar();
+  return nueva;
+}
+
+/** Solo pruebas: retira la autoridad vigente de la partición de fianzas (oyente incluido) y espera sus escrituras. */
+export async function retirarColaFianza(): Promise<void> {
+  const a = fianzaApp;
+  fianzaApp = null;
+  if (!a) return;
+  a.baja();
+  await a.cola.retirar();
 }
 
 /** Re-render con cada cambio de la cola. */
