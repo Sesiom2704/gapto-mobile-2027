@@ -20,6 +20,10 @@
 #   - Prioridades de §6.2 tras DTO, locks y replay; estado del par (§1.3) antes que cualquier guarda de existencia.
 #   - Nada aqui toca motor, core, migrations, GRANT/RLS ni helpers F05: solo se llaman.
 # Version: 0.1.0 (F06 T5 E5 op 8 minima, parte B, B2)
+# Version: 0.2.0 (F06 0912L tanda A · A4 · I2, DEF-01; ENMIENDA_CONTRATO_OP8_ITERACION2 v0.4 §2, I2-D1): en la ficha (GET),
+#   acciones.registrar exige ademas fecha_inicio no nula y <= hoy_dominio (el mismo hoy_owner del POST); si no, el motivo es
+#   FECHA_FUERA_DE_CONTRATO, el mismo codigo del POST. Prevalecen los motivos previos (FIANZA_YA_EXISTE, origen, admision y
+#   titularidad, en el orden del POST). El POST, depositar y recuperar no cambian.
 # ============================================================
 
 from __future__ import annotations
@@ -608,6 +612,8 @@ def ficha(sesion: SesionMotor, contrato_id: uuid.UUID, reloj: Reloj = reloj_sist
     motivo_tit = (e.CONTINUIDAD_NO_ACREDITADA if yo is None else
                   titularidad(sesion, c["propiedad_id"], min(desde, hoy), hoy, yo, en_alta=agr.par == fi.PAR_AUSENCIA))
     admite = _contrato_admite(c)
+    # DEF-01 (I2-D1): mismo criterio y mismo codigo que el paso 10 del POST con fecha = hoy_dominio.
+    inicio_ok = c["fecha_inicio"] is not None and c["fecha_inicio"] <= hoy
 
     def accion(permitida: bool, motivo: str | None) -> dict[str, Any]:
         return {"permitida": permitida, "motivo": None if permitida else motivo}
@@ -616,10 +622,12 @@ def ficha(sesion: SesionMotor, contrato_id: uuid.UUID, reloj: Reloj = reloj_sist
     if inconsistente:
         registrar = depositar = recuperar = accion(False, e.FIANZA_INCONSISTENTE)
     else:
-        registrar = accion(agr.par == fi.PAR_AUSENCIA and origen == fi.NUEVO and admite and motivo_tit is None,
+        registrar = accion(agr.par == fi.PAR_AUSENCIA and origen == fi.NUEVO and admite and motivo_tit is None
+                           and inicio_ok,
                            e.FIANZA_YA_EXISTE if agr.par != fi.PAR_AUSENCIA else
                            e.CONTRATO_ORIGEN_NO_ADMITIDO if origen != fi.NUEVO else
-                           e.CONTRATO_NO_ADMITE_FIANZA if not admite else motivo_tit)
+                           e.CONTRATO_NO_ADMITE_FIANZA if not admite else
+                           motivo_tit if motivo_tit is not None else e.FECHA_FUERA_DE_CONTRATO)
         depositar = accion(agr.par == fi.PAR_SIN_DEPOSITO and admite and motivo_tit is None,
                            e.FIANZA_INEXISTENTE if agr.par == fi.PAR_AUSENCIA else
                            e.DEPOSITO_YA_EXISTE if agr.par == fi.PAR_DEPOSITO_VIVO else

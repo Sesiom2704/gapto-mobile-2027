@@ -11,6 +11,10 @@
 #     cuenta (§2.4), procedencia (§2.1), replay (§3.3, REP-01..04, REP-07), estados (EST-01..06) y rollback tardio
 #     comprobado con OTRA conexion (huella).
 # Version: 0.1.0 (F06 T5 E5 op 8 minima, parte B, B4)
+# Version: 0.2.0 (F06 0912L tanda A · A4 · I2, DEF-01; ENMIENDA OP8 I2 v0.4 §2): `acciones.registrar` de la ficha exige
+#   fecha_inicio <= hoy_dominio con el motivo FECHA_FUERA_DE_CONTRATO del POST (inicio futuro, igual a hoy y pasado;
+#   prevalencia del motivo previo; R existente; equivalencia GET/POST con 0 escrituras). El inicio nulo solo es posible
+#   fuera de FORMALIZADO (CHECK de 0050), donde prevalece CONTRATO_NO_ADMITE_FIANZA.
 # ============================================================
 
 from __future__ import annotations
@@ -614,3 +618,45 @@ def test_rollback_tardio_cero_filas_y_cero_sellos(monkeypatch, punto):
     assert r.status_code >= 500, r.text
     assert f.huella() == antes
     assert f.conteos(e)["sellos"] == 0 and f.conteos(e)["posiciones"] == 0
+
+# ================================================================== DEF-01 (I2-D1; ENMIENDA OP8 I2 v0.4 §2)
+def _registrar(e: f.Escena) -> dict:
+    return f.ficha(e)["acciones"]["registrar"]
+
+
+def test_def01_inicio_futuro_no_permite_registrar_y_equivale_al_post_sin_escrituras():
+    e = f.escena(inicio="2026-12-01")                       # hoy de dominio = 2026-11-20
+    assert _registrar(e) == {"permitida": False, "motivo": "FECHA_FUERA_DE_CONTRATO"}
+    antes = f.huella()
+    f.rechazo(f.post(e, "", f.cuerpo_r(e, fecha=f.HOY)), 422, "FECHA_FUERA_DE_CONTRATO")   # R-C2-01: mismo codigo
+    assert f.huella() == antes
+
+
+def test_def01_inicio_igual_a_hoy_permite_registrar():
+    e = f.escena(inicio=f.HOY)
+    assert _registrar(e) == {"permitida": True, "motivo": None}
+    f.r_ok(e, fecha=f.HOY)
+
+
+def test_def01_inicio_pasado_permite_registrar():
+    e = f.escena(inicio="2026-09-01")
+    assert _registrar(e) == {"permitida": True, "motivo": None}
+
+
+def test_def01_inicio_ya_vigente_y_fecha_futura_en_el_post_da_fecha_futura():
+    e = f.escena(inicio="2026-11-15")
+    f.rechazo(f.post(e, "", f.cuerpo_r(e, fecha="2026-11-21")), 422, "FECHA_NO_ADMITIDA", "FECHA_FUTURA")
+
+
+def test_def01_prevalece_el_motivo_previo_del_contrato_no_admitido():
+    e = f.escena()
+    borrador = f.c.crear(e.cli, e.propiedad, estado="BORRADOR", habitacion=2, inicio="2026-12-01")
+    r = e.cli.get(f"/v1/contratos/{borrador['id']}/fianza", headers=h.AUTH)
+    assert r.status_code == 200, r.text
+    assert r.json()["acciones"]["registrar"] == {"permitida": False, "motivo": "CONTRATO_NO_ADMITE_FIANZA"}
+
+
+def test_def01_no_aplica_con_r_existente():
+    e = f.escena(inicio="2026-09-01")
+    f.r_ok(e)
+    assert _registrar(e) == {"permitida": False, "motivo": "FIANZA_YA_EXISTE"}

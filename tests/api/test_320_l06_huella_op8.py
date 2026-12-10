@@ -19,6 +19,11 @@
 #   nominal exige revision y actualizacion EXPLICITA de su constante; prohibido autorefrescarla.
 #   Sin base de datos.
 # Version: 0.1.0 (F06 T5 · E5 op 8 minima; L-06-T5 fijacion por huella, ficha FICHA_L06_T5_HUELLA_v1.0)
+# Version: 0.2.0 (F06 0912L tanda A · A4 · I2, DEF-01; ENMIENDA OP8 I2 v0.4 §2 «L-06: se repite sobre las fuentes finales»):
+#   ACTUALIZACION EXPLICITA y revisada de la constante de fianza.py (0.1.0 -> 0.2.0: solo `ficha()`, condicion
+#   `inicio_ok` y motivo FECHA_FUERA_DE_CONTRATO, y la cabecera). L-06 repetido sobre los bytes finales: 281/299/308
+#   verdes con la fuente nueva; los 23 FN y refuerzos siguen aplicando y fallan por identidad; fianza_identidad.py y
+#   dto_fianza.py sin cambios. Evidencia: evidencia_0912L/A4/l06_repetido. Pendiente de verificacion de la revisora.
 # ============================================================
 from __future__ import annotations
 
@@ -29,12 +34,13 @@ import pytest
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 PAQUETE = RAIZ / "backend" / "app" / "contratos"
-#: Inventario nominal CERRADO: ruta -> (SHA-256 de los bytes, blob git) en f312b9f1148d09b51b8c781237a432d0d6419f91.
+#: Inventario nominal CERRADO: ruta -> (SHA-256 de los bytes, blob git) en f312b9f1148d09b51b8c781237a432d0d6419f91
+#: (fianza.py: bytes de la 0.2.0 con DEF-01, rama ta-a4-fianzas).
 #: Valores escritos a mano y revisados (DICTAMEN_T5_E5_OP8_L06_v1.3 §Q3). Cambiar un modulo exige cambiar aqui su
 #: constante en un cambio revisado.
 HUELLAS_OP8: dict[str, tuple[str, str]] = {
     "backend/app/contratos/fianza.py": (
-        "64178a6a11a753ef05a03ddc0f1097d00feb0c07468fbad81767ef3bc1c3f5f5", "998d020aed499670d199a83ec5f51e6346e9e375"),
+        "f61d0911789d799d20654427f159d091f44f02722369b74b2a6ed744d8535205", "dd3405266ae8d62549ae70bf17cfd33ee6c40454"),
     "backend/app/contratos/fianza_identidad.py": (
         "978719bf579100d53558db77204620a611f6ea66bb07cbc05432d650e7aac7e5", "f3453f1286a68e10df8a3038a3e560b4d23de52d"),
     "backend/app/contratos/dto_fianza.py": (
