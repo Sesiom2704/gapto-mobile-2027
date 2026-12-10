@@ -44,6 +44,7 @@
 #   (uq_actores_financieros__owner_tercero) y el actor YO del owner (fn_check_actor_self_unico); la referencia
 #   D-111 de 0355 ya esta medida.
 # Version: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03; mandato v1.2 §9, contrato v1.1 §IX): test nuevo.
+# Version: 0.1.1 (L-06-A1 (F06 0912L A1, mandato 7c343d8b…): SUCESORA 0357 LOCAL (decision 10e), recuentos exactos por head)
 # ============================================================
 from __future__ import annotations
 
@@ -54,6 +55,7 @@ import uuid
 
 import psycopg
 import pytest
+from sucesora_0357 import HUELLA_D111_0357_LOCAL, TABLAS_0357, head_0357, retirar_0357  # noqa: E402,F401  (L-06-A1)
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 MIGRATION = RAIZ / "migrations" / "0355_f06_02_03_alq_roles_participante.sql"
@@ -194,7 +196,8 @@ def test_0355_force_rls_restaurado(db):
     assert _uno(db, "SELECT relrowsecurity AND relforcerowsecurity FROM pg_catalog.pg_class "
                     "WHERE oid = 'gapto.contrato_participantes'::regclass") is True
     assert _uno(db, "SELECT count(*) FROM pg_catalog.pg_class c WHERE c.relnamespace = 'gapto'::regnamespace "
-                    "AND c.relkind = 'r' AND c.relrowsecurity AND c.relforcerowsecurity") == 75
+                    "AND c.relkind = 'r' AND c.relrowsecurity AND c.relforcerowsecurity") == (
+        77 if head_0357(db) else 75)  # SUCESORA 0357 (L-06-A1, local)
 
 
 def test_0355_privilegios_sin_cambio(db):
@@ -203,7 +206,7 @@ def test_0355_privilegios_sin_cambio(db):
                     (priv,)) is esperado, priv
     assert _uno(db, "SELECT count(*) FROM pg_catalog.pg_class c CROSS JOIN LATERAL pg_catalog.aclexplode(c.relacl) a "
                     "WHERE c.relnamespace = 'gapto'::regnamespace AND c.relkind IN ('r', 'v', 'p') "
-                    "AND a.grantee = 'gapto_runtime'::regrole") == 266
+                    "AND a.grantee = 'gapto_runtime'::regrole") == (270 if head_0357(db) else 266)  # L-06-A1
 
 
 # ------------------------------------------------------------------ comportamiento bajo gapto_runtime
@@ -314,7 +317,9 @@ def _filas(db: psycopg.Connection) -> str:
 
 def _retirar_0356(db: psycopg.Connection) -> None:
     """L-06-T4: dentro de una transaccion que termina en ROLLBACK, retira la funcion de invalidacion de 0356
-    y sus tres triggers (CASCADE) para que el bloque literal de una migration anterior vea su head."""
+    y sus tres triggers (CASCADE) para que el bloque literal de una migration anterior vea su head.
+    L-06-A1: antes, la 0357 local si esta."""
+    retirar_0357(db)
     if _head_0356(db):
         db.execute("SET LOCAL ROLE gapto_owner")
         db.execute("DROP FUNCTION gapto.fn_borrar_memo_cuadro_hipoteca() CASCADE")
@@ -393,7 +398,7 @@ def _head_0356(db: psycopg.Connection) -> bool:
 
 
 def test_0355_huella_d111_current(db):
-    referencia = _runner().HUELLAS_D111_POR_HEAD["0356" if _head_0356(db) else "0355"]
+    referencia = HUELLA_D111_0357_LOCAL if head_0357(db) else _runner().HUELLAS_D111_POR_HEAD["0356" if _head_0356(db) else "0355"]
     assert referencia is not None, PENDIENTE
     sql = (RAIZ / "scripts" / "postgres" / "huellas_d111.sql").read_text(encoding="utf-8")
     cursor = db.execute(sql)

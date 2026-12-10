@@ -21,6 +21,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import psycopg
+from sucesora_0357 import TABLAS_0357, head_0357  # noqa: E402,F401  (L-06-A1)
 
 
 def _non_exclude_secondary_index_count(db: psycopg.Connection) -> int:
@@ -44,6 +45,9 @@ def _non_exclude_secondary_index_count(db: psycopg.Connection) -> int:
 #   139  B11 (134) + 0286/D-146 (+2 y cobertura de 3 FK) + 0288 (+3 de cobertura)
 #   140  0300/D-169 S2: indice compuesto de la FK de pertenencia hecho<->conciliacion
 INDICES_SECUNDARIOS_AUTORIZADOS = (139, 140)
+#: SUCESORA 0357 (L-06-A1, local): ux_contratos__regla_renta, la original por aniversario y las coberturas de
+#: regla_version_id y tope_id. Solo con el head 0357 presente.
+INDICES_SECUNDARIOS_0357 = 142
 
 
 def test_b11_exactly_134_secondary_indexes(db: psycopg.Connection) -> None:
@@ -56,7 +60,8 @@ def test_b11_exactly_134_secondary_indexes(db: psycopg.Connection) -> None:
     # SUCESORA 0288: +3 indices de cobertura de las FK compuestas de tenant
     # en hecho_entidades e inversion_asignaciones_efecto.
     obtenido = _non_exclude_secondary_index_count(db)
-    assert obtenido in INDICES_SECUNDARIOS_AUTORIZADOS, (
+    autorizados = (INDICES_SECUNDARIOS_0357,) if head_0357(db) else INDICES_SECUNDARIOS_AUTORIZADOS
+    assert obtenido in autorizados, (
         f"{obtenido} indices secundarios no-EXCLUDE; autorizados "
         f"{INDICES_SECUNDARIOS_AUTORIZADOS}. Un valor distinto significa un "
         "indice no autorizado, no un baseline que haya que relajar.")

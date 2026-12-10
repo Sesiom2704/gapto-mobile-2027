@@ -76,6 +76,7 @@ import uuid
 
 import psycopg
 import pytest
+from sucesora_0357 import HUELLA_D111_0357_LOCAL, TABLAS_0357, head_0357, retirar_0357  # noqa: E402,F401  (L-06-A1)
 
 OWNER = "cccccccc-0310-4000-8000-000000000001"
 
@@ -247,12 +248,12 @@ def test_0310_trigger_no_dispara_en_delete(db: psycopg.Connection, nombre: str) 
 
 def test_0310_contrato_fisico(db: psycopg.Connection) -> None:
     assert _uno(db, "SELECT count(*) FROM pg_catalog.pg_proc p "
-                    "WHERE p.pronamespace = 'gapto'::regnamespace") == (35 if _head_0356(db) else 34 if _head_0354(db) else 28)
+                    "WHERE p.pronamespace = 'gapto'::regnamespace") == (36 if head_0357(db) else 35 if _head_0356(db) else 34 if _head_0354(db) else 28)
     assert _uno(db, """
         SELECT count(*) FROM pg_catalog.pg_trigger t
           JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
          WHERE c.relnamespace = 'gapto'::regnamespace AND NOT t.tgisinternal
-    """) == (68 if _head_0356(db) else 65 if _head_0354(db) else 58)
+    """) == (70 if head_0357(db) else 68 if _head_0356(db) else 65 if _head_0354(db) else 58)
     assert _uno(db, """
         SELECT count(*) FROM pg_catalog.pg_trigger t
           JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
@@ -273,9 +274,9 @@ def test_0310_no_toca_fk_ni_indices(db: psycopg.Connection) -> None:
         SELECT count(*) FROM pg_catalog.pg_constraint k
           JOIN pg_catalog.pg_class c ON c.oid = k.conrelid
          WHERE c.relnamespace = 'gapto'::regnamespace AND k.contype = 'f'
-    """) == 175
+    """) == (181 if head_0357(db) else 175)  # SUCESORA 0357 (L-06-A1, local)
     assert _uno(db, "SELECT count(*) FROM pg_catalog.pg_indexes WHERE schemaname = 'gapto'") \
-        in INDICES_AUTORIZADOS
+        in ((298,) if head_0357(db) else INDICES_AUTORIZADOS)
 
 
 # ------------------------------------------------------------

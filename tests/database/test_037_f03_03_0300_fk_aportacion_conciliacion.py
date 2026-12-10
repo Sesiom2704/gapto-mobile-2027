@@ -60,6 +60,7 @@ import uuid
 
 import psycopg
 import pytest
+from sucesora_0357 import HUELLA_D111_0357_LOCAL, TABLAS_0357, head_0357, retirar_0357  # noqa: E402,F401  (L-06-A1)
 
 OWNER_A = "aaaaaaaa-0300-4000-8000-000000000001"
 OWNER_B = "bbbbbbbb-0300-4000-8000-000000000002"
@@ -280,9 +281,9 @@ def test_0300_contrato_fisico(db: psycopg.Connection) -> None:
         SELECT count(*) FROM pg_catalog.pg_constraint k
           JOIN pg_catalog.pg_class c ON c.oid = k.conrelid
          WHERE c.relnamespace = 'gapto'::regnamespace AND k.contype = 'f'
-    """) == 175
+    """) == (181 if head_0357(db) else 175)  # SUCESORA 0357 (L-06-A1, local): +6 FK y +11 indices
     assert _uno(db, "SELECT count(*) FROM pg_catalog.pg_indexes WHERE schemaname = 'gapto'") \
-        in INDICES_AUTORIZADOS
+        in ((298,) if head_0357(db) else INDICES_AUTORIZADOS)
 
 
 # Estados autorizados del centinela. Conjuntos EXPLICITOS Y FINITOS (D-173).
@@ -316,7 +317,8 @@ def test_0300_no_introduce_triggers_ni_funciones(db: psycopg.Connection) -> None
 
     funciones = _uno(db, "SELECT count(*) FROM pg_catalog.pg_proc p "
                          "WHERE p.pronamespace = 'gapto'::regnamespace")
-    assert funciones in FUNCIONES_AUTORIZADAS, (
+    # SUCESORA 0357 (L-06-A1, local): fn_contrato_topes_renta_solo_cierre.
+    assert funciones in ((36,) if head_0357(db) else FUNCIONES_AUTORIZADAS), (
         f"{funciones} funciones; autorizadas {FUNCIONES_AUTORIZADAS}")
 
 

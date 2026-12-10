@@ -45,6 +45,7 @@ import uuid
 
 import psycopg
 import pytest
+from sucesora_0357 import HUELLA_D111_0357_LOCAL, TABLAS_0357, head_0357, retirar_0357  # noqa: E402,F401  (L-06-A1)
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 OWNER = "0354a000-0000-4000-8000-000000000001"
@@ -415,7 +416,9 @@ def _head_0356(db: psycopg.Connection) -> bool:
 
 def _retirar_0356(db: psycopg.Connection) -> None:
     """L-06-T4: dentro de una transaccion que termina en ROLLBACK, retira la funcion de invalidacion de 0356
-    y sus tres triggers (CASCADE) para que el bloque literal de una migration anterior vea su head."""
+    y sus tres triggers (CASCADE) para que el bloque literal de una migration anterior vea su head.
+    L-06-A1: antes, la 0357 local si esta."""
+    retirar_0357(db)
     if _head_0356(db):
         db.execute("SET LOCAL ROLE gapto_owner")
         db.execute("DROP FUNCTION gapto.fn_borrar_memo_cuadro_hipoteca() CASCADE")
@@ -423,7 +426,7 @@ def _retirar_0356(db: psycopg.Connection) -> None:
 
 
 def test_0354_huella_d111_current(db):
-    referencia = _runner().HUELLAS_D111_POR_HEAD["0356" if _head_0356(db) else "0355" if _head_0355(db) else "0354"]
+    referencia = HUELLA_D111_0357_LOCAL if head_0357(db) else _runner().HUELLAS_D111_POR_HEAD["0356" if _head_0356(db) else "0355" if _head_0355(db) else "0354"]
     sql = (RAIZ / "scripts" / "postgres" / "huellas_d111.sql").read_text(encoding="utf-8")
     cursor = db.execute(sql)
     observadas = dict(zip([d.name for d in cursor.description], cursor.fetchone()))

@@ -50,6 +50,7 @@ import uuid
 
 import psycopg
 import pytest
+from sucesora_0357 import HUELLA_D111_0357_LOCAL, TABLAS_0357, head_0357, retirar_0357  # noqa: E402,F401  (L-06-A1)
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 MIGRATION = RAIZ / "migrations" / "0352_f06_01_b2_completitud_coste.sql"
@@ -128,7 +129,8 @@ def _head_0356(db: psycopg.Connection) -> bool:
 
 
 def test_0352_huella_d111_current(db: psycopg.Connection) -> None:
-    referencia = _runner().HUELLAS_D111_POR_HEAD[
+    # L-06-A1: con la 0357 LOCAL aplicada, su huella medida (sucesora_0357).
+    referencia = HUELLA_D111_0357_LOCAL if head_0357(db) else _runner().HUELLAS_D111_POR_HEAD[
         "0356" if _head_0356(db) else "0355" if _head_0355(db) else ("0354" if _head_0354(db) else ("0353" if _head_0353(db) else "0352"))]
     observadas = _huellas(db)
     assert {k: observadas[k] for k in referencia} == referencia
@@ -189,7 +191,7 @@ def test_0352_force_rls_restaurado(db: psycopg.Connection) -> None:
     assert fila == (True, True)
     total = db.execute("SELECT count(*) FROM pg_catalog.pg_class WHERE relnamespace = 'gapto'::regnamespace "
                        "AND relkind = 'r' AND relrowsecurity AND relforcerowsecurity").fetchone()[0]
-    assert total == 75
+    assert total == (77 if head_0357(db) else 75)  # SUCESORA 0357 (L-06-A1, local)
 
 
 def test_0352_reaplicar_rechazado_por_precheck(db: psycopg.Connection) -> None:

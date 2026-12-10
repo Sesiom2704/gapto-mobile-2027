@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import psycopg
 import pytest
+from sucesora_0357 import TABLAS_0357, head_0357  # noqa: E402,F401  (L-06-A1)
 
 HUELLAS = {
     "fn_check_participacion_suma": {
@@ -160,9 +161,13 @@ def test_b22_recuento_de_triggers(db: psycopg.Connection) -> None:
              WHERE n.nspname='gapto' AND NOT t.tgisinternal
         """)
         total, constraint, guards = cursor.fetchone()
-    assert (total, constraint, guards) in ((34, 19, 7), (39, 23, 7), (40, 30, 7),
-                                          (48, 31, 7), (54, 37, 7), (58, 41, 7),
-                                          (65, 44, 7), (68, 44, 7)), (
+    autorizados = ((34, 19, 7), (39, 23, 7), (40, 30, 7), (48, 31, 7), (54, 37, 7), (58, 41, 7), (65, 44, 7),
+                   (68, 44, 7))
+    if head_0357(db):
+        # SUCESORA 0357 (L-06-A1, local): guard append-only de renta_revisiones y trigger de solo cierre de los
+        # topes; con el head 0357 presente SOLO vale ese estado.
+        autorizados = ((70, 44, 8),)
+    assert (total, constraint, guards) in autorizados, (
         f"({total}, {constraint}, {guards}) no es un estado autorizado. "
         "Sucesora 0310: cuatro constraint triggers diferidos de D-169/D-170/D-171.")
 

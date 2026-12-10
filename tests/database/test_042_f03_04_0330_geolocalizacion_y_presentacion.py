@@ -46,6 +46,7 @@ import uuid
 
 import psycopg
 import pytest
+from sucesora_0357 import HUELLA_D111_0357_LOCAL, TABLAS_0357, head_0357, retirar_0357  # noqa: E402,F401  (L-06-A1)
 
 OWNER = "0330a000-0000-4000-8000-000000000001"
 OTRO_OWNER = "0330a000-0000-4000-8000-0000000000ff"
@@ -230,12 +231,12 @@ def test_0330_no_crea_postgis_ni_triggers_ni_tablas(db: psycopg.Connection) -> N
     assert _uno(db, """
         SELECT count(*) FROM pg_catalog.pg_class
          WHERE relnamespace='gapto'::regnamespace AND relkind='r'
-    """) == 80
+    """) == (82 if head_0357(db) else 80)  # SUCESORA 0357 (L-06-A1, local)
     assert _uno(db, """
         SELECT count(*) FROM pg_catalog.pg_trigger t
           JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
          WHERE c.relnamespace='gapto'::regnamespace AND NOT t.tgisinternal
-    """) == (68 if _head_0356(db) else 65 if _head_0354(db) else 58)
+    """) == (70 if head_0357(db) else 68 if _head_0356(db) else 65 if _head_0354(db) else 58)
 
 
 def test_0330_force_rls_restaurado(db: psycopg.Connection) -> None:
@@ -245,7 +246,7 @@ def test_0330_force_rls_restaurado(db: psycopg.Connection) -> None:
         SELECT count(*) FROM pg_catalog.pg_class
          WHERE relnamespace='gapto'::regnamespace AND relkind='r'
            AND relrowsecurity AND relforcerowsecurity
-    """) == 75
+    """) == (77 if head_0357(db) else 75)
     assert _uno(db, """
         SELECT count(*) FROM pg_catalog.pg_class
          WHERE relnamespace='gapto'::regnamespace

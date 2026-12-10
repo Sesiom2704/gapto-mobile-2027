@@ -39,6 +39,7 @@ import uuid
 
 import psycopg
 import pytest
+from sucesora_0357 import HUELLA_D111_0357_LOCAL, TABLAS_0357, head_0357, retirar_0357  # noqa: E402,F401  (L-06-A1)
 
 OWNER_A = "c0290000-0000-4000-8000-000000000001"
 OWNER_B = "c0290000-0000-4000-8000-000000000002"
@@ -338,18 +339,18 @@ def test_0290_no_toca_superficies_ajenas(db: psycopg.Connection) -> None:
     0290 se conserva admitiendo el estado sucesor autorizado."""
     assert _uno(db, "SELECT pg_catalog.count(*) FROM pg_catalog.pg_class c "
                     "WHERE c.relnamespace = 'gapto'::pg_catalog.regnamespace "
-                    "AND c.relkind = 'r'") == 80
+                    "AND c.relkind = 'r'") == (82 if head_0357(db) else 80)  # SUCESORA 0357 (L-06-A1)
     fk = _uno(db, """
         SELECT pg_catalog.count(*) FROM pg_catalog.pg_constraint k
           JOIN pg_catalog.pg_class c ON c.oid = k.conrelid
          WHERE c.relnamespace = 'gapto'::pg_catalog.regnamespace AND k.contype = 'f'""")
-    assert fk in FK_TOTALES_AUTORIZADAS, f"{fk} FK; autorizadas {FK_TOTALES_AUTORIZADAS}"
+    assert fk in ((181,) if head_0357(db) else FK_TOTALES_AUTORIZADAS), f"{fk} FK; autorizadas {FK_TOTALES_AUTORIZADAS}"
     indices = _uno(db, "SELECT pg_catalog.count(*) FROM pg_catalog.pg_indexes i "
                        "WHERE i.schemaname = 'gapto'")
-    assert indices in INDICES_AUTORIZADOS, (
+    assert indices in ((298,) if head_0357(db) else INDICES_AUTORIZADOS), (
         f"{indices} indices; autorizados {INDICES_AUTORIZADOS}")
     assert _uno(db, "SELECT pg_catalog.count(*) FROM pg_catalog.pg_policies p "
-                    "WHERE p.schemaname = 'gapto'") == 82
+                    "WHERE p.schemaname = 'gapto'") == (84 if head_0357(db) else 82)
 
 
 # ------------------------------------------------------------

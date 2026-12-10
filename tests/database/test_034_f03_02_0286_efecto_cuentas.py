@@ -33,6 +33,7 @@ import uuid
 
 import psycopg
 import pytest
+from sucesora_0357 import HUELLA_D111_0357_LOCAL, TABLAS_0357, head_0357, retirar_0357  # noqa: E402,F401  (L-06-A1)
 
 OWNER_A = "c0286000-0000-4000-8000-000000000001"
 OWNER_B = "c0286000-0000-4000-8000-000000000002"
@@ -476,8 +477,10 @@ def test_0286_contrato_fisico(db: psycopg.Connection) -> None:
              WHERE t.relnamespace = 'gapto'::pg_catalog.regnamespace AND k.contype = 'u'"""),
     }
     fk_totales = obtenido.pop("foreign_keys")
-    assert obtenido == HUELLAS_0286
-    assert fk_totales in FK_TOTALES_AUTORIZADAS, (
+    # SUCESORA 0357 (L-06-A1, local): +2 tablas, +2 policies, +3 UNIQUE y +6 FK.
+    assert obtenido == ({"tablas": 82, "policies": 84, "unique_constraints": 44} if head_0357(db)
+                        else HUELLAS_0286)
+    assert fk_totales in ((181,) if head_0357(db) else FK_TOTALES_AUTORIZADAS), (
         f"{fk_totales} FK en el esquema; autorizadas {FK_TOTALES_AUTORIZADAS}")
 
 

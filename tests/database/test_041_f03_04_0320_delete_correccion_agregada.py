@@ -66,6 +66,7 @@ import uuid
 
 import psycopg
 import pytest
+from sucesora_0357 import HUELLA_D111_0357_LOCAL, TABLAS_0357, head_0357, retirar_0357  # noqa: E402,F401  (L-06-A1)
 
 OWNER = "0320a000-0000-4000-8000-000000000001"
 
@@ -313,7 +314,7 @@ def test_0320_no_crea_ni_modifica_triggers(db: psycopg.Connection) -> None:
         SELECT count(*) FROM pg_catalog.pg_trigger t
           JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
          WHERE c.relnamespace='gapto'::regnamespace AND NOT t.tgisinternal
-    """) == (68 if _head_0356(db) else 65 if _head_0354(db) else 58)
+    """) == (70 if head_0357(db) else 68 if _head_0356(db) else 65 if _head_0354(db) else 58)
     assert _uno(db, """
         SELECT count(*) FROM pg_catalog.pg_trigger t
           JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
@@ -370,8 +371,9 @@ def test_0320_matriz_efectiva_de_runtime(db: psycopg.Connection) -> None:
     Si este número cambia, alguien ha movido la política de borrado. Debe
     actualizarse aquí y en la documentación canónica, nunca silenciarse.
     """
-    assert _cuenta(db, "gapto_runtime", "SELECT") == 80
-    assert _cuenta(db, "gapto_runtime", "INSERT") == 74
+    # SUCESORA 0357 (L-06-A1, local): +2 tablas con SELECT/INSERT; UPDATE y DELETE sin cambio.
+    assert _cuenta(db, "gapto_runtime", "SELECT") == (82 if head_0357(db) else 80)
+    assert _cuenta(db, "gapto_runtime", "INSERT") == (76 if head_0357(db) else 74)
     assert _cuenta(db, "gapto_runtime", "UPDATE") == 68
     # F06-D002 / 0351 (PB0-09 opcion B): 48 - 7 = 41. Las doce de 0320 siguen
     # con DELETE (test_0320_*_conserva / DEVUELTO_POR_0320).
@@ -399,18 +401,19 @@ def test_0320_es_acl_puro(db: psycopg.Connection) -> None:
          WHERE c.relnamespace='gapto'::regnamespace
            AND c.relkind IN ('r','v','p')
            AND a.attnum > 0 AND NOT a.attisdropped
-    """) in COLUMNAS_AUTORIZADAS
+    """) in ((818,) if head_0357(db) else COLUMNAS_AUTORIZADAS)  # SUCESORA 0357 (L-06-A1, local)
     assert _uno(db, "SELECT count(*) FROM pg_catalog.pg_indexes WHERE schemaname='gapto'") \
-        in INDICES_AUTORIZADOS
-    assert _uno(db, "SELECT count(*) FROM pg_catalog.pg_policies WHERE schemaname='gapto'") == 82
+        in ((298,) if head_0357(db) else INDICES_AUTORIZADOS)
+    assert _uno(db, "SELECT count(*) FROM pg_catalog.pg_policies WHERE schemaname='gapto'") == (
+        84 if head_0357(db) else 82)
     assert _uno(db, """
         SELECT count(*) FROM pg_catalog.pg_proc WHERE pronamespace='gapto'::regnamespace
-    """) == (35 if _head_0356(db) else 34 if _head_0354(db) else 28)
+    """) == (36 if head_0357(db) else 35 if _head_0356(db) else 34 if _head_0354(db) else 28)
 
 
 def test_0320_no_afecta_a_owner_ni_backup(db: psycopg.Connection) -> None:
     assert _priv(db, "gapto_owner", "hechos_financieros", "DELETE") is True
-    assert _cuenta(db, "gapto_backup", "SELECT") == 80
+    assert _cuenta(db, "gapto_backup", "SELECT") == (82 if head_0357(db) else 80)
     for priv in ("INSERT", "UPDATE", "DELETE"):
         assert _cuenta(db, "gapto_backup", priv) == 0
 

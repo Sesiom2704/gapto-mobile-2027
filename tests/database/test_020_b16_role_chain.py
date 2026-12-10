@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import psycopg
 import pytest
+from sucesora_0357 import TABLAS_0357, head_0357  # noqa: E402,F401  (L-06-A1)
 
 # Los cinco roles conceptuales del modelo. Se enumeran explícitamente porque el
 # prefijo `gapto%` puede capturar roles ajenos creados por el proveedor.
@@ -114,14 +115,16 @@ def test_b16_no_concede_privilegios_nuevos(db: psycopg.Connection) -> None:
         """, (rol, priv))
 
     # SUCESORA 0286 / D-146: +1 tabla (efecto_cuentas), SELECT/INSERT/UPDATE.
-    assert cuenta("gapto_runtime", "SELECT") == 80
-    assert cuenta("gapto_runtime", "INSERT") == 74
+    # SUCESORA 0357 (L-06-A1, local): +2 tablas con SELECT/INSERT (UPDATE solo de columna: no cuenta).
+    h57 = head_0357(db)
+    assert cuenta("gapto_runtime", "SELECT") == (82 if h57 else 80)
+    assert cuenta("gapto_runtime", "INSERT") == (76 if h57 else 74)
     assert cuenta("gapto_runtime", "UPDATE") == 68  # B18 no toca UPDATE
     # B18 revoca el DELETE del Bucket A y 0320 lo reparte DENTRO de ese mismo
     # bucket; se admiten los cuatro baselines conocidos. F06-D002 / 0351
     # (PB0-09 opcion B) anade el quinto: 48 - 7 = 41.
     assert cuenta("gapto_runtime", "DELETE") in (36, 41, 48, 50, 67)
-    assert cuenta("gapto_backup", "SELECT") == 80
+    assert cuenta("gapto_backup", "SELECT") == (82 if h57 else 80)
     for priv in ("INSERT", "UPDATE", "DELETE"):
         assert cuenta("gapto_backup", priv) == 0
 

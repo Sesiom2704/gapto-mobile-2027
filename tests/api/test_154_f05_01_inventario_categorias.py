@@ -493,6 +493,10 @@
 #     ../theme/tema (escala, AJ-SET-APA-04), y salen importe/tipo de ../theme/tokens (retirados por la escala). Las ramas de la
 #     pila no actualizaron este registro (el test fallaba ya en t6-apariencia y siguientes). Igual en SelectorCategorias (solo
 #     escala, 0148f58): entra useEscala de ../theme/tema y sale tipo de ../theme/tokens. La logica de la guarda no cambia.
+# Version: 0.55.0 (F06 0912L A1, mandato 7c343d8b…; contrato tanda A §A1.4 punto 4, R-04b-09): I1 registra las DOS
+#     altas de app.alquileres.revision (04b W8/W10): la categoria de la version nueva de la regla de renta es COPIA de la
+#     vigente (sin eleccion). I3-REGLAS se revalida sin cambio propio (fuente unica: la matriz de test_230 0.8.0) y gana
+#     controles de revision.py (crear_version permitido solo alli). Ninguna otra regla ni entrada cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -2647,3 +2651,21 @@ IMPORTS_CAMINO[REG] = (IMPORTS_CAMINO[REG] - {("../theme/tokens", "importe"), ("
     ("../theme/tema", "useEscala"),
 }
 IMPORTS_CAMINO[SEL] = (IMPORTS_CAMINO[SEL] - {("../theme/tokens", "tipo")}) | {("../theme/tema", "useEscala")}
+
+# ------------------------------------------------------------------ F06 0912L A1 · 04b (mandato 7c343d8b…; R-04b-09)
+# Solo altas de funciones NUEVAS de revision.py; ninguna entrada previa cambia.
+REGISTRO.update({
+    ("backend/app/alquileres/revision.py", "_version_completa"): (
+        "R", "F06 04b W8/W10 (lectura)", "lee la categoria de la version vigente de la regla de renta; no escribe"),
+    ("backend/app/alquileres/revision.py", "_nueva_version"): (
+        "A_MOTOR", "F06 04b W8/W10 (crear_version)",
+        "copia la categoria de la version vigente a la version revisada; no la elige el usuario"),
+})
+
+
+def test_i3_reglas_revision_crear_version_solo_alli():
+    # 0912L A1: con la matriz 0.8.0 de test_230, revision.py puede crear versiones y otro modulo de app.alquileres no.
+    llamada = "def f(svc):\n    return svc.crear_version()\n"
+    assert _refs_escritores_no_autorizadas("backend/app/alquileres/revision.py", llamada) == []
+    assert _refs_escritores_no_autorizadas("backend/app/alquileres/terminacion.py", llamada) == ["crear_version"]
+    assert _refs_escritores_no_autorizadas("backend/app/alquileres/rutas.py", llamada) == ["crear_version"]

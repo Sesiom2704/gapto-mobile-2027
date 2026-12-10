@@ -7,6 +7,8 @@
 #   de personas, cláusula y tratamiento de servicios (contrato v1.1 §I y Partes II-III). Nada aqui lee ni
 #   escribe la base: los servicios las invocan bajo los locks.
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, paso 3)
+# Version: 0.1.1 (F06 0912L A1; contrato tanda A v0.2.2 §A1.2.4, R-04b-03, O-REN-25e): el % fijo de la clausula
+#   tiene que ser > 0 (antes admitia 0); <= 0 -> PORCENTAJE_FIJO_NO_POSITIVO, como la CHECK de 0357.
 # ============================================================
 
 from __future__ import annotations
@@ -198,7 +200,9 @@ def validar_clausula(c: Clausula) -> Rechazo | dict[str, Any]:
         return Rechazo(e.ENTRADA_INVALIDA)
     if c.periodicidad_meses is not None and c.periodicidad_meses <= 0:
         return Rechazo(e.ENTRADA_INVALIDA)
-    if c.porcentaje_fijo is not None and (c.porcentaje_fijo < 0 or c.porcentaje_fijo > Decimal("99999.9999")
+    if c.porcentaje_fijo is not None and c.porcentaje_fijo <= 0:
+        return Rechazo(e.PORCENTAJE_FIJO_NO_POSITIVO)                       # O-REN-25e: 0 % y negativos (R-04b-03)
+    if c.porcentaje_fijo is not None and (c.porcentaje_fijo > Decimal("99999.9999")
                                           or decimales(c.porcentaje_fijo) > 4):
         return Rechazo(e.ENTRADA_INVALIDA)
     if c.tipo == "PORCENTAJE_FIJO" and c.porcentaje_fijo is None:

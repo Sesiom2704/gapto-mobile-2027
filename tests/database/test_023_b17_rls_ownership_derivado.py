@@ -47,6 +47,7 @@ import uuid
 
 import psycopg
 import pytest
+from sucesora_0357 import head_0357  # noqa: E402,F401  (L-06-A1)
 
 
 NS = uuid.UUID("00000000-0000-0000-0000-0000000b1700")
@@ -104,6 +105,8 @@ FIJOS = {
     "mapeos_importacion": {"tipo_mapping": "IGNORADO"},
     "documento_vinculos": {"entidad_id": None, "tercero_id": None, "cuenta_id": None},
     "entidad_relaciones": {"tipo_relacion": "GARANTIZADA_POR"},
+    # SUCESORA 0357 (L-06-A1, local): una NO_APLICADA es la combinacion minima (AD2 §1.2); el aniversario es dia 1.
+    "renta_revisiones": {"decision": "NO_APLICADA", "motivo": "No se aplica", "aniversario": "2027-03-01"},
 }
 
 # Textos con unicidad: deben diferenciarse por tenant.
@@ -206,6 +209,11 @@ class _Contexto:
                 for sub, tipo in SUBTIPOS.items():
                     salida.append((t, {"id": ent[sub], "owner_user_id": TENANTS[tn],
                                        "tipo_entidad": tipo, "nombre": f"Ent-{sub}-{tn}"}))
+                if "contrato_topes_renta" in self.M:
+                    # SUCESORA 0357 (L-06-A1, local): un segundo contrato por tenant, receptor del tope.
+                    salida.append((t, {"id": _uid("entidades", "contratos-receptor", tn),
+                                       "owner_user_id": TENANTS[tn], "tipo_entidad": "CONTRATO",
+                                       "nombre": f"Ent-contratos-receptor-{tn}"}))
                 continue
             v, fk, d = self.M[t], self._fks(t), {}
             for col in v["cols"]:
@@ -250,6 +258,10 @@ class _Contexto:
             if t == "entidad_relaciones":
                 d["entidad_origen_id"] = ent["financiaciones"]
                 d["entidad_destino_id"] = ent["propiedades"]
+            if t == "contratos" and "contrato_topes_renta" in self.M:
+                salida.append((t, dict(d, entidad_id=_uid("entidades", "contratos-receptor", tn))))
+            if t == "contrato_topes_renta":
+                d["receptor_contrato_entidad_id"] = _uid("entidades", "contratos-receptor", tn)
             if t in GLOBALES:
                 d["id"] = _uid(t, "G"); d.pop("owner_user_id", None)
                 for c2, (ft, _fc) in fk.items():
@@ -427,11 +439,12 @@ def test_b17_alcance_cubierto(db: psycopg.Connection, escenario) -> None:
     derivadas = _derivadas(escenario)
     directas = [t for t, v in escenario.M.items() if v["rls"] and v["has_owner"]]
     # SUCESORA 0286 / D-146: efecto_cuentas es tenant con owner propio.
-    assert len(derivadas) + len(directas) == 75
+    # SUCESORA 0357 (L-06-A1, local): renta_revisiones y contrato_topes_renta, derivadas (via contratos).
+    assert len(derivadas) + len(directas) == (77 if head_0357(db) else 75)
     # SUCESORA 0288: hecho_entidades e inversion_asignaciones_efecto pasan a
     # llevar owner_user_id propio (anclas declarativas de tenant), asi que el
     # motor las clasifica como directas. El total no cambia.
-    assert len(derivadas) == 50, "eran 52 antes de 0288; dos pasan a directas"
+    assert len(derivadas) == (52 if head_0357(db) else 50), "eran 52 antes de 0288; dos pasan a directas"
 
 
 def test_b17_insert_propio_como_runtime(db: psycopg.Connection, escenario) -> None:

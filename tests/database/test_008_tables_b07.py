@@ -23,6 +23,7 @@ from pathlib import Path
 import psycopg
 
 from test_007_tables_b06 import B06_BASELINE_TABLES
+from sucesora_0357 import TABLAS_0357, head_0357  # noqa: E402,F401  (L-06-A1)
 
 B07_TABLES = {
     "documentos", "documento_vinculos", "etiquetas", "hecho_etiquetas",
@@ -62,7 +63,8 @@ def test_b07_baseline_79_tables_complete(db: psycopg.Connection) -> None:
              WHERE n.nspname='gapto' AND c.relkind='r'
         """)
         (total,) = cursor.fetchone()
-    assert total == 80, f"Se esperaban exactamente 80 tablas en gapto (79 de B07 + efecto_cuentas de 0286); encontradas={total}"
+    # SUCESORA 0357 (L-06-A1, local): renta_revisiones y contrato_topes_renta.
+    assert total == (82 if head_0357(db) else 80), f"Se esperaban exactamente 80 tablas en gapto (79 de B07 + efecto_cuentas de 0286); encontradas={total}"
 
     with db.cursor() as cursor:
         cursor.execute("""
@@ -71,7 +73,8 @@ def test_b07_baseline_79_tables_complete(db: psycopg.Connection) -> None:
              WHERE n.nspname='gapto' AND c.relkind='r'
         """)
         actual = {r[0] for r in cursor.fetchall()}
-    assert actual == FULL_BASELINE_79 | {"efecto_cuentas"}, (
+    # SUCESORA 0357 (L-06-A1, local): exactamente las dos tablas nuevas de la 0357, ninguna otra.
+    assert actual == FULL_BASELINE_79 | {"efecto_cuentas"} | (TABLAS_0357 if head_0357(db) else frozenset()), (
         "SUCESORA 0286 / D-146: al baseline de B07 se suma efecto_cuentas y "
         "ninguna tabla del baseline puede desaparecer"
     )
