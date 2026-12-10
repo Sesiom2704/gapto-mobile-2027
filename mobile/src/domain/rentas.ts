@@ -8,6 +8,7 @@
 // Versión: 0.5.0 (F06-04a M3 cola 0912H (mandato 90f4fa28…, AJ-M3-DELTA-02)): DES-M3-05 casos 5 y 7. `marcarConsulta`/`aplicarAdmision`: una admisión pedida ANTES que otra ya aplicada no la pisa (respuestas fuera de orden, por previsión y caché); `zonaValida`: la zona del propietario ausente o no reconocida por Intl no se suple con la del dispositivo.
 // Versión: 0.4.0 (F06-04a M3 subsanación P3 (mandato 997f5115…, decisión 09b-1; DES-M3-05, AJ-CU3-07)): DES-M3-05. `renovarPorZona` (zona del dispositivo distinta de `zona_propietario`, o caché sin ella → una consulta por gesto, sin bucle), `diaFuncionalPropietario` y `diaEnZona` (Intl), `zonaDelDispositivo`; `admisionVigente` acepta la zona del dispositivo (opcional).
 // Versión: 0.3.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): `esFilaRenta` y `ofreceGestoRenta` (el gesto B1 de una fila de renta, común a Pendientes e Inicio); `esRamaAlquiler` (A11/A11b: la categoría es la raíz de alquileres o está dentro, a cualquier profundidad, por su código y nunca por su nombre) y sus textos; A2 «Vivienda / Tu parte» (`textoRepartoVivienda`, `textoRepartoCuenta`, `textoTuParte`); B2/B3 «Parte de ‹persona›» con L-ACT (`partesCobroRenta`).
+// Versión: 0.6.0 (F06-04a M3 cola 0912M (mandato d86a545b…, dictamen M3 delta 2 v1.2 c485835e…; AJ-M3-D2-01/02)): una sola semántica para aplicar una respuesta L-REN-03 a la caché, común al gesto y a la carga de la lista (`aplicarLectura`): la zona del propietario se valida ANTES de aplicar (ausente o inválida = invalida, como un fallo), un fallo se aplica como null con su orden, y una respuesta anterior a la vigente sale como OBSOLETA, nunca como admisión utilizable. `aplicarAdmision` no cambia: una respuesta antigua no reactiva lo que otra posterior invalidó.
 // ============================================================
 
 import type {
@@ -161,6 +162,30 @@ export function aplicarAdmision(cache: Map<string, AdmisionCobro>, id: string, o
   if (datos) cache.set(id, datos);
   else cache.delete(id);
   return true;
+}
+
+/**
+ * AJ-M3-D2-02: lectura con la que se puede decidir. Con `exigirZona` (el consumidor aporta la zona del dispositivo), una
+ * admisión sin `zona_propietario` o con una zona que Intl no reconoce vale lo mismo que un fallo (DES-M3-05 caso 7).
+ */
+export function normalizarLectura(l: LecturaAdmision, instante: Date, exigirZona: boolean): LecturaAdmision {
+  if (l.tipo === 'OK' && exigirZona && !zonaValida(l.datos.zona_propietario, instante)) return { tipo: 'FALLO' };
+  return l;
+}
+
+/** Resultado de aplicar una respuesta: la lectura aplicada (OK o FALLO) u OBSOLETA (había una posterior ya aplicada). */
+export type LecturaAplicada = LecturaAdmision | { tipo: 'OBSOLETA' };
+
+/**
+ * AJ-M3-D2-01/02: semántica ÚNICA de una respuesta L-REN-03 de la consulta `orden`, para el gesto y para la carga de la
+ * lista. (1) Se normaliza ANTES de tocar la caché (zona ausente o inválida = FALLO). (2) Un FALLO se aplica como null:
+ * retira la entrada y registra su orden, igual que una OK registra la suya. (3) Si una consulta posterior ya se aplicó, la
+ * respuesta es OBSOLETA: no cambia la caché y no se puede usar para decidir (el llamador sale sin cobro). Sin reintentos.
+ */
+export function aplicarLectura(cache: Map<string, AdmisionCobro>, id: string, orden: number, l: LecturaAdmision, instante: Date, exigirZona: boolean): LecturaAplicada {
+  const n = normalizarLectura(l, instante, exigirZona);
+  if (!aplicarAdmision(cache, id, orden, n.tipo === 'OK' ? n.datos : null)) return { tipo: 'OBSOLETA' };
+  return n;
 }
 
 /** Zona IANA del dispositivo (Intl); '' si no se puede saber (cuenta como distinta de la del propietario). */

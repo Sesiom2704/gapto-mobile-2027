@@ -6,6 +6,7 @@
 // Versión: 0.3.0 (F06-04a M3 cola 0912H (mandato 90f4fa28…, AJ-M3-DELTA-02)): la carga de admisiones usa `marcarConsulta`/`aplicarAdmision`: una respuesta de la carga que llega después de la de un gesto posterior no la pisa (DES-M3-05 caso 5).
 // Versión: 0.1.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l))
 // Versión: 0.2.0 (F06-04a M3 subsanación P3 (mandato 997f5115…, decisión 09b-1; DES-M3-05)): el gesto pasa `ahora` y la zona del dispositivo (`zonaDelDispositivo`), para que §9.6 use el día funcional del propietario y se consulte L-REN-03 en cada gesto si las zonas difieren.
+// Versión: 0.4.0 (F06-04a M3 cola 0912M (mandato d86a545b…, dictamen M3 delta 2 v1.2; AJ-M3-D2-01/02)): la carga usa `cargarAdmisionLista` (la misma semántica que el gesto: zona validada antes de aplicar, fallo como null, respuesta anterior descartada). Un gesto que sale como `OBSOLETA` no avisa ni abre nada: se vuelve a pintar la fila con la caché vigente.
 // ============================================================
 
 import { useEffect, useRef, useState } from 'react';
@@ -13,8 +14,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { ClienteApi, FilaPrevision } from '../api/cliente';
 import type { AdmisionCobro } from '../api/rentas';
 import { isoLocal } from '../domain/fechas';
-import { aplicarAdmision, esFilaRenta, marcarConsulta, ofreceGestoRenta, textoEstadoObservado, tituloFilaRenta, zonaDelDispositivo } from '../domain/rentas';
-import { gestoCobroRenta, type AccionCobroRenta } from '../state/gestoRenta';
+import { esFilaRenta, ofreceGestoRenta, textoEstadoObservado, tituloFilaRenta, zonaDelDispositivo } from '../domain/rentas';
+import { cargarAdmisionLista, ESTADO_OBSOLETA, gestoCobroRenta, type AccionCobroRenta } from '../state/gestoRenta';
 import { rentasAsociadas, useRentasDisponiblesOpcional } from '../state/rentasApp';
 import type { DestinoRenta } from '../screens/RentasScreens';
 import type { LadoSwipe } from './AccionRapida';
@@ -50,10 +51,7 @@ export function useFilasRenta(p: {
       if (!vivo) return;
       if (ids.length > 0) setNombres((n) => ({ ...n, ...leidos }));
       for (const f of abiertas) {
-        const orden = marcarConsulta(admisiones, f.id);
-        const r = await rec.rentas.admisionCobro(f.id).catch(() => null);
-        if (!vivo) return;
-        aplicarAdmision(admisiones, f.id, orden, r && r.tipo === 'OK' ? r.datos : null);
+        if ((await cargarAdmisionLista(admisiones, f.id, (id) => rec.rentas.admisionCobro(id), p.ahora(), () => vivo)) === null) return;
       }
       if (vivo) setVersion((n) => n + 1);
     })();
@@ -74,6 +72,7 @@ export function useFilasRenta(p: {
     if (d.accion === 'COBRAR') return;
     if (d.accion === 'NINGUNA') {
       if (d.estado === 'EN_CURSO') return;
+      if (d.estado === ESTADO_OBSOLETA) return setVersion((n) => n + 1);
       return setAviso(`No se puede cobrar desde aquí: ${d.estado === 'INCONSISTENTE' ? 'la renta no cuadra con sus datos' : textoEstadoObservado({ estado: d.estado, rama_cierre: d.estado === 'ABIERTA' ? null : 'OTRA' }).toLowerCase()}.`);
     }
     p.abrir(f.contrato_id, { t: 'COBRO', previsionId: f.id, decision: d });
