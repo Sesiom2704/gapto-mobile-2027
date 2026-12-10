@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/m3_rentas_fixtures.ts
 // Descripción: Datos sintéticos de las pruebas de rentas de F06-04a M3: admisión L-REN-03, renta L-REN-01 (previsiones con su rama de cierre) y tareas L1, con valores de ejemplo de la lámina REN v0.23 (ALLE, FUEN). Sin datos reales.
 // Versión: 0.1.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…))
+// Versión: 0.2.0 (F06-04a M3 cola 0912H (mandato 90f4fa28…, AJ-M3-DELTA-02)): `admision()` trae `zona_propietario` por defecto (Europe/Madrid), como el L-REN-03 vigente; sin ella el gesto no cobra (DES-M3-05 caso 7).
 // ============================================================
 
 import type { AdmisionCobro, PrevisionRenta, RentaContrato } from '../src/api/rentas';
@@ -28,6 +29,7 @@ export function admision(cambios: Partial<AdmisionCobro> = {}): AdmisionCobro {
     propuesta: { prevision_id: PREV, row_version: 3, importe: '561.00', fecha: HOY, cuenta_id: CUENTA, cuenta_nombre: 'Sabadell' },
     modo_previsto: 'W3',
     obligaciones_previstas: [],
+    zona_propietario: 'Europe/Madrid', // L-REN-03 v0.3.0 (DES-M3-05) la envía siempre; sin ella no hay gesto (0912H, caso 7)
     ...cambios,
   };
 }

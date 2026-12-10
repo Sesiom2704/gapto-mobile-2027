@@ -3,6 +3,7 @@
 // Fichero: FilasRenta.ts
 // Ruta: mobile/src/components/FilasRenta.ts
 // Descripción: Gesto de cobro de las filas de renta (B1) COMPARTIDO por Pendientes e Inicio (contrato v0.4.1 §9.5, §9.6 y §9.12, D-M3-08). Una sola fuente de reglas: lee la sonda de §9.7 y los recursos de rentas asociados al cliente; con las filas carga, sin escritura, el nombre de cada contrato (título «Renta ALLE · noviembre») y la admisión L-REN-03 de cada renta abierta; `lados(f)` ofrece SOLO «Cobrado» cuando `ofreceGestoRenta` lo admite (nunca «No hubo»; la fila 2 lo deshabilita); el gesto va por `gestoCobroRenta` (precedencia de `decidirGesto`, nueva consulta si cambió el día funcional) y la intención congelada sale por la cola `COBRO_RENTA` de la pantalla (`lanzar`). Si el gesto no cobra, `abrir` lleva a B3b/B5 sin escribir; en la fila 2, `aviso` dice el estado.
+// Versión: 0.3.0 (F06-04a M3 cola 0912H (mandato 90f4fa28…, AJ-M3-DELTA-02)): la carga de admisiones usa `marcarConsulta`/`aplicarAdmision`: una respuesta de la carga que llega después de la de un gesto posterior no la pisa (DES-M3-05 caso 5).
 // Versión: 0.1.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l))
 // Versión: 0.2.0 (F06-04a M3 subsanación P3 (mandato 997f5115…, decisión 09b-1; DES-M3-05)): el gesto pasa `ahora` y la zona del dispositivo (`zonaDelDispositivo`), para que §9.6 use el día funcional del propietario y se consulte L-REN-03 en cada gesto si las zonas difieren.
 // ============================================================
@@ -12,7 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ClienteApi, FilaPrevision } from '../api/cliente';
 import type { AdmisionCobro } from '../api/rentas';
 import { isoLocal } from '../domain/fechas';
-import { esFilaRenta, ofreceGestoRenta, textoEstadoObservado, tituloFilaRenta, zonaDelDispositivo } from '../domain/rentas';
+import { aplicarAdmision, esFilaRenta, marcarConsulta, ofreceGestoRenta, textoEstadoObservado, tituloFilaRenta, zonaDelDispositivo } from '../domain/rentas';
 import { gestoCobroRenta, type AccionCobroRenta } from '../state/gestoRenta';
 import { rentasAsociadas, useRentasDisponiblesOpcional } from '../state/rentasApp';
 import type { DestinoRenta } from '../screens/RentasScreens';
@@ -49,10 +50,10 @@ export function useFilasRenta(p: {
       if (!vivo) return;
       if (ids.length > 0) setNombres((n) => ({ ...n, ...leidos }));
       for (const f of abiertas) {
+        const orden = marcarConsulta(admisiones, f.id);
         const r = await rec.rentas.admisionCobro(f.id).catch(() => null);
         if (!vivo) return;
-        if (r && r.tipo === 'OK') admisiones.set(f.id, r.datos);
-        else admisiones.delete(f.id);
+        aplicarAdmision(admisiones, f.id, orden, r && r.tipo === 'OK' ? r.datos : null);
       }
       if (vivo) setVersion((n) => n + 1);
     })();

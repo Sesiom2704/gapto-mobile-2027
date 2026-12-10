@@ -13,6 +13,11 @@
 #   psycopg.connect: hostaddr no loopback (host=localhost hostaddr=192.0.2.1), service=, otras claves (options), varios hosts,
 #   PGHOST/PGHOSTADDR/PGPORT/PGDATABASE/PGSERVICE/PGSERVICEFILE/PGSYSCONFDIR heredadas (main() rechaza sin conectar), y la
 #   configuracion saneada de las DOS conexiones (host y hostaddr loopback, passfile vacio, nada heredado del DSN original).
+# Version: 0.3.0 (F06-04a M3 cola 0912H, mandato 90f4fa28…, AJ-M3-DELTA-03): identidad EFECTIVA con conexiones FALSAS
+#   (sin base): exigir_identidad_efectiva rechaza direccion no loopback, puerto distinto o fuera de rango y base distinta;
+#   crear_base no ejecuta NINGUNA sentencia tras la de identidad si esta falla (ninguna escritura antes de validar);
+#   main() valida la primera conexion de la siembra y deja psycopg.connect envuelto (toda conexion nueva verificada).
+#   Mutantes M-LAB-ID-* en el arnes de evidencia de la 0912H.
 # ============================================================
 from __future__ import annotations
 
@@ -181,3 +186,108 @@ def test_configuracion_saneada_de_las_dos_conexiones(entorno_limpio_pg, tmp_path
 def test_revalidacion_de_la_conexion_de_siembra(cadena, entorno_limpio_pg):
     with pytest.raises(SystemExit):
         LAB.exigir_destino_lab(cadena)
+
+
+# ---------------------------------------------------------------- AJ-M3-DELTA-03: identidad EFECTIVA (conexiones falsas)
+class ConexionFalsa:
+    """Conexion sin servidor: devuelve la identidad dada a la consulta de identidad y registra todo lo ejecutado."""
+
+    def __init__(self, identidad, autocommit=False):
+        self.identidad, self.autocommit, self.sentencias, self.cerrada, self.rollbacks = identidad, autocommit, [], False, 0
+
+    def execute(self, q, *a):
+        self.sentencias.append(str(q))
+        fila = self.identidad if "inet_server_addr" in str(q) else None
+        return type("R", (), {"fetchone": lambda _s: fila})()
+
+    def rollback(self):
+        self.rollbacks += 1
+
+    def close(self):
+        self.cerrada = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+
+IDENTIDADES_MALAS = {
+    "direccion_remota": (("192.0.2.10", 5466, "gapto2027_lab_m3"), "loopback"),
+    "direccion_nula_socket": ((None, None, "gapto2027_lab_m3"), "loopback"),
+    "puerto_distinto": (("127.0.0.1", 5467, "gapto2027_lab_m3"), "puerto"),
+    "puerto_envdev": (("127.0.0.1", 5434, "gapto2027_lab_m3"), "puerto"),
+    "base_distinta": (("127.0.0.1", 5466, "gapto2027_dev"), "base"),
+}
+
+
+@pytest.mark.parametrize("caso", sorted(IDENTIDADES_MALAS))
+def test_identidad_efectiva_rechaza(caso):
+    identidad, motivo = IDENTIDADES_MALAS[caso]
+    cx = ConexionFalsa(identidad)
+    with pytest.raises(SystemExit) as e:
+        LAB.exigir_identidad_efectiva(cx, "5466", "gapto2027_lab_m3")
+    assert str(e.value).startswith("FALLO:") and motivo in str(e.value), (caso, str(e.value))
+
+
+@pytest.mark.parametrize("direccion", ["127.0.0.1", "::1"])
+def test_identidad_efectiva_admite_loopback_y_deja_sin_transaccion(direccion):
+    cx = ConexionFalsa((direccion, 5466, "gapto2027_lab_m3"))
+    LAB.exigir_identidad_efectiva(cx, "5466", "gapto2027_lab_m3")
+    assert cx.rollbacks == 1 and len(cx.sentencias) == 1
+
+
+@pytest.mark.parametrize("caso", sorted(IDENTIDADES_MALAS))
+def test_crear_base_no_escribe_si_la_identidad_falla(caso, monkeypatch):
+    identidad, _ = IDENTIDADES_MALAS[caso]
+    identidad = (identidad[0], identidad[1], "postgres") if caso != "base_distinta" else identidad
+    if caso == "base_distinta":
+        identidad = ("127.0.0.1", 5466, "gapto2027_dev")
+    cx = ConexionFalsa(identidad, autocommit=True)
+    monkeypatch.setattr(LAB.psycopg, "connect", lambda *a, **k: cx)
+    with pytest.raises(SystemExit):
+        LAB.crear_base("host=127.0.0.1 hostaddr=127.0.0.1 port=5466 user=postgres dbname=postgres", "gapto2027_lab_m3", "m3_fuente", True)
+    assert len(cx.sentencias) == 1 and "inet_server_addr" in cx.sentencias[0], cx.sentencias   # nada despues
+
+
+def test_crear_base_valida_antes_de_la_primera_sentencia(monkeypatch):
+    cx = ConexionFalsa(("127.0.0.1", 5466, "postgres"), autocommit=True)
+    monkeypatch.setattr(LAB.psycopg, "connect", lambda *a, **k: cx)
+    try:
+        LAB.crear_base("host=127.0.0.1 hostaddr=127.0.0.1 port=5466 user=postgres dbname=postgres", "gapto2027_lab_m3", "m3_fuente", False)
+    except (SystemExit, TypeError, AttributeError):
+        pass                                                    # la falsa no simula el resto: solo importa el orden
+    assert "inet_server_addr" in cx.sentencias[0], cx.sentencias
+
+
+@pytest.mark.parametrize("caso", sorted(IDENTIDADES_MALAS))
+def test_conectar_verificado_rechaza_y_cierra(caso):
+    identidad, _ = IDENTIDADES_MALAS[caso]
+    cx = ConexionFalsa(identidad)
+    envuelto = LAB.conectar_verificado(lambda *a, **k: cx, "5466", "gapto2027_lab_m3")
+    with pytest.raises(SystemExit):
+        envuelto("host=127.0.0.1")
+    assert cx.cerrada and len(cx.sentencias) == 1
+
+
+def test_main_siembra_verifica_la_primera_conexion_y_envuelve_connect(entorno_limpio_pg, tmp_path):
+    """main(): con crear_base neutralizada, la primera conexion de la siembra llega a un servidor con otra base -> FALLO
+    antes de importar los helpers y de cualquier escritura; psycopg.connect queda envuelto (reutilizacion: toda nueva)."""
+    conexiones = []
+
+    def falsa(*a, **k):
+        cx = ConexionFalsa(("127.0.0.1", 5466, "gapto2027_dev"))
+        conexiones.append(cx)
+        return cx
+
+    entorno_limpio_pg.setattr(LAB.psycopg, "connect", falsa)
+    entorno_limpio_pg.setattr(LAB, "crear_base", lambda *a, **k: None)
+    entorno_limpio_pg.setattr(sys, "argv", ["lab_rentas_m3.py", "--admin-dsn", "host=127.0.0.1 port=5466 user=postgres dbname=postgres",
+                                            "--salida", str(tmp_path / "x.json")])
+    with pytest.raises(SystemExit) as e:
+        LAB.main()
+    assert "base" in str(e.value) and len(conexiones) == 1 and conexiones[0].cerrada
+    assert all("inet_server_addr" in q for q in conexiones[0].sentencias)
+    assert LAB.psycopg.connect is not falsa                     # envuelto: cualquier conexion posterior tambien se valida
+    assert not (tmp_path / "x.json").exists()

@@ -5,6 +5,7 @@
 // Descripción: Lógica pura de las rentas de F06-04a M3 (contrato v0.4; §9 prevalece). (a) `decidirGesto`: precedencia del gesto de cobro (§9.5), en este orden y con el PRIMERO que aplique: 1 L-REN-03 falla → B3b SIN datos propuestos y aviso «No se ha podido comprobar el cobro»; 2 previsión no abierta o INCONSISTENTE → ninguna acción (gesto deshabilitado, se muestra el estado); 3 `cubierto > 0` → B5; 4 `fecha_esperada > hoy` → B3b con la fecha de hoy editable (anticipo); 5 `obligaciones_previstas` no vacía → B3b con las obligaciones; 6 sin cuenta previa o cuenta no elegible → B3b con la cuenta por elegir y el motivo; 7 `admisible = true` → cobra. Cualquier otro caso abre B3b (§5.2). (b) Día funcional y congelación (§9.6): `admisionVigente` exige una admisión del día funcional actual (si la de la caché es de otro día, se vuelve a consultar ANTES de fijar la intención); `congelarCobro` fija la intención (fecha, importe, versión, cuenta e identidad) en un objeto inmutable que no cambia nunca: ni durante Deshacer, ni en la restauración, ni en un reenvío. (c) Recuperación (§5.4 y §9.8): A rechazo tipado 4xx (no se reenvía; con `VERSION_DESFASADA`, `ESTADO_PREVISION_INCOMPATIBLE` o `PREVISION_DE_RENTA` se relee y B10/B10b SOLO si la relectura da `CANCELADA_POR_TERMINACION` para esa previsión; si no, «No se ha registrado este cobro» con el estado observado y su acción; si la relectura falla, «Volver a cargar»); B resultado desconocido (misma intención y mismo payload, «Comprobando el cobro…», nunca «No se ha registrado»); C estado observado: informa, nunca confirma una intención; una cancelación nunca se presenta como perdón. (d) Estimación de A10/A12 (§9.1): «Podrían dejar de preverse: n meses» (solo abiertas con `cubierto = 0` y `fecha_esperada` posterior al nuevo fin) y «Con cobros: se revisarán» (parcialmente cubiertas), separada del resultado del servidor. (e) L2: «Lleva X / Duró X · desde el inicio». Textos de la sección D. Los textos nunca salen de `modo` (contrato §3). Sin estado ni red.
 // Versión: 0.1.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…))
 // Versión: 0.2.0 (F06-04a M3 F3, laboratorio): `tituloFilaRenta` («Renta ALLE · diciembre»): el servidor manda en la fila el concepto genérico de la regla («ocurrencia de regla»), que no dice de qué renta se trata.
+// Versión: 0.5.0 (F06-04a M3 cola 0912H (mandato 90f4fa28…, AJ-M3-DELTA-02)): DES-M3-05 casos 5 y 7. `marcarConsulta`/`aplicarAdmision`: una admisión pedida ANTES que otra ya aplicada no la pisa (respuestas fuera de orden, por previsión y caché); `zonaValida`: la zona del propietario ausente o no reconocida por Intl no se suple con la del dispositivo.
 // Versión: 0.4.0 (F06-04a M3 subsanación P3 (mandato 997f5115…, decisión 09b-1; DES-M3-05, AJ-CU3-07)): DES-M3-05. `renovarPorZona` (zona del dispositivo distinta de `zona_propietario`, o caché sin ella → una consulta por gesto, sin bucle), `diaFuncionalPropietario` y `diaEnZona` (Intl), `zonaDelDispositivo`; `admisionVigente` acepta la zona del dispositivo (opcional).
 // Versión: 0.3.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): `esFilaRenta` y `ofreceGestoRenta` (el gesto B1 de una fila de renta, común a Pendientes e Inicio); `esRamaAlquiler` (A11/A11b: la categoría es la raíz de alquileres o está dentro, a cualquier profundidad, por su código y nunca por su nombre) y sus textos; A2 «Vivienda / Tu parte» (`textoRepartoVivienda`, `textoRepartoCuenta`, `textoTuParte`); B2/B3 «Parte de ‹persona›» con L-ACT (`partesCobroRenta`).
 // ============================================================
@@ -122,6 +123,44 @@ export function diaEnZona(instante: Date, zona: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** DES-M3-05 caso 7: zona del propietario utilizable (no vacía y reconocida por Intl). Sin ella no hay gesto de cobro. */
+export function zonaValida(zona: string | null | undefined, instante: Date): boolean {
+  return typeof zona === 'string' && zona !== '' && diaEnZona(instante, zona) !== null;
+}
+
+/** DES-M3-05 caso 5: orden de emisión de las consultas L-REN-03 por caché y previsión. */
+const ordenConsultas = new WeakMap<Map<string, AdmisionCobro>, { emitida: Map<string, number>; aplicada: Map<string, number> }>();
+
+function ordenDe(cache: Map<string, AdmisionCobro>) {
+  let o = ordenConsultas.get(cache);
+  if (!o) {
+    o = { emitida: new Map(), aplicada: new Map() };
+    ordenConsultas.set(cache, o);
+  }
+  return o;
+}
+
+/** Marca la emisión de una consulta L-REN-03 de `id` y devuelve su número de orden (creciente por caché y previsión). */
+export function marcarConsulta(cache: Map<string, AdmisionCobro>, id: string): number {
+  const o = ordenDe(cache);
+  const n = (o.emitida.get(id) ?? 0) + 1;
+  o.emitida.set(id, n);
+  return n;
+}
+
+/**
+ * Aplica a la caché la respuesta de la consulta `orden` (null = la consulta falló: se retira la entrada). Una respuesta de
+ * una consulta EMITIDA antes que la última aplicada no la pisa (devuelve false).
+ */
+export function aplicarAdmision(cache: Map<string, AdmisionCobro>, id: string, orden: number, datos: AdmisionCobro | null): boolean {
+  const o = ordenDe(cache);
+  if (orden < (o.aplicada.get(id) ?? 0)) return false;
+  o.aplicada.set(id, orden);
+  if (datos) cache.set(id, datos);
+  else cache.delete(id);
+  return true;
 }
 
 /** Zona IANA del dispositivo (Intl); '' si no se puede saber (cuenta como distinta de la del propietario). */

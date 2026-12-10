@@ -10,6 +10,11 @@
 //   del propietario (b); M-Z3 renovación en bucle mientras el día devuelto ≠ el local (c, «sin bucle»); M-Z4 caché antigua sin zona
 //   no consulta; M-Z5 renovación fallida que recae en la caché (D).
 // Versión: 0.1.0 (F06-04a M3 subsanación P3, mandato 997f5115…, decisión 09b-1)
+// Versión: 0.2.0 (F06-04a M3 cola 0912H, mandato 90f4fa28…, AJ-M3-DELTA-02): oráculos de los casos 1-7 de la revisora (cambio de
+//   día con la misma zona, dispositivo por delante del propietario, horario de verano de Europe/Madrid en marzo y octubre de
+//   2027, admisión obsoleta con renovación fallida, respuestas fuera de orden, sin bucle con zona inválida, zona del propietario
+//   ausente o inválida sin gesto) y mutantes M-Z6 (desfase fijo, sin horario de verano), M-Z7/M-Z7b (respuesta vieja pisa a
+//   la nueva), M-Z8 (zona inválida cae en el gesto) y M-Z9 (sin renovación por cambio de día).
 // ============================================================
 
 import type { Respuesta } from '../src/api/cliente';
@@ -45,7 +50,9 @@ function cargarGesto(fuenteDominio: string, fuenteGesto: string): Gesto {
     if (s === '../domain/rentas') return dominio;
     return s.startsWith('.') ? require(path.resolve(dirG, s)) : require(s);
   });
-  return gesto.gestoCobroRenta as Gesto;
+  const g = gesto.gestoCobroRenta as Gesto;
+  (g as unknown as { dominio: Record<string, unknown> }).dominio = dominio;
+  return g;
 }
 
 // ---------------------------------------------------------------- escenario (los mismos que m3_des_m3_05_zona.test.ts)
@@ -118,6 +125,83 @@ const ORACULOS: Record<string, (g: Gesto) => Promise<void>> = {
   },
 };
 
+// ---------------------------------------------------------------- casos 1-7 de la revisora (cola 0912H, AJ-M3-DELTA-02)
+type Dominio = { marcarConsulta: (c: Map<string, AdmisionCobro>, id: string) => number; aplicarAdmision: (c: Map<string, AdmisionCobro>, id: string, n: number, a: AdmisionCobro | null) => boolean };
+function diferido<T>() {
+  let resolver: (v: T) => void = () => undefined;
+  const p = new Promise<T>((r) => { resolver = r; });
+  return { p, resolver };
+}
+const MAR_ANTES = new Date('2027-03-27T22:59:00Z');   // 23:59 CET del sábado 27 (cambio a CEST a las 01:00 UTC del 28)
+const MAR_DESPUES = new Date('2027-03-27T23:00:00Z'); // 00:00 del domingo 28 en Madrid
+const OCT_ANTES = new Date('2027-10-30T21:59:00Z');   // 23:59 CEST del sábado 30
+const OCT_DESPUES = new Date('2027-10-30T22:00:00Z'); // 00:00 CEST del domingo 31 (el cambio a CET es a las 01:00 UTC del 31)
+const OCT_FIN = new Date('2027-10-31T23:00:00Z');     // 00:00 CET del lunes 1 de noviembre (ya +1)
+Object.assign(ORACULOS, {
+  'caso 1 · misma zona, cambio de día entre admisión y gesto: una consulta y día nuevo': async (g: Gesto) => {
+    const r = await correr(g, servidor(new Date('2026-12-08T22:59:00Z')), new Date('2026-12-08T23:00:00Z'), ok(servidor(new Date('2026-12-08T23:00:00Z'))), MADRID);
+    cierto(r.consultas === 1 && r.lanzadas[0]?.componer('i').fecha_cobro === '2026-12-09', 'caso 1');
+  },
+  'caso 2 · dispositivo ya en el día siguiente y propietario aún no: consulta y día del propietario': async (g: Gesto) => {
+    const T = new Date('2026-12-08T16:00:00Z'); // Tokio 01:00 del 9; Madrid 17:00 del 8
+    const r = await correr(g, servidor(T), T, ok(servidor(T)), 'Asia/Tokyo');
+    cierto(r.consultas === 1 && r.lanzadas[0]?.componer('i').fecha_cobro === '2026-12-08', 'caso 2');
+  },
+  'caso 3 · marzo (CET→CEST): 23:59 sin consulta, 00:00 con consulta y día 28': async (g: Gesto) => {
+    const a = await correr(g, servidor(MAR_ANTES), MAR_ANTES, ok(servidor(MAR_ANTES)), MADRID);
+    const b = await correr(g, servidor(MAR_ANTES), MAR_DESPUES, ok(servidor(MAR_DESPUES)), MADRID);
+    cierto(a.consultas === 0 && b.consultas === 1 && b.lanzadas[0]?.componer('i').fecha_cobro === '2027-03-28', 'caso 3 marzo');
+  },
+  'caso 3 · octubre (CEST→CET): 31 a las 00:00 CEST y 1 a las 00:00 CET': async (g: Gesto) => {
+    const a = await correr(g, servidor(OCT_ANTES), OCT_ANTES, ok(servidor(OCT_ANTES)), MADRID);
+    const b = await correr(g, servidor(OCT_ANTES), OCT_DESPUES, ok(servidor(OCT_DESPUES)), MADRID);
+    const c = await correr(g, servidor(OCT_DESPUES), OCT_FIN, ok(servidor(OCT_FIN)), MADRID);
+    cierto(a.consultas === 0 && b.consultas === 1 && b.lanzadas[0]?.componer('i').fecha_cobro === '2027-10-31'
+      && c.consultas === 1 && c.lanzadas[0]?.componer('i').fecha_cobro === '2027-11-01', 'caso 3 octubre');
+  },
+  'caso 4 · admisión obsoleta (misma zona) y renovación fallida: ninguna intención': async (g: Gesto) => {
+    const r = await correr(g, servidor(ANTES), new Date('2026-12-09T10:00:00Z'), falla, MADRID);
+    cierto(r.consultas === 1 && r.d.accion !== 'COBRAR' && r.lanzadas.length === 0, 'caso 4');
+  },
+  'caso 5 · gesto viejo que responde después del nuevo no lo pisa': async (g: Gesto) => {
+    const c = new Map<string, AdmisionCobro>();
+    const id = admision().prevision_id;
+    const vieja = servidor(MISMO, MADRID, { row_version: 1 } as Partial<AdmisionCobro>);
+    const nueva = servidor(MISMO, MADRID, { row_version: 2 } as Partial<AdmisionCobro>);
+    const lento = diferido<Respuesta<AdmisionCobro>>();
+    const base = { fila: { id, concepto: 'Renta' }, cache: c, diaActual: diaEn(MISMO, NY), ahora: MISMO, zonaDispositivo: NY, lanzar: () => true };
+    const g1 = g({ ...base, consultar: () => lento.p });
+    await g({ ...base, consultar: async () => ({ tipo: 'OK', datos: nueva }) as Respuesta<AdmisionCobro> });
+    lento.resolver({ tipo: 'OK', datos: vieja } as Respuesta<AdmisionCobro>);
+    await g1;
+    cierto((c.get(id) as unknown as { row_version: number }).row_version === 2, 'caso 5 gestos');
+  },
+  'caso 5 · carga de la lista que responde después de un gesto no lo pisa': async (g: Gesto) => {
+    const dom = (g as unknown as { dominio: Dominio }).dominio;
+    const c = new Map<string, AdmisionCobro>();
+    const id = admision().prevision_id;
+    const ordenCarga = dom.marcarConsulta(c, id);                    // la carga pide primero
+    await g({ fila: { id, concepto: 'Renta' }, cache: c, diaActual: diaEn(MISMO, NY), ahora: MISMO, zonaDispositivo: NY, lanzar: () => true,
+      consultar: async () => ({ tipo: 'OK', datos: servidor(MISMO, MADRID, { row_version: 2 } as Partial<AdmisionCobro>) }) as Respuesta<AdmisionCobro> });
+    const aplicada = dom.aplicarAdmision(c, id, ordenCarga, servidor(MISMO, MADRID, { row_version: 1 } as Partial<AdmisionCobro>));
+    cierto(!aplicada && (c.get(id) as unknown as { row_version: number }).row_version === 2, 'caso 5 carga');
+  },
+  'caso 6 · zona inválida en cada respuesta: una consulta por gesto, sin bucle': async (g: Gesto) => {
+    const r = await correr(g, null, MISMO, ok(servidor(MISMO, MADRID, { zona_propietario: 'Marte/Olimpo' })), NY);
+    cierto(r.consultas === 1, 'caso 6');
+  },
+  'caso 7 · zona del propietario ausente: sin gesto, aviso de comprobación': async (g: Gesto) => {
+    const sin = { ...servidor(MISMO) } as Partial<AdmisionCobro>;
+    delete sin.zona_propietario;
+    const r = await correr(g, null, MISMO, ok(sin as AdmisionCobro), NY);
+    cierto(r.d.accion !== 'COBRAR' && r.lanzadas.length === 0 && (r.d as unknown as { fila: number }).fila === 1, 'caso 7 ausente');
+  },
+  'caso 7 · zona del propietario inválida: sin gesto aunque coincida el día del dispositivo': async (g: Gesto) => {
+    const r = await correr(g, null, MISMO, ok(servidor(MISMO, MADRID, { zona_propietario: 'Marte/Olimpo' })), MADRID);
+    cierto(r.d.accion !== 'COBRAR' && r.lanzadas.length === 0 && (r.d as unknown as { fila: number }).fila === 1, 'caso 7 inválida');
+  },
+});
+
 async function queFallan(g: Gesto): Promise<string[]> {
   const f: string[] = [];
   for (const [n, o] of Object.entries(ORACULOS)) {
@@ -142,6 +226,16 @@ const M: Mutante[] = [
   { id: 'M-Z5', condicion: '(D) la renovación fallida recae en la admisión de la caché', fichero: DOMINIO,
     original: '  if (renovarPorZona(cache, zonaDispositivo)) return consultarUnaVez(consultar);',
     mutado: "  if (renovarPorZona(cache, zonaDispositivo)) { const l = await consultarUnaVez(consultar); return l.tipo === 'OK' || cache === null ? l : { tipo: 'OK', datos: cache }; }" },
+  { id: 'M-Z6', condicion: 'caso 3: día con un desfase fijo +1 (sin horario de verano) en lugar de la zona IANA', fichero: DOMINIO,
+    original: 'timeZone: zona,', mutado: "timeZone: 'Etc/GMT-1'," },
+  { id: 'M-Z7', condicion: 'caso 5: una respuesta de una consulta anterior pisa la aplicada', fichero: DOMINIO,
+    original: '  if (orden < (o.aplicada.get(id) ?? 0)) return false;\n', mutado: '' },
+  { id: 'M-Z7b', condicion: 'caso 5: el gesto escribe la caché sin el orden de emisión', fichero: GESTO,
+    original: '  if (l.tipo === \'OK\' && orden > 0) aplicarAdmision(d.cache, d.fila.id, orden, l.datos);', mutado: "  if (l.tipo === 'OK') d.cache.set(d.fila.id, l.datos);" },
+  { id: 'M-Z8', condicion: 'caso 7: zona del propietario ausente o inválida no impide el gesto', fichero: GESTO,
+    original: "  if (l.tipo === 'OK' && d.zonaDispositivo !== undefined && !zonaValida(l.datos.zona_propietario, d.ahora ?? new Date())) l = { tipo: 'FALLO' };\n", mutado: '' },
+  { id: 'M-Z9', condicion: 'caso 1: sin renovación por cambio de día (misma zona)', fichero: DOMINIO,
+    original: '  return cache.dia_funcional !== diaActual;', mutado: '  return false;' },
 ];
 
 jest.setTimeout(120000);
