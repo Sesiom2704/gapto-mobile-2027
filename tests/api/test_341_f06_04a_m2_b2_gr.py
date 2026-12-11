@@ -12,15 +12,25 @@
 #   identidad (contrato, regla) que declara el writer. `registrar_hecho_compuesto_renta` exige el bloque `prevision`.
 #   La frontera (quien puede llamarlas) la fija el BFS de test_230 (RN-03). Las carreras de GR van en B9.
 #   Como gapto_runtime con RLS (cliente HTTP real y servicios con la UnidadDeTrabajo de los tests).
+#   D4 desde la 0357 (indice UNIQUE parcial ux_contratos__regla_renta): (i) rechazo FISICO del montaje (23505 en esa
+#   restriccion, con controles positivos) y (ii) defensa en profundidad: en la base desechable de tests, indice
+#   suprimido DENTRO de una transaccion, D4 montado y el servicio GR ejecutado en la MISMA conexion y transaccion (la
+#   UnidadDeTrabajo abre un SAVEPOINT), fail-closed afirmado, ROLLBACK e indice restaurado sin residuos. Nivel de
+#   SERVICIO (no HTTP): el adaptador abre otra conexion y no veria el indice suprimido.
+# Version: 0.2.0 (F06 0912L A1 · disposicion nominal D4 v1.0, decision 11d-3, dictamen 21 AJ-D21-07/08): el oraculo
+#   D4 pasa de representabilidad a rechazo fisico + defensa en profundidad en la misma transaccion. Contrato sin cambios.
 # Version: 0.1.0 (F06-04a M2 B2)
 # ============================================================
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import decimal
 import uuid
+from urllib.parse import urlsplit
 
+import psycopg
 import pytest
 
 import f05_01_helpers as fh
@@ -251,12 +261,139 @@ def test_d3_regla_renta_con_otro_origen_fail_closed():
     c.rechazo_sin_cambios(cli, r, 409, "PREVISION_DE_RENTA", antes)
 
 
-def test_d4_misma_regla_en_dos_contratos_fail_closed(renta):
+# ------------------------------------------------------------------ D4 desde la 0357 (disposicion nominal D4 v1.0)
+INDICE_D4 = "ux_contratos__regla_renta"
+_MONTAR_D4 = "UPDATE gapto.contratos SET regla_renta_id = %s WHERE entidad_id = %s"
+_DEF_INDICE = ("SELECT pg_catalog.pg_get_indexdef(i.indexrelid) FROM pg_catalog.pg_index i "
+               "JOIN pg_catalog.pg_class x ON x.oid = i.indexrelid JOIN pg_catalog.pg_namespace n ON n.oid = x.relnamespace "
+               "WHERE n.nspname = 'gapto' AND x.relname = %s")
+_BASES_NO_DESECHABLES = frozenset({"postgres", "template0", "template1", "gapto2027_dev", "gapto2027_cleanroom"})
+
+
+def _guardas_laboratorio(conn: psycopg.Connection) -> None:
+    """Identidad y caracter desechable de la base ANTES de suprimir nada: loopback, ni ENV-DEV (5434) ni bases de
+    referencia, y superusuario de esa base (DROP INDEX transaccional, invisible para otras sesiones)."""
+    assert urlsplit(h.dsn()).hostname in {"127.0.0.1", "localhost", "::1"}, "laboratorio D4: la base no es loopback"
+    base, puerto = conn.execute("SELECT current_database(), current_setting('port')").fetchone()
+    assert puerto != "5434", "laboratorio D4: ENV-DEV no es un laboratorio"
+    assert base not in _BASES_NO_DESECHABLES, f"laboratorio D4: {base} no es desechable"
+    assert conn.execute("SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname = current_user").fetchone()[0], \
+        "laboratorio D4: la supresion transaccional del indice exige el superusuario de la base desechable"
+
+
+@contextlib.contextmanager
+def laboratorio_d4(owner, regla, otro_contrato):
+    """Defensa en profundidad de D4. Una conexion y UNA transaccion: DROP INDEX (transaccional, lock_timeout acotado
+    frente a otras sesiones), D4 montado como dato (gapto_owner con la GUC del tenant) y entrega de la conexion para
+    ejecutar el codigo bajo prueba en ESA transaccion. Al salir, ROLLBACK siempre; despues se verifica que la
+    definicion del indice es la misma y que el montaje no dejo residuo."""
+    with psycopg.connect(h.dsn()) as conn:
+        _guardas_laboratorio(conn)
+        definicion = conn.execute(_DEF_INDICE, (INDICE_D4,)).fetchone()
+        assert definicion is not None, "laboratorio D4: la base no tiene la 0357 (falta el indice)"
+        previo = conn.execute("SELECT regla_renta_id FROM gapto.contratos WHERE entidad_id = %s",
+                              (otro_contrato,)).fetchone()
+        conn.commit()
+        try:
+            with conn.transaction():
+                conn.execute("SET LOCAL lock_timeout = '10s'")
+                conn.execute(f"DROP INDEX gapto.{INDICE_D4}")
+                assert conn.execute(_DEF_INDICE, (INDICE_D4,)).fetchone() is None
+                conn.execute("SET LOCAL ROLE gapto_owner")
+                conn.execute("SELECT set_config('gapto.owner_user_id', %s, true)", (str(owner),))
+                assert conn.execute(_MONTAR_D4, (regla, otro_contrato)).rowcount == 1
+                assert conn.execute("SELECT count(*) FROM gapto.contratos WHERE regla_renta_id = %s",
+                                    (regla,)).fetchone()[0] == 2, "laboratorio D4: el montaje no produjo D4"
+                conn.execute("RESET ROLE")
+                yield conn
+                raise psycopg.Rollback()
+        finally:
+            conn.rollback()
+            assert conn.execute(_DEF_INDICE, (INDICE_D4,)).fetchone() == definicion, \
+                "laboratorio D4: el indice no quedo restaurado tras el ROLLBACK"
+            assert conn.execute("SELECT regla_renta_id FROM gapto.contratos WHERE entidad_id = %s",
+                                (otro_contrato,)).fetchone() == previo, "laboratorio D4: residuo del montaje"
+            conn.rollback()
+
+
+def unidad_en(conn: psycopg.Connection):
+    """UnidadDeTrabajo de los tests sobre la conexion del laboratorio: su `transaction()` es un SAVEPOINT de la
+    transaccion abierta (misma conexion y transaccion), con SET LOCAL ROLE gapto_runtime y las GUC del contexto."""
+    from app.core.unidad_trabajo import UnidadDeTrabajo
+
+    @contextlib.contextmanager
+    def _misma():
+        yield conn
+
+    return UnidadDeTrabajo(_misma, rol_runtime="gapto_runtime", max_intentos=1)
+
+
+def rol_y_contexto(sesion, owner) -> None:
+    """Rol y contexto del codigo bajo prueba: gapto_runtime con RLS y la GUC del tenant."""
+    assert sesion.uno("SELECT current_user, current_setting('gapto.owner_user_id')") == ("gapto_runtime", str(owner))
+
+
+def huella_en(conn: psycopg.Connection) -> str:
+    """Huella del estado completo vista DESDE la transaccion del laboratorio (sin efectos del codigo bajo prueba), como
+    superusuario (sin RLS): un SAVEPOINT liberado de la UnidadDeTrabajo deja el rol en gapto_runtime."""
+    conn.execute("RESET ROLE")
+    tablas =[t for (t,) in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'gapto' ORDER BY 1")]
+    sql = " UNION ALL ".join(f"SELECT '{t}', coalesce(md5(string_agg(x::text, '|' ORDER BY x::text)), '') "
+                             f"FROM gapto.{t} x" for t in tablas)
+    return repr(sorted(conn.execute(sql).fetchall()))
+
+
+def montar_d4_rechazado(owner, regla, otro_contrato) -> None:
+    """El montaje de D4 debe rechazarlo la base: 23505 / UniqueViolation en ux_contratos__regla_renta."""
+    try:
+        h.como_owner(owner, _MONTAR_D4, (regla, otro_contrato))
+    except psycopg.errors.UniqueViolation as e:
+        assert (e.sqlstate, e.diag.constraint_name) == ("23505", INDICE_D4), \
+            f"D4 rechazado por otra causa: {e.sqlstate} {e.diag.constraint_name}"
+        return
+    raise AssertionError("D4 representable: ux_contratos__regla_renta no rechaza la misma regla en dos contratos")
+
+
+def test_d4_misma_regla_en_dos_contratos_rechazo_fisico(renta):
+    # Desde la 0357, D4 no es representable: el montaje lo rechaza la base en ux_contratos__regla_renta.
+    owner, cli, _, k, regla, _ = renta
+    otro = b1.contrato(cli, habitacion=3)
+    antes = c.huella()
+    montar_d4_rechazado(owner, regla, otro["id"])
+    assert c.huella() == antes
+    # Controles positivos: el indice no es mas amplio de lo debido.
+    k2 = b1.contrato(cli, nombre=f"FUEN-3-{uuid.uuid4().hex[:4]}")      # otro contrato con OTRA regla de renta
+    b1.ok(b1.renta(cli, k2["id"], "380.00"))                            # la marca de alquileres ya existe (fuen2)
+    regla2 = regla_renta(owner, k2["id"])
+    assert regla2 is not None and regla2 != regla
+    tercero = b1.contrato(cli, habitacion=4)                            # varios contratos sin regla (NULL)
+    assert c.uno(owner, "SELECT count(*) FROM gapto.contratos WHERE entidad_id IN (%s, %s) "
+                        "AND regla_renta_id IS NULL", (otro["id"], tercero["id"])) == 2
+    h.como_owner(owner, _MONTAR_D4, (regla, k["id"]))                    # reasignar a su contrato su propia regla
+    assert regla_renta(owner, k["id"]) == regla
+
+
+def test_d4_defensa_en_profundidad_servicio_misma_transaccion(renta):
+    # Codigo defensivo de D4 (clasificar_renta via el servicio GR) ejercitado con el indice suprimido en la MISMA
+    # conexion y transaccion; nivel de SERVICIO, declarado (el adaptador HTTP usaria otra conexion).
+    from app.core.errores import CodigoError, ErrorMotor
+    from app.services.previsiones_service import PrevisionesService
+
     owner, cli, _, _, regla, pid = renta
     otro = b1.contrato(cli, habitacion=3)
-    h.como_owner(owner, "UPDATE gapto.contratos SET regla_renta_id = %s WHERE entidad_id = %s", (regla, otro["id"]))
+    rv = version(owner, pid)
     antes = c.huella()
-    _servicio_rechaza(owner, pid, "D4")
+    with laboratorio_d4(owner, regla, otro["id"]) as conn:
+        unidad = unidad_en(conn)
+        unidad.ejecutar(ctx(owner), lambda s: rol_y_contexto(s, owner), nombre="laboratorio D4 rol")
+        h0 = huella_en(conn)
+        try:
+            PrevisionesService(unidad).omitir(ctx(owner), prevision_id=pid, row_version_esperada=rv)
+            obtenido = "sin rechazo"
+        except ErrorMotor as e:
+            obtenido = (e.codigo, (e.contexto_extra or {}).get("caso"))
+        assert obtenido == (CodigoError.PREVISION_DE_RENTA, "D4"), f"fail-closed D4 incumplido: {obtenido}"
+        assert huella_en(conn) == h0, "fail-closed D4 incumplido: el servicio escribio"
     assert c.huella() == antes
 
 

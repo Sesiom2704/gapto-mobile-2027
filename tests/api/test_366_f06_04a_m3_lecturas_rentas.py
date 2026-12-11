@@ -17,6 +17,12 @@
 #     L-ACT; E-M3-01 (409 solo cuenta propia SIN_CAPACIDAD) y E-M3-02 (detalle con fechas, tras autorizar).
 #   - Frontera (X-01, §9.7): flag apagado -> rutas 404 y ampliaciones ausentes (ni la clave); v1 intacta.
 #   - modo W3 -> W2 en el replay sin cambio visible; recuperacion (W6 primero, orden inverso).
+# Version: 0.3.0 (F06 0912L A1 · disposicion nominal D4 v1.0, decision 11d-3, dictamen 21 AJ-D21-07/08): desde la 0357
+#   D4 no es representable. El oraculo D4 de L-REN-01/L-REN-03 pasa a (i) rechazo fisico del montaje (23505 en
+#   ux_contratos__regla_renta) y (ii) defensa en profundidad a nivel de SERVICIO (las MISMAS operaciones de lectura de
+#   las rutas, lecturas.renta_de_contrato y lecturas.admision_cobro, por la UnidadDeTrabajo en la MISMA conexion y
+#   transaccion que suprime el indice; laboratorio de test_341). D3 queda en un test propio por HTTP, con aserciones
+#   independientes (el antiguo «d3_y_d4» solo montaba D4). Contrato funcional sin cambios.
 # Version: 0.2.0 (F06-04a M3 noche 07→08, mandato f65023a8…, contrato v0.4.1 §9.12 D-M3-08): A2 «Vivienda / Tu parte»
 #   (campos aditivos de L-REN-01): tu parte por la titularidad en la FECHA ESPERADA de cada ocurrencia (no la de hoy) y
 #   vivienda/tu parte nulos con la titularidad no determinada.
@@ -34,6 +40,7 @@ import uuid
 
 import pytest
 
+import f05_05_helpers as x5
 import f06_01_b1_helpers as b
 import f06_02_03_helpers as c
 import test_340_f06_04a_m2_b1_alta_renta as b1
@@ -177,18 +184,63 @@ def test_l_ren_01_ultima_cuenta_ambigua_es_null_sin_retroceder():
     assert ok(renta(cli, m.kid))["ultima_cuenta_cobro"] is None                   # nunca la del cobro de diciembre
 
 
-def test_l_ren_01_d3_y_d4_inconsistentes_sin_acciones():
+def _otro_contrato(m, etiqueta: str) -> dict:
+    return c.crear_firmado(m.cli, m.propiedad, c.tercero(m.cli, "Otra"), habitacion=3, inicio="2026-12-01",
+                           fecha_fin_prevista="2027-06-30", nombre=f"{etiqueta}-{uuid.uuid4().hex[:4]}")
+
+
+def test_l_ren_01_d3_inconsistente_sin_acciones():
+    # D3 (representable con la 0357): un contrato apunta a una regla cuyo origen no es ese contrato.
     m = b3.M()
     cli = m.cliente("2026-12-02T10:00:00")
-    otro = c.crear_firmado(m.cli, m.propiedad, c.tercero(m.cli, "Otra"), habitacion=3, inicio="2026-12-01",
-                           fecha_fin_prevista="2027-06-30", nombre=f"D4-{uuid.uuid4().hex[:4]}")
-    h.como_owner(m.owner, "UPDATE gapto.contratos SET regla_renta_id = %s WHERE entidad_id = %s", (m.regla, otro["id"]))
-    for kid in (m.kid, uuid.UUID(otro["id"])):
-        r = leer_sin_cambios(cli, f"/v1/contratos/{kid}/renta")
-        assert r["estado_renta"] == "INCONSISTENTE" and r["codigo_inconsistencia"] == "D4" and r["acciones"] == []
-        assert all(p["acciones"] == [] for p in r["previsiones"])
-    a = ok(admision(cli, m.prevision(DIC)))
+    otro = _otro_contrato(m, "D3")
+    regla_d3, pid_d3 = gr.regla_ingreso(m.owner)                      # regla sin origen, de nadie mas
+    h.como_owner(m.owner, "UPDATE gapto.contratos SET regla_renta_id = %s WHERE entidad_id = %s", (regla_d3, otro["id"]))
+    r = leer_sin_cambios(cli, f"/v1/contratos/{otro['id']}/renta")
+    assert r["estado_renta"] == "INCONSISTENTE" and r["codigo_inconsistencia"] == "D3" and r["acciones"] == []
+    assert r["previsiones"] and all(p["acciones"] == [] for p in r["previsiones"])
+    a = ok(admision(cli, pid_d3))
     assert a["admisible"] is False and a["motivo"] == "INCONSISTENTE" and a["propuesta"] is None
+    assert leer_sin_cambios(cli, f"/v1/contratos/{m.kid}/renta")["estado_renta"] == "OK"   # el D1 vecino, intacto
+
+
+def test_l_ren_01_d4_rechazo_fisico():
+    # Desde la 0357 el montaje de D4 lo rechaza la base (23505 en ux_contratos__regla_renta); la lectura sigue OK.
+    m = b3.M()
+    cli = m.cliente("2026-12-02T10:00:00")
+    otro = _otro_contrato(m, "D4")
+    antes = c.huella()
+    gr.montar_d4_rechazado(m.owner, m.regla, otro["id"])
+    assert c.huella() == antes
+    assert leer_sin_cambios(cli, f"/v1/contratos/{m.kid}/renta")["estado_renta"] == "OK"
+    assert ok(renta(cli, otro["id"]))["estado_renta"] == "SIN_RENTA"
+
+
+def test_l_ren_01_d4_defensa_en_profundidad_misma_transaccion():
+    # L-REN-01 y L-REN-03 con D4 montado e indice suprimido en la MISMA conexion y transaccion (nivel de servicio:
+    # la misma operacion que ejecuta la ruta, por la UnidadDeTrabajo; HTTP abriria otra conexion).
+    from app.alquileres import lecturas as lect
+
+    m = b3.M()
+    reloj = x5.reloj("2026-12-02T10:00:00")
+    otro = _otro_contrato(m, "D4")
+    pid = m.prevision(DIC)
+    antes = c.huella()
+    with gr.laboratorio_d4(m.owner, m.regla, otro["id"]) as conn:
+        unidad = gr.unidad_en(conn)
+        unidad.ejecutar(gr.ctx(m.owner), lambda s: gr.rol_y_contexto(s, m.owner), nombre="laboratorio D4 rol")
+        h0 = gr.huella_en(conn)
+        for kid in (m.kid, uuid.UUID(otro["id"])):
+            r = unidad.ejecutar(gr.ctx(m.owner), lambda s, k=kid: lect.renta_de_contrato(s, k, reloj),
+                                nombre="F06-04a M3 L-REN-01")
+            obtenido = (r["estado_renta"], r["codigo_inconsistencia"], r["acciones"],
+                        [p["acciones"] for p in r["previsiones"] if p["acciones"]])
+            assert obtenido == ("INCONSISTENTE", "D4", [], []), f"fail-closed D4 incumplido en L-REN-01: {obtenido}"
+        a = unidad.ejecutar(gr.ctx(m.owner), lambda s: lect.admision_cobro(s, pid, reloj), nombre="F06-04a M3 L-REN-03")
+        obtenido = None if a is None else (a["admisible"], a["motivo"], a["propuesta"])
+        assert obtenido == (False, "INCONSISTENTE", None), f"fail-closed D4 incumplido en L-REN-03: {obtenido}"
+        assert gr.huella_en(conn) == h0, "fail-closed D4 incumplido: la lectura escribio"
+    assert c.huella() == antes
 
 
 def test_l_ren_01_sin_renta_y_ajeno_indistinguible_de_inexistente():

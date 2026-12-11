@@ -20,12 +20,20 @@
 #   el primer byte, con los bytes originales; journal pendiente al arrancar -> restaura, verifica SHA-256 y aborta con
 #   NO-PASS; restauracion verificada tras cada mutante; veredictos a disco (JSONL con fsync) en --salida; la base de
 #   pruebas debe ser loopback (nunca proveedor).
+#   D4 desde la 0357 (disposicion nominal D4 v1.0, decision 11d-3): M-A1-D4-FISICO (tipo BASE: sin el indice
+#   ux_contratos__regla_renta en una base desechable PROPIA, GAPTO_MUTANTE_BASE_URL, que queda CONSUMIDA) y
+#   M-A1-D4-DEFENSIVO (texto: clasificar_renta sin la deteccion de D4). Cada mutante declara su CAUSA: MUERTO exige que
+#   un oraculo declarado falle CON ese texto en el fallo (si falla por otra razon: MUERTO_SIN_CAUSA, NO-PASS).
 # Requisitos:
 #   - GAPTO_TEST_DATABASE_URL (formato postgresql://, loopback) a una base DESECHABLE con la cadena hasta 0357.
+#   - Solo si se lanza un mutante BASE: GAPTO_MUTANTE_BASE_URL (postgresql://, loopback, otra base desechable con la
+#     cadena hasta 0357, distinta de la de tests). Se modifica sin restaurar y se marca CONSUMIDA (COMMENT ON DATABASE).
 #   - --salida fuera del repositorio.
 # Uso:
 #   python scripts/mutantes/f06_0912l_a1.py --salida C:/DEV/evidencia_0912L/A1/mutantes_<yyyyMMdd-HHmmss>
 #     [--solo M-RN01-VERSION ...]
+# Version: 0.2.0 (F06 0912L A1 · disposicion nominal D4 v1.0, decision 11d-3, dictamen 21 AJ-D21-07/08): mutantes
+#   M-A1-D4-FISICO (BASE) y M-A1-D4-DEFENSIVO; tipo BASE en base desechable consumida y causa obligatoria por mutante.
 # Version: 0.1.0 (F06 0912L A1; mandato 7c343d8b…; contrato tanda A v0.2.2 §A1.4 y §A1.6)
 # ============================================================
 from __future__ import annotations
@@ -57,6 +65,10 @@ T129 = "tests/backend/test_129_f04_r1_huecos.py::"
 T14P = "tests/backend/test_14p_f06_02_03_modelos_y_errores_puros.py::"
 T052 = "tests/database/test_052_f06_04b_0357_revision_renta.py::"
 T373 = "tests/api/test_373_f06_04b_revision_renta.py::"
+PREV = "backend/app/services/previsiones_service.py"
+T341 = "tests/api/test_341_f06_04a_m2_b2_gr.py::"
+T366 = "tests/api/test_366_f06_04a_m3_lecturas_rentas.py::"
+TEXTO, BASE = "TEXTO", "BASE"
 
 
 @dataclass(frozen=True)
@@ -67,6 +79,8 @@ class Mutante:
     viejo: str
     nuevo: str
     oraculos: tuple[str, ...]
+    tipo: str = TEXTO          # TEXTO: sustitucion en `fichero`; BASE: `viejo` es SQL contra GAPTO_MUTANTE_BASE_URL
+    causa: str = ""            # texto que debe aparecer en el fallo del oraculo declarado ("" = cualquier fallo)
 
 
 CATALOGO: tuple[Mutante, ...] = (
@@ -179,6 +193,17 @@ CATALOGO: tuple[Mutante, ...] = (
             "    del reloj\n    if not datos.motivo or not datos.motivo.strip():",
             "    del reloj\n    if False:",
             (T373 + "test_o_ren_28_no_aplicar_exige_motivo_y_la_tarea_desaparece",)),
+    # ---- D4 desde la 0357 (disposicion nominal D4 v1.0 §4.4)
+    Mutante("M-A1-D4-FISICO", "sin el indice ux_contratos__regla_renta: D4 deja de rechazarse", "",
+            "DROP INDEX gapto.ux_contratos__regla_renta", "",
+            (T341 + "test_d4_misma_regla_en_dos_contratos_rechazo_fisico", T366 + "test_l_ren_01_d4_rechazo_fisico"),
+            tipo=BASE, causa="D4 representable"),
+    Mutante("M-A1-D4-DEFENSIVO", "clasificar_renta sin la deteccion de D4 (fail-closed incumplido)", PREV,
+            '    if len(contratos) > 1:\n        return "D4", None\n',
+            '    if False:\n        return "D4", None\n',
+            (T341 + "test_d4_defensa_en_profundidad_servicio_misma_transaccion",
+             T366 + "test_l_ren_01_d4_defensa_en_profundidad_misma_transaccion"),
+            causa="fail-closed D4 incumplido"),
 )
 
 
@@ -217,9 +242,15 @@ def restaurar_journal() -> bool:
     return True
 
 
-def pytest_lote(nodos: list[str], xml: pathlib.Path, tmp: pathlib.Path) -> tuple[int, dict[str, str]]:
-    """Ejecuta los nodos y devuelve (rc, {nodo_junit: estado}). Los nodos de tests/api se lanzan con su rootdir."""
+TEXTOS: dict[str, str] = {}   # nodo_junit -> texto del fallo de la ultima tirada
+
+
+def pytest_lote(nodos: list[str], xml: pathlib.Path, tmp: pathlib.Path,
+                dsn: str | None = None) -> tuple[int, dict[str, str]]:
+    """Ejecuta los nodos y devuelve (rc, {nodo_junit: estado}). Los nodos de tests/api se lanzan con su rootdir.
+    `dsn` sustituye GAPTO_TEST_DATABASE_URL (mutantes BASE). Los textos de fallo quedan en TEXTOS."""
     estados: dict[str, str] = {}
+    TEXTOS.clear()
     rc_total = 0
     for grupo in ("tests/api/", "tests/backend/", "tests/database/"):
         sel = [n for n in nodos if n.startswith(grupo)]
@@ -231,6 +262,8 @@ def pytest_lote(nodos: list[str], xml: pathlib.Path, tmp: pathlib.Path) -> tuple
         if grupo == "tests/api/":
             cmd.append("--rootdir=tests/api")
         env = dict(os.environ, TMP=str(tmp), TEMP=str(tmp))
+        if dsn is not None:
+            env["GAPTO_TEST_DATABASE_URL"] = dsn
         env.pop("PGPASSWORD", None)
         r = subprocess.run(cmd, cwd=RAIZ, env=env, timeout=TIMEOUT_PYTEST, capture_output=True, text=True)
         rc_total = rc_total or r.returncode
@@ -242,6 +275,7 @@ def pytest_lote(nodos: list[str], xml: pathlib.Path, tmp: pathlib.Path) -> tuple
                 for hijo in tc:
                     if hijo.tag in ("failure", "error"):
                         estado = "falla"
+                        TEXTOS[nombre] = (hijo.get("message") or "") + "\n" + (hijo.text or "")
                     elif hijo.tag == "skipped":
                         estado = "saltado"
                 estados[nombre] = estado
@@ -260,6 +294,33 @@ def estado_de(est: dict[str, str], declarado: str) -> str | None:
     if "falla" in casos:
         return "falla"
     return "ok" if all(c == "ok" for c in casos) else "saltado"
+
+
+def con_causa(declarados: list[str], est: dict[str, str], causa: str) -> bool:
+    """Algun oraculo declarado falla y (si hay causa) el texto de su fallo la contiene."""
+    for d in declarados:
+        for k, v in est.items():
+            if v == "falla" and (k == d or ("[" not in d and k.startswith(d + "["))) and causa in TEXTOS.get(k, ""):
+                return True
+    return False
+
+
+def base_mutante(dsn_tests: str) -> str:
+    """DSN de la base desechable propia de los mutantes BASE: loopback, postgresql:// y distinta de la de tests."""
+    dsn = os.environ.get("GAPTO_MUTANTE_BASE_URL", "")
+    if not dsn.startswith("postgresql://") or urlsplit(dsn).hostname not in HOSTS_LAB:
+        raise SystemExit("NO-PASS: GAPTO_MUTANTE_BASE_URL debe ser postgresql:// en loopback")
+    if (urlsplit(dsn).path, urlsplit(dsn).port) == (urlsplit(dsn_tests).path, urlsplit(dsn_tests).port):
+        raise SystemExit("NO-PASS: GAPTO_MUTANTE_BASE_URL no puede ser la base de tests")
+    return dsn
+
+
+def sql_base(dsn: str, sql: str) -> list:
+    import psycopg
+
+    with psycopg.connect(dsn, autocommit=True) as c:
+        cur = c.execute(sql)
+        return cur.fetchall() if cur.description else []
 
 
 def main() -> int:
@@ -282,13 +343,24 @@ def main() -> int:
     tmp = salida / "tmp"
     tmp.mkdir(exist_ok=True)
     catalogo = [m for m in CATALOGO if not args.solo or m.ident in args.solo]
-    ficheros = sorted({m.fichero for m in catalogo})
+    ficheros = sorted({m.fichero for m in catalogo if m.tipo == TEXTO})
+    dsn_mut = base_mutante(dsn) if any(m.tipo == BASE for m in catalogo) else None
     aprobados = {rel: sha((RAIZ / rel).read_bytes()) for rel in ficheros}
     veredictos = salida / "veredictos.jsonl"
     anexar(veredictos, {"evento": "inicio", "ts": time.strftime("%Y-%m-%d %H:%M:%S %z"), "aprobados": aprobados,
                         "mutantes": [m.ident for m in catalogo]})
     # preflight: patrones aplicables (una sola vez) y control sin mutacion
     for m in catalogo:
+        if m.tipo == BASE:
+            ((indice, nota),) = sql_base(dsn_mut, "SELECT pg_catalog.to_regclass('gapto.ux_contratos__regla_renta') "
+                                                  "IS NOT NULL, coalesce(pg_catalog.shobj_description(d.oid, "
+                                                  "'pg_database'), '') FROM pg_database d "
+                                                  "WHERE d.datname = current_database()")
+            if not indice or nota.startswith("CONSUMIDA"):
+                anexar(veredictos, {"mutante": m.ident, "veredicto": "INVALIDO", "base": nota or "sin indice"})
+                print(f"NO-PASS: {m.ident} INVALIDO (base de mutantes sin el indice o ya CONSUMIDA)")
+                return 1
+            continue
         n = (RAIZ / m.fichero).read_bytes().decode("utf-8").count(m.viejo)
         if n != 1:
             anexar(veredictos, {"mutante": m.ident, "veredicto": "INVALIDO", "apariciones": n})
@@ -303,33 +375,43 @@ def main() -> int:
         return 1
     resultado = []
     for m in catalogo:
-        ruta = RAIZ / m.fichero
-        original = ruta.read_bytes()
-        if sha(original) != aprobados[m.fichero]:
-            print(f"NO-PASS: {m.fichero} cambio durante la tirada")
-            return 1
-        escribir_durable(JOURNAL, json.dumps({"mutante": m.ident, "ficheros": {m.fichero: {
-            "sha256": sha(original), "bytes": base64.b64encode(original).decode()}}}).encode())
         t0 = time.time()
-        try:
-            ruta.write_bytes(original.decode("utf-8").replace(m.viejo, m.nuevo, 1).encode("utf-8"))
-            rc, est = pytest_lote(list(m.oraculos), salida / f"{m.ident}.xml", tmp)
-        finally:
-            ruta.write_bytes(original)
-            if sha(ruta.read_bytes()) != aprobados[m.fichero]:
-                print(f"NO-PASS: restauracion no verificada de {m.fichero}")
+        if m.tipo == BASE:
+            base = urlsplit(dsn_mut).path.lstrip("/")
+            sql_base(dsn_mut, f"COMMENT ON DATABASE {base} IS 'CONSUMIDA {m.ident} {time.strftime('%Y-%m-%d %H:%M:%S')}'")
+            sql_base(dsn_mut, m.viejo)
+            rc, est = pytest_lote(list(m.oraculos), salida / f"{m.ident}.xml", tmp, dsn=dsn_mut)
+        else:
+            ruta = RAIZ / m.fichero
+            original = ruta.read_bytes()
+            if sha(original) != aprobados[m.fichero]:
+                print(f"NO-PASS: {m.fichero} cambio durante la tirada")
                 return 1
-            JOURNAL.unlink()
+            escribir_durable(JOURNAL, json.dumps({"mutante": m.ident, "ficheros": {m.fichero: {
+                "sha256": sha(original), "bytes": base64.b64encode(original).decode()}}}).encode())
+            try:
+                ruta.write_bytes(original.decode("utf-8").replace(m.viejo, m.nuevo, 1).encode("utf-8"))
+                rc, est = pytest_lote(list(m.oraculos), salida / f"{m.ident}.xml", tmp)
+            finally:
+                ruta.write_bytes(original)
+                if sha(ruta.read_bytes()) != aprobados[m.fichero]:
+                    print(f"NO-PASS: restauracion no verificada de {m.fichero}")
+                    return 1
+                JOURNAL.unlink()
         declarados = [nombre_junit(o) for o in m.oraculos]
-        if any(estado_de(est, d) == "falla" for d in declarados):
+        if con_causa(declarados, est, m.causa):
             v = "MUERTO"
+        elif any(estado_de(est, d) == "falla" for d in declarados):
+            v = "MUERTO_SIN_CAUSA"
         elif rc != 0:
             v = "MUERTO_POR_OTRO"
         else:
             v = "VIVO"
         resultado.append(v)
-        anexar(veredictos, {"mutante": m.ident, "invariante": m.invariante, "fichero": m.fichero, "veredicto": v,
+        anexar(veredictos, {"mutante": m.ident, "invariante": m.invariante, "tipo": m.tipo,
+                            "fichero": m.fichero, "veredicto": v, "causa": m.causa,
                             "rc": rc, "oraculos": {d: estado_de(est, d) for d in declarados},
+                            "fallos": {k: t[:600] for k, t in TEXTOS.items()},
                             "segundos": round(time.time() - t0, 1)})
         print(f"{m.ident}: {v}", flush=True)
     paso = all(v == "MUERTO" for v in resultado)
