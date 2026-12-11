@@ -26,6 +26,12 @@
 #   test_o11_22): el inventario de llamadas al 0P admite las 8 de los writers de contratos/servicios/terceros que el
 #   contrato v1.2 §1.3 exige (INV-ALQ-11). Se conservan las 6 anteriores y el resto del oraculo (import, sin advisory
 #   propio, primera llamada de `declarar`).
+# Version: 0.3.0 (F06 dictamen 22 · A3, mandato ad71a87e…, AJ-D22-05; solo pruebas): el INVENTARIO de llamadas al 0P
+#   admite, nominalmente, los dos writers de 0912L A3 (W-E11 financiacion_edicion.editar y W-E13 cuenta_cargo.cambiar;
+#   contrato tanda A C-04 y §A3.3; matriz MATRIZ_ALTAS_A3_D22_v1.0). La GARANTIA va aparte
+#   (test_o_d22_0p_primer_recurso_de_los_writers_de_a3): en cada writer la primera llamada con `sesion` es exactamente
+#   `bloquear_intencion_propiedad(sesion, intencion_id)`, sentencia de primer nivel (todas las ramas), sin lectura previa
+#   y con la clave del parametro `intencion_id`. La serializacion efectiva (interleaving controlado) en test_382.
 # ============================================================
 
 from __future__ import annotations
@@ -532,7 +538,10 @@ def test_o11_22_cinco_llamadas_a_la_funcion_unica_del_0p():
                                                          "backend/app/patrimonio/completitud.py": 1,
                                                          "backend/app/contratos/servicio.py": 2,
                                                          "backend/app/contratos/servicios.py": 3,
-                                                         "backend/app/contratos/terceros.py": 3}
+                                                         "backend/app/contratos/terceros.py": 3,
+                                                         # D22 (AJ-D22-05): 0912L A3, W-E13 y W-E11
+                                                         "backend/app/patrimonio/cuenta_cargo.py": 1,
+                                                         "backend/app/patrimonio/financiacion_edicion.py": 1}
     texto = (RAIZ / "backend" / "app" / "patrimonio" / "completitud.py").read_text(encoding="utf-8")
     assert "from app.propiedades.servicio import bloquear_intencion_propiedad" in texto
     assert "pg_advisory" not in texto and "gapto:INTENCION" not in texto
@@ -541,3 +550,28 @@ def test_o11_22_cinco_llamadas_a_la_funcion_unica_del_0p():
                   and any(isinstance(a, ast.Name) and a.id == "sesion" for a in x.args)]
     primera = min(con_sesion, key=lambda x: (x.lineno, x.col_offset))
     assert ast.unparse(primera) == "bloquear_intencion_propiedad(sesion, intencion_id)"
+
+
+# ================================================================== D22 AJ-D22-05: garantia del 0P en los writers de A3
+WRITERS_A3 = (("backend/app/patrimonio/financiacion_edicion.py", "editar"),
+              ("backend/app/patrimonio/cuenta_cargo.py", "cambiar"))
+
+
+def test_o_d22_0p_primer_recurso_de_los_writers_de_a3():
+    """Separado del inventario: el 0P es el PRIMER recurso (antes de cualquier lectura que condicione la escritura),
+    en TODAS las ramas (sentencia de primer nivel, fuera de if/try/bucle), una sola vez y con la intencion como clave."""
+    for ruta, funcion in WRITERS_A3:
+        texto = (RAIZ / ruta).read_text(encoding="utf-8")
+        assert "pg_advisory" not in texto and "gapto:INTENCION" not in texto, ruta          # sin advisory propio
+        fn = next(n for n in ast.parse(texto).body if isinstance(n, ast.FunctionDef) and n.name == funcion)
+        assert [a.arg for a in fn.args.kwonlyargs][:2] == ["financiacion_id", "intencion_id"], ruta
+        con_sesion = [x for x in ast.walk(fn) if isinstance(x, ast.Call)
+                      and any(isinstance(a, ast.Name) and a.id == "sesion" for a in x.args)]
+        primera = min(con_sesion, key=lambda x: (x.lineno, x.col_offset))
+        assert ast.unparse(primera) == "bloquear_intencion_propiedad(sesion, intencion_id)", (ruta, ast.unparse(primera))
+        de_primer_nivel = [st for st in fn.body if isinstance(st, ast.Expr) and st.value is primera]
+        assert de_primer_nivel, f"{ruta}: el 0P no es una sentencia de primer nivel (alguna rama lo salta)"
+        assert sum(1 for x in con_sesion if isinstance(x.func, ast.Name) and x.func.id == "bloquear_intencion_propiedad") == 1
+        # ninguna sentencia anterior toca la sesion (lecturas que condicionan la escritura van despues)
+        anteriores = fn.body[:fn.body.index(de_primer_nivel[0])]
+        assert not any(isinstance(n, ast.Name) and n.id == "sesion" for st in anteriores for n in ast.walk(st)), ruta

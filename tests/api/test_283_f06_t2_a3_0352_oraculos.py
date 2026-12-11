@@ -19,6 +19,12 @@
 #   test_o_a3_r15_inv_estatico_escritores_cerrados): P-L2-5 admite los UPDATE del nombre de contrato y de servicio
 #   (contratos/repositorio.py, C-CON-02 y C-SRV-02), cerrados por funcion; el nombre solo llega por `editar`, que sube
 #   la version despues de escribir, y el resto de llamadas pasan un dict literal sin «nombre». Lo de propiedades no cambia.
+# Version: 0.2.0 (F06 dictamen 22 · A3, mandato ad71a87e…, AJ-D22-05; solo pruebas): el conjunto cerrado de escritores
+#   de `UPDATE gapto.entidades SET nombre` admite, nominalmente, `financiacion_edicion.editar` (W-E11, contrato tanda A
+#   §A3.3; matriz MATRIZ_ALTAS_A3_D22_v1.0). Su alcance se fija aparte (test_o_d22_w_e11_escritor_acotado): solo
+#   nombre + row_version + 1 + updated_at, WHERE id = la financiacion (ancla), precedido del bloqueo de la propia
+#   entidad FINANCIACION (FOR NO KEY UPDATE, JOIN financiaciones) y seguido de la auditoria; `UPDATE financiaciones`
+#   solo financiador_actor_id. La conducta (owner, ancla, sin colateral, caso compartido no representable) en test_382.
 # ============================================================
 
 from __future__ import annotations
@@ -418,6 +424,7 @@ def _funciones_con(patron: str) -> set[tuple[str, str]]:
 
 
 REPO = "backend/app/propiedades/repositorio.py"
+W_E11 = "backend/app/patrimonio/financiacion_edicion.py"   # D22 (AJ-D22-05): W-E11, contrato tanda A §A3.3
 REPO_CONTRATOS = "backend/app/contratos/repositorio.py"  # bloque 3 F06-02/03 (L-06-T3)
 
 
@@ -453,7 +460,8 @@ def test_o_a3_r15_inv_estatico_escritores_cerrados():
     # Bloque 3 F06-02/03 (L-06-T3): los UPDATE de nombre sin version estan cerrados (propiedad, contrato y servicio)
     assert _funciones_con(r"(?i)UPDATE gapto\.entidades SET nombre") == {(REPO, "actualizar_propiedad"),
                                                                          (REPO_CONTRATOS, "actualizar_contrato"),
-                                                                         (REPO_CONTRATOS, "actualizar_servicio")}
+                                                                         (REPO_CONTRATOS, "actualizar_servicio"),
+                                                                         (W_E11, "editar")}   # D22, W-E11
     # ...el nombre solo llega por `editar` (C-CON-02 y C-SRV-02), que sube la version DESPUES de escribir...
     for fichero, escritor in (("backend/app/contratos/servicio.py", "repo.actualizar_contrato("),
                               ("backend/app/contratos/servicios.py", "repo.actualizar_servicio(")):
@@ -628,3 +636,37 @@ def test_o_a3_t2_cat_viv_gasto_corriente_no_entra_en_l_coste():
     assert antes["MEJORAS"]["estado"] == "COMPLETO"
     cv._ok(lab, cv._vs01(lab, propiedad=cv._bloque(lab)))
     assert c2.leer_coste(lab.cli, lab.pid) == antes
+
+
+# ================================================================== D22 AJ-D22-05 · W-E11 escritor acotado
+def test_o_d22_w_e11_escritor_acotado():
+    """`financiacion_edicion.editar`: entidad correcta (la propia FINANCIACION, ancla), lock previo, columnas cerradas,
+    auditoria posterior y `financiaciones` solo con financiador_actor_id (W-E11, «ningun cambio economico colateral»)."""
+    texto = _py(RAIZ / W_E11)
+    arbol = ast.parse(texto)
+    fn = {n.name: n for n in arbol.body if isinstance(n, ast.FunctionDef)}
+    editar, bloquear = fn["editar"], fn["_bloquear"]
+    # lock: la fila de la entidad FINANCIACION propia, con su subtipo, FOR NO KEY UPDATE de la entidad
+    sql_bloqueo = " ".join(c.value for c in ast.walk(bloquear) if isinstance(c, ast.Constant) and isinstance(c.value, str))
+    assert re.search(r"FROM gapto\.entidades e JOIN gapto\.financiaciones f ON f\.entidad_id = e\.id", sql_bloqueo), sql_bloqueo
+    assert re.search(r"WHERE e\.id = %s AND e\.tipo_entidad = 'FINANCIACION' FOR NO KEY UPDATE OF e", sql_bloqueo), sql_bloqueo
+    # escrituras de editar: exactamente dos sentencias, con columnas cerradas y WHERE por el ancla
+    escrituras = [c for c in ast.walk(editar) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+                  and c.func.attr == "ejecutar"]
+    textos = sorted("".join(v.value for v in ast.walk(c.args[0]) if isinstance(v, ast.Constant)) for c in escrituras)
+    assert textos == ["UPDATE gapto.entidades SET nombre = %s, row_version = row_version + 1, updated_at = now() WHERE id = %s",
+                      "UPDATE gapto.financiaciones SET financiador_actor_id = %s WHERE entidad_id = %s"], textos
+    for c in escrituras:
+        assert ast.unparse(c.args[1].elts[-1]) == "financiacion_id", ast.unparse(c)   # WHERE = el ancla
+    # orden: 0P -> bloqueo de la entidad -> (replay, version) -> UPDATE entidades -> auditoria
+    def linea(pred):
+        return min(c.lineno for c in ast.walk(editar) if isinstance(c, ast.Call) and pred(c))
+    l_0p = linea(lambda c: isinstance(c.func, ast.Name) and c.func.id == "bloquear_intencion_propiedad")
+    l_bloq = linea(lambda c: isinstance(c.func, ast.Name) and c.func.id == "_bloquear")
+    l_upd = min(c.lineno for c in escrituras)
+    l_aud = linea(lambda c: isinstance(c.func, ast.Attribute) and c.func.attr == "registrar")
+    assert l_0p < l_bloq < l_upd < l_aud, (l_0p, l_bloq, l_upd, l_aud)
+    # ningun otro SQL de escritura en el modulo
+    otros = [t for c in ast.walk(arbol) if isinstance(c, ast.Constant) and isinstance(c.value, str)
+             for t in [c.value] if re.search(r"(?i)\b(UPDATE|INSERT\s+INTO|DELETE\s+FROM)\s+gapto\.", t)]
+    assert sorted(otros) == sorted(textos), otros

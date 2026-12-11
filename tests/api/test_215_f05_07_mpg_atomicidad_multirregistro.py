@@ -90,6 +90,14 @@
 #   como ajena a F05-06 con atomicidad propia: las dos preferencias van en UNA transaccion de UnidadDeTrabajo (todas o
 #   ninguna; test_321 con fallo inyectado en la segunda escritura: cero filas y cero auditoria; M-S5-01 MUERTO).
 #   Ninguna otra entrada se quita, reclasifica ni relaja; la logica de la guarda y el barrido no cambian.
+# Version: 0.7.0 (F06 dictamen 22 · A3, mandato ad71a87e…, AJ-D22-04; solo pruebas): las dos rutas POST de 0912L A3
+#   (contrato tanda A §A3.3; matriz MATRIZ_ALTAS_A3_D22_v1.0) se clasifican por su cadena completa como MULTIRREGISTRO
+#   y entran en COMANDOS con su barrido: W-E11 banco-nombre (entidades + financiaciones + actor del banco, cada
+#   escritura auditada) y W-E13 cuenta-cargo (N previsiones + la entidad, una auditoria de raiz). El preparador puede
+#   devolver su propio cliente (laboratorio de hipoteca con otro owner; la foto fisica ve todos los tenants). Nuevo
+#   test_d22_w_e13_fallo_en_la_segunda_prevision: rechazo inducido ANTES del COMMIT entre dos escrituras NO auditadas
+#   -> foto identica (sin estado parcial ni COMMIT intermedio; el savepoint de AJ-TAD-05 no confirma). La definicion
+#   del inventario y la logica del barrido no cambian.
 # ============================================================
 
 from __future__ import annotations
@@ -424,6 +432,34 @@ def p_b3_corregir_clase(t):
         "presupuestable": True, "comparacion_vista": comparacion}
 
 
+# A3 (D22, AJ-D22-04) ··································································
+def _lab_hipoteca():
+    from test_293_f06_01h_pago_cuota import LabPago
+    return LabPago()
+
+
+def p_a3_w_e11_banco_nombre(t):
+    """W-E11 con banco y nombre: entidades (nombre, version) + actor del banco (nuevo) + financiaciones."""
+    import f06_01_b2_helpers as c2
+    lab = _lab_hipoteca()
+    banco = b1.tercero(lab.cli, "Banco D22", naturaleza="EMPRESA")
+    c2.como_owner(lab.owner, "INSERT INTO gapto.tercero_roles (tercero_id, rol_codigo) VALUES (%s, 'ENTIDAD_FINANCIERA')",
+                  (banco,))
+    version = _ok(lab.cli.get(f"/v1/financiaciones/{lab.f}", headers=h.AUTH)).json()["row_version"]
+    return f"/v1/financiaciones/{lab.f}/banco-nombre", {
+        "intencion_id": _iid(), "row_version": version, "nombre": "Hipoteca D22 · Banco nuevo",
+        "banco_tercero_id": str(banco)}, lab.cli
+
+
+def p_a3_w_e13_cuenta_cargo(t):
+    """W-E13 desde la cuota 1: las 12 previsiones abiertas y sin tocar + la version de la entidad."""
+    lab = _lab_hipoteca()
+    nueva = h.crear_cuenta(lab.owner, [(lab.actor, 100)], capacidades=("PAGAR_GASTO",))
+    version = _ok(lab.cli.get(f"/v1/financiaciones/{lab.f}", headers=h.AUTH)).json()["row_version"]
+    return f"/v1/financiaciones/{lab.f}/cuenta-cargo", {
+        "intencion_id": _iid(), "row_version": version, "desde_cuota": 1, "cuenta_id": str(nueva)}, lab.cli
+
+
 # M5 ·············································································
 def p_m5_vincular(t):
     owner, actor, cli, cta, ahorro = t
@@ -574,6 +610,9 @@ COMANDOS = {
     "B3_gasto_propiedad": ("/v1/intenciones/gasto-propiedad", p_b3_gasto_propiedad),
     "B3_mejora_historica": ("/v1/propiedades/{propiedad_id}/mejoras-historicas", p_b3_mejora_historica),
     "B3_corregir_clase": ("/v1/propiedades/{propiedad_id}/gastos/{hecho_id}/corregir-clase", p_b3_corregir_clase),
+    # D22 (AJ-D22-04): 0912L A3, contrato tanda A §A3.3, clasificadas por su cadena completa como multirregistro
+    "A3_W_E11_banco_nombre": ("/v1/financiaciones/{financiacion_id}/banco-nombre", p_a3_w_e11_banco_nombre),
+    "A3_W_E13_cuenta_cargo": ("/v1/financiaciones/{financiacion_id}/cuenta-cargo", p_a3_w_e13_cuenta_cargo),
 }
 
 #: Comandos multirregistro F05-06 cubiertos por la misma frontera que otro del
@@ -647,8 +686,8 @@ AJENAS_A_F05_06 = {
 def test_rechazo_tras_cada_escritura_no_deja_escrituras_parciales(t, iny, comando, record_property):
     owner, actor, cli, cta, ahorro = t
     plantilla, preparar = COMANDOS[comando]
-    url, cuerpo = preparar(t)
-    puntos, cambios = _barrido(cli, iny, url, cuerpo)
+    url, cuerpo, *propio = preparar(t)      # D22: un preparador puede traer su cliente (otro owner, otro laboratorio)
+    puntos, cambios = _barrido(propio[0] if propio else cli, iny, url, cuerpo)
     # Para el inventario (junit): puntos de inyeccion barridos y tablas que escribe la confirmacion.
     record_property("puntos_inyeccion", puntos)
     record_property("tablas_escritas", ",".join(cambios))
@@ -664,3 +703,36 @@ def test_inventario_post_cerrado(t):
     assert not (barridas & set(AJENAS_A_F05_06)) and not (set(CUBIERTOS_POR_FRONTERA) & set(AJENAS_A_F05_06))
     assert rutas - clasificadas == set(), f"rutas POST sin clasificar en el inventario multirregistro: {rutas - clasificadas}"
     assert clasificadas - rutas == set(), f"el inventario cita rutas que ya no existen: {clasificadas - rutas}"
+
+
+# ------------------------------------------------------------------ D22 AJ-D22-04: fallo entre escrituras no auditadas
+def test_d22_w_e13_fallo_en_la_segunda_prevision_sin_estado_parcial(t, monkeypatch):
+    """W-E13 escribe N previsiones y audita UNA vez al final: el barrido solo tiene un punto. Aqui el rechazo se induce
+    en la SEGUNDA `UPDATE gapto.previsiones` (tras escribir la primera, antes del COMMIT). Foto fisica identica y
+    rechazo confirmado; despues, la misma intencion confirma y cambia previsiones y entidades (sin restos)."""
+    from app.core import unidad_trabajo as ut
+    from app.core.errores import CodigoError, ErrorMotor
+    url, cuerpo, cli = p_a3_w_e13_cuenta_cargo(t)
+    real = ut.SesionMotor.ejecutar
+    estado = {"n": 0, "armado": True, "disparado": False}
+
+    def ejecutar(self, sql, params=()):
+        resultado = real(self, sql, params)
+        if estado["armado"] and sql.lstrip().startswith("UPDATE gapto.previsiones"):
+            estado["n"] += 1
+            if estado["n"] == 2:
+                estado["disparado"] = True
+                raise ErrorMotor(CodigoError.VERSION_DESFASADA, f"{MOTIVO} (segunda prevision)")
+        return resultado
+
+    monkeypatch.setattr(ut.SesionMotor, "ejecutar", ejecutar)
+    antes = _foto()
+    r = cli.post(url, json=cuerpo, headers=h.AUTH)
+    assert estado["disparado"], "no se alcanzo la segunda escritura de prevision"
+    assert _diferencias(antes, _foto()) == [], f"escrituras parciales: {r.status_code} {r.text}"
+    assert (r.status_code, r.json().get("codigo")) == (409, CODIGO_INYECTADO), r.text
+    estado["armado"] = False
+    r = cli.post(url, json=cuerpo, headers=h.AUTH)
+    assert r.status_code == 200, r.text
+    cambios = _diferencias(antes, _foto())
+    assert {"previsiones", "entidades", "auditoria"} <= set(cambios), cambios
