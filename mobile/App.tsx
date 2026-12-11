@@ -28,11 +28,12 @@
 // v0.20.0 (F06 T6 · Apariencia, lámina SET-APA v0.2; rama t6-apariencia, sin integrar): Ajustes › Apariencia y personalización (menú y subpantallas Tema, Acento y Tamaño de texto) en la pila de Más; el proveedor de tema aplica las preferencias guardadas en el dispositivo.
 // Versión: 0.20.0
 // Versión: 0.22.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
+// Versión: 0.23.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §19.1 punto 2, §20.1 R34-u; mandato C1 v1.1): `AppConCredencial` da a `Raiz` la época de la autenticación (`autenticacion()`: contador de cambios de estado del proveedor de la credencial, null fuera de CONECTADA) y `Raiz` la pasa al detalle de la previsión, cuya sesión de pago de una cuota se invalida si cambia. `Raiz` sin la prop (pruebas existentes) no cambia. Nada más cambia.
 // ============================================================
 
 import * as Crypto from 'expo-crypto';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Keyboard, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -87,7 +88,15 @@ type TareaRegistro = {
   clave: number;
 };
 
-export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () => Date; propiedades?: ClientePropiedades; onDesconectar?: () => void }) {
+export function Raiz(p: {
+  cliente: ClienteApi;
+  nuevoId: () => string;
+  ahora: () => Date;
+  propiedades?: ClientePropiedades;
+  onDesconectar?: () => void;
+  /** UXF C1 §19.1 punto 2: época de la autenticación vigente (la da `AppConCredencial`). */
+  autenticacion?: () => string | null;
+}) {
   const { c, esquema } = useTema();
   /** B1: cliente de propiedades (por prop en tests; por defecto, el de `configApi`). */
   const propiedades = useMemo(() => p.propiedades ?? crearClientePropiedades(configApi, g1Fetch(fetch)), [p.propiedades]);
@@ -437,6 +446,7 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
               previsionId={prevision.id}
               abrirRegistro={prevision.abrirRegistro}
               etiquetaAtras={prevision.desde}
+              autenticacion={p.autenticacion}
               onCerrar={(cambios) => {
                 setPrevision(null);
                 if (cambios) setRefresco((n) => n + 1);
@@ -501,6 +511,12 @@ export function AppConCredencial(p: {
   contenido?: (onDesconectar: () => void) => React.ReactNode;
 }) {
   const estado = useEstadoCredencial(p.proveedor);
+  /** UXF C1: cada cambio de estado de la credencial es una autenticación nueva (la sesión de pago de una cuota no la cruza). */
+  const epoca = useRef(0);
+  useEffect(() => p.proveedor.suscribir(() => {
+    epoca.current += 1;
+  }), [p.proveedor]);
+  const autenticacion = useCallback(() => (p.proveedor.estado().tipo === 'CONECTADA' ? `CONECTADA#${epoca.current}` : null), [p.proveedor]);
   useEffect(() => {
     void p.proveedor.iniciar();
   }, [p.proveedor]);
@@ -516,7 +532,7 @@ export function AppConCredencial(p: {
     );
   }
   if (p.contenido) return <>{p.contenido(desconectar)}</>;
-  return <Raiz cliente={p.cliente} nuevoId={p.nuevoId} ahora={p.ahora} onDesconectar={desconectar} />;
+  return <Raiz cliente={p.cliente} nuevoId={p.nuevoId} ahora={p.ahora} onDesconectar={desconectar} autenticacion={autenticacion} />;
 }
 
 export default function App() {

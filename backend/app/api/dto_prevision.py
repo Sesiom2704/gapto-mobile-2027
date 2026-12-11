@@ -38,6 +38,12 @@
 # Version: 0.6.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato): FilaPrevisionCuota (solo listas de
 #   Inicio y Pendientes) gana el bloque `cuota` (BloqueCuota) despues de `codigo`. FilaResueltaCuota y las filas
 #   ordinarias no cambian (extra="forbid" intacto).
+# Version: 0.7.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §4 C1-S1, §5.1, §14.1, §14.4; RN-1/RN-2):
+#   `DetallePrevision` pasa a ser la union estricta de dos variantes, como las filas de lista: la ORDINARIA
+#   (`DetallePrevisionOrdinaria`, el modelo de siempre, byte a byte, sin `cuota_ref` ni `pagar_cuota`) y la de una
+#   CUOTA (`DetallePrevisionCuota`: las seis acciones genericas igual, mas la accion de navegacion `pagar_cuota`
+#   {disponible, motivo, codigo} y el bloque `cuota_ref`, posiblemente null). Con extra="forbid" solo una de las
+#   dos valida. RootModel conserva `model_validate`/`model_dump` para `_ampliar_rentas` (app.py sin cambios).
 # ============================================================
 
 from __future__ import annotations
@@ -47,7 +53,7 @@ import decimal
 import uuid
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+from pydantic import BaseModel, ConfigDict, Field, RootModel, StrictBool, field_validator
 
 LONGITUD_MOTIVO = 200
 
@@ -272,7 +278,7 @@ class VinculoActivo(_Estricto):
     importe_total: str | None
 
 
-class DetallePrevision(FilaPrevision):
+class DetallePrevisionOrdinaria(FilaPrevision):
     estado_derivado: Literal["REALIZADA_SIN_REALIDAD_ACTIVA", "REQUIERE_REVISION"] | None
     vinculos: list[VinculoActivo]
     acciones: Acciones
@@ -280,6 +286,40 @@ class DetallePrevision(FilaPrevision):
     recalculable: bool
     sucesor: Sucesor | None
     aviso: str
+
+
+class AccionPagarCuota(_Estricto):
+    """C1 (RN-1): accion de NAVEGACION a W-HIP-02 (`PagarCuotaScreen`); no registra, no vincula ni omite.
+    `codigo` es null solo cuando esta disponible."""
+    disponible: bool
+    motivo: str | None
+    codigo: str | None
+
+
+class AccionesCuota(Acciones):
+    pagar_cuota: AccionPagarCuota
+
+
+class CuotaRef(_Estricto):
+    """C1 §14.1: identidad inequivoca de la cuota (una fila, HIPOTECA, una propiedad)."""
+    financiacion_id: uuid.UUID
+    numero_cuota: int
+    vencimiento_cuota: dt.date
+    numero_cuotas: int
+    propiedad_id: uuid.UUID
+    financiacion_row_version: int
+    primera_no_realizada: int | None
+    vencimiento_primera_no_realizada: dt.date | None
+
+
+class DetallePrevisionCuota(DetallePrevisionOrdinaria):
+    """C1 §14.4: toda prevision CLASIFICADA como cuota lleva `pagar_cuota` y `cuota_ref` (posiblemente null)."""
+    acciones: AccionesCuota
+    cuota_ref: CuotaRef | None
+
+
+class DetallePrevision(RootModel[DetallePrevisionCuota | DetallePrevisionOrdinaria]):
+    """Detalle de una prevision: la variante de cuota o la ordinaria (solo una valida con extra="forbid")."""
 
 
 class Candidato(_Estricto):
