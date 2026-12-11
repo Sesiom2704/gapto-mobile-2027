@@ -22,6 +22,7 @@
 // Versión: 0.8.0 (F06 T6 · ajustes visuales A3): «Confirmar hipoteca» deja la hipoteca en una línea de resumen con
 //   «Editar» y «Eliminar», como un pago; el bloque `hipoteca` enviado no cambia.
 // Versión: 0.7.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 5): «Banco» de la hipoteca se elige con el selector común de terceros (el de Registrar gasto) a pantalla completa; el pago sigue enviando `financiador.tercero_id` = el identificador elegido.
+// Versión: 0.8.1 (F06 TU-F06 B6 · 0912N paso 1 · enmienda B2 v1.2 E-3): el fixture de la respuesta de compra lleva `liquidez_atribuible_causa: null` (el backend la emite siempre); aserciones sin cambios.
 // ============================================================
 
 import './tiempos_rn';
@@ -116,7 +117,7 @@ function patrimonio(respuesta?: Respuesta<ResultadoCompra>) {
     registrarCompra: jest.fn(async (_id, p) => {
       enviados.push(p);
       return respuesta ?? ok({ propiedad: vista({ row_version: 2 }), idempotente: false, compra: { hechos: [], coste_adquisicion: null, sale_de_tus_cuentas: '-200000.00',
-        liquidez_atribuible: '-200000.00', gasto_del_mes: '0.00', atribucion: null }, hipoteca: hipoteca(), aviso_reparto_distinto: false });
+        liquidez_atribuible: '-200000.00', liquidez_atribuible_causa: null, gasto_del_mes: '0.00', atribucion: null }, hipoteca: hipoteca(), aviso_reparto_distinto: false });
     }),
     gastoCompraPosterior: jest.fn(),
     leerCoste: jest.fn(),
@@ -233,7 +234,7 @@ test('compra · bloque «Hipoteca»: campos, avisos, R-1 y «Ver el cuadro» (W-
 test('compra · petición con el bloque `hipoteca` exacto y aviso `aviso_reparto_distinto` (O-H30) cuando el servidor lo devuelve', async () => {
   const cli = clienteCompra();
   const pat = patrimonio(ok({ propiedad: vista({ row_version: 2 }), idempotente: false, compra: { hechos: [], coste_adquisicion: null, sale_de_tus_cuentas: '-200000.00',
-    liquidez_atribuible: '-200000.00', gasto_del_mes: '0.00', atribucion: null }, hipoteca: hipoteca({ aviso_reparto_distinto: true }), aviso_reparto_distinto: true }));
+    liquidez_atribuible: '-200000.00', liquidez_atribuible_causa: null, gasto_del_mes: '0.00', atribucion: null }, hipoteca: hipoteca({ aviso_reparto_distinto: true }), aviso_reparto_distinto: true }));
   montarCompra(cli, pat.api);
   await rellenarHipoteca(cli);
   await hastaGuardar();

@@ -11,6 +11,7 @@
 // Versión: 0.3.0 (F06 T6 · tandas 2-3, REG-PASOS A6/A7): la reforma pasa a tres pasos (Datos → «¿De quién es?» → Revisar). Los tests de la reforma recorren los pasos (`gprop-continuar`, `gprop-paso-atras`) y conservan lo que comprueban: invalidación al volver, recálculo, reconfirmación, cancelar sin enviar y bloques en tarjeta.
 // Versión: 0.1.0 (F06 T6 · S3)
 // Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b): con datos, «Cancelar» de la reforma pregunta «¿Descartar cambios?»; «Descartar» cierra sin enviar.
+// Versión: 0.4.1 (F06 TU-F06 B6 · 0912N paso 1 · enmienda B2 v1.2 E-3): el fixture de la respuesta de compra lleva `liquidez_atribuible_causa: null` (el backend la emite siempre); aserciones sin cambios.
 // ============================================================
 
 import './tiempos_rn';
@@ -98,7 +99,7 @@ function clienteCompra() {
 function patrimonioCompra() {
   return {
     registrarCompra: jest.fn(async () => ok({ propiedad: vista(), idempotente: false, compra: { hechos: [], coste_adquisicion: null, sale_de_tus_cuentas: '-1.00',
-      liquidez_atribuible: '-1.00', gasto_del_mes: '0.00', atribucion: null }, hipoteca: hipoteca(), aviso_reparto_distinto: false } as ResultadoCompra)),
+      liquidez_atribuible: '-1.00', liquidez_atribuible_causa: null, gasto_del_mes: '0.00', atribucion: null }, hipoteca: hipoteca(), aviso_reparto_distinto: false } as ResultadoCompra)),
     gastoCompraPosterior: jest.fn(), leerCoste: jest.fn(),
     titularidadEnFecha: jest.fn(async (_id: string, fecha: string) => ok({ fecha, partes: PARTES as ParteEnFecha[] })),
   } as unknown as ClientePatrimonio;

@@ -48,6 +48,16 @@
 #   (operacion DESEMBOLSO_FINANCIACION; firma 53972c8c) -> financiador -> titularidad del prestamo. Composicion:
 #   OP-22 por raiz (Hd incluido) y despues el agregado de la financiacion (alta.escribir). La declaracion de
 #   completitud no cuenta Hd. Respuesta con `hipoteca` (L-HIP) y `aviso_reparto_distinto`.
+# Version: 0.4.0 (F06 TU-F06 B6 · 0912N paso 1 · enmienda nominal B2 v1.2 E-2, E-2b, E-2c, E-3; F06-D042; mandato
+#   44c786f8…): `_liquidez_atribuible` devuelve el DTO `LiquidezAtribuible {importe, causa}` (tabla de E-3 impuesta
+#   en un unico punto). Los repartos de TODAS las salidas se resuelven en UNA sentencia (una instantanea; E-2b), una
+#   fila por salida (ORDINALITY: sin fusionar salidas iguales), con cuatro magnitudes (filas vigentes, suma total,
+#   parte propia y filas del actor propio, mas las referencias incoherentes) sobre TODAS las filas vigentes en la
+#   fecha de pago, sin INNER JOIN. Self efectivo: actor encontrado, del owner de la cuenta y con tercero_id NULL.
+#   Precedencia: reparto invalido o referencia incoherente -> ErrorMotor(VIOLACION_INVARIANTE_FISICA) (E-2c; nueva:
+#   ROLLBACK sin COMMIT; replay: la compra sigue, sin escrituras); si no, alguna salida sin reparto -> desconocido
+#   (null, SIN_REPARTO_EN_FECHA); si no, importe conocido. La respuesta emite siempre `liquidez_atribuible` y
+#   `liquidez_atribuible_causa`. Sin cambios en locks, writers, aislamiento ni llamadores de `_respuesta`.
 # ============================================================
 
 from __future__ import annotations
@@ -57,12 +67,14 @@ import decimal
 import hashlib
 import json
 import uuid
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
 from app.api.ejecucion_registro import tomar_inversiones
 from app.comun.elegibilidad_cuentas import motivo_cuenta
 from app.comun.fecha_funcional import Reloj, hoy_owner, reloj_sistema
+from app.core.errores import CodigoError, ErrorMotor
 from app.core.modelos import DatosCreacionHecho
 from app.core.modelos_compuesto import DatosContextoHecho, DatosEntidadHecho, DatosHechoCompuesto, DatosPagoCompuesto
 from app.core.modelos_efectos import DatosEfecto
@@ -357,18 +369,60 @@ def _de_otros(sesion: SesionMotor, propiedad_id: uuid.UUID, hoy: dt.date) -> boo
     return bool(vigente) and not any(p["yo"] for p in vigente)
 
 
-def _liquidez_atribuible(sesion: SesionMotor, movimientos: list[tuple[uuid.UUID, dt.date, Decimal]]) -> str:
-    """AJ-10: parte de las salidas que corresponde al usuario segun la PARTICIPACION DE CADA CUENTA (no la
-    titularidad de la propiedad ni la atribucion)."""
+SIN_REPARTO_EN_FECHA = "SIN_REPARTO_EN_FECHA"
+
+
+@dataclass(frozen=True)
+class LiquidezAtribuible:
+    """E-3 (enmienda B2 v1.2): `{importe, causa}`. Unico punto que impone la tabla de combinaciones validas:
+    importe conocido con causa nula, o importe nulo con causa SIN_REPARTO_EN_FECHA."""
+    importe: str | None
+    causa: str | None
+
+    def __post_init__(self) -> None:
+        if (self.importe is None) == (self.causa is None) or self.causa not in (None, SIN_REPARTO_EN_FECHA):
+            raise ValueError(f"combinacion invalida de liquidez atribuible: {self.importe!r}/{self.causa!r}")
+
+
+_REPARTOS_DE_SALIDAS = (
+    "SELECT m.orden, count(cp.id), coalesce(sum(cp.porcentaje), 0), "
+    "coalesce(sum(cp.porcentaje) FILTER (WHERE a.id IS NOT NULL AND a.owner_user_id = c.owner_user_id "
+    "AND a.tercero_id IS NULL), 0), "
+    "count(cp.id) FILTER (WHERE a.id IS NOT NULL AND a.owner_user_id = c.owner_user_id AND a.tercero_id IS NULL), "
+    "count(cp.id) FILTER (WHERE a.id IS NULL OR a.owner_user_id IS DISTINCT FROM c.owner_user_id) "
+    "FROM unnest(%s::uuid[], %s::date[]) WITH ORDINALITY AS m(cuenta_id, fecha, orden) "
+    "LEFT JOIN gapto.cuentas c ON c.id = m.cuenta_id "
+    "LEFT JOIN gapto.cuenta_participaciones cp ON cp.cuenta_id = m.cuenta_id AND cp.vigente_desde <= m.fecha "
+    "AND (cp.vigente_hasta IS NULL OR cp.vigente_hasta >= m.fecha) "
+    "LEFT JOIN gapto.actores_financieros a ON a.id = cp.actor_id "
+    "GROUP BY m.orden ORDER BY m.orden")
+
+
+def _liquidez_atribuible(sesion: SesionMotor, movimientos: list[tuple[uuid.UUID, dt.date, Decimal]]) -> LiquidezAtribuible:
+    """AJ-10 / O2′ (precision de la enmienda B2 v1.2 E-2): parte de las salidas que corresponde al usuario segun la
+    PARTICIPACION DE CADA CUENTA vigente en la fecha de pago de cada salida (no la titularidad de la propiedad ni la
+    atribucion, ni la fecha de hoy ni la del replay). Sin reparto en esa fecha, la parte es DESCONOCIDA, no cero."""
+    if not movimientos:
+        return LiquidezAtribuible("0.00", None)
+    with sesion.conexion.cursor() as cur:                                               # UNA sentencia (E-2b)
+        cur.execute(_REPARTOS_DE_SALIDAS, ([c for c, _, _ in movimientos], [f for _, f, _ in movimientos]))
+        filas = {f[0]: f[1:] for f in cur.fetchall()}
+    invalida = desconocida = False
     total = Decimal(0)
-    for cuenta, fecha, importe in movimientos:
-        fila = sesion.uno(
-            "SELECT coalesce(sum(cp.porcentaje), 0) FROM gapto.cuenta_participaciones cp "
-            "JOIN gapto.actores_financieros a ON a.id = cp.actor_id AND a.tercero_id IS NULL "
-            "WHERE cp.cuenta_id = %s AND cp.vigente_desde <= %s AND (cp.vigente_hasta IS NULL OR cp.vigente_hasta >= %s)",
-            (cuenta, fecha, fecha))
-        total += importe.quantize(CENT) * Decimal(fila[0]) / m2.CIEN
-    return str(total.quantize(CENT))
+    for orden, (_, _, importe) in enumerate(movimientos, start=1):
+        vigentes, suma_total, parte_propia, filas_self, incoherentes = filas[orden]
+        if incoherentes or (vigentes and (Decimal(suma_total) != m2.CIEN or filas_self > 1)):
+            invalida = True
+        elif not vigentes:
+            desconocida = True
+        elif filas_self:
+            total += importe.quantize(CENT) * Decimal(parte_propia) / m2.CIEN
+    if invalida:
+        raise ErrorMotor(CodigoError.VIOLACION_INVARIANTE_FISICA,
+                         "Reparto de cuenta materialmente invalido en la fecha de una salida de la compra.")
+    if desconocida:
+        return LiquidezAtribuible(None, SIN_REPARTO_EN_FECHA)
+    return LiquidezAtribuible(str(total.quantize(CENT)), None)
 
 
 def _respuesta(sesion: SesionMotor, propiedad_id: uuid.UUID, hechos: list[dict], movimientos: list,
@@ -376,10 +430,12 @@ def _respuesta(sesion: SesionMotor, propiedad_id: uuid.UUID, hechos: list[dict],
     vista = lecturas.detalle(sesion, propiedad_id, hoy)
     salida = sum((imp.quantize(CENT) for _, _, imp in movimientos), Decimal(0))
     leido = coste.leer(sesion, propiedad_id, hoy)
+    liquidez = _liquidez_atribuible(sesion, movimientos)                                # E-2 / E-2c antes de componer
     respuesta = {"propiedad": vista, "idempotente": idempotente,
                  "compra": {"hechos": hechos, "coste_adquisicion": None if leido is None else leido["ADQUISICION"],
                             "sale_de_tus_cuentas": str(salida),
-                            "liquidez_atribuible": _liquidez_atribuible(sesion, movimientos),
+                            "liquidez_atribuible": liquidez.importe,
+                            "liquidez_atribuible_causa": liquidez.causa,
                             "gasto_del_mes": "0.00", "atribucion": atribucion}}
     if plan_hip is not None:                                                            # F06-01H
         vista_hip = lect_hip.leer(sesion, plan_hip.financiacion_id, hoy)
