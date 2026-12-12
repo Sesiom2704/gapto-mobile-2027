@@ -13,6 +13,9 @@
 #     ningun pago.
 #   Sin deadlocks ni reintentos 40P01/40001. Fuera de la suite general (GAPTO_DC710_CONCURRENCIA=1).
 # Version: 0.1.0 (F06 T4 · D-C7-10, mandato 7041970a…)
+# Version: 0.1.1 (F06 D25 Adenda 02 R1, decision 12g-1): importa tambien `presupuesto_g5` de test_295 (fixture de modulo
+#   autouse anadido alli en f63a0a2, 03-12). Sin el, el arnes compartido fallaba con «presupuesto instrumental sin
+#   configurar» en los 9 casos. Mismo patron que test_334 (`presupuesto_g5 = t295.presupuesto_g5`); test_295 no cambia.
 # ============================================================
 from __future__ import annotations
 
@@ -20,8 +23,8 @@ import os
 
 import pytest
 
-from test_295_f06_01h_concurrencia_serial import (  # noqa: F401 - `arnes` es el fixture autouse de las pausas
-    FINANCIACION, arnes, assert_g2, cerrar, clientes, g2, intercalar, pagadas, pagar, revisar)
+from test_295_f06_01h_concurrencia_serial import (  # noqa: F401 - `arnes` y `presupuesto_g5` son fixtures autouse
+    FINANCIACION, arnes, assert_g2, cerrar, clientes, g2, intercalar, pagadas, pagar, presupuesto_g5, revisar)
 from test_311_f06_t4_dc710_bloque_cuota import _payload
 from test_312_f06_t4_dc710_integracion_pago import LabC
 
