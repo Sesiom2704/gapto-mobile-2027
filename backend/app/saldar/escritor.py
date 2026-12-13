@@ -19,8 +19,9 @@
 #   P-3 en el servidor (R-A2-04): el reparto de la cuenta en la fecha del cobro = titularidad de cada derecho (sin
 #   filas de participacion = 100 % propio); reutiliza las primitivas de alquileres/cobro.py (`_conjunto`,
 #   `participaciones_cuenta`) sin cambiar W2/W3.
-#   Identidad: uuid5 de la intencion; la huella canonica (reparto.Peticion.huella) se sella en la auditoria del
-#   movimiento. Replay = resultado original aunque los saldos hayan cambiado; otra huella con la misma intencion = 409.
+#   Identidad: uuid5 de la intencion; la huella canonica (reparto.Peticion.huella) y el resultado se sellan en la
+#   auditoria del movimiento. Replay = resultado persistido aunque los saldos hayan cambiado; otra huella con la misma
+#   intencion = 409.
 #   TEXTO_NO_ES_INGRESO (R-A2-10): cada reduccion es COBRO/REEMBOLSO, ninguna causa nueva.
 # Version: 0.1.0 (F06 0912L tanda A · A2)
 # Version: 0.1.1 (F06 0912L tanda A · A2, primera tests/api dirigida): _yo sin ORDER BY created_at (columna
@@ -29,6 +30,12 @@
 #   cobradas con dos decimales (_centimos), tambien en el replay.
 # Version: 0.2.0 (S-AUD-1 F2 · B2 · H-01, AJ-C33-07): la fecha se normaliza (reparto.normalizar_fecha, zona del owner)
 #   ANTES del replay y la huella se sella y se compara con el tercero de la URL (Peticion.huella(tercero_id)).
+# Version: 0.3.0 (S-AUD-1 F2 · B2 · S-B2-01, decision 13p-5): el replay devuelve el RESULTADO PERSISTIDO de la primera
+#   ejecucion. El sello de auditoria del movimiento se registra al final de la UdT (tras las N reducciones) con
+#   {"intencion": huella, "resultado": importe, seleccionadas, cobradas (importe, saldo_restante, cerrada) y
+#   no_alcanzadas en texto}; el replay compara solo la intencion y reconstruye la respuesta desde el resultado sellado
+#   (ya no rehace las cobradas con saldo_restante None y cerrada False). La comparacion ya no excluye orden_cobro: el
+#   orden es parte del resultado, no de la intencion.
 # ============================================================
 
 from __future__ import annotations
@@ -145,22 +152,34 @@ def _replay(sesion, tercero_id: uuid.UUID, peticion: rp.Peticion,
         if sesion.uno("SELECT 1 FROM gapto.movimientos_tesoreria WHERE id = %s", (movimiento_id,)) is not None:
             return Rechazo(IDENTIDAD_REUTILIZADA)
         return None
-    sellada = (json.loads(fila[0]) or {}).get("intencion") or {}
-    # orden_cobro es el resultado sellado, no parte de la intencion: no entra en la comparacion de huellas.
-    if {k: v for k, v in sellada.items() if k != "orden_cobro"} != peticion.huella(tercero_id):
+    sello = json.loads(fila[0]) or {}
+    # La intencion sellada es solo la huella; el resultado va aparte y no entra en la comparacion.
+    if sello.get("intencion") != peticion.huella(tercero_id):
         return Rechazo(IDENTIDAD_REUTILIZADA)
-    with sesion.conexion.cursor() as cur:
-        cur.execute("SELECT v.entidad_id, c.hecho_id, c.importe_asignado FROM gapto.hecho_movimientos_tesoreria c "
-                    "JOIN gapto.hecho_entidades v ON v.hecho_id = c.hecho_id AND v.efecto_id IS NOT NULL "
-                    "WHERE c.movimiento_tesoreria_id = %s", (movimiento_id,))
-        filas = cur.fetchall()
-    por_entidad = {f[0]: (f[1], _centimos(Decimal(f[2]))) for f in filas}
-    orden = sellada.get("orden_cobro") or []
-    cobradas = tuple(Asignacion(uuid.UUID(e), por_entidad[uuid.UUID(e)][0], por_entidad[uuid.UUID(e)][1], None, False)
-                     for e in orden if uuid.UUID(e) in por_entidad)
-    tocadas = {a.entidad_id for a in cobradas}
-    return Resultado(peticion.intencion_id, movimiento_id, peticion.importe, peticion.posiciones_elegidas, cobradas,
-                     tuple(p for p in peticion.posiciones_elegidas if p not in tocadas), idempotente=True)
+    return _resultado_sellado(sello["resultado"], peticion.intencion_id, movimiento_id)
+
+
+def _decimal(texto: str | None) -> Decimal | None:
+    return None if texto is None else Decimal(texto)
+
+
+def _sellar_resultado(r: Resultado) -> dict:
+    """Resultado de la primera ejecucion en texto exacto (los Decimal, por str: el mismo texto que la respuesta)."""
+    return {"importe": str(r.importe), "seleccionadas": [str(p) for p in r.seleccionadas],
+            "cobradas": [{"entidad_id": str(a.entidad_id), "hecho_id": str(a.hecho_id), "importe": str(a.importe),
+                          "saldo_restante": None if a.saldo_restante is None else str(a.saldo_restante),
+                          "cerrada": a.cerrada} for a in r.cobradas],
+            "no_alcanzadas": [str(p) for p in r.no_alcanzadas]}
+
+
+def _resultado_sellado(s: dict, intencion_id: uuid.UUID, movimiento_id: uuid.UUID) -> Resultado:
+    """S-B2-01 (13p-5): la respuesta del replay es la persistida en la primera ejecucion."""
+    cobradas = tuple(Asignacion(uuid.UUID(c["entidad_id"]), uuid.UUID(c["hecho_id"]), Decimal(c["importe"]),
+                                _decimal(c["saldo_restante"]), c["cerrada"])
+                     for c in s["cobradas"])
+    return Resultado(intencion_id, movimiento_id, Decimal(s["importe"]),
+                     tuple(uuid.UUID(p) for p in s["seleccionadas"]), cobradas,
+                     tuple(uuid.UUID(p) for p in s["no_alcanzadas"]), idempotente=True)
 
 
 # ------------------------------------------------------------------ writer
@@ -223,11 +242,6 @@ def saldar(sesion, contexto, tercero_id: uuid.UUID, peticion: rp.Peticion, reloj
     if creado is None:
         return Rechazo(IDENTIDAD_REUTILIZADA)
     version, snapshot = creado
-    sello = json.loads(snapshot)
-    sello["intencion"] = {**peticion.huella(tercero_id), "orden_cobro": [str(p.entidad_id) for p, _ in asignacion]}
-    auditoria.registrar(sesion, tabla=repo_tes.TABLA_MOVIMIENTOS, registro_id=movimiento_id,
-                        accion=auditoria.ACCION_CREAR, datos_despues_json=json.dumps(sello, ensure_ascii=False),
-                        motivo=MOTIVO)
 
     # 4. N REEMBOLSO que consumen el movimiento (R-A2-08); cualquier fallo deshace la UdT entera (R-A2-11)
     servicio = PosicionesService(UnidadDeTrabajoAdscrita(sesion))
@@ -251,5 +265,14 @@ def saldar(sesion, contexto, tercero_id: uuid.UUID, peticion: rp.Peticion, reloj
         cobradas.append(Asignacion(p.entidad_id, hecho_id, _centimos(x), r.saldo.importe if r.saldo.conocido else None,
                                    cierre is not None))
     tocadas = {a.entidad_id for a in cobradas}
-    return Resultado(peticion.intencion_id, movimiento_id, peticion.importe, peticion.posiciones_elegidas,
-                     tuple(cobradas), tuple(p for p in peticion.posiciones_elegidas if p not in tocadas))
+    resultado = Resultado(peticion.intencion_id, movimiento_id, peticion.importe, peticion.posiciones_elegidas,
+                          tuple(cobradas), tuple(p for p in peticion.posiciones_elegidas if p not in tocadas))
+
+    # 5. sello de la intencion y del RESULTADO (S-B2-01): en la misma UdT, despues de las reducciones
+    sello = json.loads(snapshot)
+    sello["intencion"] = peticion.huella(tercero_id)
+    sello["resultado"] = _sellar_resultado(resultado)
+    auditoria.registrar(sesion, tabla=repo_tes.TABLA_MOVIMIENTOS, registro_id=movimiento_id,
+                        accion=auditoria.ACCION_CREAR, datos_despues_json=json.dumps(sello, ensure_ascii=False),
+                        motivo=MOTIVO)
+    return resultado

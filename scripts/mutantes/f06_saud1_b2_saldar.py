@@ -24,6 +24,9 @@
 #   fecha normalizada antes del replay, instante con zona, zona del owner, importe en centimos) con oraculos en test_393
 #   (las pruebas rojas de la fase 1, ya verdes) y test_398. M-S1-HUELLA-CUENTA y M-S1-HUELLA-FECHA siguen VALIDOS: su
 #   texto exacto no cambia (la fecha normalizada es un dt.date y str() da su forma ISO). Sellado tambien test_398.
+# Version: 0.3.0 (S-AUD-1 F2 · B2 · S-B2-01, decision 13p-5): mutantes del replay con el resultado persistido
+#   (saldo_restante y cerrada reconstruidos en lugar de leidos del sello), con oraculos en las pruebas rojas de la fase
+#   1 (test_393 l. 281 y test_392 l. 283), ya verdes sin tocarlas.
 # ============================================================
 from __future__ import annotations
 
@@ -144,6 +147,16 @@ CATALOGO: tuple[Mutante, ...] = (
             "    return Peticion(uuid.UUID(str(cuerpo[\"intencion_id\"])), modo, importe.quantize(CENTIMO),",
             "    return Peticion(uuid.UUID(str(cuerpo[\"intencion_id\"])), modo, importe,",
             (T393 + "test_mismo_importe_en_otra_escala_es_replay",)),
+    # ---------------------------------------------------------------- F2 · S-B2-01 (13p-5)
+    Mutante("M-F2-REPLAY-SALDO", "el replay rehace saldo_restante como None (no lo lee del resultado sellado)", ES,
+            '                                _decimal(c["saldo_restante"]), c["cerrada"])',
+            '                                None, c["cerrada"])',
+            (T393 + "test_replay_devuelve_la_respuesta_original_completa",
+             T392 + "test_reintento_concurrente_misma_intencion_misma_huella")),
+    Mutante("M-F2-REPLAY-CERRADA", "el replay rehace cerrada como False (no la lee del resultado sellado)", ES,
+            '                                _decimal(c["saldo_restante"]), c["cerrada"])',
+            '                                _decimal(c["saldo_restante"]), False)',
+            (T393 + "test_replay_devuelve_la_respuesta_original_completa",)),
     # ---------------------------------------------------------------- saldar/rutas.py
     Mutante("M-S1-R-AUTORIZAR", "las rutas de Saldar no exigen el token", RU,
             "    dep = [Depends(autorizar)]", "    dep = []",

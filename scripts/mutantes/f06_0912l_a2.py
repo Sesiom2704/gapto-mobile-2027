@@ -17,6 +17,10 @@
 #   nuevos M-A2-REPLAY-ORDEN y M-A2-CENTIMOS (correcciones de la primera tirada).
 # Version: 0.1.2 (S-AUD-1 F2 · B2 · H-01): M-A2-REPLAY-HUELLA y M-A2-REPLAY-ORDEN se re-anclan a la comparacion con la
 #   huella del tercero de la URL (`peticion.huella(tercero_id)`); misma invariante y mismo oraculo.
+# Version: 0.1.3 (S-AUD-1 F2 · B2 · S-B2-01, decision 13p-5): el sello separa intencion y resultado. M-A2-REPLAY-HUELLA
+#   se re-ancla a `sello.get("intencion") != ...` (misma invariante, mismo oraculo). M-A2-REPLAY-ORDEN se re-ancla a la
+#   misma linea: la invariante equivalente es «el resultado sellado (orden de cobro incluido) entra en la comparacion,
+#   todo replay es 409»; mismo oraculo.
 # ============================================================
 from __future__ import annotations
 
@@ -113,11 +117,11 @@ CATALOGO: tuple[Mutante, ...] = (
             "    if peticion.modo == rp.ANTIGUEDAD:", "    if False:",
             (T + "test_antiguedad_en_stop_rechazo_tipado",)),
     Mutante("M-A2-REPLAY-HUELLA", "la misma intencion con otra huella se trata como replay", ES,
-            "    if {k: v for k, v in sellada.items() if k != \"orden_cobro\"} != peticion.huella(tercero_id):", "    if False:",
+            "    if sello.get(\"intencion\") != peticion.huella(tercero_id):", "    if False:",
             (T + "test_misma_intencion_con_otro_importe_o_seleccion_es_409",)),
-    Mutante("M-A2-REPLAY-ORDEN", "la huella sellada se compara con orden_cobro (todo replay es 409)", ES,
-            "    if {k: v for k, v in sellada.items() if k != \"orden_cobro\"} != peticion.huella(tercero_id):",
-            "    if sellada != peticion.huella(tercero_id):",
+    Mutante("M-A2-REPLAY-ORDEN", "el resultado sellado (con el orden de cobro) entra en la comparacion (todo replay es 409)",
+            ES, "    if sello.get(\"intencion\") != peticion.huella(tercero_id):",
+            "    if sello != peticion.huella(tercero_id):",
             (T + "test_replay_devuelve_el_original_aunque_cambien_saldos_y_orden_canonico",)),
     Mutante("M-A2-CENTIMOS", "los importes de cobradas heredan la escala de la base (12.0000)", ES,
             "    return q if q == x else x", "    return x",
