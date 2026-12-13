@@ -7,7 +7,7 @@
 #   C1 v1.1, «Pruebas y mutantes»). Discriminantes: Jest de mobile/__tests__/uxf_c1_*.test.tsx.
 #   - sustitucion de texto EXACTO: cada texto viejo aparece UNA sola vez en su fichero; si no, el mutante es INVALIDO y no se
 #     muta nada de el;
-#   - journal JSON durable FUERA del repo (GAPTO_UXF_C1_JOURNAL; por defecto C:\DEV\evidencia_uxf_c1\mut\_journal_cliente.json)
+#   - journal JSON durable FUERA del repo (GAPTO_UXF_C1_JOURNAL; por defecto C:/DEV/evidencia_uxf_c1/mut/_journal_cliente.json)
 #     escrito y sincronizado (fsync) ANTES del primer byte mutado, con los bytes originales (base64) y su SHA-256; si al arrancar
 #     hay un journal pendiente, restaura, verifica y ABORTA;
 #   - restauracion verificada por SHA-256 tras cada mutante (tambien si Jest aborta);
@@ -21,6 +21,8 @@
 # Uso:
 #   python scripts/mutantes/f06_uxf_c1_cliente.py [--salida DIR] [M-C1-03a M-C1-07 ...]
 # Version: 0.1.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9, mandato C1 v1.1)
+# Version: 0.1.1 (F06 TU-F06 D25 Adenda 05 P1, decision 13a-1 · rutas por defecto con barra normal: test_rv3_000
+#   [ruta_absoluta_windows]; mismo journal y misma salida por defecto, sin cambio de comportamiento)
 # ============================================================
 from __future__ import annotations
 
@@ -38,8 +40,8 @@ from dataclasses import dataclass, field
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 MOBILE = RAIZ / "mobile"
-JOURNAL = pathlib.Path(os.environ.get("GAPTO_UXF_C1_JOURNAL", r"C:\DEV\evidencia_uxf_c1\mut\_journal_cliente.json"))
-SALIDA_DEF = pathlib.Path(r"C:\DEV\evidencia_uxf_c1\mut")
+JOURNAL = pathlib.Path(os.environ.get("GAPTO_UXF_C1_JOURNAL", "C:/DEV/evidencia_uxf_c1/mut/_journal_cliente.json"))
+SALIDA_DEF = pathlib.Path("C:/DEV/evidencia_uxf_c1/mut")
 # Cache de Jest PRIVADA del arnes (la compartida de %TEMP%\jest da EPERM si otra tirada de Jest corre a la vez).
 CACHE_JEST = pathlib.Path(os.environ.get("GAPTO_UXF_C1_JEST_CACHE", str(pathlib.Path(tempfile.gettempdir()) / "jest_uxf_c1_mut")))
 
