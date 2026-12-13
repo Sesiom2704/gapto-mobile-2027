@@ -29,6 +29,7 @@
 # Version: 0.1.0 (S-AUD-1 fase 1 · B7 · H-14/H-15; decision 13j-2, mandato COLA 1213 punto 3)
 # Version: 0.2.0 (S-AUD-1 fase 1 · B7): M-SA1-L, reanclaje de MF05-L-prevision (inaplicable sobre el arbol de C1).
 # Version: 0.2.1 (S-AUD-1 fase 1 · B7): causa de M-H-01/03@388 = [40f-pago] (el motor rechaza el pago mutado; m1_mut).
+# Version: 0.3.0 (S-AUD-1 fase 1 ampliada · B7 · STOP-19): grupo `stop19` con M-SA1-PF05a/b (PF-19-05, test_390).
 # ============================================================
 from __future__ import annotations
 
@@ -100,6 +101,18 @@ H15_L = ("M-SA1-L", "reanclaje de MF05-L-prevision: la rama de cuota del detalle
          ((LECT, "{**acciones(fila, derivado, de_cuota=True), \"pagar_cuota\": pagar}",
            "{**acciones(fila, derivado, de_cuota=False), \"pagar_cuota\": pagar}"),),
          (T388 + "test_t_c1_40g_s10_rechaza_con_el_boton_disponible[GP-T]",), "[40g-S10-L]")
+#: STOP-19 · PF-19-05: contrato `hecho_id = intencion_id` de W-HIP-02 (base de `acreditaExito` en el cliente).
+T390 = "tests/api/test_390_saud1_b7_stop19_frontera_servidor.py::"
+PF05 = (
+    ("M-SA1-PF05a", "W-HIP-02 devuelve en el PRIMER envio un hecho_id distinto de la intencion",
+     ((PAGO, '    return {"idempotente": False, "hecho_id": str(intencion), "hipoteca"',
+       '    return {"idempotente": False, "hecho_id": str(uuid.uuid5(intencion, "otro")), "hipoteca"'),),
+     (T390 + "test_pf_19_05_hecho_id_es_la_intencion_en_el_primer_envio_y_en_el_replay",), "[PF-19-05] primer envio"),
+    ("M-SA1-PF05b", "W-HIP-02 devuelve en el REPLAY idempotente un hecho_id distinto de la intencion",
+     ((PAGO, '        return {"idempotente": True, "hecho_id": str(intencion),',
+       '        return {"idempotente": True, "hecho_id": str(uuid.uuid5(intencion, "otro")),'),),
+     (T390 + "test_pf_19_05_hecho_id_es_la_intencion_en_el_primer_envio_y_en_el_replay",), "[PF-19-05] replay"),
+)
 #: M-SA1-05 (quitar `and propiedad is not None`) no se ejecuta: con `n_props == 1`, `min(pid)` nunca es nulo.
 NO_EJECUTABLES = {
     "M-SA1-05": ("EQUIVALENTE",
@@ -152,6 +165,7 @@ def _importar(rel: str):
 def catalogo() -> list[Mutante]:
     cat = [Mutante(i, "h15", inv, subs, ora, causa) for i, inv, subs, ora, causa in H15]
     cat.append(Mutante(H15_L[0], "40g_388", *H15_L[1:]))
+    cat += [Mutante(i, "stop19", inv, subs, ora, causa) for i, inv, subs, ora, causa in PF05]
     cat += [Mutante(i + "@380", "h15_380", inv + " (contra test_380 completo)", subs, (T380,), "", informativo=True)
             for i, inv, subs, _ora, _c in H15]
     hip = _importar("scripts/dev/mutantes_f06_01h.py")
