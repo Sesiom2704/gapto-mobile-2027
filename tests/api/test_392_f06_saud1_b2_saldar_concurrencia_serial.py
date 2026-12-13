@@ -32,6 +32,10 @@
 # Version: 0.2.1 (S-AUD-1 consolidado, tirada t3): OP-21P sobre un gasto repartido rechaza con
 #   CORRECCION_AGREGADA_REQUERIDA tras tomar C, H y P (regla de producto, no defecto); «rival primero» con pausa tras
 #   hechos y tras posiciones.
+# Version: 0.2.2 (S-AUD-1 F2 · B2, decision 13r-1, STOP-F5-01): el sustituto de ejecutar_con_traza del Arbitro acepta
+#   foto=False y lo pasa a original(...) solo si es verdadero. Variante compatible elegida por la orquestacion: el
+#   literal rompe la rama B2 aislada, que no tiene foto en la UdT; con la UdT de B3 el efecto es identico. Sin tocar
+#   oraculos, pausas ni aserciones.
 # ============================================================
 from __future__ import annotations
 
@@ -86,15 +90,16 @@ class Arbitro:
         arb = self
         original = ut.UnidadDeTrabajo.ejecutar_con_traza
 
-        def ejecutar_con_traza(self_, contexto, operacion, *, nombre="operacion", solo_lectura=False):
+        def ejecutar_con_traza(self_, contexto, operacion, *, nombre="operacion", solo_lectura=False, foto=False):
+            extra = {"foto": foto} if foto else {}   # 13r-1 (b): compatible con la UdT con y sin foto
             p = arb.pausa
             if p is not None and p.punto == "precommit" and not solo_lectura and not p.disparada:
                 def envuelta(s):
                     valor = operacion(s)
                     p.llegar(s)
                     return valor
-                return original(self_, contexto, envuelta, nombre=nombre, solo_lectura=solo_lectura)
-            return original(self_, contexto, operacion, nombre=nombre, solo_lectura=solo_lectura)
+                return original(self_, contexto, envuelta, nombre=nombre, solo_lectura=solo_lectura, **extra)
+            return original(self_, contexto, operacion, nombre=nombre, solo_lectura=solo_lectura, **extra)
 
         monkeypatch.setattr(ut.UnidadDeTrabajo, "ejecutar_con_traza", ejecutar_con_traza)
         clasificar = ut.es_reintentable
