@@ -329,6 +329,9 @@
 #   aplica `errores_http.con_estado_operacion` SOLO si el error lleva `estado_operacion` en `contexto_extra` (lo
 #   ponen C-COMPRA-01 y C-COMPRA-03); con persistencia confirmada o indeterminada, RESULTADO_NO_CONFIRMADO con
 #   INDETERMINADA. Sin esa marca, el tratamiento de todos los demas errores no cambia.
+# Version: 0.45.0-A2 [numeración de la rama ta-a2-saldar] (F06 0912L tanda A · A2, Saldar; contrato §A2, R-A2-09): parámetro nuevo `saldar_a2` (False por defecto): SOLO con True se registran
+#   `GET/POST /v1/terceros/{tercero_id}/saldar` (app.saldar.rutas). create_app_desde_entorno no lo pasa nunca: exposición bloqueada hasta el registro de #132.
+# Version: 0.47.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.46.0 del ensayo (cuentas_ux4 + B6 f2) y la 0.45.0-A2 (saldar_a2); sin otro cambio que la union.
 # ============================================================
 
 from __future__ import annotations
@@ -610,6 +613,7 @@ def create_app(
     registro: regp.RegistroPeticiones | None = None,
     rentas_04a: bool = False,
     cuentas_ux4: bool = False,
+    saldar_a2: bool = False,
 ) -> FastAPI:
     cfg = cfg or cargar_desde_entorno()
     proveedor = proveedor_conexion or _proveedor_por_defecto(cfg.dsn)
@@ -1239,6 +1243,11 @@ def create_app(
     rutas_patrimonio_pag.registrar(app, unidad=unidad, contexto=contexto, autorizar=autorizar)
     # ------------------------------------------------------------ T3-F06 F06-01H hipoteca (modulo hipotecas)
     rutas_hipotecas.registrar(app, unidad=unidad, contexto=contexto, autorizar=autorizar, reloj=reloj)
+    # ------------------------------------------------------------ F06-M2 Saldar (EXPOSICION BLOQUEADA, R-A2-09)
+    if saldar_a2:
+        from app.saldar import rutas as rutas_saldar
+        rutas_saldar.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
+                               autorizar=autorizar, reloj=reloj)
     # ------------------------------------------------------------ T3-F06 Bloque 3 F06-02/03 contratos (modulo contratos)
     rutas_contratos.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
                               autorizar=autorizar, reloj=reloj, l2=rentas_04a)

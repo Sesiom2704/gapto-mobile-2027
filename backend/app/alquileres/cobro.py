@@ -35,6 +35,10 @@
 #     compone desde la peticion y la titularidad historica y deja que OP-22 decida (igualdad exacta, F04-D050).
 #   No lee ni escribe repositorios de previsiones: la prevision se lee con SQL propio (alquileres.repositorio) y se
 #   vincula solo por OP-22 -> OP-17.
+# Version: 0.5.0 (S-AUD-1 F2 · B2 · H-06 / STOP-09, AJ-C33-08; contrato tanda A R-A2-04): la igualdad de repartos
+#   (conjunto canonico, reparto de la cuenta en la fecha y la igualdad exacta sin filas = nunca) se extrae a
+#   app.comun.igualdad_reparto, que tambien usa Saldar. evaluar_cobro la llama en el MISMO punto y orden: mismas
+#   comprobaciones, mismos codigos y detalles, mismos locks (las funciones comunes son de solo lectura). W2/W3 no cambian.
 # Version: 0.4.0 (F06-04a M3, contrato v0.4 §3): E-M3-01 (SIN_CAPACIDAD de una cuenta propia -> CUENTA_SIN_CAPACIDAD 409)
 #   y E-M3-02 (detalle de CUENTA_REPARTO_DISTINTO / REPARTO_PERIODO_DISTINTO con los dos repartos y sus fechas, formado
 #   tras autorizar cuenta, contrato y vivienda: alquileres.actores). Los demas codigos, el orden y W1-W6 no cambian.
@@ -60,6 +64,7 @@ from app.alquileres import actores as act
 from app.alquileres import errores as e
 from app.alquileres import repositorio as repo_alq
 from app.api.ejecucion_registro import tomar_inversiones
+from app.comun import igualdad_reparto as ir
 from app.comun.elegibilidad_cuentas import SIN_CAPACIDAD, motivo_cuenta
 from app.comun.fecha_funcional import Reloj, es_futura, reloj_sistema
 from app.contratos import repositorio as repo_con
@@ -133,10 +138,6 @@ def identidad(intencion_id: uuid.UUID, rol: str) -> uuid.UUID:
 
 
 # ------------------------------------------------------------------ reparto (R-07, R-10, R-10b)
-def _conjunto(partes: list[tuple[uuid.UUID, D]]) -> list[tuple[uuid.UUID, D]]:
-    return sorted(((a, D(p).quantize(D("0.0001"))) for a, p in partes), key=lambda x: str(x[0]))
-
-
 def _determinada(partes: list[tuple[uuid.UUID, D]]) -> bool:
     return bool(partes) and sum((p for _, p in partes), D(0)) == CIEN
 
@@ -147,7 +148,7 @@ def reparto_del_periodo(importe: D, partes: list[tuple[uuid.UUID, D]]) -> dict[u
 
 
 def _titularidad(sesion: SesionMotor, propiedad_id: uuid.UUID, fecha: dt.date) -> list[tuple[uuid.UUID, D]]:
-    return _conjunto([(x["actor_id"], x["porcentaje"]) for x in m2.titularidad_en_fecha(sesion, propiedad_id, fecha)])
+    return ir.conjunto([(x["actor_id"], x["porcentaje"]) for x in m2.titularidad_en_fecha(sesion, propiedad_id, fecha)])
 
 
 def _obligaciones_debidas(reparto: dict[uuid.UUID, D], yo: uuid.UUID) -> dict[uuid.UUID, D]:
@@ -242,7 +243,7 @@ def evaluar_cobro(sesion: SesionMotor, *, propiedad_id: uuid.UUID, cuenta_id: uu
     viv_periodo = _titularidad(sesion, propiedad_id, fecha_ref)
     if not _determinada(viv_cobro) or not _determinada(viv_periodo):
         return Rechazo(e.TITULARIDAD_NO_DETERMINADA)                    # IC-3: nunca SOLO_MIO por defecto
-    cuenta = _conjunto(repo_alq.participaciones_cuenta(sesion, cuenta_id, fecha_cobro))
+    cuenta = ir.reparto_cuenta(sesion, cuenta_id, fecha_cobro)
     if not cuenta:
         return Rechazo(e.CUENTA_REPARTO_DISTINTO, act.detalle_repartos(  # G-01-e: sin filas nunca cumple
             sesion, cuenta=cuenta, fecha_cuenta=fecha_cobro, vivienda=viv_cobro, fecha_vivienda=fecha_cobro))
@@ -261,10 +262,10 @@ def evaluar_cobro(sesion: SesionMotor, *, propiedad_id: uuid.UUID, cuenta_id: uu
     # W2 (RN-05b)
     if declaradas:
         return Rechazo(e.ENTRADA_INVALIDA)
-    if viv_cobro != cuenta:                                             # G-01-a/d/j
+    if not ir.coincide(cuenta, viv_cobro):                              # G-01-a/d/j
         return Rechazo(e.CUENTA_REPARTO_DISTINTO, act.detalle_repartos(
             sesion, cuenta=cuenta, fecha_cuenta=fecha_cobro, vivienda=viv_cobro, fecha_vivienda=fecha_cobro))
-    if viv_periodo != cuenta:                                           # G-01-i
+    if not ir.coincide(cuenta, viv_periodo):                            # G-01-i
         return Rechazo(e.REPARTO_PERIODO_DISTINTO, act.detalle_repartos(
             sesion, cuenta=cuenta, fecha_cuenta=fecha_cobro, vivienda=viv_periodo, fecha_vivienda=fecha_ref))
     return EvaluacionCobro(modo="W2", viv_periodo=viv_periodo, obligaciones={})
