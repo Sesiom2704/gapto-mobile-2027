@@ -9,6 +9,9 @@
 #   movimientos, valoraciones, financiaciones de tipo PRESTAMO, hechos de flujo y posiciones. Son estados que la API
 #   no escribe hoy (no hay ruta) y se declaran asi.
 # Version: 0.1.0 (F06 0912L tanda A · A3)
+# Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01; decision 13p-3, cambio de oraculo LEGITIMO POR DECISION):
+#   test_l_pat_f_posicion_de_renta_oculta_marca_no_exhaustivo espera la causa generica SALDOS_NO_EXPUESTOS y la
+#   AUSENCIA de `ocultas` (antes: OCULTA_POR_EXPOSICION_DE_RENTAS y ocultas == 1). El resto del test no cambia.
 # ============================================================
 from __future__ import annotations
 
@@ -296,7 +299,7 @@ def test_l_pat_f_posicion_de_renta_oculta_marca_no_exhaustivo(pat, monkeypatch):
     oculta = _posicion(pat.owner, "OBLIGACION_PAGO", pat.ana, "70.00", vinculo=pat.pid)
     monkeypatch.setattr(stocks, "_es_renta", lambda s, hechos: bool(hechos))
     j = pat.get("/v1/patrimonio/te-deben")
-    assert j["exhaustivo"] is False and j["motivos_no_exhaustivo"] == [stocks.OCULTA_RENTAS] and j["ocultas"] == 1
+    assert j["exhaustivo"] is False and j["motivos_no_exhaustivo"] == [c.NO_EXPUESTOS] and "ocultas" not in j
     assert j["debes"]["TOTAL"]["estado"] == c.DESCONOCIDO and j["debes"]["TOTAL"]["importe"] is None
     assert all(p["id"] != str(oculta) for k in j["contrapartes"] for p in k["posiciones"])
 

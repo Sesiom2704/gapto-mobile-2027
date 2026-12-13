@@ -18,6 +18,8 @@
 # Version: 0.1.0 (F06 0912L A3; mandato 7c343d8b…; contrato tanda A v0.2.2 §A3.5)
 # Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · W-E13, AJ-C33-10): mutantes nuevos M-A3-E13-SAVEPOINT (reintroduce el
 #   SAVEPOINT posterior al 0P; oraculos test_391 y test_396[producto]) y M-A3-E13-LIMITE (reintento sin limite).
+# Version: 0.3.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decision 13p-3): mutantes M-A3-OE401-* (exposicion de
+#   la posicion oculta, faltan[], componentes, recuento y causa especifica); M-A3-OCULTA suma test_411 como oraculo.
 # ============================================================
 from __future__ import annotations
 
@@ -48,6 +50,9 @@ UDT = "backend/app/core/unidad_trabajo.py"
 T = "tests/api/test_374_f06_06_pat_vistas.py::"
 T391 = "tests/api/test_391_f06_saud1_b3_we13_reintento.py::"
 T396 = "tests/api/test_396_f06_saud1_b3_we13_mecanismo.py::"
+T397 = "tests/api/test_397_f06_saud1_b3_oe401_exposicion.py::"
+T411 = "tests/api/test_411_f06_saud1_b3_f2_oe401_politica.py::"
+TE_DEBEN = V + "te_deben.py"
 
 
 @dataclass(frozen=True)
@@ -95,7 +100,34 @@ CATALOGO: tuple[Mutante, ...] = (
     Mutante("M-A3-OCULTA", "la posicion de renta oculta suma y el total parece exhaustivo", STOCKS,
             "        if not rentas_expuestas and _es_renta(sesion, hechos):",
             "        if False:",
-            (T + "test_l_pat_f_posicion_de_renta_oculta_marca_no_exhaustivo",)),
+            (T + "test_l_pat_f_posicion_de_renta_oculta_marca_no_exhaustivo",
+             T411 + "test_l_pat_f_solo_no_exhaustivo_con_causa_generica")),
+    # S-AUD-1 F2 · B3 · O-E4-01 (13p-3): sin id, nombre, referencias ni recuento; solo «no exhaustivo» generico
+    Mutante("M-A3-OE401-EXPONE", "la posicion oculta vuelve a listarse con su id y nombre", STOCKS,
+            "            componentes.append(c.no_expuesto(tipo))         # O-E4-01 (13p-3): solo marca «no exhaustivo»\n",
+            "            comp.estado, comp.total, comp.motivos = c.NO_APLICA, None, [OCULTA_RENTAS]\n"
+            "            componentes.append(comp)\n",
+            (T397 + "test_sin_id_ni_nombre_de_la_posicion_oculta",
+             T411 + "test_l_pat_a_sin_componente_ni_faltan_de_la_oculta")),
+    Mutante("M-A3-OE401-FALTAN", "faltan[] lista la posicion oculta (anonimizada)", COMUN,
+            "for c in faltan\n                       if not c.oculto],", "for c in faltan],",
+            (T411 + "test_l_pat_f_solo_no_exhaustivo_con_causa_generica",
+             T411 + "test_l_pat_a_sin_componente_ni_faltan_de_la_oculta")),
+    Mutante("M-A3-OE401-COMPONENTES", "componentes de L-PAT-A lista la posicion oculta (anonimizada)", STOCKS,
+            '"componentes": [x.json() for x in todos if not x.oculto]', '"componentes": [x.json() for x in todos]',
+            (T411 + "test_l_pat_a_sin_componente_ni_faltan_de_la_oculta",)),
+    Mutante("M-A3-OE401-RECUENTO", "L-PAT-F revela el recuento de ocultas", TE_DEBEN,
+            '"motivos_no_exhaustivo": motivos_exh,\n', '"motivos_no_exhaustivo": motivos_exh, "ocultas": len(ocultas),\n',
+            (T + "test_l_pat_f_posicion_de_renta_oculta_marca_no_exhaustivo",
+             T411 + "test_el_recuento_de_ocultas_no_se_revela_en_ninguna_superficie")),
+    Mutante("M-A3-OE401-CAUSA", "L-PAT-F dice que lo no expuesto son rentas", TE_DEBEN,
+            "    motivos_exh = ([c.NO_EXPUESTOS] if ocultas else [])",
+            "    motivos_exh = ([stocks.OCULTA_RENTAS] if ocultas else [])",
+            (T + "test_l_pat_f_posicion_de_renta_oculta_marca_no_exhaustivo",
+             T411 + "test_l_pat_f_solo_no_exhaustivo_con_causa_generica")),
+    Mutante("M-A3-OE401-CAUSA-AGREGADO", "los agregados dicen que lo no expuesto son rentas", COMUN,
+            "NO_APLICA, None, None, [NO_EXPUESTOS],", "NO_APLICA, None, None, [NO_EXPUESTOS, \"OCULTA_POR_EXPOSICION_DE_RENTAS\"],",
+            (T411 + "test_l_pat_a_sin_componente_ni_faltan_de_la_oculta",)),
     Mutante("M-A3-FIN-NAT", "un gasto solo ASOCIADO (RELACIONADO_CON) a la financiacion se excluye del NOI", FLUJOS,
             "                    WHERE x.tipo_relacion = 'AFECTA_A'\n",
             "                    WHERE x.tipo_relacion IN ('AFECTA_A', 'RELACIONADO_CON')\n",
