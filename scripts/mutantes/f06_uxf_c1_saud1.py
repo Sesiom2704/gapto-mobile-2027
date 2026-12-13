@@ -28,6 +28,7 @@
 #      [--solo ID ...]
 # Version: 0.1.0 (S-AUD-1 fase 1 · B7 · H-14/H-15; decision 13j-2, mandato COLA 1213 punto 3)
 # Version: 0.2.0 (S-AUD-1 fase 1 · B7): M-SA1-L, reanclaje de MF05-L-prevision (inaplicable sobre el arbol de C1).
+# Version: 0.2.1 (S-AUD-1 fase 1 · B7): causa de M-H-01/03@388 = [40f-pago] (el motor rechaza el pago mutado; m1_mut).
 # ============================================================
 from __future__ import annotations
 
@@ -109,7 +110,9 @@ NO_EJECUTABLES = {
 
 # Causa por mutante vigente cuando el oraculo es test_388 (T-C1-40f / T-C1-40g)
 CAUSA_388 = {
-    "M-H-01": "[40f-desglose]", "M-H-02": "[40f-desglose]", "M-H-03": "[40f-conciliacion]",
+    # M-H-01 y M-H-03: el propio motor rechaza el pago mutado (ENTRADA_INVALIDA / SUMA_EXCEDE_PORCION, medido en
+    # m1_mut) antes de llegar al desglose: la causa observable es el pago no efectivo `[40f-pago]`.
+    "M-H-01": "[40f-pago]", "M-H-02": "[40f-desglose]", "M-H-03": "[40f-pago]",
     "M-H-04": "[40f-CUOTA_NO_PENDIENTE]", "M-H-13": "[40f-VERSION_DESFASADA]", "M-H-14": "[40f-CUOTA_ANTERIOR_PENDIENTE]",
     "M-H-15": "[40f-realizada]", "M-H-43b": "[40f-SALDO_PRINCIPAL_INDETERMINADO]",
     "MF05-S10-GP": "[40g-S10-GP]", "MF05-S10-GC": "[40g-S10-GC]", "MF05-S10-IC": "[40g-S10-IC]",
