@@ -22,6 +22,9 @@
 #   la posicion oculta, faltan[], componentes, recuento y causa especifica); M-A3-OCULTA suma test_411 como oraculo.
 # Version: 0.4.0 (F06 S-AUD-1 fase 2 · B3 · STOP-B3-N1; decision 13q-1): M-A3-PERIODO-422 (la validacion del periodo
 #   vuelve a salir como 500 INTERNO).
+# Version: 0.5.0 (ENSAYO SAUD1 F5 · renumeracion de colisiones, AJ-C25-21): test_396 de B3 (W-E13 mecanismo) pasa a
+#   test_414 en la rama de ensayo; solo cambia la ruta de T396 (nombre de la constante conservado). Oraculos y mutantes
+#   sin cambios.
 # ============================================================
 from __future__ import annotations
 
@@ -51,7 +54,7 @@ ALTA = "backend/app/hipotecas/alta.py"
 UDT = "backend/app/core/unidad_trabajo.py"
 T = "tests/api/test_374_f06_06_pat_vistas.py::"
 T391 = "tests/api/test_391_f06_saud1_b3_we13_reintento.py::"
-T396 = "tests/api/test_396_f06_saud1_b3_we13_mecanismo.py::"
+T396 = "tests/api/test_414_f06_saud1_b3_we13_mecanismo.py::"
 T397 = "tests/api/test_397_f06_saud1_b3_oe401_exposicion.py::"
 T411 = "tests/api/test_411_f06_saud1_b3_f2_oe401_politica.py::"
 TE_DEBEN = V + "te_deben.py"
