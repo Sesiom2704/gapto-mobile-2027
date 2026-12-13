@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/b3ui_pat_pantallas.test.tsx
 // Descripción: Pantallas de B3-UI (lámina F06-06 PAT v0.18, A–E y E14) por estado: CONOCIDO, PARCIAL (subtotal conocido), DESCONOCIDO («—» con causa), MAS_ADELANTE, tarjeta «no incluida», Mi parte / Total, error con reintento, serie calculada con huecos, hojas con ✕ que se cierran tocando fuera, W-E11 y W-E13 (OK, rechazo con el mensaje del servidor) y el enganche desde Patrimonio (fila «Resumen de patrimonio» y acciones de E14 hacia la ficha de gestión). Escena sintética de b3ui_pat_fixtures.ts.
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
+// Versión: 0.1.1 (F06 TU-F06 B3-UI): solo tipos del doble `cliPat` (mapa de jest.Mock) y `as const` en el neto NO_APLICA, para tsc 0; ninguna aserción cambia.
 // ============================================================
 
 import './tiempos_rn';
@@ -30,7 +31,7 @@ const rechazo = (codigo: string, mensaje: string) => ({ tipo: 'RECHAZADO', codig
 let n = 0;
 const nuevoId = () => `b3000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
 
-function cliPat(over: Partial<ClientePat> = {}): ClientePat & { [k: string]: jest.Mock } {
+function cliPat(over: Partial<ClientePat> = {}): { [K in keyof ClientePat]: jest.Mock } {
   return {
     resumen: jest.fn(async () => ok(resumen())),
     ocupacion: jest.fn(async () => ok(resumen().ocupacion)),
@@ -119,7 +120,7 @@ describe('A1/A2 · Resumen de patrimonio', () => {
     expect(await screen.findByTestId('pat-neto-texto')).toHaveTextContent('212.040,00 €', { exact: false });
   });
   test('NO_APLICA (fecha no observada): sin cifra', async () => {
-    montar(cliPat({ resumen: jest.fn(async () => ok({ ...resumen(), neto: { fecha: HOY, hoy: HOY, reglas: 'x', estado: 'NO_APLICA', motivo: 'NO_OBSERVADO' } })) }));
+    montar(cliPat({ resumen: jest.fn(async () => ok({ ...resumen(), neto: { fecha: HOY, hoy: HOY, reglas: 'x', estado: 'NO_APLICA' as const, motivo: 'NO_OBSERVADO' } })) }));
     expect(await screen.findByTestId('pat-resumen-no-aplica')).toBeTruthy();
     expect(screen.queryByTestId('pat-neto')).toBeNull();
   });
