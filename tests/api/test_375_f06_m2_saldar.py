@@ -10,6 +10,9 @@
 # Version: 0.1.0 (F06 0912L tanda A · A2)
 # Version: 0.1.1 (F06 0912L tanda A · A2, primera tests/api dirigida): R-A2-07 comprueba el prefijo evaluar -> raiz ->
 #   evaluar; las re-adquisiciones reentrantes de la raiz por el escritor de posiciones se admiten (solo raiz, mismas posiciones).
+# Version: 0.1.2 (S-AUD-1 F2 · B2 · STOP-10, AJ-C33-09; decision 13p-2): los asertos de `exhaustivo` de 0.1.1 (l. 109 y
+#   l. 122) pasan al estado nominal de C-03 (oraculos LEGITIMOS segun ORACULOS_AFECTADOS_v1.0 §3; el de solo cerradas
+#   lo fija 13p-2: CONOCIDO = 0.00 y exhaustivo). Ningun otro aserto cambia.
 # ============================================================
 from __future__ import annotations
 
@@ -106,7 +109,9 @@ def test_lectura_elegible_conocido_orden_de_negocio_y_obligaciones_fuera(t):
     r = cli.get(f"/v1/terceros/{tania}/saldar", headers=h.AUTH)
     assert r.status_code == 200, r.text
     j = r.json()
-    assert j["elegible"] == "27.00" and j["exhaustivo"] is True and j["excluidas"] == []
+    # S-AUD-1 F2 · STOP-10 (AJ-C33-09): el booleano `exhaustivo` se sustituye por el estado nominal de C-03;
+    # equivalencia exacta True <-> CONOCIDO en este caso (ORACULOS_AFECTADOS_v1.0 §3, clase LEGITIMO)
+    assert j["elegible"] == "27.00" and j["estado"] == "CONOCIDO" and j["excluidas"] == []
     assert [p["entidad_id"] for p in j["posiciones"]] == [str(antiguo), str(reciente)]
 
 
@@ -119,7 +124,10 @@ def test_lectura_parcial_no_se_presenta_como_total(t):
     assert r.status_code == 200, r.text
     j = cli.get(f"/v1/terceros/{tania}/saldar", headers=h.AUTH).json()
     assert j["elegible"] == "0.00" and j["posiciones"] == []
-    assert {e["motivo"] for e in j["excluidas"]} == {"CERRADA"} and j["exhaustivo"] is False
+    # S-AUD-1 F2 · STOP-10 y decision 13p-2 (D-F2-1): con solo posiciones cerradas el elegible es CONOCIDO = 0
+    # (calculado, no ausencia), exhaustivo y no NO_APLICA; las cerradas siguen como excluidas con su motivo. El aserto
+    # anterior (`exhaustivo is False`) contradecia 13p-2 (ORACULOS_AFECTADOS_v1.0 §3, CONDICIONAL resuelto por 13p-2)
+    assert {e["motivo"] for e in j["excluidas"]} == {"CERRADA"} and j["estado"] == "CONOCIDO"
 
 
 # ------------------------------------------------------------------ R-A2-05b · una prueba por exclusion (funcion unica)

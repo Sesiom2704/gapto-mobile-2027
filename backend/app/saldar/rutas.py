@@ -8,9 +8,11 @@
 #   estructural de test_375). Un 404 por interruptor NO cierra #132: la habilitacion exige las 9 condiciones del
 #   dictamen §3.6 y el registro expreso del criterio de salida de #132.
 #     GET  /v1/terceros/{tercero_id}/saldar   lectura: elegible conocido, posiciones en orden de negocio, excluidas
-#                                              con motivo y `exhaustivo` (misma funcion de elegibilidad que el writer)
+#                                              con motivo y `estado` nominal de C-03 (misma funcion de elegibilidad
+#                                              que el writer)
 #     POST /v1/terceros/{tercero_id}/saldar   writer (MANUAL; ANTIGUEDAD -> rechazo tipado, R-A2-07b caso B)
 # Version: 0.1.0 (F06 0912L tanda A · A2)
+# Version: 0.1.1 (S-AUD-1 F2 · B2 · STOP-10, AJ-C33-09): solo la descripcion de la lectura (estado nominal C-03).
 # ============================================================
 
 from __future__ import annotations

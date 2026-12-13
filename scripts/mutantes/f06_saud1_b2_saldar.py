@@ -30,6 +30,9 @@
 # Version: 0.4.0 (S-AUD-1 F2 · B2 · H-06 / STOP-09, AJ-C33-08): mutante del nucleo comun P-3
 #   (app/comun/igualdad_reparto.py) con oraculos en LOS DOS consumidores: W2/W3 (test_366, test_342) y Saldar
 #   (test_375). Sellados tambien igualdad_reparto.py, alquileres/cobro.py, test_342 y test_366.
+# Version: 0.5.0 (S-AUD-1 F2 · B2 · STOP-10, AJ-C33-09; decision 13p-2): mutantes del estado nominal de C-03 (PARCIAL
+#   colapsado en DESCONOCIDO, DESCONOCIDO con 0.00, CONOCIDO con indeterminadas, cerradas como componente desconocido)
+#   con oraculos en las 4 pruebas rojas de la fase 1 (test_393) y en test_375 l. 109/122.
 # ============================================================
 from __future__ import annotations
 
@@ -54,6 +57,7 @@ JOURNAL = pathlib.Path("C:/DEV/evidencia_saud1/B2/_journal_mutantes_saud1_b2.jso
 RP = "backend/app/saldar/reparto.py"
 ES = "backend/app/saldar/escritor.py"
 IR = "backend/app/comun/igualdad_reparto.py"
+EL = "backend/app/saldar/elegibilidad.py"
 RU = "backend/app/saldar/rutas.py"
 T375 = "tests/api/test_375_f06_m2_saldar.py::"
 T392 = "tests/api/test_392_f06_saud1_b2_saldar_concurrencia_serial.py::"
@@ -171,6 +175,25 @@ CATALOGO: tuple[Mutante, ...] = (
             (T366 + "test_e_m3_02_cuenta_reparto_distinto_en_la_fecha_del_cobro",
              T342 + "test_g_01_i_reparto_del_periodo_distinto_del_de_la_cuenta",
              T375 + "test_p3_cuenta_compartida_con_el_deudor_rechazada")),
+    # ---------------------------------------------------------------- F2 · STOP-10 (AJ-C33-09): estado nominal C-03
+    Mutante("M-F2-C03-PARCIAL-COLAPSADO", "un subtotal con componentes indeterminados sale DESCONOCIDO", EL,
+            "    elif elegibles:\n", "    elif False:\n",
+            (T393 + "test_c03_subtotal_con_componente_indeterminado_es_parcial",)),
+    Mutante("M-F2-C03-DESCONOCIDO-CERO", "DESCONOCIDO se presenta con elegible 0.00", EL,
+            "        estado, elegible = DESCONOCIDO, None", "        estado, elegible = DESCONOCIDO, subtotal",
+            (T393 + "test_c03_ningun_componente_conocido_es_desconocido_y_no_cero",)),
+    Mutante("M-F2-C03-CONOCIDO-CON-INDETERMINADAS", "las indeterminadas no impiden CONOCIDO", EL,
+            "    if not indeterminadas:\n", "    if True:\n",
+            (T393 + "test_c03_subtotal_con_componente_indeterminado_es_parcial",
+             T393 + "test_c03_ningun_componente_conocido_es_desconocido_y_no_cero")),
+    Mutante("M-F2-C03-CERRADAS-DESCONOCIDAS", "toda exclusion (tambien cerrada o saldo 0) cuenta como componente desconocido",
+            EL, "    indeterminadas = [e for e in excluidas if e.motivo == INDETERMINADA]",
+            "    indeterminadas = list(excluidas)",
+            (T375 + "test_lectura_parcial_no_se_presenta_como_total",)),
+    Mutante("M-F2-C03-SIN-ESTADO", "la lectura HTTP no lleva el estado nominal", EL,
+            '    return {"estado": estado, "elegible": elegible,', '    return {"elegible": elegible,',
+            (T393 + "test_c03_la_lectura_http_lleva_el_estado_nominal",
+             T375 + "test_lectura_elegible_conocido_orden_de_negocio_y_obligaciones_fuera")),
     # ---------------------------------------------------------------- saldar/rutas.py
     Mutante("M-S1-R-AUTORIZAR", "las rutas de Saldar no exigen el token", RU,
             "    dep = [Depends(autorizar)]", "    dep = []",

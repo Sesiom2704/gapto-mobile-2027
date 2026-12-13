@@ -19,6 +19,15 @@
 #   Devuelve, por posicion, su motivo de exclusion (None = elegible), el saldo conocido y el orden de negocio
 #   (origen_fecha, entidad_id) de R-A2-02. Solo lectura: no toma locks (el writer bloquea antes de llamarla).
 # Version: 0.1.0 (F06 0912L tanda A · A2)
+# Version: 0.2.0 (S-AUD-1 F2 · B2 · STOP-10, AJ-C33-09; decision 13p-2): la lectura lleva el ESTADO NOMINAL de C-03 en
+#   lugar del booleano `exhaustivo` (retirado). El elegible es la suma de los saldos de las posiciones elegibles; sus
+#   componentes desconocidos son las posiciones excluidas por SALDO_INDETERMINADO (R-A2-05: quedan fuera de Saldar):
+#     - ninguna indeterminada -> CONOCIDO, con el elegible calculado (puede ser 0: con solo posiciones cerradas o con
+#       saldo 0 es CONOCIDO = 0.00, exhaustivo, y esas posiciones aparecen como excluidas con su motivo; 13p-2);
+#     - alguna indeterminada y alguna elegible -> PARCIAL, con el subtotal conocido (nunca presentado como total);
+#     - alguna indeterminada y ninguna elegible -> DESCONOCIDO, con elegible null (el 0 nunca es ausencia).
+#   Las demas exclusiones (cerrada, saldo 0, renta, repercusion, sin origen, otra moneda, no cobrable) son posiciones
+#   cuya NO elegibilidad esta determinada: no hacen PARCIAL el elegible. La exclusion queda identificada en `excluidas`.
 # ============================================================
 
 from __future__ import annotations
@@ -137,14 +146,26 @@ def evaluar(sesion, actor_id: uuid.UUID, entidades: list[uuid.UUID] | None = Non
                        _motivo(f, actor_id, es_renta)) for f in filas]
 
 
+CONOCIDO = "CONOCIDO"
+PARCIAL = "PARCIAL"
+DESCONOCIDO = "DESCONOCIDO"
+
+
 def resumen(evaluaciones: list[Evaluacion]) -> dict[str, Any]:
-    """Importe elegible CONOCIDO, excluidas con motivo y si el resultado es exhaustivo (R-A2-05): un saldo conocido
-    parcial nunca se presenta como el total pendiente con el tercero."""
+    """Importe elegible con su estado nominal de C-03 (CONOCIDO, PARCIAL o DESCONOCIDO) y excluidas con motivo
+    (R-A2-05): un saldo conocido parcial nunca se presenta como el total pendiente con el tercero."""
     elegibles = sorted((e for e in evaluaciones if e.elegible), key=lambda e: e.orden)
     excluidas = [e for e in evaluaciones if not e.elegible and e.motivo not in (OBLIGACION, OTRO_TERCERO)]
-    return {"elegible": str(sum((e.saldo for e in elegibles), Decimal("0")).quantize(Decimal("0.01"))),
+    indeterminadas = [e for e in excluidas if e.motivo == INDETERMINADA]
+    subtotal = str(sum((e.saldo for e in elegibles), Decimal("0")).quantize(Decimal("0.01")))
+    if not indeterminadas:
+        estado, elegible = CONOCIDO, subtotal
+    elif elegibles:
+        estado, elegible = PARCIAL, subtotal
+    else:
+        estado, elegible = DESCONOCIDO, None
+    return {"estado": estado, "elegible": elegible,
             "posiciones": [{"entidad_id": str(e.entidad_id), "saldo": str(e.saldo.quantize(Decimal("0.01"))),
                             "origen_fecha": None if e.origen_fecha is None else str(e.origen_fecha),
                             "origen_hecho_id": str(e.origen_hecho_id)} for e in elegibles],
-            "excluidas": [{"entidad_id": str(e.entidad_id), "motivo": e.motivo} for e in excluidas],
-            "exhaustivo": not excluidas}
+            "excluidas": [{"entidad_id": str(e.entidad_id), "motivo": e.motivo} for e in excluidas]}
