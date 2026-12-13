@@ -20,6 +20,8 @@
 #   SAVEPOINT posterior al 0P; oraculos test_391 y test_396[producto]) y M-A3-E13-LIMITE (reintento sin limite).
 # Version: 0.3.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decision 13p-3): mutantes M-A3-OE401-* (exposicion de
 #   la posicion oculta, faltan[], componentes, recuento y causa especifica); M-A3-OCULTA suma test_411 como oraculo.
+# Version: 0.4.0 (F06 S-AUD-1 fase 2 · B3 · STOP-B3-N1; decision 13q-1): M-A3-PERIODO-422 (la validacion del periodo
+#   vuelve a salir como 500 INTERNO).
 # ============================================================
 from __future__ import annotations
 
@@ -53,6 +55,8 @@ T396 = "tests/api/test_396_f06_saud1_b3_we13_mecanismo.py::"
 T397 = "tests/api/test_397_f06_saud1_b3_oe401_exposicion.py::"
 T411 = "tests/api/test_411_f06_saud1_b3_f2_oe401_politica.py::"
 TE_DEBEN = V + "te_deben.py"
+RUTAS_V = V + "rutas.py"
+T412 = "tests/api/test_412_f06_saud1_b3_f2_periodo_422.py::"
 
 
 @dataclass(frozen=True)
@@ -128,6 +132,11 @@ CATALOGO: tuple[Mutante, ...] = (
     Mutante("M-A3-OE401-CAUSA-AGREGADO", "los agregados dicen que lo no expuesto son rentas", COMUN,
             "NO_APLICA, None, None, [NO_EXPUESTOS],", "NO_APLICA, None, None, [NO_EXPUESTOS, \"OCULTA_POR_EXPOSICION_DE_RENTAS\"],",
             (T411 + "test_l_pat_a_sin_componente_ni_faltan_de_la_oculta",)),
+    Mutante("M-A3-PERIODO-422", "la validacion del periodo sale como 500 INTERNO (STOP-B3-N1)", RUTAS_V,
+            "                if str(exc) in VALIDACION_PERIODO:", "                if False:",
+            (T412 + "test_periodo_invalido_es_422_tipado",
+             T412 + "test_series_37_meses_es_422_serie_demasiado_larga",
+             T397 + "test_error_de_periodo_en_series_sin_la_posicion_oculta")),
     Mutante("M-A3-FIN-NAT", "un gasto solo ASOCIADO (RELACIONADO_CON) a la financiacion se excluye del NOI", FLUJOS,
             "                    WHERE x.tipo_relacion = 'AFECTA_A'\n",
             "                    WHERE x.tipo_relacion IN ('AFECTA_A', 'RELACIONADO_CON')\n",
