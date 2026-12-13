@@ -16,6 +16,9 @@
 #     xfail(strict=True), hallazgo para la fase 2.
 #   Datos sinteticos; base desechable (GAPTO_TEST_DATABASE_URL). Helpers propios (no se toca ningun helper comun).
 # Version: 0.1.0 (S-AUD-1 fase 1 · B2, decision 13j-2)
+# Version: 0.1.1 (S-AUD-1 fase 1 · B2, calibracion t1): cierre con enabled=false (ck_cuentas__cierre_deshabilita);
+#   defecto nuevo del replay (respuesta no identica a la original: cerrada y saldo_restante), xfail estricto y su
+#   demostracion positiva.
 # ============================================================
 from __future__ import annotations
 
@@ -218,7 +221,8 @@ def test_cuenta_sin_capacidad_rechazo_de_integracion_de_b3(t):
 def test_cuenta_cerrada_rechazo_tipado(t):
     owner, _, cli, cta, tania, _ = t
     a = _derecho(cli, owner, cta, tania, "10.00", "2026-10-03")
-    h.como_owner(owner, "UPDATE gapto.cuentas SET fecha_cierre = DATE '2026-10-10' WHERE id = %s", (cta,))
+    h.como_owner(owner, "UPDATE gapto.cuentas SET fecha_cierre = DATE '2026-10-10', enabled = false WHERE id = %s",
+                 (cta,))
     antes = m.huella(owner)
     _sin_efectos(owner, antes, _post(cli, tania, _cuerpo(cta, "5.00", [a])), 422, "CUENTA_DESCONOCIDA")
 
@@ -279,6 +283,32 @@ def test_misma_intencion_contra_otro_tercero_hoy_devuelve_el_original(t):
     assert r.json()["movimiento_id"] == original["movimiento_id"]
     assert [x_["entidad_id"] for x_ in r.json()["cobradas"]] == [str(a)]
     assert m.huella(owner) == antes
+
+
+@pytest.mark.xfail(strict=True, reason="FASE 2 · R-A2-07c: el replay no devuelve el resultado original: rehace las "
+                                       "cobradas con saldo_restante None y cerrada False (escritor.py:155-156)")
+def test_replay_devuelve_la_respuesta_original_completa(t):
+    owner, _, cli, cta, tania, _ = t
+    a = _derecho(cli, owner, cta, tania, "10.00", "2026-10-03")
+    b = _derecho(cli, owner, cta, tania, "10.00", "2026-10-04")
+    c = _cuerpo(cta, "15.00", [a, b])
+    r = _post(cli, tania, c)
+    assert r.status_code == 200, r.text
+    r2 = _post(cli, tania, c)
+    assert r2.status_code == 200 and r2.json()["idempotente"] is True, r2.text
+    assert r2.json()["cobradas"] == r.json()["cobradas"], (r.json()["cobradas"], r2.json()["cobradas"])
+
+
+def test_replay_hoy_pierde_cerrada_y_saldo_restante(t):
+    """Demostracion positiva del defecto anterior (pasa HOY; se retira con la correccion de la fase 2)."""
+    owner, _, cli, cta, tania, _ = t
+    a = _derecho(cli, owner, cta, tania, "10.00", "2026-10-03")
+    c = _cuerpo(cta, "10.00", [a])
+    r = _post(cli, tania, c)
+    assert r.status_code == 200 and r.json()["cobradas"][0]["cerrada"] is True, r.text
+    r2 = _post(cli, tania, c)
+    assert r2.json()["idempotente"] is True and r2.json()["cobradas"][0]["cerrada"] is False, r2.text
+    assert r2.json()["cobradas"][0]["saldo_restante"] is None
 
 
 @pytest.mark.xfail(strict=True, reason="FASE 2 · H-01: la fecha se sella como texto crudo del cuerpo "

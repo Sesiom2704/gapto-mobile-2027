@@ -24,6 +24,9 @@
 #   Traza opcional en JSONL fuera del repositorio con GAPTO_SAUD1_B2_TRAZA (evidencia; no es oraculo).
 #   Datos sinteticos; base desechable. Se ejecuta en una invocacion aparte, en serie.
 # Version: 0.1.0 (S-AUD-1 fase 1 · B2, decision 13j-2)
+# Version: 0.1.1 (S-AUD-1 fase 1 · B2, calibracion t1): cierre con enabled=false (ck_cuentas__cierre_deshabilita);
+#   oraculos exactos observados de OP-21 (INTEGRIDAD_POSICION_VIOLADA) y de «corregir categoria» (no alcanzable);
+#   OP-21P con motivo; el replay concurrente compara asignaciones (la respuesta completa: defecto en test_393).
 # ============================================================
 from __future__ import annotations
 
@@ -273,7 +276,11 @@ def test_reintento_concurrente_misma_intencion_misma_huella(t, orden):
     assert espera is not None and espera["evento"] == "advisory", espera
     assert r1.status_code == 200 and r1.json()["idempotente"] is False, r1.text
     assert r2.status_code == 200 and r2.json()["idempotente"] is True, r2.text
-    assert r1.json()["movimiento_id"] == r2.json()["movimiento_id"] and r1.json()["cobradas"] == r2.json()["cobradas"]
+    # Mismo movimiento y mismas asignaciones (entidad, hecho, importe). La respuesta del replay NO es identica a la
+    # original (saldo_restante None y cerrada False): defecto aparte, test_393 (xfail estricto).
+    assert r1.json()["movimiento_id"] == r2.json()["movimiento_id"]
+    assert [(c["entidad_id"], c["hecho_id"], c["importe"]) for c in r1.json()["cobradas"]] == [
+        (c["entidad_id"], c["hecho_id"], c["importe"]) for c in r2.json()["cobradas"]]
     assert _saldo(owner, a) == D("6") and _movimientos(owner) == 1
 
 
@@ -344,7 +351,8 @@ def _cerrar_cuenta_en_tx(owner, cuenta, fecha, arb_pausa_holder):
             cur = c.cursor()
             cur.execute("SET LOCAL ROLE gapto_owner")
             cur.execute("SELECT set_config('gapto.owner_user_id', %s, true)", (str(owner),))
-            cur.execute("UPDATE gapto.cuentas SET fecha_cierre = %s WHERE id = %s", (fecha, cuenta))
+            # ck_cuentas__cierre_deshabilita: una cuenta cerrada queda deshabilitada
+            cur.execute("UPDATE gapto.cuentas SET fecha_cierre = %s, enabled = false WHERE id = %s", (fecha, cuenta))
             p = arb_pausa_holder.pausa
             if p is not None and not p.disparada:
                 p.llegar(_S(cur))
@@ -393,7 +401,8 @@ ESPERADO_CON_RAIZ = {
     ("cobro_unitario", "rival_primero"): ((200, None), (409, "POSICION_NO_ELEGIBLE"), D("0")),
     ("perdon", "saldar_primero"): ((409, "POSICION_CERRADA"), (200, None), D("0")),
     ("perdon", "rival_primero"): ((200, None), (409, "POSICION_NO_ELEGIBLE"), D("0")),
-    ("op21_corregir_reparto", "saldar_primero"): ((409, "VERSION_DESFASADA"), (200, None), D("0")),
+    # Saldar ya cobro 10: bajar la parte de Tania a 8 dejaria la posicion por debajo de lo cobrado.
+    ("op21_corregir_reparto", "saldar_primero"): ((409, "INTEGRIDAD_POSICION_VIOLADA"), (200, None), D("0")),
     ("op21_corregir_reparto", "rival_primero"): ((200, None), (409, "IMPORTE_SUPERA_LO_ELEGIDO"), D("8")),
     ("alta_de_posicion", "saldar_primero"): ((200, None), (200, None), D("0")),
     ("alta_de_posicion", "rival_primero"): ((200, None), (200, None), D("0")),
@@ -437,17 +446,20 @@ def _rival_sin_raiz(rival, cli_b, owner, cta, cta2, hecho):
                            "WHERE c.hecho_id = %s", (hecho,))
         return cli_b.post(f"/v1/hechos/{hecho}/corregir-pago", headers=h.AUTH, json={
             "intencion_id": str(uuid.uuid4()), "row_version": m.version(owner, hecho),
-            "movimiento_row_version": mov[1], "error_de_registro": True, "cuenta_id": str(cta2)})
+            "movimiento_row_version": mov[1], "error_de_registro": True, "motivo": "Cuenta mal elegida",
+            "cuenta_id": str(cta2)})
     return op21p
 
 
 ESPERADO_SIN_RAIZ = {
-    ("op21_corregir_categoria", "saldar_primero"): (200, None),
-    ("op21_corregir_categoria", "rival_primero"): (200, None),
-    ("op21_corregir_categoria", "rival_tras_hechos"): (200, None),
-    ("op21p_corregir_pago", "saldar_primero"): (409, "REPARTO"),
-    ("op21p_corregir_pago", "rival_primero"): (409, "REPARTO"),
-    ("op21p_corregir_pago", "rival_tras_hechos"): (409, "REPARTO"),
+    # «corregir categoria» solo admite hechos importados de V3: sobre el origen de una posicion de Saldar rechaza ANTES
+    # de bloquear nada (sin espera en ningun sentido). Se deja como prueba de que no es alcanzable.
+    ("op21_corregir_categoria", "saldar_primero"): (409, "CATEGORIA_V3_NO_CORREGIBLE"),
+    ("op21_corregir_categoria", "rival_primero"): (409, "CATEGORIA_V3_NO_CORREGIBLE"),
+    # OP-21P sin importe (cambia la cuenta de pago a la cuenta de Saldar): C -> H -> P sin INVERSIONES.
+    ("op21p_corregir_pago", "saldar_primero"): (200, None),
+    ("op21p_corregir_pago", "rival_primero"): (200, None),
+    ("op21p_corregir_pago", "rival_tras_hechos"): (200, None),
 }
 
 
@@ -468,6 +480,10 @@ def test_saldar_frente_a_writers_sin_raiz(t, rival, orden):
                            nombre=f"sin_raiz[{rival},{orden}]")
     rs, rr = (r1, r2) if saldar_primero else (r2, r1)
     assert _codigo(rr) == ESPERADO_SIN_RAIZ[(rival, orden)], rr.text
+    if rival == "op21_corregir_categoria":
+        assert espera is None, espera
+    else:   # los dos piden la cuenta de Saldar antes que hechos y posiciones: serializa la fila de la cuenta
+        assert espera is not None and espera["tipo"] == "Lock" and "cuentas" in espera["sentencia"], espera
     assert rs.status_code == 200, rs.text
     assert _saldo(owner, a) == D("0")
     _traza(f"sin_raiz_espera[{rival},{orden}]", {"espera": espera})
