@@ -10,6 +10,8 @@
 #   oculta por el flag existe y marca el total como NO exhaustivo (`exhaustivo = false` y motivo), sin mostrar su
 #   importe. Solo lectura, sin DDL.
 # Version: 0.1.0 (F06 0912L tanda A · A3)
+# Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decision 13p-3): sin la clave `ocultas` (no se
+#   revela el recuento) y `motivos_no_exhaustivo` con la causa generica SALDOS_NO_EXPUESTOS.
 # ============================================================
 
 from __future__ import annotations
@@ -39,7 +41,7 @@ def leer(sesion, hoy: dt.date, *, rentas_expuestas: bool) -> dict[str, Any]:
     poss, dedup = stocks.posiciones(sesion, hoy, yo, hoy, rentas_expuestas=rentas_expuestas, props=props,
                                     ctas=ctas, fins=fins)
     unicas = list({p.id: p for p in poss}.values())                     # deduplicacion por posicion
-    ocultas = [p for p in unicas if stocks.OCULTA_RENTAS in p.motivos]
+    ocultas = [p for p in unicas if p.oculto]
     visibles = [p for p in unicas if p not in ocultas]
     actores = sorted({uuid.UUID(p.detalle["contraparte_actor_id"]) for p in visibles}, key=str)
     nombres = _nombres(sesion, actores)
@@ -56,10 +58,10 @@ def leer(sesion, hoy: dt.date, *, rentas_expuestas: bool) -> dict[str, Any]:
                 for b in c.BASES},
             "posiciones": [p.json() for p in suyas],
         })
-    motivos_exh = ([stocks.OCULTA_RENTAS] if ocultas else [])
+    motivos_exh = ([c.NO_EXPUESTOS] if ocultas else [])                 # 13p-3: causa generica, sin recuento
     return {
         "hoy": str(hoy), "moneda": c.EUR, "reglas": stocks.REGLAS,
-        "exhaustivo": not ocultas, "motivos_no_exhaustivo": motivos_exh, "ocultas": len(ocultas),
+        "exhaustivo": not ocultas, "motivos_no_exhaustivo": motivos_exh,
         "te_deben": {b: c.agregado_json(c.agregar(
             [p for p in stocks._base(unicas, b) if p.detalle["tipo"] == "DERECHO_COBRO"], b, vacio=c.NO_APLICA))
             for b in c.BASES},

@@ -30,6 +30,9 @@
 #   con movimiento en esa cuenta) no cuenta en Total; en Mi parte si.
 #   Ninguna lectura suma monedas distintas: fuera de EUR, excluido con motivo.
 # Version: 0.1.0 (F06 0912L tanda A · A3)
+# Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decision 13p-3): con las rentas no expuestas, la
+#   posicion de renta se sustituye por un componente NO EXPUESTO (comun.no_expuesto: sin id, nombre, contraparte ni
+#   recuento; causa generica) y no se lista en `componentes`. OCULTA_RENTAS ya no se emite.
 # ============================================================
 
 from __future__ import annotations
@@ -44,7 +47,7 @@ from app.patrimonio.vistas import comun as c
 ESTIMADO = ("MERCADO", "TASACION", "MANUAL")
 TIPO_TARJETA = "CREDITO"
 DELTA_COMPATIBLE = {"DERECHO_COBRO": "DERECHO_COBRO", "OBLIGACION_PAGO": "DEUDA"}
-OCULTA_RENTAS = "OCULTA_POR_EXPOSICION_DE_RENTAS"
+OCULTA_RENTAS = "OCULTA_POR_EXPOSICION_DE_RENTAS"     # ya no se emite (13p-3); se conserva el nombre
 DEDUPLICADA = "YA_ES_SALDO_DE_UNA_FINANCIACION"
 REGLAS = "PAT-A v0.1.0"
 
@@ -258,9 +261,7 @@ def posiciones(sesion, d: dt.date, yo: uuid.UUID | None, hoy: dt.date, *, rentas
                                  "financiacion_id": str(financiadores[contraparte])})
             continue
         if not rentas_expuestas and _es_renta(sesion, hechos):
-            comp.estado, comp.total = c.NO_APLICA, None
-            comp.motivos = [OCULTA_RENTAS]
-            componentes.append(comp)
+            componentes.append(c.no_expuesto(tipo))         # O-E4-01 (13p-3): solo marca «no exhaustivo»
             continue
         ent = {e for e in p_props if any(a == contraparte and c.vigente(desde, hasta, d)
                                          for a, _p, desde, hasta in cot_e.get(e, []))}
@@ -300,4 +301,4 @@ def neto(sesion, d: dt.date, hoy: dt.date, *, rentas_expuestas: bool) -> dict[st
             "posiciones": c.agregado_json(c.agregar([x for x in comps if x.tipo == "POSICION"], base, vacio=c.NO_APLICA)),
         }
     return {"fecha": str(d), "hoy": str(hoy), "reglas": REGLAS, "moneda": c.EUR, "bases": bases,
-            "componentes": [x.json() for x in todos], "deduplicadas": dedup}
+            "componentes": [x.json() for x in todos if not x.oculto], "deduplicadas": dedup}

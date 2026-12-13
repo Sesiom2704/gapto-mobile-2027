@@ -19,6 +19,9 @@
 #     vigentes -> desconocida (None): el componente se excluye en AMBAS bases con motivo (nunca 100 %). Con filas y
 #     sin el actor propio -> 0 (fuera del perimetro P).
 # Version: 0.1.0 (F06 0912L tanda A · A3)
+# Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decision 13p-3): componente NO EXPUESTO
+#   (`no_expuesto`, `oculto=True`): sin id real, nombre ni referencias; en un agregado solo aporta la causa generica
+#   SALDOS_NO_EXPUESTOS (el conjunto de motivos no revela cuantos hay) y NUNCA entra en `faltan[]`.
 # ============================================================
 
 from __future__ import annotations
@@ -50,6 +53,8 @@ CIERRE_SIN_FECHA = "CIERRE_SIN_FECHA_ACREDITADA"
 TARJETA_FUERA = "TARJETA_FUERA_HASTA_F07"
 CUENTA_CERRADA_CON_SALDO = "CUENTA_CERRADA_CON_SALDO"
 CRITERIO_ACTUAL = "CRITERIO_DE_INCLUSION_ACTUAL_APLICADO_AL_PASADO"
+# 13p-3 (contrato §A3.2 bis L-PAT-F l. 293): causa GENERICA de «no exhaustivo» por exposicion; no dice que son rentas
+NO_EXPUESTOS = "SALDOS_NO_EXPUESTOS"
 
 
 def centimos(valor: Decimal | None) -> str | None:
@@ -81,6 +86,7 @@ class Componente:
     porcentaje_propio: Decimal | None
     motivos: list[str] = field(default_factory=list)
     detalle: dict[str, Any] = field(default_factory=dict)
+    oculto: bool = False           # 13p-3: no se serializa nunca (ni en `componentes` ni en `faltan[]`)
 
     @property
     def mi_parte(self) -> Decimal | None:
@@ -118,8 +124,17 @@ def agregar(componentes: Iterable[Componente], base: str, *, vacio: str = DESCON
         estado = PARCIAL if faltan else CONOCIDO
         importe = sum((c.importe(base) for c in conocidos), CERO)
     return {"estado": estado, "importe": importe, "motivos": motivos,
-            "faltan": [{"tipo": c.tipo, "id": str(c.id), "nombre": c.nombre, "motivos": c.motivos} for c in faltan],
+            "faltan": [{"tipo": c.tipo, "id": str(c.id), "nombre": c.nombre, "motivos": c.motivos} for c in faltan
+                       if not c.oculto],
             "no_incluidos": [c.json() for c in lista if c.estado == MAS_ADELANTE]}
+
+
+def no_expuesto(tipo_posicion: str) -> Componente:
+    """O-E4-01 (13p-3): lo unico que queda de una posicion oculta por el flag de rentas. Id efimero (nunca el real),
+    sin nombre ni contraparte; solo el tipo de posicion para saber en que agregado marca «no exhaustivo». No suma, no
+    se lista y su motivo es generico."""
+    return Componente("POSICION", uuid.uuid4(), None, EUR, NO_APLICA, None, None, [NO_EXPUESTOS],
+                      {"tipo": tipo_posicion}, oculto=True)
 
 
 def agregado_json(a: dict[str, Any]) -> dict[str, Any]:
