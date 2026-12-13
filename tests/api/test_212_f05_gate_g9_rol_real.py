@@ -48,10 +48,19 @@
 # Version: 0.6.0 (F06 T4 · AJ-05, adenda 03 3dc097a4… F4, adaptacion declarada): AJ-05 reescribe la unidad de
 #   trabajo (v0.2.0) y su unico `SET LOCAL ROLE` pasa de la linea 231 a la 299. Solo cambia la linea esperada; la
 #   exigencia de un cambio de rol UNICO e IDENTICO y el oraculo de SECURITY DEFINER no cambian.
+# Version: 0.7.0 (F06 dictamen 22 · A3, mandato ad71a87e…, AJ-D22-03; solo pruebas): el oraculo de cambio de rol deja
+#   de ser POSICIONAL (0912L A3 desplaza la linea 299 -> 310 al anadir `foto` a la UdT) y pasa a ESTRUCTURAL por AST:
+#   comentarios y docstrings no cuentan; en backend/app hay UNA sola cadena ejecutable que cambia de rol, el f-string
+#   `SET LOCAL ROLE {self._rol_runtime}` de UnidadDeTrabajo._fijar_contexto (LOCAL); ese metodo solo se invoca dentro
+#   de `with conexion.transaction()` (ambito transaccional); el rol es `ROL_RUNTIME_POR_DEFECTO == "gapto_runtime"` con
+#   la comprobacion positiva del arranque (`_verificar_rol_runtime` en create_app); ninguna otra elevacion (RESET ROLE,
+#   SET SESSION AUTHORIZATION, set_config('role'…)) ni SECURITY DEFINER en cadenas ejecutables. El oraculo de la base
+#   (unico SECURITY DEFINER del schema: fn_registrar_auditoria) no cambia: mismo ambito, sin prohibicion global.
 # ============================================================
 
 from __future__ import annotations
 
+import ast
 import datetime as dt
 import decimal
 import enum
@@ -294,14 +303,79 @@ def test_g9_sin_security_definer_ni_rol_privilegiado():
         definer = c.execute("SELECT p.proname, pg_get_userbyid(p.proowner) FROM pg_proc p JOIN pg_namespace n ON "
                             "n.oid = p.pronamespace WHERE p.prosecdef AND n.nspname = 'gapto' ORDER BY 1").fetchall()
     assert definer == [("fn_registrar_auditoria", "gapto_internal")], definer
-    cambios_de_rol = []
-    for f in (RAIZ / "backend" / "app").rglob("*.py"):
-        for n, linea in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
-            codigo = linea.split("#", 1)[0]
-            if re.search(r"execute\(.*SET\s+(LOCAL\s+)?ROLE", codigo, re.I):
-                cambios_de_rol.append(f"{f.relative_to(RAIZ)}:{n}:{codigo.strip()}")
-    assert cambios_de_rol == ['backend\\app\\core\\unidad_trabajo.py:299:cursor.execute(f"SET LOCAL ROLE {self._rol_runtime}")'] or \
-        cambios_de_rol == ['backend/app/core/unidad_trabajo.py:299:cursor.execute(f"SET LOCAL ROLE {self._rol_runtime}")'], cambios_de_rol
+    # D22 AJ-D22-03: oraculo estructural (no posicional) de la elevacion de privilegios en backend/app.
+    elevaciones = [(r, q, t) for r, q, t in _cadenas_ejecutables() if _ELEVACION.search(t)]
+    assert elevaciones == [("backend/app/core/unidad_trabajo.py", "UnidadDeTrabajo._fijar_contexto",
+                            "SET LOCAL ROLE {self._rol_runtime}")], elevaciones
+    assert not [x for x in _cadenas_ejecutables() if _DEFINER.search(x[2])], "SECURITY DEFINER en una cadena ejecutable"
+    _ambito_transaccional_del_cambio_de_rol()
+    _identidad_del_rol_runtime()
+
+
+# ------------------------------------------------------------------ D22 AJ-D22-03 (estructura, no linea)
+_ELEVACION = re.compile(r"(?i)\bSET\s+(?:LOCAL\s+|SESSION\s+)?ROLE\b|\bRESET\s+ROLE\b|\bSESSION\s+AUTHORIZATION\b"
+                        r"|set_config\s*\(\s*'role'")
+_DEFINER = re.compile(r"(?i)\bSECURITY\s+DEFINER\b")
+
+
+def _cadenas_ejecutables() -> list[tuple[str, str, str]]:
+    """(fichero, funcion calificada, texto) de cada literal de cadena de backend/app que NO es docstring ni comentario.
+    Un f-string se reconstruye con sus huecos como `{expr}`; sus trozos no se cuentan aparte."""
+    salida = []
+    for f in sorted((RAIZ / "backend" / "app").rglob("*.py")):
+        arbol = ast.parse(f.read_text(encoding="utf-8"))
+        docstrings = {id(n.body[0].value) for n in ast.walk(arbol)
+                      if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body
+                      and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+        dueno: dict[int, str] = {}
+
+        def recorrer(nodo, pila):
+            for hijo in ast.iter_child_nodes(nodo):
+                nueva = pila + [hijo.name] if isinstance(hijo, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) else pila
+                dueno[id(hijo)] = ".".join(nueva)
+                recorrer(hijo, nueva)
+        recorrer(arbol, [])
+        trozos = {id(v) for j in ast.walk(arbol) if isinstance(j, ast.JoinedStr) for v in j.values}
+        for n in ast.walk(arbol):
+            if isinstance(n, ast.JoinedStr):
+                texto = "".join(v.value if isinstance(v, ast.Constant) else "{" + ast.unparse(v.value) + "}"
+                                for v in n.values)
+            elif isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docstrings | trozos:
+                texto = n.value
+            else:
+                continue
+            salida.append((f.relative_to(RAIZ).as_posix(), dueno.get(id(n), ""), texto))
+    return salida
+
+
+def _ambito_transaccional_del_cambio_de_rol() -> None:
+    """`_fijar_contexto` (unico punto de cambio de rol) solo se llama dentro de `with conexion.transaction()`."""
+    llamadas, dentro = 0, 0
+    for f in sorted((RAIZ / "backend" / "app").rglob("*.py")):
+        arbol = ast.parse(f.read_text(encoding="utf-8"))
+        protegidas = set()
+        for w in ast.walk(arbol):
+            if isinstance(w, ast.With) and any(ast.unparse(i.context_expr).endswith(".transaction()") for i in w.items):
+                protegidas |= {id(x) for x in ast.walk(w)}
+        for c in ast.walk(arbol):
+            if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "_fijar_contexto":
+                llamadas += 1
+                dentro += id(c) in protegidas
+    assert llamadas >= 1 and dentro == llamadas, (llamadas, dentro)
+
+
+def _identidad_del_rol_runtime() -> None:
+    """El rol del cambio LOCAL es el runtime sin privilegios, con comprobacion positiva en el arranque."""
+    from app.api import configuracion
+    assert configuracion.ROL_RUNTIME_POR_DEFECTO == "gapto_runtime"
+    texto = (RAIZ / "backend" / "app" / "api" / "app.py").read_text(encoding="utf-8")
+    crear = next(n for n in ast.parse(texto).body if isinstance(n, ast.FunctionDef) and n.name == "create_app")
+    assert any(isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "_verificar_rol_runtime"
+               for c in ast.walk(crear)), "create_app no verifica el rol runtime"
+    ut = (RAIZ / "backend" / "app" / "core" / "unidad_trabajo.py").read_text(encoding="utf-8")
+    asignaciones = [ast.unparse(a) for a in ast.walk(ast.parse(ut)) if isinstance(a, ast.Assign)
+                    and any(ast.unparse(t) == "self._rol_runtime" for t in a.targets)]
+    assert asignaciones == ["self._rol_runtime = rol_runtime"], asignaciones
 
 
 

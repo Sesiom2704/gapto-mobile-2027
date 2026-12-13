@@ -493,6 +493,12 @@
 #     ../theme/tema (escala, AJ-SET-APA-04), y salen importe/tipo de ../theme/tokens (retirados por la escala). Las ramas de la
 #     pila no actualizaron este registro (el test fallaba ya en t6-apariencia y siguientes). Igual en SelectorCategorias (solo
 #     escala, 0148f58): entra useEscala de ../theme/tema y sale tipo de ../theme/tokens. La logica de la guarda no cambia.
+# Version: 0.55.0 (F06 dictamen 22 · A3, mandato ad71a87e…, AJ-D22-02; solo pruebas): I6 admite, nominalmente, el punto
+#   de SQL dinamico de 0912L A3 `(patrimonio/vistas/comun.py, participaciones)` (lectura de participaciones contratada en
+#   §A3.2/A3.2 bis; matriz MATRIZ_ALTAS_A3_D22_v1.0). Su conjunto cerrado es la tupla literal de su guarda (`@assert`,
+#   leida por AST). Nuevo test_i6b que acredita la seguridad de esa construccion: todo llamador pasa literales del
+#   conjunto (ninguna fuente de identificador no autorizada), solo se interpolan `tabla`/`columna`, los valores van por
+#   %s y la guarda precede a la ejecucion. El RLS del owner lo prueba test_382. El resto de I6 no cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -849,7 +855,15 @@ DINAMICAS_AUTORIZADAS: dict[tuple[str, str], tuple[str, str, str]] = {
         "app.repositories.compuesto_repository", "TABLAS_IDENTIDAD", "SELECT por identidad OP-22"),
     ("backend/app/repositories/compuesto_repository.py", "identidades_del_agregado"): (
         "app.repositories.compuesto_repository", "FILTROS_AGREGADO", "SELECT de ids del agregado OP-22"),
+    # D22 (AJ-D22-02): 0912L A3, lectura de participaciones (§A3.2/A3.2 bis). El conjunto cerrado es la tupla literal
+    # de la guarda `assert (tabla, columna) in (...)` de la funcion; test_i6b acredita su origen cerrado.
+    ("backend/app/patrimonio/vistas/comun.py", "participaciones"): (
+        "app.patrimonio.vistas.comun", "@assert", "SELECT de participaciones por ids; pares literales cerrados"),
 }
+
+#: D22 (AJ-D22-02): pares (tabla, columna) que admite `participaciones` y fichero:funcion de su guarda.
+PARTICIPACIONES = ("backend/app/patrimonio/vistas/comun.py", "participaciones")
+PARES_PARTICIPACIONES = {("entidad_participaciones", "entidad_id"), ("cuenta_participaciones", "cuenta_id")}
 
 #: Escritores autorizados de categorias_financieras (I5): exactamente el
 #: repositorio del paquete S4.
@@ -1440,7 +1454,7 @@ def test_i6_sql_de_tabla_dinamica_solo_en_lista_blanca():
                 halladas.add((_rel(p), q))
     assert halladas == set(DINAMICAS_AUTORIZADAS), f"SQL de tabla dinamica no autorizado: {sorted(halladas ^ set(DINAMICAS_AUTORIZADAS))}"
     for (ruta, qual), (modulo, atributo, _) in DINAMICAS_AUTORIZADAS.items():
-        conjunto = getattr(importlib.import_module(modulo), atributo)
+        conjunto = _conjunto_de_guarda(ruta, qual) if atributo == "@assert" else getattr(importlib.import_module(modulo), atributo)
         assert "categorias_financieras" not in conjunto, (ruta, qual)
         cuerpo = "\n".join(
             (RAIZ / ruta).read_bytes().decode("utf-8").splitlines()[_nodo(ruta, qual).lineno - 1:_nodo(ruta, qual).end_lineno]
@@ -1448,6 +1462,78 @@ def test_i6_sql_de_tabla_dinamica_solo_en_lista_blanca():
         for linea in cuerpo.splitlines():
             if _DINAMICA.search(linea):
                 assert re.search(r"SELECT", linea, re.IGNORECASE), (ruta, qual, linea)
+
+
+def _guarda_inicial(nodo: ast.AST) -> ast.stmt:
+    return next(x for x in nodo.body if not (isinstance(x, ast.Expr) and isinstance(x.value, ast.Constant)))
+
+
+def _conjunto_de_guarda(ruta: str, qual: str) -> set[str]:
+    """D22: tablas del conjunto cerrado escrito como tupla literal en la PRIMERA sentencia `assert (a, b) in (...)`."""
+    guarda = _guarda_inicial(_nodo(ruta, qual))
+    assert isinstance(guarda, ast.Assert) and isinstance(guarda.test, ast.Compare), (ruta, qual, "sin guarda inicial")
+    assert isinstance(guarda.test.ops[0], ast.In), (ruta, qual)
+    return {t for t, _c in ast.literal_eval(guarda.test.comparators[0])}
+
+
+def test_i6b_participaciones_identificador_cerrado_y_valores_parametrizados():
+    """D22 AJ-D22-02: el identificador de tabla de `participaciones` sale SOLO de constantes cerradas."""
+    ruta, qual = PARTICIPACIONES
+    nodo = _nodo(ruta, qual)
+    # (a) la guarda es la primera sentencia y su conjunto es exactamente el autorizado (sin categorias_financieras)
+    guarda = _guarda_inicial(nodo)
+    assert isinstance(guarda, ast.Assert), "la guarda de pares cerrados no es la primera sentencia"
+    assert ast.unparse(guarda.test.left) == "(tabla, columna)", ast.unparse(guarda.test)
+    assert set(ast.literal_eval(guarda.test.comparators[0])) == PARES_PARTICIPACIONES
+    # (c) la unica ejecucion interpola solo `tabla` y `columna`; los valores viajan por %s
+    ejecuciones = [c for c in ast.walk(nodo) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+                   and c.func.attr in ("execute", "uno", "ejecutar")]
+    assert len(ejecuciones) == 1, [ast.unparse(c) for c in ejecuciones]
+    sql, params = ejecuciones[0].args[0], ejecuciones[0].args[1:]
+    interpolados = {ast.unparse(v.value) for v in ast.walk(sql) if isinstance(v, ast.FormattedValue)}
+    assert interpolados == {"tabla", "columna"}, interpolados
+    literales = "".join(v.value for v in ast.walk(sql) if isinstance(v, ast.Constant) and isinstance(v.value, str))
+    assert "= ANY(%s)" in literales, literales
+    assert len(params) == 1 and ast.unparse(params[0]) == "(ids,)", [ast.unparse(x) for x in params]
+    # (d) la guarda precede a la ejecucion
+    assert guarda.lineno < ejecuciones[0].lineno
+    # (b) TODO llamador de backend/app pasa (tabla, columna) como literales del conjunto: ninguna variable, atributo,
+    #     f-string, concatenacion ni parametro de entrada (fuente de identificador no autorizada)
+    #     Se resuelven los alias del modulo `app.patrimonio.vistas.comun` en cada fichero; una referencia a la funcion
+    #     que no sea una llamada directa (alias, getattr, paso como valor) tambien es fuente no autorizada.
+    llamadas = 0
+    for p in _productivos_py():
+        arbol = ast.parse(p.read_bytes().decode("utf-8"))
+        modulos, directas = set(), {"participaciones"} if _rel(p) == ruta else set()
+        for i in ast.walk(arbol):
+            if isinstance(i, ast.ImportFrom) and i.module == "app.patrimonio.vistas":
+                modulos |= {a.asname or a.name for a in i.names if a.name == "comun"}
+            elif isinstance(i, ast.ImportFrom) and i.module == "app.patrimonio.vistas.comun":
+                directas |= {a.asname or a.name for a in i.names if a.name in ("participaciones", "*")}
+            elif isinstance(i, ast.Import):
+                modulos |= {a.asname or a.name for a in i.names if a.name == "app.patrimonio.vistas.comun"}
+        assert "*" not in directas, (_rel(p), "import * de comun")
+        llamadas_fn = set()
+        for c in ast.walk(arbol):
+            if isinstance(c, ast.Call):
+                f = c.func
+                if (isinstance(f, ast.Attribute) and f.attr == "participaciones" and isinstance(f.value, ast.Name)
+                        and f.value.id in modulos) or (isinstance(f, ast.Name) and f.id in directas):
+                    llamadas_fn.add(id(f))
+                else:
+                    continue
+            else:
+                es_ref = (isinstance(c, ast.Attribute) and c.attr == "participaciones" and isinstance(c.value, ast.Name)
+                          and c.value.id in modulos) or (isinstance(c, ast.Name) and c.id in directas
+                                                         and isinstance(c.ctx, ast.Load))
+                assert not (es_ref and id(c) not in llamadas_fn),                     f"referencia indirecta a participaciones en {_rel(p)}:{c.lineno}: {ast.unparse(c)}"
+                continue
+            llamadas += 1
+            assert len(c.args) >= 3 and not c.keywords, (_rel(p), c.lineno, ast.unparse(c))
+            t, col = c.args[1], c.args[2]
+            assert isinstance(t, ast.Constant) and isinstance(col, ast.Constant),                 f"fuente de identificador no autorizada en {_rel(p)}:{c.lineno}: {ast.unparse(c)}"
+            assert (t.value, col.value) in PARES_PARTICIPACIONES, (_rel(p), c.lineno, t.value, col.value)
+    assert llamadas >= 1
 
 
 def test_i6_sin_literales_troceados():

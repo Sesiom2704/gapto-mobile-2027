@@ -32,6 +32,9 @@
 # Version: 0.1.0 (F06 T3-F06 bloque 2 F06-01H, paso 5)
 # Version: 0.1.1 (F06 T3-F06 bloque 2 F06-01H, paso 6): APORTACIONES_EN_ENTRADA = False definitiva por la firma
 #   del STOP n.º 2 (5f3f5f8e…); solo comentarios.
+# Version: 0.2.0 (F06 0912L tanda A · A3, AJ-TA-14): el nombre AUTOMATICO de la financiacion se construye de forma
+#   determinista dentro de 160 caracteres (nombre_automatico); antes `[:200]` dejaba pasar 161..200 caracteres y el
+#   INSERT fallaba en la base (22001) sin rechazo tipado. No amplia el alcance del alta.
 # ============================================================
 
 from __future__ import annotations
@@ -276,13 +279,28 @@ def composicion_hd(pl: Plan, prestamo: list[tuple[uuid.UUID, Decimal]] | None, m
     )
 
 
+PREFIJO_NOMBRE = "Hipoteca · "
+LONGITUD_NOMBRE = 160          # limite fisico de entidades.nombre (varchar(160))
+ELIPSIS = "…"
+
+
+def nombre_automatico(nombre_propiedad: str) -> str:
+    """AJ-TA-14: nombre AUTOMATICO de la financiacion, determinista y dentro de 160 caracteres. Conserva los elementos
+    identificativos: el prefijo «Hipoteca · » entero y el principio del nombre de la propiedad; si no cabe, se corta
+    la propiedad y se marca con «…». Nunca depende de nada mas que del nombre de la propiedad."""
+    completo = PREFIJO_NOMBRE + nombre_propiedad
+    if len(completo) <= LONGITUD_NOMBRE:
+        return completo
+    return PREFIJO_NOMBRE + nombre_propiedad[:LONGITUD_NOMBRE - len(PREFIJO_NOMBRE) - len(ELIPSIS)].rstrip() + ELIPSIS
+
+
 def escribir(sesion: SesionMotor, pl: Plan, *, nombre_propiedad: str, financiador_actor: uuid.UUID,
              prestamo: list[tuple[uuid.UUID, Decimal]] | None) -> None:
     """Agregado de la financiacion (§3.2.3 1-4, 7, 9) DESPUES de Hd (OP-22) y dentro del savepoint de la compra."""
     ultima = pl.cuadro[-1].vencimiento
     sesion.ejecutar("INSERT INTO gapto.entidades (id, owner_user_id, tipo_entidad, nombre) VALUES "
                     "(%s, current_setting('gapto.owner_user_id')::uuid, 'FINANCIACION', %s)",
-                    (pl.financiacion_id, f"Hipoteca · {nombre_propiedad}"[:200]))
+                    (pl.financiacion_id, nombre_automatico(nombre_propiedad)))
     sesion.ejecutar(
         "INSERT INTO gapto.financiaciones (entidad_id, tipo_financiacion, financiador_actor_id, moneda, "
         "capital_original_contratado, saldo_principal_apertura, fecha_inicio_seguimiento, fecha_inicio, "

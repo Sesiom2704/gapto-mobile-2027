@@ -42,6 +42,8 @@
 #   CORTE_ANTES_DEL_COMMIT -> persistencia ESCRITURA_INTERRUMPIDA -> RESULTADO_NO_CONFIRMADO (diseno §5.2).
 #   `solo_lectura=True` (de cualquier llamante) abre la transaccion en READ ONLY ANTES de cualquier consulta, incluida
 #   la de contexto. Fuera de una peticion HTTP la unidad no cambia de comportamiento.
+# Version: 0.3.0 (F06 0912L tanda A · A3, contrato §A3.2 bis / AJ-TA-13): parametro `foto` (solo con solo_lectura):
+#   la transaccion se abre REPEATABLE READ READ ONLY como primera sentencia. Por defecto nada cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -167,8 +169,10 @@ class UnidadDeTrabajo:
         *,
         nombre: str = "operacion",
         solo_lectura: bool = False,
+        foto: bool = False,
     ) -> T:
-        return self.ejecutar_con_traza(contexto, operacion, nombre=nombre, solo_lectura=solo_lectura).valor
+        return self.ejecutar_con_traza(contexto, operacion, nombre=nombre, solo_lectura=solo_lectura,
+                                       foto=foto).valor
 
     def ejecutar_con_traza(
         self,
@@ -177,7 +181,10 @@ class UnidadDeTrabajo:
         *,
         nombre: str = "operacion",
         solo_lectura: bool = False,
+        foto: bool = False,
     ) -> Resultado[T]:
+        if foto and not solo_lectura:
+            raise ValueError("foto=True exige solo_lectura=True (REPEATABLE READ READ ONLY)")
         traza = Traza(operacion=nombre, request_id=contexto.request_id)
         peticion = pet.actual()
         registro: pet.RegistroUnidad | None = None
@@ -205,7 +212,11 @@ class UnidadDeTrabajo:
                         _ajustar_sesion(conexion, peticion)
                     t_tx = time.monotonic()
                     with conexion.transaction():
-                        if solo_lectura:
+                        if foto:
+                            # 0912L A3 (contrato tanda A §A3.2 bis, AJ-TA-13): una pantalla que combina agregados
+                            # los lee en UNA foto. Primera sentencia, antes de cualquier consulta.
+                            conexion.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                        elif solo_lectura:
                             # Primera sentencia de la transaccion: PostgreSQL impide que escriba (AJ-R2-01).
                             conexion.execute("SET TRANSACTION READ ONLY")
                         self._fijar_contexto(conexion, contexto, peticion)

@@ -27,6 +27,12 @@
 #   marcas de inicio y fin por peticion y registro en tiempos_instrumentales.jsonl (GAPTO_F06AJ05_EVIDENCIA).
 #   c06a exige ademas el SOLAPE demostrado (la segunda peticion empieza antes de que termine la primera).
 #   Ningun plazo de producto cambia; discriminantes en test_333.
+# Version: 0.5.0 (F06 dictamen 22 · A3, mandato ad71a87e…, AJ-D22 §3.6; solo pruebas): el doble de c13 declara el
+#   parametro `foto` que 0912L A3 anade a UnidadDeTrabajo.ejecutar_con_traza (`foto=False` EXPLICITO, sin **kw que
+#   acepte en silencio ampliaciones futuras); con la firma vieja el doble lanzaba TypeError y la ruta daba 500 INTERNO.
+#   Se conservan 503, TIEMPO_AGOTADO, el contrato de respuesta y la ausencia de 500; se anade una lectura PAT
+#   (`GET /v1/patrimonio/resumen`, foto REPEATABLE READ) que tambien da 503 y prueba la propagacion de `foto=True`.
+#   El manejador de producto no cambia.
 # ============================================================
 from __future__ import annotations
 
@@ -1015,15 +1021,25 @@ def test_c13_plazo_agotado_no_es_error_motor_y_lo_traduce_un_manejador_global(t,
     assert not issubclass(pet.PlazoAgotado, ErrorMotor)
     original = UnidadDeTrabajo.ejecutar_con_traza
 
-    def agotar(self, contexto, operacion, *, nombre="operacion", solo_lectura=False):
+    vistas: list[tuple[str, bool, bool]] = []    # (nombre de la unidad, solo_lectura, foto) que recibe el doble
+
+    def agotar(self, contexto, operacion, *, nombre="operacion", solo_lectura=False, foto=False):
+        vistas.append((nombre, solo_lectura, foto))
         raise pet.PlazoAgotado("SIN_PLAZO_PARA_INTENTO", unidad=nombre)
     monkeypatch.setattr(UnidadDeTrabajo, "ejecutar_con_traza", agotar)
     ruta, _p, cuerpo = "/v1/hechos/{}/corregir-categoria".format(uuid.uuid4()), None, {
         "intencion_id": str(uuid.uuid4()), "row_version": 1, "motivo": "x", "categoria_id": str(uuid.uuid4())}
     for metodo, url, c in (("POST", GASTO, h.intencion(t["cta"])), ("POST", ruta, cuerpo),
-                           ("GET", "/v1/previsiones/pendientes", None)):
+                           ("GET", "/v1/previsiones/pendientes", None), ("GET", "/v1/patrimonio/resumen?desde=2026-09-01&hasta=2026-10-01", None)):
+        antes = len(vistas)
         r = t["cli"].request(metodo, url, json=c, headers=h.AUTH)
         assert r.status_code == 503 and _codigo(r) == "TIEMPO_AGOTADO", (url, r.text)
+        assert set(r.json()) == {"codigo", "mensaje", "reintentable"}, r.json()          # contrato de respuesta
+        assert len(vistas) == antes + 1, (url, vistas[antes:])                          # el doble SI se ejercito
+        if url == "/v1/patrimonio/resumen?desde=2026-09-01&hasta=2026-10-01":                                             # D22: propagacion de foto
+            assert vistas[-1][1:] == (True, True), vistas[-1]
+        else:
+            assert vistas[-1][2] is False, vistas[-1]
     monkeypatch.setattr(UnidadDeTrabajo, "ejecutar_con_traza", original)
 
 

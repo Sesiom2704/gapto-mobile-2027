@@ -332,6 +332,8 @@
 # Version: 0.45.0-A2 [numeración de la rama ta-a2-saldar] (F06 0912L tanda A · A2, Saldar; contrato §A2, R-A2-09): parámetro nuevo `saldar_a2` (False por defecto): SOLO con True se registran
 #   `GET/POST /v1/terceros/{tercero_id}/saldar` (app.saldar.rutas). create_app_desde_entorno no lo pasa nunca: exposición bloqueada hasta el registro de #132.
 # Version: 0.47.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.46.0 del ensayo (cuentas_ux4 + B6 f2) y la 0.45.0-A2 (saldar_a2); sin otro cambio que la union.
+# Version: 0.45.0 (F06 0912L tanda A · A3, contrato §A3): UNA llamada a app.patrimonio.vistas.rutas.registrar (L-PAT-A, F, B, C, E, resumen, L-FIN-LIST/ID, W-E11 y W-E13) con el flag rentas_04a; ninguna ruta existente cambia.
+# Version: 0.48.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.47.0 del ensayo (cuentas_ux4 + B6 f2 + saldar_a2) con la 0.45.0 de A3 (vistas patrimoniales); sin otro cambio que la union.
 # ============================================================
 
 from __future__ import annotations
@@ -541,6 +543,7 @@ from app.patrimonio import rutas as rutas_patrimonio
 from app.patrimonio import rutas_b3 as rutas_patrimonio_b3
 from app.patrimonio import rutas_pag as rutas_patrimonio_pag
 from app.hipotecas import rutas as rutas_hipotecas
+from app.patrimonio.vistas import rutas as rutas_vistas_pat
 from app.contratos import rutas as rutas_contratos
 from app.terceros import lecturas as lect_ter
 from app.terceros import servicio as serv_ter
@@ -1248,6 +1251,9 @@ def create_app(
         from app.saldar import rutas as rutas_saldar
         rutas_saldar.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
                                autorizar=autorizar, reloj=reloj)
+    # ------------------------------------------------------------ 0912L tanda A · A3 F06-06 vistas patrimoniales y «Mis deudas»
+    rutas_vistas_pat.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
+                               autorizar=autorizar, reloj=reloj, rentas_04a=rentas_04a)
     # ------------------------------------------------------------ T3-F06 Bloque 3 F06-02/03 contratos (modulo contratos)
     rutas_contratos.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
                               autorizar=autorizar, reloj=reloj, l2=rentas_04a)
