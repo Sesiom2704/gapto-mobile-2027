@@ -22,10 +22,11 @@
 #         u omitir desde la prevision por cada ruta S10 (GP, GC, IC, TR, con y sin marcar) sigue rechazando con
 #         409 PREVISION_DE_CUOTA, sin escrituras y sin cambiar el detalle.
 #     Los mutantes MF05-S10-GP/GC/IC/TR y MF05-S7c de scripts/dev/mutantes_f04_r_hip.py se reejecutan (importados)
-#     contra estos tests.
+#     contra estos tests. MF05-L-prevision ya no aplica sobre C1 (lecturas.py reescrito): se reancla como M-SA1-L.
 #   Las causas `[40f-...]` / `[40g-...]` de los asserts son las que declara el arnes.
 #   Solo prueba: no toca producto.
 # Version: 0.1.0 (S-AUD-1 fase 1 · B7 · H-14; decision 13j-2, mandato COLA 1213 punto 3)
+# Version: 0.1.1 (S-AUD-1 fase 1 · B7): causa [40g-S10-L] en las seis acciones genericas (discrimina M-SA1-L).
 # ============================================================
 from __future__ import annotations
 
@@ -209,7 +210,7 @@ def test_t_c1_40g_s10_rechaza_con_el_boton_disponible(lab, ruta, marcar):
     d = _det(lab, 1)
     assert d["acciones"]["pagar_cuota"] == DISPONIBLE                     # la superficie nueva de C1 esta viva
     for k in GENERICAS:
-        assert d["acciones"][k]["disponible"] is False and d["acciones"][k]["codigo"] == PC, k
+        assert d["acciones"][k]["disponible"] is False and d["acciones"][k]["codigo"] == PC, f"[40g-S10-L] {k}"
     destino = h.crear_cuenta(lab.owner, [(lab.actor, 100)], tipo="AHORRO") if ruta == "TR" else None  # antes de la huella
     antes = _huellas(lab)
     c, r = _s10(lab, ruta, pid, marcar, destino)

@@ -27,6 +27,7 @@
 # Uso: python scripts/mutantes/f06_uxf_c1_saud1.py --salida C:/DEV/evidencia_saud1/B7/mut/<ts> [--grupo G ...]
 #      [--solo ID ...]
 # Version: 0.1.0 (S-AUD-1 fase 1 · B7 · H-14/H-15; decision 13j-2, mandato COLA 1213 punto 3)
+# Version: 0.2.0 (S-AUD-1 fase 1 · B7): M-SA1-L, reanclaje de MF05-L-prevision (inaplicable sobre el arbol de C1).
 # ============================================================
 from __future__ import annotations
 
@@ -91,6 +92,13 @@ H15 = (
      (T389 + "test_h15_relacion_repetida_a_la_misma_propiedad_es_una_identidad",
       T389 + "test_h15_relacion_repetida_y_otra_hipoteca_siguen_siendo_dos_hipotecas"), "[H15-DISTINCT-HIPS]"),
 )
+#: Reanclaje de MF05-L-prevision (mutantes_f04_r_hip.py), cuyo texto ya no existe en lecturas.py tras C1: la rama de
+#: cuota del detalle vuelve a ofrecer las seis acciones genericas (S7/S10-L).
+LECT = "backend/app/previsiones/lecturas.py"
+H15_L = ("M-SA1-L", "reanclaje de MF05-L-prevision: la rama de cuota del detalle con de_cuota=False",
+         ((LECT, "{**acciones(fila, derivado, de_cuota=True), \"pagar_cuota\": pagar}",
+           "{**acciones(fila, derivado, de_cuota=False), \"pagar_cuota\": pagar}"),),
+         (T388 + "test_t_c1_40g_s10_rechaza_con_el_boton_disponible[GP-T]",), "[40g-S10-L]")
 #: M-SA1-05 (quitar `and propiedad is not None`) no se ejecuta: con `n_props == 1`, `min(pid)` nunca es nulo.
 NO_EJECUTABLES = {
     "M-SA1-05": ("EQUIVALENTE",
@@ -140,6 +148,7 @@ def _importar(rel: str):
 
 def catalogo() -> list[Mutante]:
     cat = [Mutante(i, "h15", inv, subs, ora, causa) for i, inv, subs, ora, causa in H15]
+    cat.append(Mutante(H15_L[0], "40g_388", *H15_L[1:]))
     cat += [Mutante(i + "@380", "h15_380", inv + " (contra test_380 completo)", subs, (T380,), "", informativo=True)
             for i, inv, subs, _ora, _c in H15]
     hip = _importar("scripts/dev/mutantes_f06_01h.py")
