@@ -5,6 +5,7 @@
 // Descripción: Tipos del wire de la hipoteca de la compra (F06-01H; contrato v0.4 §3.1, §3.2.1, §3.3, §3.4, §3.5 y §7; servidor backend/app/hipotecas/rutas.py y dto.py). Solo tipos: W-HIP-00 vista previa del cuadro (POST /v1/hipotecas/cuadro, sin escritura), bloque `hipoteca` de la petición de la compra (C-COMPRA-01), L-HIP (GET /v1/propiedades/{id}/hipoteca), pago de una cuota (W-HIP-02) y revisión del tipo (W-HIP-03/04). Las llamadas son métodos OPCIONALES de `ClienteApi` (cliente.ts). Importes y tipos como texto exacto: el cliente no calcula importes.
 // Versión: 0.1.0 (F06 T3-F06 bloque 2 F06-01H, paso 10)
 // Versión: 0.2.0 (F06 T3-F06 bloque 2 F06-01H; N-30, firma 0f3e5633…, enmienda 52ef5511…): SOLO aditivo: `Hipoteca.titularidad_prestamo?` (participaciones del préstamo con su vigencia).
+// Versión: 0.3.0 (S-AUD-1 F2 · B7 · decisión 13q-3, STOP-B7-S1): SOLO aditivo: `CuotaHipoteca.bloqueada_por?` (número de la primera cuota anterior no REALIZADA, el mismo predicado que D14 en W-HIP-02; null si no hay bloqueo). Ausente en un servidor anterior.
 // ============================================================
 
 import type { AtribucionWire, ParteAtribucion } from './patrimonio';
@@ -70,6 +71,8 @@ export interface CuotaHipoteca {
   estado: EstadoCuota;
   version_id: string;
   hecho_pago_id: string | null;
+  /** 13q-3: bloqueo D14 que da el servidor (L-HIP): la cuota N anterior no REALIZADA que impide pagar esta; null/ausente: sin bloqueo. */
+  bloqueada_por?: number | null;
 }
 
 export interface CondicionesHipoteca {

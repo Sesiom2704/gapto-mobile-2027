@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F06 T3-F06 bloque 2 F06-01H; N-31, firma 0f3e5633…): «Revisar el tipo» solo con la constante propia `REVISION_TIPO_EXPUESTA` (`ofreceRevisionTipo`), mismo mecanismo que el pago.
 // Versión: 0.3.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9): los campos de porcentaje, plazo y tipo abren el teclado decimal (`CampoTexto decimal`); sin otros cambios.
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.4.0 (S-AUD-1 F2 · B7 · decisión 13q-3, STOP-B7-S1; 13d-3): con la próxima cuota BLOQUEADA según el servidor (L-HIP `bloqueada_por`) no hay «Pagar la cuota»; en su lugar «Cuota X · Bloqueada por la cuota N.» (`hip-bloqueo`), y cada fila bloqueada lleva «Bloqueada por la cuota N» (`hip-fila-X-bloqueada`). El cliente no calcula el bloqueo.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -21,8 +22,8 @@ import { AvisoCaja, Caja, CampoTexto, estilosFormulario as ef, RotuloGrupo, Tarj
 import { textoPartes } from '../domain/compra';
 import { diaMesAnioIso, isoLocal } from '../domain/fechas';
 import {
-  condicionesVigentes, cuotasVisibles, deudaConocida, EleccionReparto, ETIQUETA_ESTADO, filasPrevioVisibles, nombreTipoInteres, ofrecePagoCuota, ofreceRevisionTipo, PAGO_CUOTA_EXPUESTO, REVISION_TIPO_EXPUESTA,
-  TEXTO_AVISO_REPARTO, TEXTO_CONVENCION, TEXTO_RECARGADA, textoTasa,
+  bloqueoDe, condicionesVigentes, cuotasVisibles, deudaConocida, EleccionReparto, ETIQUETA_ESTADO, filasPrevioVisibles, nombreTipoInteres, ofrecePagoCuota, ofreceRevisionTipo, PAGO_CUOTA_EXPUESTO, REVISION_TIPO_EXPUESTA,
+  TEXTO_AVISO_REPARTO, TEXTO_CONVENCION, TEXTO_RECARGADA, textoBloqueadaPor, textoTasa,
 } from '../domain/hipoteca';
 import { formatearEur } from '../domain/importe';
 import { useEscala, useTema } from '../theme/tema';
@@ -36,7 +37,7 @@ export function CabeceraCerrar(p: { titulo: string; testID: string; onCerrar: ()
 }
 
 /** Fila del cuadro en DOS líneas (VP-3): «n/N · vencimiento · estado · cuota» y «Intereses · Capital · Queda». Cifras tabulares. Sin swipe. */
-export function FilaCuota(p: { n: number; total: number; vencimiento: string | null; cuota: string; interes: string; capital: string; pendiente: string | null; estado?: string; ultima?: boolean }) {
+export function FilaCuota(p: { n: number; total: number; vencimiento: string | null; cuota: string; interes: string; capital: string; pendiente: string | null; estado?: string; ultima?: boolean; bloqueadaPor?: number | null }) {
   const { tipo } = useEscala();
   const { c } = useTema();
   const pagada = p.estado === 'PAGADA';
@@ -52,6 +53,9 @@ export function FilaCuota(p: { n: number; total: number; vencimiento: string | n
       <Text testID={`hip-fila-${p.n}-detalle`} style={[tipo.caption, s.cifra, { color: c.textSecondary }]} numberOfLines={2}>
         {`Intereses ${formatearEur(p.interes)} · Capital ${formatearEur(p.capital)} · Queda ${p.pendiente === null ? 'no disponible' : formatearEur(p.pendiente)}`}
       </Text>
+      {p.bloqueadaPor != null ? (
+        <Text testID={`hip-fila-${p.n}-bloqueada`} style={[tipo.caption, { color: c.warningText }]}>{textoBloqueadaPor(p.bloqueadaPor)}</Text>
+      ) : null}
     </View>
   );
 }
@@ -237,12 +241,17 @@ export function HipotecaCuadroScreen(p: {
           <BotonPrimario testID="hip-pagar" titulo={`Pagar la cuota ${hip.proxima_cuota.numero} · ${formatearEur(hip.proxima_cuota.cuota)}`}
             onPress={() => { setAviso(null); setVista({ v: 'PAGO', cuota: hip.proxima_cuota! }); }} />
         ) : null}
+        {hip.proxima_cuota && bloqueoDe(hip.proxima_cuota) !== null ? (
+          <Text testID="hip-bloqueo" style={[tipo.footnote, { color: c.warningText }]}>
+            {`Cuota ${hip.proxima_cuota.numero} · ${textoBloqueadaPor(bloqueoDe(hip.proxima_cuota)!)}.`}
+          </Text>
+        ) : null}
         {revisar ? <BotonTexto testID="hip-revisar" titulo="Revisar el tipo" onPress={() => { setAviso(null); setVista({ v: 'REVISION' }); }} /> : null}
         <RotuloGrupo texto="Cuadro de amortización" />
         <Tarjeta testID="hip-lista">
           {filas.map((q, i) => (
             <FilaCuota key={q.numero} n={q.numero} total={hip.numero_cuotas} vencimiento={q.vencimiento} cuota={q.cuota} interes={q.interes} capital={q.capital}
-              pendiente={q.pendiente} estado={q.estado} ultima={i === filas.length - 1} />
+              pendiente={q.pendiente} estado={q.estado} ultima={i === filas.length - 1} bloqueadaPor={bloqueoDe(q)} />
           ))}
         </Tarjeta>
         {hip.cuotas.length > filas.length || todas ? (

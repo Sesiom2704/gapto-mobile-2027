@@ -8,6 +8,7 @@
 // Versión: 0.3.0 (F06 T3-F06 bloque 2 F06-01H; N-30, firma 0f3e5633…, enmienda 52ef5511…): `titularidadPrestamoEnFecha`: la propuesta del reparto de los intereses sale de la titularidad DEL PRÉSTAMO de L-HIP vigente en el vencimiento (Q-T3D-08), no de la de la propiedad.
 // Versión: 0.4.0 (F06 T3-F06 bloque 2 F06-01H; firma e446b4c3…, N-40): `PAGO_CUOTA_EXPUESTO = true` antes del gate (Q3-C5 implementada, STOP 3 resuelto); vuelve a false sin nueva firma si al final falla #96 (D17), el bloque 1, Q3, el botón o el no swipe.
 // Versión: 0.5.0 (F06 T3 · MANT N1 de revisión del tipo, A3; dictamen MANT R-B2-06 punto 3 y AJ-03; decisión 14): `enviarRevisionComprobando` (ante un INDETERMINADO reenvía la MISMA petición, misma intención: el servidor la resuelve como replay idempotente sin escribir; máximo `COMPROBACIONES_REVISION` = 2), `TEXTO_COMPROBANDO_REVISION` y `TEXTO_REVISION_SIN_CONFIRMAR` (nunca «fallo» ni «repítela»). Mismo patrón que la compra (1a36dc6). No cambia el cálculo, las guardas, la exposición ni el límite de cuotas.
+// Versión: 0.6.0 (S-AUD-1 F2 · B7 · decisión 13q-3, STOP-B7-S1; 13d-3): `ofrecePagoCuota` exige además que la próxima cuota NO esté bloqueada según el servidor (`bloqueada_por` de L-HIP); `textoBloqueadaPor(n)` = «Bloqueada por la cuota N». El cliente no calcula el bloqueo: lo lee.
 // ============================================================
 
 import type {
@@ -270,8 +271,12 @@ export function desglosePago(q: CuotaHipoteca): { capital: string; intereses: st
   return { capital: q.capital, intereses: q.interes, salida: q.cuota, cuadra: !Number.isNaN(cap + int + total) && cap + int === total };
 }
 
-/** Botón «Pagar la cuota»: solo con la exposición de código, una próxima cuota, la hipoteca activa y la deuda conocida. Nunca swipe. */
-export const ofrecePagoCuota = (h: Hipoteca, expuesto: boolean): boolean =>
+/** 13q-3: el bloqueo D14 lo da el servidor (L-HIP `bloqueada_por`); el cliente no lo calcula. */
+export const bloqueoDe = (q: CuotaHipoteca | null): number | null => q?.bloqueada_por ?? null;
+export const textoBloqueadaPor = (n: number): string => `Bloqueada por la cuota ${n}`;
+
+/** Botón «Pagar la cuota»: solo con la exposición de código, una próxima cuota NO bloqueada según el servidor (13q-3), la hipoteca activa y la deuda conocida. Nunca swipe. */
+export const ofrecePagoCuota = (h: Hipoteca, expuesto: boolean): boolean => bloqueoDe(h.proxima_cuota) === null &&
   expuesto && h.proxima_cuota !== null && h.estado === 'ACTIVA' && !h.deuda_indeterminada;
 
 export function faltasPago(fechaIso: string | null, hoyIso: string, cuentaId: string | null, e: EleccionReparto, propuesta: ParteEnFecha[] | null): string[] {
