@@ -14,6 +14,9 @@
 #   y la seleccion canonica. Un replay equivalente (otra representacion de la misma fecha o del mismo importe, la
 #   seleccion en otro orden) es la misma intencion; un cambio semantico (tercero, cuenta, fecha, importe, seleccion) es
 #   409. Idempotencia tecnica (uuid5 de la intencion) y equivalencia economica (huella) siguen separadas.
+# Version: 0.2.1 (S-AUD-1 F2 · B2 · S-B2-02, decision 13q-4): la FORMA de la fecha se valida en `validar`, fuera de la
+#   UdT: lo que no es una fecha ni un instante ISO 8601 -> 422 FECHA_NO_VALIDA (codigo propio de validacion), nunca
+#   500. La fecha civil (zona del owner) la sigue fijando el writer.
 # ============================================================
 
 from __future__ import annotations
@@ -36,6 +39,7 @@ CAMPO_NO_ADMITIDO = "CAMPO_NO_ADMITIDO"
 SELECCION_VACIA = "SELECCION_VACIA"
 SELECCION_DUPLICADA = "SELECCION_CON_DUPLICADOS"
 IMPORTE_NO_VALIDO = "IMPORTE_NO_VALIDO"
+FECHA_NO_VALIDA = "FECHA_NO_VALIDA"
 EXCESO = "IMPORTE_SUPERA_LO_ELEGIDO"
 
 
@@ -67,7 +71,7 @@ def normalizar_fecha(valor: object, zona) -> dt.date:
     """Fecha del cobro normalizada a fecha CIVIL (AJ-C33-07). Una fecha ISO 8601 (extendida 2026-10-15 o basica
     20261015) es esa fecha; un instante ISO con zona es la fecha civil de ese instante en la zona del owner (`zona`,
     comun.fecha_funcional.zona_owner: la misma politica que «hoy»); un instante sin zona es su fecha civil. Cualquier
-    otra cosa -> ValueError (el codigo de rechazo de una fecha mal formada esta pendiente: STOP S-F2-B2-01)."""
+    otra cosa -> ValueError (validar la traduce a FECHA_NO_VALIDA antes de la UdT; decision 13q-4)."""
     if not isinstance(valor, str):
         raise ValueError("fecha no textual")
     try:
@@ -91,6 +95,10 @@ def validar(cuerpo: dict) -> Peticion:
         raise DTOInvalido(IMPORTE_NO_VALIDO) from exc
     if not importe.is_finite() or importe <= 0 or importe != importe.quantize(CENTIMO):
         raise DTOInvalido(IMPORTE_NO_VALIDO)
+    try:
+        normalizar_fecha(cuerpo.get("fecha"), dt.timezone.utc)      # solo la forma; la fecha civil, en el writer
+    except ValueError as exc:
+        raise DTOInvalido(FECHA_NO_VALIDA) from exc
     elegidas: tuple[uuid.UUID, ...] = ()
     if modo == MANUAL:
         lista = cuerpo.get("posiciones_elegidas") or []

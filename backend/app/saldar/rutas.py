@@ -13,6 +13,7 @@
 #     POST /v1/terceros/{tercero_id}/saldar   writer (MANUAL; ANTIGUEDAD -> rechazo tipado, R-A2-07b caso B)
 # Version: 0.1.0 (F06 0912L tanda A · A2)
 # Version: 0.1.1 (S-AUD-1 F2 · B2 · STOP-10, AJ-C33-09): solo la descripcion de la lectura (estado nominal C-03).
+# Version: 0.1.2 (S-AUD-1 F2 · B2 · S-B2-02, decision 13q-4): FECHA_NO_VALIDA -> 422 «Revisa la fecha.».
 # ============================================================
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ RECHAZOS: dict[str, tuple[int, str]] = {
     rp.SELECCION_VACIA: (422, "Elige al menos una deuda."),
     rp.SELECCION_DUPLICADA: (422, "Has elegido la misma deuda dos veces."),
     rp.IMPORTE_NO_VALIDO: (422, "Revisa el importe."),
+    rp.FECHA_NO_VALIDA: (422, "Revisa la fecha."),
     rp.EXCESO: (409, "El importe supera lo que te deben en lo elegido. No se ha guardado nada."),
 }
 

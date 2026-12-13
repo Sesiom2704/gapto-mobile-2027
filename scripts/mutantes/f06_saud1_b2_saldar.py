@@ -33,6 +33,8 @@
 # Version: 0.5.0 (S-AUD-1 F2 · B2 · STOP-10, AJ-C33-09; decision 13p-2): mutantes del estado nominal de C-03 (PARCIAL
 #   colapsado en DESCONOCIDO, DESCONOCIDO con 0.00, CONOCIDO con indeterminadas, cerradas como componente desconocido)
 #   con oraculos en las 4 pruebas rojas de la fase 1 (test_393) y en test_375 l. 109/122.
+# Version: 0.6.0 (S-AUD-1 F2 · B2 · S-B2-02, decision 13q-4): mutantes de la validacion de la forma de la fecha
+#   (422 FECHA_NO_VALIDA antes de la UdT): sin validacion, codigo generico de excepcion y estado HTTP.
 # ============================================================
 from __future__ import annotations
 
@@ -159,6 +161,18 @@ CATALOGO: tuple[Mutante, ...] = (
             "    return Peticion(uuid.UUID(str(cuerpo[\"intencion_id\"])), modo, importe.quantize(CENTIMO),",
             "    return Peticion(uuid.UUID(str(cuerpo[\"intencion_id\"])), modo, importe,",
             (T393 + "test_mismo_importe_en_otra_escala_es_replay",)),
+    Mutante("M-F2-FECHA-VALIDACION", "una fecha mal formada llega al writer (500)", RP,
+            "        normalizar_fecha(cuerpo.get(\"fecha\"), dt.timezone.utc)      # solo la forma; la fecha civil, en el writer",
+            "        pass",
+            (T393 + "test_fecha_mal_formada_es_422_tipado",
+             T398 + "test_fecha_mal_formada_es_422_fecha_no_valida_sin_efectos")),
+    Mutante("M-F2-FECHA-CODIGO", "una fecha mal formada no lleva el codigo FECHA_NO_VALIDA", RP,
+            "        raise DTOInvalido(FECHA_NO_VALIDA) from exc", "        raise",
+            (T398 + "test_fecha_mal_formada_es_422_fecha_no_valida_sin_efectos",)),
+    Mutante("M-F2-FECHA-ESTADO", "FECHA_NO_VALIDA no es 422", RU,
+            "    rp.FECHA_NO_VALIDA: (422,", "    rp.FECHA_NO_VALIDA: (409,",
+            (T393 + "test_fecha_mal_formada_es_422_tipado",
+             T398 + "test_fecha_mal_formada_es_422_fecha_no_valida_sin_efectos")),
     # ---------------------------------------------------------------- F2 · S-B2-01 (13p-5)
     Mutante("M-F2-REPLAY-SALDO", "el replay rehace saldo_restante como None (no lo lee del resultado sellado)", ES,
             '                                _decimal(c["saldo_restante"]), c["cerrada"])',

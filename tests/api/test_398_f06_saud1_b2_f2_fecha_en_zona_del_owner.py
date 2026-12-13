@@ -12,6 +12,8 @@
 #   - El movimiento se registra con la fecha civil del owner.
 #   Datos sinteticos; base desechable (GAPTO_TEST_DATABASE_URL). Helpers propios, como test_393.
 # Version: 0.1.0 (S-AUD-1 F2 · B2 · H-01)
+# Version: 0.2.0 (S-AUD-1 F2 · B2 · S-B2-02, decision 13q-4): una fecha que no es ISO 8601 da 422 FECHA_NO_VALIDA, sin
+#   efectos y sin pasar por el writer (oraculo de M-F2-FECHA-VALIDACION y M-F2-FECHA-CODIGO).
 # ============================================================
 from __future__ import annotations
 
@@ -92,3 +94,13 @@ def test_el_movimiento_lleva_la_fecha_civil_del_owner(t):
     fecha = m.uno(owner, "SELECT fecha_movimiento::text FROM gapto.movimientos_tesoreria WHERE id = %s",
                   (uuid.UUID(r.json()["movimiento_id"]),))[0]
     assert fecha == "2026-10-15"
+
+
+@pytest.mark.parametrize("fecha", ["2026-13-45", "15/10/2026", "ayer", "", None, 20261015])
+def test_fecha_mal_formada_es_422_fecha_no_valida_sin_efectos(t, fecha):
+    owner, cli, cta, tania = t
+    a = _derecho(cli, owner, cta, tania, "10.00", "2026-10-03")
+    antes = m.huella(owner)
+    r = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, fecha, [a], uuid.uuid4()), headers=h.AUTH)
+    assert (r.status_code, r.json().get("codigo"), r.json().get("reintentable")) == (422, "FECHA_NO_VALIDA", False), r.text
+    assert m.huella(owner) == antes
