@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/saud1_b6_replay_compra.test.tsx
 // Descripción: F06 TU-F06 S-AUD-1 fase 1 · B6 (E-2c de la enmienda B2 v1.2, AJ-C25-13, STOP-17 y AJ-C33-12), sin cambio de producto. El servidor responde al replay de una compra YA confirmada con el 500 real de `errores_http` (VIOLACION_INVARIANTE_FISICA, «Error interno. No se ha confirmado el registro.», reintentable false); aquí ese cuerpo llega por el cliente HTTP REAL (`crearClientePatrimonio` con un fetch doble), así que se prueba la clasificación de `crearLlamada` y la pantalla. Oráculos: ninguna pantalla muestra el texto falso del servidor ni invita a repetir una compra que puede estar confirmada; todos los envíos conservan la MISMA intención (ninguna segunda intención económica). Rojas donde hoy se induce a repetir (C-COMPRA-03: `TEXTO_INDETERMINADO_COMPRA`, «… antes de repetirla»).
 // Versión: 0.1.0 (F06 TU-F06 S-AUD-1 fase 1 · B6; mandato consolidado S-AUD-1 v1.0, dictamen 33 AJ-C33-12/14)
+// Versión: 0.1.1 (S-AUD-1 fase 1 · B6): se retira el recuento de llamadas a `nuevoId` como medida de intenciones (error de la prueba: `useRef(p.nuevoId())` lo llama en cada render); la intención se mide en la red. Oráculos sin cambio.
 // ============================================================
 import './tiempos_rn';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -47,7 +48,9 @@ function vista(p: Partial<VistaPropiedad> = {}): VistaPropiedad {
 
 const METRICAS = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 59, left: 0, right: 0, bottom: 34 } };
 let n = 0;
-const nuevoId = jest.fn(() => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`);
+// `useRef(p.nuevoId())` evalúa el argumento en cada render: el número de llamadas a nuevoId NO mide intenciones; la
+// intención se comprueba en lo que sale por la red (cuerpo y cabecera X-Gapto-Intencion-Id).
+const nuevoId = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
 const pulsar = async (id: string) => act(async () => fireEvent.press(screen.getByTestId(id)));
 const escribir = async (id: string, t: string) => act(async () => fireEvent.changeText(screen.getByTestId(id), t));
 const cliente = () => ({ cuentasElegibles: jest.fn(async () => ok({ operacion: 'GASTO', cuentas: [{ cuenta_id: C1, nombre: 'Cuenta Nómina', moneda: 'EUR' }] })) }) as unknown as ClienteApi;
@@ -150,7 +153,6 @@ describe('CompraScreen ante el 500 de replay de una compra confirmada (E-2c, AJ-
     await compraHastaResumen(srv);
     await pulsar('compra-guardar');
     await waitFor(() => expect(screen.getByTestId('compra-aviso')).toBeTruthy());
-    const llamadasId = nuevoId.mock.calls.length;
     await pulsar('compra-guardar');
     await waitFor(() => expect(srv.enviados).toHaveLength(2 * (1 + COMPROBACIONES_COMPRA)));
     await pulsar('compra-atras');
@@ -158,7 +160,6 @@ describe('CompraScreen ante el 500 de replay de una compra confirmada (E-2c, AJ-
     await pulsar('compra-guardar');
     await waitFor(() => expect(srv.enviados).toHaveLength(3 * (1 + COMPROBACIONES_COMPRA)));
     unaSolaIntencion(srv);
-    expect(nuevoId.mock.calls.length).toBe(llamadasId);                                       // ningún id nuevo
     expect(textosVisibles()).not.toMatch(INVITA_A_REPETIR);
   });
 });
