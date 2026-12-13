@@ -30,6 +30,8 @@
 # Version: 0.2.0 (S-AUD-1 fase 1 · B7): M-SA1-L, reanclaje de MF05-L-prevision (inaplicable sobre el arbol de C1).
 # Version: 0.2.1 (S-AUD-1 fase 1 · B7): causa de M-H-01/03@388 = [40f-pago] (el motor rechaza el pago mutado; m1_mut).
 # Version: 0.3.0 (S-AUD-1 fase 1 ampliada · B7 · STOP-19): grupo `stop19` con M-SA1-PF05a/b (PF-19-05, test_390).
+# Version: 0.4.0 (S-AUD-1 F2 · B7 · decision 13p-1 (b)): grupo `f2_b` con M-SA1-F2-B1..B4 (contrato `hecho_id =
+#   intencion_id` de W-HIP-02; oraculos de test_405). Los grupos anteriores no cambian.
 # ============================================================
 from __future__ import annotations
 
@@ -113,6 +115,33 @@ PF05 = (
        '        return {"idempotente": True, "hecho_id": str(uuid.uuid5(intencion, "otro")),'),),
      (T390 + "test_pf_19_05_hecho_id_es_la_intencion_en_el_primer_envio_y_en_el_replay",), "[PF-19-05] replay"),
 )
+#: S-AUD-1 F2 · 13p-1 (b): contrato `hecho_id = intencion_id` de W-HIP-02 con los oraculos de test_405.
+T405 = "tests/api/test_405_saud1_b7_f2_contrato_hecho_id.py::"
+_T405_A = T405 + "test_405_contrato_hecho_id_por_cuota_primer_envio_y_replay_tras_otro_pago"
+_T405_B = T405 + "test_405_misma_intencion_con_otro_contenido_no_es_replay_ni_da_hecho"
+_OTRO = 'uuid.uuid5(intencion, "gapto.mut.f2.hecho")'
+F2_B = (
+    ("M-SA1-F2-B1", "el hecho (y su conciliacion, su vinculo y su advisory) se persiste con un id distinto de la intencion; "
+     "la respuesta sigue diciendo `hecho_id = intencion`",
+     ((PAGO, "    repo_comp.tomar_advisory_raiz(sesion, intencion)  ", f"    repo_comp.tomar_advisory_raiz(sesion, {_OTRO})  "),
+      (PAGO, "        hecho=DatosCreacionHecho(hecho_id=intencion, ", f"        hecho=DatosCreacionHecho(hecho_id={_OTRO}, "),
+      (PAGO, 'conciliacion=DatosConciliacion(conciliacion_id=i["conciliacion"], hecho_id=intencion,',
+       f'conciliacion=DatosConciliacion(conciliacion_id=i["conciliacion"], hecho_id={_OTRO},'),
+      (PAGO, 'vinculo.escribir(sesion, vinculo.capacidad_pago(i["vinculo"]), hecho_id=intencion,',
+       f'vinculo.escribir(sesion, vinculo.capacidad_pago(i["vinculo"]), hecho_id={_OTRO},')),
+     (_T405_A,), "[405-primer-envio]"),
+    ("M-SA1-F2-B2", "la misma intencion con OTRO contenido se toma por replay y devuelve el hecho",
+     ((PAGO, "        if not _coincide(sesion, d, financiacion_id):\n            return Rechazo(REUTILIZADA)\n", ""),),
+     (_T405_B,), "[405-reutilizada]"),
+    ("M-SA1-F2-B3", "primer envio con `hecho_id` distinto de la intencion (texto de M-SA1-PF05a, oraculo de test_405)",
+     ((PAGO, '    return {"idempotente": False, "hecho_id": str(intencion), "hipoteca"',
+       '    return {"idempotente": False, "hecho_id": str(uuid.uuid5(intencion, "otro")), "hipoteca"'),),
+     (_T405_A,), "[405-primer-envio]"),
+    ("M-SA1-F2-B4", "replay con `hecho_id` distinto de la intencion (texto de M-SA1-PF05b, oraculo de test_405)",
+     ((PAGO, '        return {"idempotente": True, "hecho_id": str(intencion),',
+       '        return {"idempotente": True, "hecho_id": str(uuid.uuid5(intencion, "otro")),'),),
+     (_T405_A,), "[405-replay]"),
+)
 #: M-SA1-05 (quitar `and propiedad is not None`) no se ejecuta: con `n_props == 1`, `min(pid)` nunca es nulo.
 NO_EJECUTABLES = {
     "M-SA1-05": ("EQUIVALENTE",
@@ -166,6 +195,7 @@ def catalogo() -> list[Mutante]:
     cat = [Mutante(i, "h15", inv, subs, ora, causa) for i, inv, subs, ora, causa in H15]
     cat.append(Mutante(H15_L[0], "40g_388", *H15_L[1:]))
     cat += [Mutante(i, "stop19", inv, subs, ora, causa) for i, inv, subs, ora, causa in PF05]
+    cat += [Mutante(i, "f2_b", inv, subs, ora, causa) for i, inv, subs, ora, causa in F2_B]
     cat += [Mutante(i + "@380", "h15_380", inv + " (contra test_380 completo)", subs, (T380,), "", informativo=True)
             for i, inv, subs, _ora, _c in H15]
     hip = _importar("scripts/dev/mutantes_f06_01h.py")
