@@ -15,6 +15,7 @@
 #   Montajes como superusuario en la base DESECHABLE (loopback), con la GUC del tenant, como en test_380.
 #   Solo prueba: no toca producto.
 # Version: 0.1.0 (S-AUD-1 fase 1 · B7 · H-15; decision 13j-2, mandato COLA 1213 punto 3)
+# Version: 0.1.1 (S-AUD-1 fase 1 · B7): montaje de la segunda hipoteca ANTES de la relacion repetida (pk duplicada en t1).
 # ============================================================
 from __future__ import annotations
 
@@ -95,9 +96,9 @@ def test_h15_relacion_repetida_a_la_misma_propiedad_es_una_identidad(lab):
 def test_h15_relacion_repetida_y_otra_hipoteca_siguen_siendo_dos_hipotecas(lab):
     """Control del DISTINCT de hips en el otro sentido: con la relacion repetida y OTRA hipoteca de la propiedad
     hay DOS identidades distintas (VARIAS), ni una ni tres; `cuota_ref` sigue acreditada (una propiedad)."""
-    _relacion_historica_repetida(lab)
     from test_380_f06_uxf_c1_detalle_cuota import _segunda_hipoteca
-    _segunda_hipoteca(lab, cerrada=True)
+    _segunda_hipoteca(lab, cerrada=True)       # antes: copia la(s) relacion(es) de la hipoteca con UN id nuevo
+    _relacion_historica_repetida(lab)
     d = _det(lab, 1)
     assert d["acciones"]["pagar_cuota"] == VARIAS, f"[H15-DISTINCT] {d['acciones']['pagar_cuota']}"
     assert d["cuota_ref"]["propiedad_id"] == str(lab.pid)
