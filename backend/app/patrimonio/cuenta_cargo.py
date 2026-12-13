@@ -10,12 +10,16 @@
 #   respuesta las enumera con su motivo (resultado parcial legitimo, distinto de un fallo). Sin ninguna actualizable:
 #   SIN_CUOTAS_ACTUALIZABLES y nada se escribe. Las pagadas no cambian nunca.
 #   Protocolo de locks (orden global cuenta -> financiacion del pago de cuota; nunca financiacion -> cuenta):
-#     0P advisory de intencion -> SAVEPOINT -> lectura del conjunto objetivo y de sus cuentas actuales (pueden ser
+#     0P advisory de intencion -> lectura del conjunto objetivo y de sus cuentas actuales (pueden ser
 #     varias, AJ-TAD-05) + la nueva -> TODAS esas cuentas FOR SHARE en orden UUID (protegen frente al cierre, que
 #     las actualiza) y FOR SHARE de la fila de capacidad PAGAR_GASTO de la nueva (frente a su retirada) ->
 #     financiacion FOR NO KEY UPDATE (identidad y row_version; serializa con el pago de cuota, que tambien la toma)
-#     -> relectura del conjunto objetivo y de sus cuentas. Si aparece una cuenta no bloqueada: ROLLBACK al savepoint
-#     (libera todo) y un unico reintento; si vuelve a cambiar, CALENDARIO_CAMBIO_CONCURRENTE.
+#     -> relectura del conjunto objetivo y de sus cuentas. Si aparece una cuenta no bloqueada en el PRIMER intento
+#     de la UdT: `ReintentoTransaccionCompleta` (sqlstate 40001) -> la UnidadDeTrabajo hace ROLLBACK de la
+#     transaccion completa (libera el 0P, las cuentas, la financiacion y deshace cualquier efecto) y reejecuta la
+#     operacion entera en una transaccion NUEVA con la misma intencion (D-171): readquiere el 0P y relee y revalida
+#     todo con los datos nuevos. Un unico reintento: si vuelve a cambiar (o el cambio aparece en un intento posterior
+#     al primero), CALENDARIO_CAMBIO_CONCURRENTE sin escribir (contrato §A3.3 l. 351 y AJ-TAD2-03 l. 473).
 #     -> previsiones objetivo FOR UPDATE (orden UUID) y relectura de la elegibilidad de cada una bajo lock.
 #   Comprobaciones de la cuenta nueva bajo su lock, en la fecha de cada cuota objetivo (elegibilidad_cuentas,
 #   operacion GASTO): habilitada, no cerrada, ledger, EUR y capacidad PAGAR_GASTO -> CUENTA_NO_VALIDA_EN_FECHA.
@@ -25,6 +29,9 @@
 #   la cuenta; si el reparto de la cuenta nueva difiere del del prestamo, AVISA (`aviso_reparto_distinto`) y NO crea
 #   posicion (INV-04).
 # Version: 0.1.0 (F06 0912L tanda A · A3)
+# Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · W-E13, AJ-C33-10 y F2-B3-01; decision 13p-2): el reintento deja de ser un
+#   SAVEPOINT posterior al 0P y pasa a ser ROLLBACK completo + transaccion nueva por el bucle de la UnidadDeTrabajo
+#   (sin tocar la UdT). Un unico reintento (`sesion.intento == 1`).
 # ============================================================
 
 from __future__ import annotations
@@ -57,7 +64,14 @@ PAGADA, NO_ABIERTA, CON_REALIDAD, SIN_PREVISION, YA_EN_ESA_CUENTA = (
 
 
 class _CambioConcurrente(Exception):
-    """Aparecio una cuenta no bloqueada tras bloquear la financiacion (se libera con el savepoint)."""
+    """Aparecio una cuenta no bloqueada tras bloquear la financiacion."""
+
+
+class ReintentoTransaccionCompleta(Exception):
+    """Senal para la UnidadDeTrabajo: el primer intento de W-E13 vio un cambio concurrente del calendario. Lleva el
+    sqlstate 40001 para que `clasificacion_errores.es_reintentable` la trate como fallo de serializacion: ROLLBACK de
+    la transaccion completa y reejecucion en una transaccion nueva (D-171). No se persiste nada del intento."""
+    sqlstate = "40001"
 
 
 @dataclass
@@ -151,15 +165,12 @@ def cambiar(sesion: SesionMotor, *, financiacion_id: uuid.UUID, intencion_id: uu
         return Rechazo(ENTRADA_INVALIDA)
     contenido = {"row_version_esperada": row_version, "desde_cuota": desde_cuota, "cuenta_id": str(cuenta_id)}
     bloquear_intencion_propiedad(sesion, intencion_id)          # 0P, primer recurso
-    bloqueo = None
-    for intento in (1, 2):
-        try:
-            with sesion.conexion.transaction():                 # savepoint: un rollback libera TODOS sus locks
-                bloqueo = _bloqueo(sesion, financiacion_id, desde_cuota, cuenta_id)
-            break
-        except _CambioConcurrente:
-            if intento == 2:
-                return Rechazo(CAMBIO_CONCURRENTE)
+    try:
+        bloqueo = _bloqueo(sesion, financiacion_id, desde_cuota, cuenta_id)
+    except _CambioConcurrente:
+        if sesion.intento == 1:                                 # ROLLBACK de la UdT y transaccion nueva (unico)
+            raise ReintentoTransaccionCompleta() from None
+        return Rechazo(CAMBIO_CONCURRENTE)
     if bloqueo is None:
         return Rechazo(NO_ENCONTRADA)
     raiz, cuotas = bloqueo
