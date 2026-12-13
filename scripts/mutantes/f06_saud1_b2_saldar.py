@@ -27,6 +27,9 @@
 # Version: 0.3.0 (S-AUD-1 F2 · B2 · S-B2-01, decision 13p-5): mutantes del replay con el resultado persistido
 #   (saldo_restante y cerrada reconstruidos en lugar de leidos del sello), con oraculos en las pruebas rojas de la fase
 #   1 (test_393 l. 281 y test_392 l. 283), ya verdes sin tocarlas.
+# Version: 0.4.0 (S-AUD-1 F2 · B2 · H-06 / STOP-09, AJ-C33-08): mutante del nucleo comun P-3
+#   (app/comun/igualdad_reparto.py) con oraculos en LOS DOS consumidores: W2/W3 (test_366, test_342) y Saldar
+#   (test_375). Sellados tambien igualdad_reparto.py, alquileres/cobro.py, test_342 y test_366.
 # ============================================================
 from __future__ import annotations
 
@@ -50,15 +53,20 @@ JOURNAL = pathlib.Path("C:/DEV/evidencia_saud1/B2/_journal_mutantes_saud1_b2.jso
 
 RP = "backend/app/saldar/reparto.py"
 ES = "backend/app/saldar/escritor.py"
+IR = "backend/app/comun/igualdad_reparto.py"
 RU = "backend/app/saldar/rutas.py"
 T375 = "tests/api/test_375_f06_m2_saldar.py::"
 T392 = "tests/api/test_392_f06_saud1_b2_saldar_concurrencia_serial.py::"
 T393 = "tests/api/test_393_f06_saud1_b2_saldar_identidad_y_guardas.py::"
 T398 = "tests/api/test_398_f06_saud1_b2_f2_fecha_en_zona_del_owner.py::"
+T342 = "tests/api/test_342_f06_04a_m2_b3_cobro.py::"
+T366 = "tests/api/test_366_f06_04a_m3_lecturas_rentas.py::"
 SELLADOS = ("backend/app/saldar/elegibilidad.py", RP, ES, RU, "backend/app/api/app.py",
             "tests/api/test_375_f06_m2_saldar.py", "tests/api/test_392_f06_saud1_b2_saldar_concurrencia_serial.py",
             "tests/api/test_393_f06_saud1_b2_saldar_identidad_y_guardas.py",
-            "tests/api/test_398_f06_saud1_b2_f2_fecha_en_zona_del_owner.py")
+            "tests/api/test_398_f06_saud1_b2_f2_fecha_en_zona_del_owner.py",
+            IR, "backend/app/alquileres/cobro.py", "tests/api/test_342_f06_04a_m2_b3_cobro.py",
+            "tests/api/test_366_f06_04a_m3_lecturas_rentas.py")
 
 
 @dataclass(frozen=True)
@@ -157,6 +165,12 @@ CATALOGO: tuple[Mutante, ...] = (
             '                                _decimal(c["saldo_restante"]), c["cerrada"])',
             '                                _decimal(c["saldo_restante"]), False)',
             (T393 + "test_replay_devuelve_la_respuesta_original_completa",)),
+    # ---------------------------------------------------------------- F2 · H-06 / STOP-09 (AJ-C33-08): nucleo comun P-3
+    Mutante("M-F2-P3-COMUN-IGUALDAD", "la igualdad comun de repartos acepta cualquier cuenta con filas", IR,
+            "    return bool(cuenta) and cuenta == titularidad", "    return bool(cuenta)",
+            (T366 + "test_e_m3_02_cuenta_reparto_distinto_en_la_fecha_del_cobro",
+             T342 + "test_g_01_i_reparto_del_periodo_distinto_del_de_la_cuenta",
+             T375 + "test_p3_cuenta_compartida_con_el_deudor_rechazada")),
     # ---------------------------------------------------------------- saldar/rutas.py
     Mutante("M-S1-R-AUTORIZAR", "las rutas de Saldar no exigen el token", RU,
             "    dep = [Depends(autorizar)]", "    dep = []",

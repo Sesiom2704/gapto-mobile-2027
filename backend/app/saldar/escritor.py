@@ -17,8 +17,7 @@
 #       reparto -> movimiento nuevo -> N OP-14 (cada uno re-adquiere lo ya tenido, sin esperas nuevas).
 #   Elegibilidad: UNA funcion (saldar.elegibilidad.evaluar), en la lectura y bajo lock en el writer (R-A2-05b).
 #   P-3 en el servidor (R-A2-04): el reparto de la cuenta en la fecha del cobro = titularidad de cada derecho (sin
-#   filas de participacion = 100 % propio); reutiliza las primitivas de alquileres/cobro.py (`_conjunto`,
-#   `participaciones_cuenta`) sin cambiar W2/W3.
+#   filas de participacion = 100 % propio); nucleo comun con W2/W3 en app.comun.igualdad_reparto (AJ-C33-08).
 #   Identidad: uuid5 de la intencion; la huella canonica (reparto.Peticion.huella) y el resultado se sellan en la
 #   auditoria del movimiento. Replay = resultado persistido aunque los saldos hayan cambiado; otra huella con la misma
 #   intencion = 409.
@@ -36,6 +35,9 @@
 #   no_alcanzadas en texto}; el replay compara solo la intencion y reconstruye la respuesta desde el resultado sellado
 #   (ya no rehace las cobradas con saldo_restante None y cerrada False). La comparacion ya no excluye orden_cobro: el
 #   orden es parte del resultado, no de la intencion.
+# Version: 0.4.0 (S-AUD-1 F2 · B2 · H-06 / STOP-09, AJ-C33-08): P-3 usa el nucleo comun app.comun.igualdad_reparto
+#   (conjunto, reparto_cuenta, coincide), el mismo que W2/W3, en lugar de los simbolos privados de alquileres/cobro.py.
+#   Mismo punto de la UdT (tras el reparto, bajo los locks ya tomados), mismo codigo y detalle.
 # ============================================================
 
 from __future__ import annotations
@@ -123,21 +125,20 @@ def _yo(sesion) -> uuid.UUID:
 
 
 def _titularidad_derecho(sesion, entidad_id: uuid.UUID, fecha: dt.date, yo: uuid.UUID) -> list:
-    from app.alquileres.cobro import _conjunto
+    from app.comun import igualdad_reparto as ir
     with sesion.conexion.cursor() as cur:
         cur.execute("SELECT actor_id, porcentaje FROM gapto.entidad_participaciones WHERE entidad_id = %s "
                     "AND vigente_desde <= %s AND (vigente_hasta IS NULL OR vigente_hasta >= %s)",
                     (entidad_id, fecha, fecha))
         filas = cur.fetchall()
-    return _conjunto(filas or [(yo, Decimal("100"))])
+    return ir.conjunto(filas or [(yo, Decimal("100"))])
 
 
 def _p3(sesion, cuenta_id: uuid.UUID, fecha: dt.date, entidades: list[uuid.UUID]) -> Rechazo | None:
-    from app.alquileres.cobro import _conjunto
-    from app.alquileres import repositorio as repo_alq
+    from app.comun import igualdad_reparto as ir
     yo = _yo(sesion)
-    cuenta = _conjunto(repo_alq.participaciones_cuenta(sesion, cuenta_id, fecha))
-    distintas = [str(e) for e in entidades if not cuenta or _titularidad_derecho(sesion, e, fecha, yo) != cuenta]
+    cuenta = ir.reparto_cuenta(sesion, cuenta_id, fecha)
+    distintas = [str(e) for e in entidades if not ir.coincide(cuenta, _titularidad_derecho(sesion, e, fecha, yo))]
     if distintas:
         return Rechazo(CUENTA_REPARTO_DISTINTO, {"posiciones": distintas})
     return None
