@@ -26,6 +26,9 @@
 #     imprimia siempre); sin el flag sigue solo en el fichero, que se borra al parar;
 #   - la IP la elige quien lanza (HOST): este lanzador no autodetecta ninguna (la de 172.18.* era de un adaptador
 #     virtual). PostgreSQL no se arranca ni se para aqui: va en su propia ventana (arrancar_prueba_iphone.ps1).
+# Version: 0.2.1 (F06 prueba iPhone 13-12, decision 13b-1 · solo laboratorio): en Windows Python imprime CRLF y el `tr`
+#   de la 0.2.0 llevaba un salto de linea LITERAL (solo quitaba LF): el CR quedaba en el DSN (base inexistente) y en el
+#   codigo. Ahora tr -d de CR y LF en el DSN y en el codigo, y `leer` quita el CR.
 # ============================================================
 set -euo pipefail
 
@@ -41,22 +44,20 @@ RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
 
 if [ "$PUERTO" = "8027" ] || [ "$PUERTO" = "5434" ]; then echo "FALLO: puerto reservado a ENV-DEV" >&2; exit 2; fi
 
-leer() { python -c "import json,sys; print(json.load(open(sys.argv[1], encoding='utf-8'))[sys.argv[2]])" "$JSON" "$1"; }
+leer() { python -c "import json,sys; print(json.load(open(sys.argv[1], encoding='utf-8'))[sys.argv[2]])" "$JSON" "$1" | tr -d '\r'; }
 BASE="$(leer base)"
 DSN_SEMILLA="$(leer dsn_sin_secreto)"
 OWNER="$(leer owner_user_id)"
 case "$BASE" in gapto2027_lab_m3*) ;; *) echo "FALLO: base que no es de laboratorio: $BASE" >&2; exit 2 ;; esac
 # URL o clave=valor -> URL loopback; cualquier otra cosa falla cerrado sin imprimir el DSN.
-DSN="$(python "$RAIZ/scripts/dev/lab_dsn_url.py" "$DSN_SEMILLA" | tr -d '
-')" || { echo "FALLO: DSN de la semilla no local" >&2; exit 2; }
+DSN="$(python "$RAIZ/scripts/dev/lab_dsn_url.py" "$DSN_SEMILLA" | tr -d '\r\n')" || { echo "FALLO: DSN de la semilla no local" >&2; exit 2; }
 unset DSN_SEMILLA
 case "$DSN" in postgresql://*@127.0.0.1:*) ;; *) echo "FALLO: solo PostgreSQL LOCAL" >&2; exit 2 ;; esac
 
 DIR_LAB="${LOCALAPPDATA:-$HOME/.local/share}/gapto-lab-m3"
 mkdir -p "$DIR_LAB/logs"
 CODIGO="$DIR_LAB/codigo_conexion.txt"
-TOKEN="$(python -c 'import secrets; print(secrets.token_hex(24))' | tr -d '
-')"
+TOKEN="$(python -c 'import secrets; print(secrets.token_hex(24))' | tr -d '\r\n')"
 if [ "${#TOKEN}" -lt 48 ]; then echo "FALLO: no se ha podido generar el codigo" >&2; exit 2; fi
 ( umask 077; printf '%s' "$TOKEN" > "$CODIGO" )
 if [ "$MOSTRAR" = "1" ]; then                       # solo laboratorio sintetico, a peticion (--mostrar-codigo)
