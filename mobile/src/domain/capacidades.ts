@@ -4,6 +4,7 @@
 // Ruta: mobile/src/domain/capacidades.ts
 // Descripción: Lógica pura y textos de las capacidades de cuenta (F05-06 M4 §3; F09 §12.105 CAP, lámina CAP v0.1 A1–A4, B1–B4; D-CAP-01..08). Resumen de la fila de A1, textos de las hojas de activar (A3) y desactivar (A4) con «Lo ya registrado no cambia», lista de lo que deja de funcionar (plantillas y preferencias que da el servidor; no se reasignan), aviso de cuenta sin configurar (B1, «De V3» solo si el servidor lo sabe, PD-4), entradas del historial (B4) y aviso «¿Falta una cuenta?» (B2). Nada se deduce del tipo ni del nombre de la cuenta (D-CAP-04): todo sale de lo que devuelve el servidor. Los textos marcados DERIVADO no están literalmente en la lámina.
 // Versión: 0.1.0 (F05-06 M4 F2)
+// Versión: 0.2.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-18, dictamen 33; CONTRATO_F06-UX4_CUENTAS_v0.8 l. 123): N3, solo texto: `TEXTO_NO_DEDUCE_ALTA_NUEVA` para el detalle cuando existe el alta nueva (O1 propone por tipo); `TEXTO_NO_DEDUCE` se conserva para las cuentas existentes sin el alta nueva. Ninguna regla de capacidades cambia.
 // ============================================================
 
 import type { CodigoCapacidad, CuentaCapacidades, EntradaHistorialCapacidad, ImpactoCapacidad } from '../api/cliente';
@@ -30,6 +31,8 @@ export const CAMPO_REGISTRO: Record<CapacidadRegistro, string> = {
 export const TEXTO_SIN_CONFIGURAR = 'Sin configurar';
 export const TEXTO_YA_REGISTRADO = 'Lo ya registrado no cambia.';
 export const TEXTO_NO_DEDUCE = 'Todo empieza desactivado: Gapto no lo deduce del tipo de cuenta.';
+/** STOP-18 (contrato UX-4 v0.8 l. 123): con el alta nueva, Gapto propone por tipo SOLO en el alta y la elegibilidad lee lo confirmado (D-CAP-04/C1). */
+export const TEXTO_NO_DEDUCE_ALTA_NUEVA = 'Al crear una cuenta, Gapto propone qué puede hacer según su tipo; después solo cuenta lo que actives aquí.';
 export const TEXTO_PIE_HISTORIAL = 'Cada cambio afecta a lo que registres a partir de ese momento. Lo registrado antes se conserva tal cual.';
 export const TEXTO_QUEDARAN = 'Quedarán como «No disponible» hasta que elijas otra cuenta o vuelvas a permitirlo.';
 export const TEXTO_DEJA_DE_FUNCIONAR = 'Esto deja de funcionar:';

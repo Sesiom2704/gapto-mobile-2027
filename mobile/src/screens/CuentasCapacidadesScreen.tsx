@@ -7,6 +7,7 @@
 // Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.2.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: la hoja de activar o desactivar capacidad recibe `onCerrar` = `setHoja(null)` (el callback exacto de su «Cancelar», que se retira; también con `ocupado`, como en B).
 // Versión: 0.3.0 (F06 0912N · UX-4 Cuentas, rama ta-cuentas-o1o3; CONTRATO_F06-UX4_CUENTAS_v0.8): prop opcional `altaCuentas`; SOLO con ella aparecen «+ Nueva cuenta» en la lista (NuevaCuentaScreen, O1) y «Editar» en el detalle de una cuenta activa (EditarCuentaScreen, O3: nombre y banco). App no la pasa (mandato 0912N «Exponer nada»): sin ella la pantalla no cambia. Sin «Cerrar cuenta», «Ajustar saldo» ni «Deshacer ajuste».
+// Versión: 0.4.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-18, dictamen 33; CONTRATO_F06-UX4_CUENTAS_v0.8 l. 123): N3, solo texto: con `altaCuentas` el detalle de una cuenta sin configurar muestra `TEXTO_NO_DEDUCE_ALTA_NUEVA` (fiel al alta que propone por tipo y a las cuentas existentes); sin ella, `TEXTO_NO_DEDUCE` como antes. `sin_configurar` y las capacidades no cambian.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -31,6 +32,7 @@ import {
   TEXTO_HISTORIAL_VACIO,
   TEXTO_INDETERMINADO_CUENTA,
   TEXTO_NO_DEDUCE,
+  TEXTO_NO_DEDUCE_ALTA_NUEVA,
   TEXTO_NO_EDITABLE_ESTADO,
   TEXTO_PIE_HISTORIAL,
   TEXTO_QUEDARAN,
@@ -254,7 +256,7 @@ export function CuentasCapacidadesScreen(p: {
               <View style={{ gap: espacio.s }}>
                 <RotuloGrupo texto="Qué puede hacer" />
                 <Tarjeta testID="cap-registro">{x.capacidades.map((k, i) => filaCapacidad(k, i, x.capacidades.length, false))}</Tarjeta>
-                {x.sin_configurar ? <Text testID="cap-no-deduce" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_NO_DEDUCE}</Text> : null}
+                {x.sin_configurar ? <Text testID="cap-no-deduce" style={[tipo.footnote, { color: c.textSecondary }]}>{p.altaCuentas ? TEXTO_NO_DEDUCE_ALTA_NUEVA : TEXTO_NO_DEDUCE}</Text> : null}
               </View>
               <View style={{ gap: espacio.s }}>
                 <RotuloGrupo texto="Otras" />
