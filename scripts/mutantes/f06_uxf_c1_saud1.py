@@ -32,6 +32,8 @@
 # Version: 0.3.0 (S-AUD-1 fase 1 ampliada · B7 · STOP-19): grupo `stop19` con M-SA1-PF05a/b (PF-19-05, test_390).
 # Version: 0.4.0 (S-AUD-1 F2 · B7 · decision 13p-1 (b)): grupo `f2_b` con M-SA1-F2-B1..B4 (contrato `hecho_id =
 #   intencion_id` de W-HIP-02; oraculos de test_405). Los grupos anteriores no cambian.
+# Version: 0.5.0 (S-AUD-1 F2 · B7 · decision 13q-3): grupo `q3` con M-SA1-Q-01..03 (`bloqueada_por` de L-HIP con el
+#   predicado de D14; oraculos de test_406).
 # ============================================================
 from __future__ import annotations
 
@@ -142,6 +144,22 @@ F2_B = (
        '        return {"idempotente": True, "hecho_id": str(uuid.uuid5(intencion, "otro")),'),),
      (_T405_A,), "[405-replay]"),
 )
+#: S-AUD-1 F2 · 13q-3: `bloqueada_por` de L-HIP con el predicado de D14 (oraculos de test_406).
+LHIP = "backend/app/hipotecas/lecturas.py"
+T406 = "tests/api/test_406_saud1_b7_f2_lhip_bloqueada_por.py::"
+_PRIMERA = '    primera_no_realizada = next((f["numero"] for f in filas if f["estado"] != PAGADA), None)'
+Q3 = (
+    ("M-SA1-Q-01", "el bloqueo vuelve al predicado del defecto (solo cuentan las cuotas ABIERTAS, como `proxima`)",
+     ((LHIP, _PRIMERA, _PRIMERA.replace('f["estado"] != PAGADA', 'f["estado"] in (PENDIENTE, VENCIDA)')),),
+     (T406 + "test_406_bloqueada_por_de_cada_cuota",), "[406-vector]"),
+    ("M-SA1-Q-02", "la cuota bloqueante se marca bloqueada por si misma",
+     ((LHIP, 'and f["numero"] > primera_no_realizada and', 'and f["numero"] >= primera_no_realizada and'),),
+     (T406 + "test_406_bloqueada_por_de_cada_cuota",), "[406-vector]"),
+    ("M-SA1-Q-03", "L-HIP nunca marca el bloqueo",
+     ((LHIP, 'f["bloqueada_por"] = (primera_no_realizada if', 'f["bloqueada_por"] = (None if'),),
+     (T406 + "test_406_bloqueada_por_de_cada_cuota", T406 + "test_406_el_bloqueo_coincide_con_d14_del_servidor"),
+     "[406-"),
+)
 #: M-SA1-05 (quitar `and propiedad is not None`) no se ejecuta: con `n_props == 1`, `min(pid)` nunca es nulo.
 NO_EJECUTABLES = {
     "M-SA1-05": ("EQUIVALENTE",
@@ -196,6 +214,7 @@ def catalogo() -> list[Mutante]:
     cat.append(Mutante(H15_L[0], "40g_388", *H15_L[1:]))
     cat += [Mutante(i, "stop19", inv, subs, ora, causa) for i, inv, subs, ora, causa in PF05]
     cat += [Mutante(i, "f2_b", inv, subs, ora, causa) for i, inv, subs, ora, causa in F2_B]
+    cat += [Mutante(i, "q3", inv, subs, ora, causa) for i, inv, subs, ora, causa in Q3]
     cat += [Mutante(i + "@380", "h15_380", inv + " (contra test_380 completo)", subs, (T380,), "", informativo=True)
             for i, inv, subs, _ora, _c in H15]
     hip = _importar("scripts/dev/mutantes_f06_01h.py")

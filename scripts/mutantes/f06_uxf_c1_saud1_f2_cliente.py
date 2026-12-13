@@ -13,6 +13,8 @@
 #   python scripts/mutantes/f06_uxf_c1_saud1_f2_cliente.py --salida DIR [M-F2-A1 ...]
 #   (journal: GAPTO_SAUD1_F2_JOURNAL; por defecto C:/DEV/evidencia_saud1/B7/f2/mut/_journal_f2_cliente.json)
 # Version: 0.1.0 (S-AUD-1 F2 · B7 · decision 13p-1)
+# Version: 0.2.0 (S-AUD-1 F2 · B7 · decision 13q-3): M-F2-Q1..Q5 (bloqueo D14 servido por L-HIP; discriminante
+#   mobile/__tests__/saud1_b7_f2_bloqueo.test.tsx).
 # ============================================================
 from __future__ import annotations
 
@@ -32,6 +34,9 @@ D = "mobile/src/domain/cuota_detalle.ts"
 PP = "mobile/src/screens/PagarCuotaScreen.tsx"
 TA = "__tests__/saud1_b7_f2_ajustes.test.tsx"
 TF = "__tests__/saud1_b7_stop19_frontera.test.tsx"
+TB = "__tests__/saud1_b7_f2_bloqueo.test.tsx"
+H = "mobile/src/domain/hipoteca.ts"
+PC = "mobile/src/screens/HipotecaCuadroScreen.tsx"
 
 _NO_ENVIO = "      return { tipo: 'NO_ENVIADO_LOCAL', causa: CODIGO_SESION_NO_VIGENTE };\n"
 
@@ -76,6 +81,24 @@ MUTANTES = (
     Mutante("M-F2-C4", "(c) acreditaExito acepta cualquier vinculo (no el del hecho que dio el servidor)",
             ((D, "  if (!d.vinculos.some((v) => v.hecho_id === ok.hecho_id)) return false;\n", "  if (d.vinculos.length === 0) return false;\n"),),
             ((TA, "[c-campo]"), (TA, "[b-contrato]"))),
+    # ------------------------------------------------------------------ 13q-3 bloqueo D14 servido por L-HIP
+    Mutante("M-F2-Q1", "(13q-3) ofrecePagoCuota ignora el bloqueo del servidor",
+            ((H, "export const ofrecePagoCuota = (h: Hipoteca, expuesto: boolean): boolean => bloqueoDe(h.proxima_cuota) === null &&\n",
+              "export const ofrecePagoCuota = (h: Hipoteca, expuesto: boolean): boolean =>\n"),),
+            ((TB, "[q-regla]"), (TB, "[q-cuadro]"), (TB, "[q-alternativa]"))),
+    Mutante("M-F2-Q2", "(13q-3) el cliente no lee `bloqueada_por`",
+            ((H, "export const bloqueoDe = (q: CuotaHipoteca | null): number | null => q?.bloqueada_por ?? null;",
+              "export const bloqueoDe = (q: CuotaHipoteca | null): number | null => (q ? null : null);"),),
+            ((TB, "[q-regla]"), (TB, "[q-cuadro]"), (TB, "[q-alternativa]"))),
+    Mutante("M-F2-Q3", "(13q-3) las filas del cuadro no marcan el bloqueo",
+            ((PC, " bloqueadaPor={bloqueoDe(q)} />", " />"),),
+            ((TB, "[q-cuadro]"),)),
+    Mutante("M-F2-Q4", "(13q-3) el cuadro no explica por que no ofrece el pago",
+            ((PC, "{hip.proxima_cuota && bloqueoDe(hip.proxima_cuota) !== null ? (", "{false ? ("),),
+            ((TB, "[q-cuadro]"),)),
+    Mutante("M-F2-Q5", "(13q-3) senala otra cuota como bloqueante",
+            ((H, "`Bloqueada por la cuota ${n}`", "`Bloqueada por la cuota ${n + 1}`"),),
+            ((TB, "[q-regla]"), (TB, "[q-cuadro]"))),
 )
 
 
