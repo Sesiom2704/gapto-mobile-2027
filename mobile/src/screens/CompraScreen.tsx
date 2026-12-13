@@ -21,6 +21,8 @@
 // Versión: 0.11.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.8.0 (F06 T6 · S7-A N2; DP-09, DT-04): «Banco» de la hipoteca usa el selector común en modo `soloBancos`: lista solo los terceros marcados como banco o entidad financiera y «+ Crear banco» crea el tercero ya marcado (rol ENTIDAD_FINANCIERA con `anadirRoles`). El payload no cambia (`financiador.tercero_id`).
 // Versión: 0.12.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+// Versión: 0.13.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12, decisión 13p-4; E-2c y AJ-C25-13): C-COMPRA-01 ante un INDETERMINADO con `estado: 'CONFIRMADA'` muestra `TEXTO_COMPRA_CONFIRMADA_SIN_RESPUESTA` (nunca invita a repetir) y, ante cualquier INDETERMINADO (confirmado o sin confirmar), ofrece «Ver en Actividad» (`onIrActividad`, opcional) con la misma intención conservada. `GastoCompraScreen` (C-COMPRA-03, STOP-B6-S1) no cambia.
+// Versión: 0.14.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13q-2, STOP-B6-S1): `GastoCompraScreen` (C-COMPRA-03) aplica 13p-4: ante un INDETERMINADO con `estado: 'CONFIRMADA'` muestra `TEXTO_GASTO_CONFIRMADO_SIN_RESPUESTA` y, en otro caso, `TEXTO_GASTO_SIN_CONFIRMAR` (nunca `TEXTO_INDETERMINADO_COMPRA`); la intención se conserva y se ofrece «Ver en Actividad» (`onIrActividad`, opcional).
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -44,7 +46,8 @@ import {
   avisoGastosAnteriores, BorradorCompra, textoPagado, borradorInicial, CONCEPTOS, EleccionAtribucion, faltasAtribucion, faltasGasto,
   faltasGastos, faltasPagos, faltasPrecio, filasDiaADia, GastoBorrador, NOMBRE_CONCEPTO, NOMBRE_ROL, PagoBorrador, payloadCompra,
   enviarCompraComprobando, payloadGastoCompra, puedeDeclararCompleto, resumen, ROLES, TEXTO_COMPRA_SIN_CONFIRMAR, TEXTO_COMPROBANDO_COMPRA, TEXTO_DESFASADA, TEXTO_GASTOS, TEXTO_INDETERMINADO_COMPRA, TEXTO_NADIE_MARCADO, TEXTO_NOTA_SIN_FECHA, TEXTO_SIN_HIPOTECA,
-  TEXTO_SIN_TITULARIDAD, TEXTO_VALOR_REFERENCIA, textoErrorCompra, textoPartes, textoPropuestaEscritura,
+  TEXTO_SIN_TITULARIDAD, TEXTO_VALOR_REFERENCIA, textoErrorCompra, textoPartes, textoPropuestaEscritura, TEXTO_COMPRA_CONFIRMADA_SIN_RESPUESTA,
+  TEXTO_GASTO_CONFIRMADO_SIN_RESPUESTA, TEXTO_GASTO_SIN_CONFIRMAR,
   faltasDeUnPago, importePorcentaje, prestamoSuperaPrecio, totalesPagos,
 } from '../domain/compra';
 import { ddmmaaaaAIso, diaMesAnioIso, isoADdmmaaaa, isoLocal } from '../domain/fechas';
@@ -145,6 +148,8 @@ export function CompraScreen(p: {
   ahora: () => Date;
   onCerrar: (actualizada: VistaPropiedad | null) => void;
   onRecargar: () => void;
+  /** 13p-4: ante una compra confirmada o indeterminada, «Ver en Actividad» lleva allí (sin ella no se ofrece). */
+  onIrActividad?: () => void;
   /** F06 T6 · S7-A: cliente de roles de tercero para «+ Crear banco» (por defecto, el de `configApi`). */
   contratos?: ClienteContratos;
 }) {
@@ -170,6 +175,8 @@ export function CompraScreen(p: {
   const [conflicto, setConflicto] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [resultado, setResultado] = useState<VistaPropiedad | null>(null);
+  /** 13p-4: la compra puede estar registrada (confirmada o indeterminada): se ofrece ir a Actividad. */
+  const [verActividad, setVerActividad] = useState(false);
   // UX-4: el servidor dijo que falta la fecha de adquisición (R15-a): B4 deja de ofrecer el chip.
   const [sinFechaServidor, setSinFechaServidor] = useState(false);
   const ofreceCompleto = puedeDeclararCompleto(sinFechaServidor ? null : p.vista.fecha_adquisicion);
@@ -267,6 +274,9 @@ export function CompraScreen(p: {
       setAvisoReparto(res.datos.aviso_reparto_distinto === true);
       return setPaso('HECHO');
     }
+    if (res.tipo === 'INDETERMINADO') setVerActividad(true);
+    // 13p-4 (E-2c, AJ-C25-13): el servidor acredita el registro: ni texto falso ni invitación a repetir.
+    if (res.tipo === 'INDETERMINADO' && res.estado === 'CONFIRMADA') return setAviso({ tipo: 'AVISO', texto: TEXTO_COMPRA_CONFIRMADA_SIN_RESPUESTA });
     if (res.tipo === 'INDETERMINADO') return setAviso({ tipo: 'AVISO', texto: TEXTO_COMPRA_SIN_CONFIRMAR });
     if (res.codigo === 'VERSION_DESFASADA') return setConflicto(true);
     if (res.codigo === 'ATRIBUCION_PROPUESTA_DESFASADA') {
@@ -324,6 +334,7 @@ export function CompraScreen(p: {
         <BarraPasos testID="compra-pasos" nombres={PASOS.map((x) => NOMBRE_PASO_COMPRA[x])}
           estados={estadosPasos(PASOS.length, indice, alcanzado, completo)} onIrA={(j) => { setPagoAbierto(null); setCopiaPago(null); setPaso(PASOS[j]); }} />
         {aviso ? <Caja testID="compra-aviso" aviso={aviso} /> : null}
+        {verActividad && p.onIrActividad ? <BotonSecundario testID="compra-ver-actividad" titulo="Ver en Actividad" onPress={p.onIrActividad} /> : null}
         {paso === 'PRECIO' ? (
           <>
             <Campo etiqueta="Precio de compra (escritura)">
@@ -700,6 +711,8 @@ export function GastoCompraScreen(p: {
   ahora: () => Date;
   onCerrar: (actualizada: VistaPropiedad | null) => void;
   onRecargar: () => void;
+  /** 13q-2: «Ver en Actividad» ante un gasto confirmado o indeterminado (sin ella no se ofrece). */
+  onIrActividad?: () => void;
 }) {
   const { tipo } = useEscala();
   const { c } = useTema();
@@ -713,6 +726,8 @@ export function GastoCompraScreen(p: {
   const [conflicto, setConflicto] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   // 8b: el gasto y su reparto, para «¿Descartar cambios?».
+  /** 13q-2: el gasto puede estar registrado (confirmado o indeterminado): se ofrece ir a Actividad. */
+  const [verActividad, setVerActividad] = useState(false);
   const salidaGasto = usarCambiosSinGuardar(!conflicto, { g, eleccion }, undefined, 'este gasto de la compra');
   const intencion = useRef(p.nuevoId());
   useEffect(() => {
@@ -733,7 +748,9 @@ export function GastoCompraScreen(p: {
     const r = await p.patrimonio.gastoCompraPosterior(p.vista.id, payloadGastoCompra(intencion.current, p.vista.row_version, g, eleccion, propuesta));
     setOcupado(false);
     if (r.tipo === 'OK') return p.onCerrar(r.datos.propiedad);
-    if (r.tipo === 'INDETERMINADO') return setAviso({ tipo: 'AVISO', texto: TEXTO_INDETERMINADO_COMPRA });
+    if (r.tipo === 'INDETERMINADO') setVerActividad(true);
+    // 13q-2 (13p-4 en C-COMPRA-03): ni «compra» ni invitación a repetir; la intención se conserva para el reenvío.
+    if (r.tipo === 'INDETERMINADO') return setAviso({ tipo: 'AVISO', texto: r.estado === 'CONFIRMADA' ? TEXTO_GASTO_CONFIRMADO_SIN_RESPUESTA : TEXTO_GASTO_SIN_CONFIRMAR });
     if (r.codigo === 'VERSION_DESFASADA') return setConflicto(true);
     if (r.codigo === 'ATRIBUCION_PROPUESTA_DESFASADA') {
       intencion.current = p.nuevoId();
@@ -750,6 +767,7 @@ export function GastoCompraScreen(p: {
       <CabeceraTarea titulo="Gasto de la compra" testIDCancelar="compra03-cancelar" onCancelar={() => salidaGasto.salir(() => p.onCerrar(null))} />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
         {aviso ? <Caja testID="compra03-aviso" aviso={aviso} /> : null}
+        {verActividad && p.onIrActividad ? <BotonSecundario testID="compra03-ver-actividad" titulo="Ver en Actividad" onPress={p.onIrActividad} /> : null}
         <Tarjeta testID="compra03-gasto">
           <EditorGasto prefijo="compra03" g={g} cuentas={cuentas} hoyIso={hoyIso} onCambiar={(x) => setG({ ...g, ...x })} />
         </Tarjeta>

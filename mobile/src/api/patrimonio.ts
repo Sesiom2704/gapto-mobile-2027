@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 T1-F06 B2 N1)
 // Versión: 0.2.0 (F06 T3-F06 bloque 2 F06-01H, paso 10): SOLO aditivo: bloque opcional `hipoteca` en `PayloadCompra` (contrato v0.4 §3.2.1; fin de E4) y, en `ResultadoCompra`, `hipoteca` (L-HIP) y `aviso_reparto_distinto` (O-H30) cuando la compra lleva hipoteca. Sin hipoteca, la petición y la respuesta no cambian.
 // Versión: 0.3.0 (F06 T3-F06 · MANT N1 R-B2-06 (AJ-01), firma b88a3662…): `registrarCompra` usa un timeout propio `TIMEOUT_COMPRA_MS` (45 s, nunca menor que el general): con hipoteca larga la validación G2 de 0354 al COMMIT cuesta ≈ 35 ms por cuota (360 → ≈ 18,6 s en laboratorio). El resto de llamadas conserva el timeout general.
+// Versión: 0.4.0 (F06 TU-F06 B6 · 0912N paso 1 · enmienda B2 v1.2 E-3): `liquidez_atribuible: string | null` y `liquidez_atribuible_causa` (opcional solo por compatibilidad; el backend nuevo la emite siempre). Ningún consumidor convierte `null` en 0 (R-0912N-05).
 // ============================================================
 
 import type { BloqueHipotecaWire, Hipoteca } from './hipoteca';
@@ -92,7 +93,9 @@ export interface ResultadoCompra {
     hechos: { linea_id: string | null; hecho_id: string }[];
     coste_adquisicion: CosteAmbito | null;
     sale_de_tus_cuentas: string;
-    liquidez_atribuible: string;
+    /** E-3 (enmienda B2 v1.2): `null` = desconocida (sin reparto en la fecha de una salida); nunca se convierte en 0. */
+    liquidez_atribuible: string | null;
+    liquidez_atribuible_causa?: 'SIN_REPARTO_EN_FECHA' | null;
     gasto_del_mes: string;
     atribucion: unknown;
   };

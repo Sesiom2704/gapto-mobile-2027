@@ -8,6 +8,7 @@
 //      «Registrar la compra» visible;
 //   b) guardar la compra desde Patrimonio avisa con `onCambios` (la raíz sube `refresco` y Día a día vuelve a leer); cancelar no avisa.
 // Versión: 0.1.0 (F06 LOTE30 punto 1, N3 de cliente)
+// Versión: 0.1.1 (F06 TU-F06 B6 · 0912N paso 1 · enmienda B2 v1.2 E-3): el fixture de la respuesta de compra lleva `liquidez_atribuible_causa: null` (el backend la emite siempre); aserciones sin cambios.
 // ============================================================
 
 import './tiempos_rn';
@@ -57,7 +58,7 @@ function dobles(inicial: VistaPropiedad[]) {
     leerCoste: jest.fn(async (id: string) => ok({ coste: id === 'antigua' ? coste({ total: '1000.00', estado: 'PARCIAL', motivo_estado: 'SIN_DECLARACION', componentes: 1 }) : coste({}) })),
     titularidadEnFecha: jest.fn(async (_id: string, fecha: string) => ok({ fecha, partes: [] })),
     registrarCompra: jest.fn(async (id: string) => ok({ propiedad: { ...st.get(id)!, row_version: 2 }, idempotente: false,
-      compra: { hechos: [], coste_adquisicion: null, sale_de_tus_cuentas: '-1000.00', liquidez_atribuible: '-1000.00', gasto_del_mes: '0.00', atribucion: null } })),
+      compra: { hechos: [], coste_adquisicion: null, sale_de_tus_cuentas: '-1000.00', liquidez_atribuible: '-1000.00', liquidez_atribuible_causa: null, gasto_del_mes: '0.00', atribucion: null } })),
     gastoCompraPosterior: jest.fn(),
   } as unknown as ClientePatrimonio;
   return { propiedades, patrimonio };

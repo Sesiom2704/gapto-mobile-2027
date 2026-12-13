@@ -20,6 +20,9 @@
 # Version: 0.3.0 (F06 T3-F06 bloque 2 F06-01H, paso 5): rechazos del bloque `hipoteca` de la compra
 #   (CONDICIONES_INCOMPLETAS con `motivo` arriba, HIPOTECA_YA_REGISTRADA, CUENTA_SIN_CAPACIDAD del desembolso,
 #   TERCERO_NO_DISPONIBLE); textos sin «ingreso» ni «cobro».
+# Version: 0.4.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12, decision 13p-4): SOLO C-COMPRA-01 y
+#   C-COMPRA-03 marcan el ErrorMotor que sale de su unidad con la operacion y, si `compra.py` no acredito otro, el
+#   estado INDETERMINADA (`errores_http.con_estado_operacion`). Completitud y lecturas no cambian.
 # ============================================================
 
 from __future__ import annotations
@@ -31,8 +34,10 @@ from typing import Any, Callable
 from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 
+from app.api import errores_http as eh
 from app.comun.fecha_funcional import hoy_owner
 from app.core.contexto import ContextoOperacion
+from app.core.errores import ErrorMotor
 from app.patrimonio import atribucion as m2
 from app.patrimonio import compra, completitud, coste, habilitacion
 from app.patrimonio.dto import DeclararCompletitud, GastoCompraPosterior, RegistrarCompra
@@ -95,9 +100,15 @@ def registrar(app: FastAPI, *, unidad, owner: Callable[[], uuid.UUID], contexto:
               autorizar, reloj) -> None:
     dep = [Depends(autorizar)]
 
-    def _comando(nombre: str, intencion_id: uuid.UUID, operacion) -> Any:
+    def _comando(nombre: str, intencion_id: uuid.UUID, operacion, operacion_compra: str | None = None) -> Any:
         ctx = ContextoOperacion.de_usuario(owner(), request_id=intencion_id)
-        salida = unidad.ejecutar(ctx, operacion, nombre=f"F06-01 B2 {nombre}")
+        try:
+            salida = unidad.ejecutar(ctx, operacion, nombre=f"F06-01 B2 {nombre}")
+        except ErrorMotor as exc:
+            if operacion_compra is not None:                            # STOP-17 / 13p-4: solo la compra
+                exc.contexto_extra[eh.OPERACION_COMPRA] = operacion_compra
+                exc.contexto_extra.setdefault(eh.ESTADO_OPERACION, eh.INDETERMINADA)
+            raise
         if isinstance(salida, completitud.Rechazo):
             return rechazo(salida.codigo, salida.detalle)
         if isinstance(salida, completitud.Resultado):
@@ -109,13 +120,13 @@ def registrar(app: FastAPI, *, unidad, owner: Callable[[], uuid.UUID], contexto:
     def registrar_compra(propiedad_id: uuid.UUID, c: RegistrarCompra):
         peticion = c.model_dump()
         return _comando("compra", c.intencion_id, lambda s: compra.registrar_compra(
-            s, propiedad_id=propiedad_id, peticion=peticion, reloj=reloj))
+            s, propiedad_id=propiedad_id, peticion=peticion, reloj=reloj), eh.C_COMPRA_01)
 
     @app.post("/v1/propiedades/{propiedad_id}/compra/gastos", dependencies=dep)
     def gasto_de_la_compra(propiedad_id: uuid.UUID, c: GastoCompraPosterior):
         peticion = c.model_dump()
         return _comando("compra03", c.intencion_id, lambda s: compra.gasto_posterior(
-            s, propiedad_id=propiedad_id, peticion=peticion, reloj=reloj))
+            s, propiedad_id=propiedad_id, peticion=peticion, reloj=reloj), eh.C_COMPRA_03)
 
     @app.post("/v1/propiedades/{propiedad_id}/completitud", dependencies=dep)
     def declarar_completitud(propiedad_id: uuid.UUID, c: DeclararCompletitud):

@@ -322,6 +322,13 @@
 # Version: 0.43.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.44.0] (F06 T6 · S7-A N2, bancos; DP-09, DT-04): `GET /v1/terceros` acepta `rol=ENTIDAD_FINANCIERA` (aditivo,
 #   opcional): solo los terceros con ese rol (`lecturas.bancos`). Sin el parametro, la ruta no cambia.
 # Version: 0.44.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+# Version: 0.45.0 (F06 0912N · UX-4 Cuentas O1/O3, rama ta-cuentas-o1o3): parametro nuevo `cuentas_ux4` (False por
+#   defecto): SOLO con True se registran las rutas de app.cuentas (O1 alta, O3 edicion, opciones del alta).
+#   `create_app_desde_entorno` NUNCA lo pasa (mandato 0912N «Exponer nada»). Ninguna ruta existente cambia.
+# Version: 0.46.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12, decision 13p-4): el manejador de ErrorMotor
+#   aplica `errores_http.con_estado_operacion` SOLO si el error lleva `estado_operacion` en `contexto_extra` (lo
+#   ponen C-COMPRA-01 y C-COMPRA-03); con persistencia confirmada o indeterminada, RESULTADO_NO_CONFIRMADO con
+#   INDETERMINADA. Sin esa marca, el tratamiento de todos los demas errores no cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -602,6 +609,7 @@ def create_app(
     reloj: Reloj = reloj_sistema,
     registro: regp.RegistroPeticiones | None = None,
     rentas_04a: bool = False,
+    cuentas_ux4: bool = False,
 ) -> FastAPI:
     cfg = cfg or cargar_desde_entorno()
     proveedor = proveedor_conexion or _proveedor_por_defecto(cfg.dsn)
@@ -667,6 +675,16 @@ def create_app(
     def _h_motor(request: Request, exc: ErrorMotor) -> JSONResponse:
         _LOG.warning("error de motor", extra=exc.diagnostico_interno())
         status, cuerpo = eh.traducir_error_motor(exc.codigo)
+        estado = (exc.contexto_extra or {}).get(eh.ESTADO_OPERACION)
+        if estado is not None and status >= 500:
+            # STOP-17 / 13p-4: solo C-COMPRA-01/03 marcan el estado. Con un COMMIT confirmado o indeterminado en la
+            # peticion (AJ-05 §5.2) el desenlace es RESULTADO_NO_CONFIRMADO y el estado, INDETERMINADA.
+            if _persistencia(request) is not pet.Persistencia.NINGUNA:
+                status, cuerpo = eh.resultado_no_confirmado()
+                estado = eh.INDETERMINADA
+            status, cuerpo = eh.con_estado_operacion(status, cuerpo, estado,
+                                                     exc.contexto_extra.get(eh.OPERACION_COMPRA))
+            return JSONResponse(cuerpo, status_code=status)
         return _no_confirmado_si_persistio(request, status, cuerpo)
 
     @app.exception_handler(psycopg.OperationalError)
@@ -1231,6 +1249,13 @@ def create_app(
 
         rutas_alquileres.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, autorizar=autorizar,
                                    reloj=reloj)
+
+    # ------------------------------------------------------------ F06 0912N UX-4 cuentas (NO expuestas: cuentas_ux4)
+    if cuentas_ux4:
+        from app.cuentas import rutas as rutas_cuentas
+
+        rutas_cuentas.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
+                                autorizar=autorizar, reloj=reloj)
 
     # ------------------------------------------------------------ F05-03 J2 §1.6 plantillas y acciones
     def _comando_plantilla(nombre_op: str, operacion, clave: str) -> dict | JSONResponse:

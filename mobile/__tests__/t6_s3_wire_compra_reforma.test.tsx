@@ -10,6 +10,7 @@
 //   Los identificadores de intención son UUID por diseño (se compara su forma) y los de línea generados en el cliente se
 //   comparan por estructura (`normalizar`).
 // Versión: 0.1.0 (F06 T6 · S3)
+// Versión: 0.1.1 (F06 TU-F06 B6 · 0912N paso 1 · enmienda B2 v1.2 E-3): el fixture de la respuesta de compra lleva `liquidez_atribuible_causa: null` (el backend la emite siempre); aserciones sin cambios.
 // ============================================================
 
 import './tiempos_rn';
@@ -112,7 +113,7 @@ function patrimonioCompra() {
     registrarCompra: jest.fn(async (_id: string, p: any) => {
       enviados.push(p);
       return ok({ propiedad: vista({ row_version: 2 }), idempotente: false, compra: { hechos: [], coste_adquisicion: null, sale_de_tus_cuentas: '-1.00',
-        liquidez_atribuible: '-1.00', gasto_del_mes: '0.00', atribucion: null }, hipoteca: hipoteca(), aviso_reparto_distinto: false } as ResultadoCompra);
+        liquidez_atribuible: '-1.00', liquidez_atribuible_causa: null, gasto_del_mes: '0.00', atribucion: null }, hipoteca: hipoteca(), aviso_reparto_distinto: false } as ResultadoCompra);
     }),
     gastoCompraPosterior: jest.fn(),
     leerCoste: jest.fn(),

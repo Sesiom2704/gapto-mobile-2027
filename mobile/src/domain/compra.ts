@@ -8,6 +8,8 @@
 // Versión: 0.3.0 (F06 T3-F06 bloque 2 F06-01H, paso 10): `TEXTO_SIN_HIPOTECA` deja de decir que la hipoteca no se registra (ya se registra dentro de la compra, bloque «Hipoteca» de CompraScreen). Nada más cambia: la lógica de la hipoteca vive en domain/hipoteca.ts.
 // Versión: 0.4.0 (F06 T3-F06 · MANT N1 R-B2-06 (AJ-01), firma b88a3662…): `enviarCompraComprobando` (ante un INDETERMINADO reenvía la MISMA petición, replay idempotente sin duplicar, y devuelve el resultado real), `TEXTO_COMPROBANDO_COMPRA`, `TEXTO_COMPRA_SIN_CONFIRMAR` y `COMPROBACIONES_COMPRA`. La compra con hipoteca larga puede tardar más que el timeout general por la validación G2 de 0354 al COMMIT (≈ 35 ms por cuota; STOP_MANT_RB206_B).
 // Versión: 0.5.0 (F06 T6 · S3 compra; F09 0.55 §12.107.2, DP-14, DT-02, DT-03, AJ-UX2-07): SOLO funciones de presentación nuevas (`faltasPagos` y el wire no cambian): `faltasDeUnPago` (lo que falta a un pago para confirmarlo en su línea, con las mismas reglas por pago de `faltasPagos`), `totalesPagos` («Pagado desde tus cuentas», «· de la hipoteca», «· resto, sin hipoteca» y «Falta por cuadrar», no persistidos), `importePorcentaje` (préstamo = round_half_up(precio_céntimos × pct / 100) en céntimos enteros, pct de hasta 2 decimales) y `prestamoSuperaPrecio` (ayuda de pantalla, no invariante).
+// Versión: 0.6.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12, decisión 13p-4; E-2c y AJ-C25-13): `TEXTO_COMPRA_CONFIRMADA_SIN_RESPUESTA` (el servidor acredita que la compra consta registrada; no se invita a repetirla) y `enviarCompraComprobando` deja de reenviar cuando el INDETERMINADO trae `estado: 'CONFIRMADA'` (no hay nada que comprobar). Sin estado, el comportamiento no cambia. `TEXTO_INDETERMINADO_COMPRA` (gasto posterior, STOP-B6-S1) no cambia.
+// Versión: 0.7.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13q-2, STOP-B6-S1): 13p-4 se extiende al gasto posterior (C-COMPRA-03): `TEXTO_GASTO_CONFIRMADO_SIN_RESPUESTA` y `TEXTO_GASTO_SIN_CONFIRMAR`, textos propios de gasto, sin «compra» y sin invitar a repetir. `TEXTO_INDETERMINADO_COMPRA` se conserva (respaldo de `textoErrorCompra`), pero ya no se muestra ante un INDETERMINADO del gasto.
 // ============================================================
 
 import type {
@@ -44,6 +46,15 @@ export const TEXTO_COMPROBANDO_COMPRA = 'Comprobando si la compra se ha guardado
 /** R-B2-06 (AJ-01): la comprobación tampoco ha podido confirmar; nunca se dice que ha fallado ni se invita a repetirla. */
 export const TEXTO_COMPRA_SIN_CONFIRMAR =
   'Todavía no podemos confirmar si la compra se ha guardado. No la repitas: abre la propiedad dentro de unos minutos para comprobarlo.';
+/** STOP-17 / 13p-4 (E-2c, AJ-C25-13): el servidor acredita que la compra consta registrada pero no pudo reconstruir la respuesta. */
+export const TEXTO_COMPRA_CONFIRMADA_SIN_RESPUESTA =
+  'La compra consta registrada, pero no se ha podido reconstruir la respuesta. No la repitas: la verás en Actividad.';
+/** 13q-2 (STOP-B6-S1): el servidor acredita que el gasto consta registrado pero no pudo reconstruir la respuesta. */
+export const TEXTO_GASTO_CONFIRMADO_SIN_RESPUESTA =
+  'El gasto consta registrado, pero no se ha podido reconstruir la respuesta. No lo repitas: lo verás en Actividad.';
+/** 13q-2 (STOP-B6-S1): sin confirmación acreditada; nunca dice que ha fallado ni invita a repetirlo. */
+export const TEXTO_GASTO_SIN_CONFIRMAR =
+  'Todavía no podemos confirmar si el gasto se ha guardado. No lo repitas: compruébalo en Actividad dentro de unos minutos.';
 /** R-B2-06 (AJ-01): reenvíos de comprobación tras un INDETERMINADO (timeout o red). */
 export const COMPROBACIONES_COMPRA = 2;
 
@@ -61,6 +72,7 @@ export async function enviarCompraComprobando<R extends { tipo: string }>(
   let respuesta = await enviar();
   let comprobaciones = 0;
   while (respuesta.tipo === 'INDETERMINADO' && comprobaciones < n) {
+    if ((respuesta as { estado?: string }).estado === 'CONFIRMADA') break;   // 13p-4: el servidor ya acredita el registro
     comprobaciones += 1;
     alComprobar?.();
     respuesta = await enviar();

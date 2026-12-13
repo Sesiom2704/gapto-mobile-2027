@@ -20,6 +20,7 @@
 // Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» de la compra y del gasto de la compra pregunta «¿Descartar cambios?» solo si hay datos.
 //   describe lo cierto; ahora comprueba que el paso de pagos OFRECE añadir la hipoteca («+ Añadir la hipoteca de esta compra») y que el bloque
 //   no viene puesto por defecto. Ficha en ADAPTACIONES_L06_T3 (N-32). Nada más cambia.
+// Versión: 0.4.1 (F06 TU-F06 B6 · 0912N paso 1 · enmienda B2 v1.2 E-3): el fixture de la respuesta de compra lleva `liquidez_atribuible_causa: null` (el backend la emite siempre); aserciones sin cambios.
 // ============================================================
 
 import './tiempos_rn';
@@ -161,10 +162,10 @@ function patrimonio(partes: ParteEnFecha[] = PARTES) {
       enviados.push(p);
       if (siguiente) { const r = siguiente; siguiente = null; return r; }
       return ok({ propiedad: vista({ row_version: 2 }), idempotente: false, compra: { hechos: [], coste_adquisicion: null, sale_de_tus_cuentas: '-1.00',
-        liquidez_atribuible: '-1.00', gasto_del_mes: '0.00', atribucion: null } });
+        liquidez_atribuible: '-1.00', liquidez_atribuible_causa: null, gasto_del_mes: '0.00', atribucion: null } });
     }),
     gastoCompraPosterior: jest.fn(async (_id, p) => { enviados.push(p); return ok({ propiedad: vista({ row_version: 3 }), idempotente: false,
-      compra: { hechos: [], coste_adquisicion: null, sale_de_tus_cuentas: '-1.00', liquidez_atribuible: '-1.00', gasto_del_mes: '0.00', atribucion: null } }); }),
+      compra: { hechos: [], coste_adquisicion: null, sale_de_tus_cuentas: '-1.00', liquidez_atribuible: '-1.00', liquidez_atribuible_causa: null, gasto_del_mes: '0.00', atribucion: null } }); }),
     leerCoste: jest.fn(async () => ok({ coste: coste({}) })),
     titularidadEnFecha: jest.fn(async (_id, fecha) => ok({ fecha, partes: fecha >= '2026-03-20' ? partes : [] })),
   };

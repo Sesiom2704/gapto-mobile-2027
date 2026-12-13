@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/compra_timeout_comprobacion.test.tsx
 // Descripción: MANT N1 R-B2-06 (AJ-01): la compra con hipoteca larga puede tardar más que el timeout general (validación G2 de 0354 al COMMIT, ≈ 35 ms por cuota). (1) `enviarCompraComprobando`: ante un INDETERMINADO reenvía la MISMA petición y devuelve el resultado real; (2) `registrarCompra` usa `TIMEOUT_COMPRA_MS` y el resto de llamadas, el general; (3) CompraScreen: un timeout NO muestra «No se ha podido confirmar…», comprueba con el MISMO cuerpo (misma intención) y llega a «Compra guardada»; si nunca se confirma, `TEXTO_COMPRA_SIN_CONFIRMAR`.
 // Versión: 0.1.0 (F06 T3-F06 · MANT N1 R-B2-06 (AJ-01), firma b88a3662…)
+// Versión: 0.1.1 (F06 TU-F06 B6 · 0912N paso 1 · enmienda B2 v1.2 E-3): el fixture de la respuesta de compra lleva `liquidez_atribuible_causa: null` (el backend la emite siempre); aserciones sin cambios.
 // ============================================================
 import './tiempos_rn';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
@@ -52,7 +53,7 @@ const escribir = async (id: string, t: string) => act(async () => fireEvent.chan
 const cliente = () => ({ cuentasElegibles: jest.fn(async () => ok({ operacion: 'GASTO', cuentas: [{ cuenta_id: C1, nombre: 'Cuenta Nómina', moneda: 'EUR' },
   { cuenta_id: C2, nombre: 'Cuenta Común', moneda: 'EUR' }] })) }) as unknown as ClienteApi;
 const OK_COMPRA = ok({ propiedad: vista({ row_version: 2 }), idempotente: true, compra: { hechos: [], coste_adquisicion: null, sale_de_tus_cuentas: '-1.00',
-  liquidez_atribuible: '-1.00', gasto_del_mes: '0.00', atribucion: null } }) as Respuesta<ResultadoCompra>;
+  liquidez_atribuible: '-1.00', liquidez_atribuible_causa: null, gasto_del_mes: '0.00', atribucion: null } }) as Respuesta<ResultadoCompra>;
 
 /** Patrimonio con cola de respuestas para la compra (después de la cola: OK idempotente). */
 function patrimonio(cola: Respuesta<ResultadoCompra>[]) {

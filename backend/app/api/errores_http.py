@@ -231,6 +231,13 @@
 # Version: 0.36.0 (F06-04a M2 B1; RN-14, T5 op 13 (d)): rechazos de categoria del escritor nominal del codigo ALQUILER
 #   y de las protecciones de su raiz: CATEGORIA_FIJA_PROTEGIDA (422), CODIGO_YA_ASIGNADO (409), CATEGORIA_EN_CONFLICTO
 #   (409) y CATEGORIA_ALQUILER_NO_ADMITIDA (422, propuesta de Code). Ningun codigo existente cambia.
+# Version: 0.41.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12; decision 13p-4; enmienda B2 v1.2 E-2c,
+#   AJ-D21-06): `con_estado_operacion` SOLO para los 5xx de motor de C-COMPRA-01 y C-COMPRA-03 (marcados por
+#   `patrimonio/compra.py` y `patrimonio/rutas.py` en `contexto_extra`): anade `estado_operacion` (CONFIRMADA,
+#   NO_CONFIRMADA o INDETERMINADA; solo lo que el servidor acredita) y, para los codigos internos, el mensaje del
+#   estado: CONFIRMADA (replay con la identidad ya acreditada) dice que la compra o el gasto constan registrados y que
+#   no se repitan; INDETERMINADA no afirma ni niega el registro; NO_CONFIRMADA conserva el mensaje. Status, codigo y
+#   reintentable no cambian. `traducir_error_motor` y los demas 500 no cambian.
 # ============================================================
 
 from __future__ import annotations
@@ -354,6 +361,39 @@ def traducir_error_motor(codigo: CodigoError) -> tuple[int, dict]:
     else:
         status, mensaje, reintentable = _MAPA.get(codigo, _POR_DEFECTO_DOMINIO)
     return status, {"codigo": codigo.value, "mensaje": mensaje, "reintentable": reintentable}
+
+
+# ------------------------------------------------------------------ estado de la operacion (solo compra)
+# STOP-17 / AJ-C33-12 / 13p-4. La clave viaja en ErrorMotor.contexto_extra: la ponen SOLO `patrimonio/compra.py`
+# (CONFIRMADA o NO_CONFIRMADA, que acredita) y `patrimonio/rutas.py` (operacion y, por defecto, INDETERMINADA).
+ESTADO_OPERACION = "estado_operacion"
+OPERACION_COMPRA = "operacion_compra"
+CONFIRMADA, NO_CONFIRMADA, INDETERMINADA = "CONFIRMADA", "NO_CONFIRMADA", "INDETERMINADA"
+ESTADOS_OPERACION = (CONFIRMADA, NO_CONFIRMADA, INDETERMINADA)
+C_COMPRA_01, C_COMPRA_03 = "C-COMPRA-01", "C-COMPRA-03"
+#: E-2c (AJ-D21-06) mas 13p-4 («consta registrada; no se ha podido reconstruir la respuesta; no la repitas»).
+MENSAJE_CONFIRMADA: dict[str, str] = {
+    C_COMPRA_01: "La compra está registrada, pero ahora no se puede calcular tu parte de la salida de dinero. "
+                 "No se ha podido reconstruir la respuesta: no la repitas.",
+    C_COMPRA_03: "El gasto de la compra está registrado, pero ahora no se puede calcular tu parte de la salida de "
+                 "dinero. No se ha podido reconstruir la respuesta: no lo repitas.",
+}
+#: INDETERMINADA: ni afirma ni niega el registro (AJ-05 §5.2), sin invitar a repetir (reintentable sigue false).
+MENSAJE_INDETERMINADA = "Error interno. No se ha podido confirmar si se ha registrado: no lo repitas."
+
+
+def con_estado_operacion(status: int, cuerpo: dict, estado: str, operacion: str | None) -> tuple[int, dict]:
+    """5xx de C-COMPRA-01 / C-COMPRA-03: anade `estado_operacion`; status, codigo y reintentable no cambian.
+    Los 4xx no se tocan. El mensaje solo cambia para los codigos internos (_INTERNOS)."""
+    if status < 500 or estado not in ESTADOS_OPERACION:
+        return status, cuerpo
+    cuerpo = {**cuerpo, ESTADO_OPERACION: estado}
+    if cuerpo.get("codigo") in {c.value for c in _INTERNOS}:
+        if estado == CONFIRMADA:
+            cuerpo["mensaje"] = MENSAJE_CONFIRMADA.get(operacion, MENSAJE_INDETERMINADA)
+        elif estado == INDETERMINADA:
+            cuerpo["mensaje"] = MENSAJE_INDETERMINADA
+    return status, cuerpo
 
 
 def backend_no_disponible() -> tuple[int, dict]:

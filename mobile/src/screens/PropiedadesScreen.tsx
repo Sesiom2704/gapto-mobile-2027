@@ -12,6 +12,8 @@
 // Versión: 0.7.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente): SOLO aditivo: tarea inmersiva «Contratos» (ContratosFlujo de F06-02/03: lista, detalle, asistente de 5 pasos sin renta, servicios y ficha de tercero) desde la fila «Contratos» de la ficha, con su cliente `contratos` por prop opcional (por defecto, el de `configApi`). Nada más cambia.
 // Versión: 0.8.0 (F06 T6 · Retoques 2 R14, «Mejoras» punto 14): las propiedades elegibles del asistente de contratos llevan su `tipo_propiedad` (ya presente en la fila de la lista), para deshabilitar «Habitación» fuera de una vivienda. Sin lectura nueva.
 // Versión: 0.8.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.9.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13p-4): SOLO aditivo: prop opcional `onIrActividad`; «Ver en Actividad» de la compra (C-COMPRA-01 confirmada o indeterminada) cierra la tarea, avisa de cambios y lleva a Día a día. Nada más cambia.
+// Versión: 0.9.1 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13q-2): «Ver en Actividad» también desde el gasto de la compra (C-COMPRA-03). Nada más cambia.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -68,6 +70,8 @@ export function PropiedadesScreen(p: {
   contratos?: ClienteContratos;
   /** Se guardó un hecho desde Patrimonio (compra, gasto de la compra, obras y gastos): Día a día e Inicio vuelven a leer. */
   onCambios?: () => void;
+  /** 13p-4: «Ver en Actividad» desde la compra confirmada o indeterminada. */
+  onIrActividad?: () => void;
 }) {
   const { tipo } = useEscala();
   const { c } = useTema();
@@ -183,9 +187,11 @@ export function PropiedadesScreen(p: {
         <ValoracionFormScreen propiedades={p.propiedades} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} onCerrar={cerrarTarea} onRecargar={recargar} />
       );
     if (tarea.t === 'COMPRA')
-      tareaVista = <CompraScreen cliente={p.cliente} patrimonio={patrimonio} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} onCerrar={cerrarTarea} onRecargar={recargar} />;
+      tareaVista = <CompraScreen cliente={p.cliente} patrimonio={patrimonio} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} onCerrar={cerrarTarea} onRecargar={recargar}
+        onIrActividad={p.onIrActividad ? () => { recargar(); p.onCambios?.(); p.onIrActividad?.(); } : undefined} />;
     if (tarea.t === 'GASTO_COMPRA')
-      tareaVista = <GastoCompraScreen cliente={p.cliente} patrimonio={patrimonio} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} onCerrar={cerrarTarea} onRecargar={recargar} />;
+      tareaVista = <GastoCompraScreen cliente={p.cliente} patrimonio={patrimonio} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} onCerrar={cerrarTarea} onRecargar={recargar}
+        onIrActividad={p.onIrActividad ? () => { recargar(); p.onCambios?.(); p.onIrActividad?.(); } : undefined} />;
     if (tarea.t === 'INICIO')
       tareaVista = <PropiedadInicioScreen propiedades={p.propiedades} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} onCerrar={cerrarTarea} />;
     if (tarea.t === 'GASTOS')
