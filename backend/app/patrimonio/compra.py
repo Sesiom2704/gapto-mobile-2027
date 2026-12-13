@@ -58,6 +58,10 @@
 #   ROLLBACK sin COMMIT; replay: la compra sigue, sin escrituras); si no, alguna salida sin reparto -> desconocido
 #   (null, SIN_REPARTO_EN_FECHA); si no, importe conocido. La respuesta emite siempre `liquidez_atribuible` y
 #   `liquidez_atribuible_causa`. Sin cambios en locks, writers, aislamiento ni llamadores de `_respuesta`.
+# Version: 0.5.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12, decision 13p-4): `_respuesta` marca el
+#   ErrorMotor de `_liquidez_atribuible` con el estado que acredita: CONFIRMADA en el replay (identidad ya
+#   acreditada) y NO_CONFIRMADA en la intencion nueva (ROLLBACK sin COMMIT). El `raise` de E-2c, su codigo, los
+#   locks, los writers y la precedencia no cambian; el mensaje y el campo los pone `errores_http`.
 # ============================================================
 
 from __future__ import annotations
@@ -71,6 +75,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from app.api import errores_http as eh
 from app.api.ejecucion_registro import tomar_inversiones
 from app.comun.elegibilidad_cuentas import motivo_cuenta
 from app.comun.fecha_funcional import Reloj, hoy_owner, reloj_sistema
@@ -430,7 +435,13 @@ def _respuesta(sesion: SesionMotor, propiedad_id: uuid.UUID, hechos: list[dict],
     vista = lecturas.detalle(sesion, propiedad_id, hoy)
     salida = sum((imp.quantize(CENT) for _, _, imp in movimientos), Decimal(0))
     leido = coste.leer(sesion, propiedad_id, hoy)
-    liquidez = _liquidez_atribuible(sesion, movimientos)                                # E-2 / E-2c antes de componer
+    try:
+        liquidez = _liquidez_atribuible(sesion, movimientos)                            # E-2 / E-2c antes de componer
+    except ErrorMotor as exc:
+        # STOP-17 / 13p-4: `idempotente` solo es True tras acreditar la identidad de la intencion confirmada (la
+        # compra sigue existiendo); con False la transaccion no llega al COMMIT (nada confirmado).
+        exc.contexto_extra[eh.ESTADO_OPERACION] = eh.CONFIRMADA if idempotente else eh.NO_CONFIRMADA
+        raise
     respuesta = {"propiedad": vista, "idempotente": idempotente,
                  "compra": {"hechos": hechos, "coste_adquisicion": None if leido is None else leido["ADQUISICION"],
                             "sale_de_tus_cuentas": str(salida),
