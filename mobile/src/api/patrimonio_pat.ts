@@ -4,6 +4,7 @@
 // Ruta: mobile/src/api/patrimonio_pat.ts
 // Descripción: Cliente HTTP de B3-UI · vistas patrimoniales y Mis deudas (F06-06 PAT; contrato tanda A v0.2.2 §A3.2, §A3.2 bis y §A3.3; decisiones 04h, 04i y 09r). Solo consume lo que el servidor ya expone (sin tocar DTO, lectores ni escritores): L-PAT-A (neto), L-PAT-F (te deben y debes), L-PAT-B (flujos), L-PAT-C (ocupación), L-PAT-E (series calculadas), el resumen compuesto (una sola foto REPEATABLE READ con un solo «hoy»), L-FIN-LIST, L-FIN-ID, W-E11 (banco y nombre) y W-E13 (cuenta de cargo desde la cuota N). Los tipos copian el JSON de `backend/app/patrimonio/vistas/*.py` tal cual: importes y porcentajes como texto exacto, `null` = desconocido (nunca 0). Va aparte de `cliente.ts` (que no se toca) e importa de él como `patrimonio.ts`. Escrituras con la clasificación 'CAMBIO' (replay idempotente por `intencion_id`; indeterminado = volver a cargar antes de repetir).
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
+// Versión: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decisión 13p-3): reanclaje al DTO del servidor. L-PAT-F ya no trae `ocultas` (sin recuento de lo oculto) y `motivos_no_exhaustivo` lleva la causa genérica SALDOS_NO_EXPUESTOS; con el flag de rentas apagado, ni `faltan[]` ni `componentes` ni `contrapartes` traen posiciones ocultas.
 // ============================================================
 
 import { ConfigApi, crearLlamada, Respuesta } from './cliente';
@@ -64,7 +65,6 @@ export interface TeDebenPat {
   reglas: string;
   exhaustivo: boolean;
   motivos_no_exhaustivo: string[];
-  ocultas: number;
   te_deben: Record<BasePat, AgregadoPat>;
   debes: Record<BasePat, AgregadoPat>;
   contrapartes: { actor_id: string; nombre: string | null; te_debe: Record<BasePat, AgregadoPat>; debes: Record<BasePat, AgregadoPat>; posiciones: ComponentePat[] }[];

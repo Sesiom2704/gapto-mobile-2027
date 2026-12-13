@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/b3ui_pat_fixtures.ts
 // Descripción: Escena SINTÉTICA de B3-UI (sin datos V3): tres viviendas (ALFA 100 % tuya; BETA 50 % con Otra Persona; GAMMA sin valoración), cuentas (una compartida al 50 % y una tarjeta «no incluida»), posiciones con un cotitular, tres deudas (hipoteca de BETA al 50 %, préstamo personal 100 % tuyo y una con saldo inicial desconocido) y una terminada, series con un mes sin dato. Los JSON imitan la salida de `backend/app/patrimonio/vistas/*.py` (C-03: el neto PARCIAL es el subtotal de lo conocido). La misma escena sirve de guion para la prueba futura en el iPhone (evidencia_b3ui\laboratorio).
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
+// Versión: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01; decisión 13p-3): L-PAT-F sin `ocultas` y con la causa genérica SALDOS_NO_EXPUESTOS (DTO del servidor).
 // ============================================================
 
 import type {
@@ -85,7 +86,7 @@ export function resumen(opc: { completo?: boolean; desde?: string; hasta?: strin
     hoy: HOY,
     neto: neto(opc),
     te_deben: {
-      hoy: HOY, moneda: 'EUR', reglas: 'PAT-A v0.1.0', exhaustivo: false, motivos_no_exhaustivo: ['OCULTA_POR_EXPOSICION_DE_RENTAS'], ocultas: 1,
+      hoy: HOY, moneda: 'EUR', reglas: 'PAT-A v0.1.0', exhaustivo: false, motivos_no_exhaustivo: ['SALDOS_NO_EXPUESTOS'],
       te_deben: { MI_PARTE: ag('NO_APLICA', null, { motivos: ['SIN_COMPONENTES'] }), TOTAL: ag('NO_APLICA', null, { motivos: ['SIN_COMPONENTES'] }) },
       debes: { MI_PARTE: ag('CONOCIDO', '-160.00'), TOTAL: ag('NO_APLICA', null, { motivos: ['SIN_COMPONENTES'] }) },
       contrapartes: [{

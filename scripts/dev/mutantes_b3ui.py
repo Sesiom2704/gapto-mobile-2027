@@ -12,6 +12,8 @@
 #   fallidos, salida completa, causa y restauracion. Solo toca ficheros del repositorio de trabajo; nada de bases ni red.
 # Uso: python scripts/dev/mutantes_b3ui.py --evidencia <carpeta> [--solo M-B3UI-01,M-B3UI-02]
 # Version: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; decision 13g)
+# Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01; decision 13p-3): M-B3UI-19, la causa de «no exhaustivo» vuelve a
+#   decir que son rentas (causa especifica en lugar de generica).
 # ============================================================
 from __future__ import annotations
 
@@ -74,6 +76,9 @@ MUTANTES = [
      "desde_cuota: desde.numero, cuenta_id: cuenta", "desde_cuota: p.porPagar[0].numero, cuenta_id: cuenta"),
     ("M-B3UI-18", DEUD, "W-E11 no manda la version leida",
      "      intencion_id: intencion, row_version: p.d.mas.row_version,\n", "      intencion_id: intencion, row_version: 1,\n"),
+    ("M-B3UI-19", VISTA, "O-E4-01 la causa de «no exhaustivo» revela que son rentas (13p-3: causa generica)",
+     "  SALDOS_NO_EXPUESTOS: 'Hay saldos que aún no se muestran.',",
+     "  SALDOS_NO_EXPUESTOS: 'Hay saldos de rentas que aún no se muestran.',"),
 ]
 
 

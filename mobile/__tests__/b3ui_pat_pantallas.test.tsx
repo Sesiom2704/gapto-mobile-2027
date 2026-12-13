@@ -5,6 +5,7 @@
 // Descripción: Pantallas de B3-UI (lámina F06-06 PAT v0.18, A–E y E14) por estado: CONOCIDO, PARCIAL (subtotal conocido), DESCONOCIDO («—» con causa), MAS_ADELANTE, tarjeta «no incluida», Mi parte / Total, error con reintento, serie calculada con huecos, hojas con ✕ que se cierran tocando fuera, W-E11 y W-E13 (OK, rechazo con el mensaje del servidor) y el enganche desde Patrimonio (fila «Resumen de patrimonio» y acciones de E14 hacia la ficha de gestión). Escena sintética de b3ui_pat_fixtures.ts.
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
 // Versión: 0.1.1 (F06 TU-F06 B3-UI): solo tipos del doble `cliPat` (mapa de jest.Mock) y `as const` en el neto NO_APLICA, para tsc 0; ninguna aserción cambia.
+// Versión: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01; decisión 13p-3, cambio de oráculo LEGÍTIMO POR DECISIÓN): D4 espera la causa genérica «Hay saldos que aún no se muestran.» y, además, que el texto no diga «rentas» ni muestre un recuento.
 // ============================================================
 
 import './tiempos_rn';
@@ -111,7 +112,8 @@ describe('A1/A2 · Resumen de patrimonio', () => {
     montar(cliPat());
     fireEvent.press(await screen.findByTestId('pat-linea-te-deben'));
     expect(screen.getByTestId('debes-total-cifra-texto')).toHaveTextContent('−160,00 €', { exact: false });
-    expect(screen.getByTestId('te-deben-no-exhaustivo')).toHaveTextContent('Hay saldos de rentas que aún no se muestran.', { exact: false });
+    expect(screen.getByTestId('te-deben-no-exhaustivo')).toHaveTextContent('Hay saldos que aún no se muestran.', { exact: false });
+    expect(screen.getByTestId('te-deben-no-exhaustivo')).not.toHaveTextContent(/rentas|\d/);
   });
   test('error de carga: aviso y reintento', async () => {
     const pat = cliPat({ resumen: jest.fn().mockResolvedValueOnce(fallo()).mockResolvedValueOnce(ok(resumen())) });

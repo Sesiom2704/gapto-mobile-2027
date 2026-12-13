@@ -14,6 +14,7 @@
 // Sin I/O: todo sale de lo que devuelve el servidor. Los textos de causa traducen los códigos de motivo de
 // `backend/app/patrimonio/vistas/*.py`; un código no previsto se dice «Falta un dato» (nunca se oculta).
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
+// Versión: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decisión 13p-3): la causa de «no exhaustivo» es genérica (SALDOS_NO_EXPUESTOS, «Hay saldos que aún no se muestran.»): el texto ya no dice que son de rentas y se retira OCULTA_POR_EXPOSICION_DE_RENTAS, que el servidor ya no envía.
 // ============================================================
 
 import type {
@@ -66,7 +67,7 @@ export const TEXTO_MOTIVO: Record<string, string> = {
   NUMERO_HABITACIONES_NO_ACREDITADO: 'No se sabe cuántas habitaciones tenía antes.',
   SIN_NUMERO_DE_HABITACIONES: 'Falta el número de habitaciones.',
   VENTANA_VACIA: 'No era tuya en este periodo.',
-  OCULTA_POR_EXPOSICION_DE_RENTAS: 'Hay saldos de rentas que aún no se muestran.',
+  SALDOS_NO_EXPUESTOS: 'Hay saldos que aún no se muestran.',
   YA_ES_SALDO_DE_UNA_FINANCIACION: 'Ya está en la deuda del préstamo.',
   DENOMINADOR_CERO: 'No aplica: el valor es 0.',
   SIN_VIVIENDAS: 'Ninguna vivienda en este periodo.',
