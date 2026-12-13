@@ -44,6 +44,7 @@
 // v0.32.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.34.0] (F06 T6 · S5 N1; dictamen 1 Q2/A3): `preferenciasAmbos` (POST /v1/preferencias/ambos), opcional en la interfaz; tipos `OperacionAmbos` y `ConflictoAmbos`.
 // v0.33.0 (F06 T6 · S7-A N2; DP-09, DT-04): `listarTerceros({ rol: 'ENTIDAD_FINANCIERA' })` lista solo los bancos (GET /v1/terceros?rol=…); sin opciones, igual que antes.
 // Versión: 0.34.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+// Versión: 0.35.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12, decisión 13p-4): SOLO aditivo: un 5xx cuyo cuerpo trae `estado_operacion` válido (CONFIRMADA, NO_CONFIRMADA o INDETERMINADA; hoy solo lo envían C-COMPRA-01 y C-COMPRA-03) sigue siendo INDETERMINADO y lleva además `estado`. La clasificación, los textos y el resto de respuestas no cambian.
 // ============================================================
 
 import type { Ambito, CategoriaNodo } from '../domain/categoria';
@@ -895,7 +896,15 @@ export interface ResultadoEdicion {
 export type Respuesta<T> =
   | { tipo: 'OK'; datos: T }
   | { tipo: 'RECHAZADO'; codigo: string; mensaje: string; detalle?: Record<string, unknown> }
-  | { tipo: 'INDETERMINADO'; mensaje: string };
+  | { tipo: 'INDETERMINADO'; mensaje: string; estado?: EstadoOperacion };
+
+/** STOP-17 / 13p-4: estado de la operación que acredita el servidor en un 5xx (solo C-COMPRA-01 y C-COMPRA-03). */
+export type EstadoOperacion = 'CONFIRMADA' | 'NO_CONFIRMADA' | 'INDETERMINADA';
+const ESTADOS_OPERACION: readonly string[] = ['CONFIRMADA', 'NO_CONFIRMADA', 'INDETERMINADA'];
+export const estadoOperacion = (status: number, cuerpo: unknown): EstadoOperacion | null => {
+  const e = status >= 500 && cuerpo && typeof cuerpo === 'object' ? (cuerpo as { estado_operacion?: unknown }).estado_operacion : null;
+  return typeof e === 'string' && ESTADOS_OPERACION.includes(e) ? (e as EstadoOperacion) : null;
+};
 
 const MSG_INDETERMINADO = 'No se ha podido confirmar el registro. Puedes reintentar: no se duplicará.';
 const MSG_INDETERMINADO_CAMBIO = 'No se ha podido confirmar el cambio. Vuelve a cargar antes de repetirlo.';
@@ -1119,6 +1128,8 @@ export function crearLlamada(cfg: ConfigApi, fetchImpl: typeof fetch = fetch, nu
         if (cuerpo.detalle && typeof cuerpo.detalle === 'object') return { ...rechazo, detalle: cuerpo.detalle } as Respuesta<T>;
         return rechazo;
       }
+      const estado = estadoOperacion(r.status, cuerpo);
+      if (estado) return { tipo: 'INDETERMINADO', mensaje: msgIndeterminado, estado };
       return { tipo: 'INDETERMINADO', mensaje: msgIndeterminado };
     } catch {
       return { tipo: 'INDETERMINADO', mensaje: msgIndeterminado };

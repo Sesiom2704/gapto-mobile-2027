@@ -28,6 +28,7 @@
 // v0.20.0 (F06 T6 · Apariencia, lámina SET-APA v0.2; rama t6-apariencia, sin integrar): Ajustes › Apariencia y personalización (menú y subpantallas Tema, Acento y Tamaño de texto) en la pila de Más; el proveedor de tema aplica las preferencias guardadas en el dispositivo.
 // Versión: 0.20.0
 // Versión: 0.22.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
+// Versión: 0.23.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13p-4): Patrimonio › Propiedades recibe `onIrActividad` («Ver en Actividad» de la compra confirmada o indeterminada): cambia a Día a día. Nada más cambia.
 // ============================================================
 
 import * as Crypto from 'expo-crypto';
@@ -188,7 +189,7 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
         {patrimonioVisto ? (
           <View style={[s.raiz, destino !== 'PATRIMONIO' && s.oculto]}>
             <PropiedadesScreen cliente={p.cliente} propiedades={propiedades} nuevoId={p.nuevoId} ahora={p.ahora} onInmersiva={setInmersivaPat}
-              onCambios={() => setRefresco((n) => n + 1)} />
+              onCambios={() => setRefresco((n) => n + 1)} onIrActividad={() => setDestino('DIA')} />
           </View>
         ) : null}
         {/* Más: pila propia montada (conserva el nivel al cambiar de pestaña). */}
