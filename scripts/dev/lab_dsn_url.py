@@ -11,6 +11,9 @@
 #   Salida (stdout): postgresql://<user>@127.0.0.1:<port>/<dbname>
 #   Uso: python scripts/dev/lab_dsn_url.py "<dsn>"
 # Version: 0.1.0 (F06 cola 10l · arnes del laboratorio del iPhone, N2)
+# Version: 0.1.1 (F06 prueba iPhone 13-12, decision 13b-1 · solo laboratorio): admite `passfile` UNICAMENTE si apunta al
+#   dispositivo nulo (nul / /dev/null), que es como lab_rentas_m3.py (AJ-CU3-08, 8c7762f) neutraliza PGPASSFILE en
+#   `dsn_sin_secreto`; se descarta y no pasa a la URL. Cualquier otro passfile sigue rechazado.
 # ============================================================
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ from urllib.parse import unquote, urlsplit
 
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 CLAVES = {"host", "hostaddr", "port", "user", "dbname"}
+PASSFILE_NULO = {"nul", "NUL", "/dev/null"}   # AJ-CU3-08: passfile neutralizado por la semilla (no aporta contrasena)
 _IDENT = re.compile(r"^[A-Za-z0-9_\-]+$")
 
 
@@ -36,6 +40,8 @@ def _clave_valor(dsn: str) -> dict[str, str]:
         if k in partes:
             raise DsnNoLocal(f"clave repetida: {k}")
         partes[k] = v.strip("'")
+    if partes.get("passfile") in PASSFILE_NULO:
+        del partes["passfile"]
     extra = set(partes) - CLAVES
     if extra:
         raise DsnNoLocal(f"claves no admitidas: {sorted(extra)}")

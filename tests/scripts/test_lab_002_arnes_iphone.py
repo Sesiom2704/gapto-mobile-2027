@@ -11,6 +11,8 @@
 #   - arrancar_prueba_iphone.ps1 exige -IpLan (sin autodeteccion), arranca PostgreSQL en otra ventana, admite el replay
 #     con rc<>0 solo con «RESULTADO: OK.» y falta de JUnit, y corre Python con 'Continue' (resto 'Stop').
 # Version: 0.1.0 (F06 cola 10l · arnes del laboratorio del iPhone, N2)
+# Version: 0.1.1 (F06 prueba iPhone 13-12, decision 13b-1 · solo laboratorio): la semilla AJ-CU3-08 escribe passfile=nul
+#   (aceptado y descartado); cualquier otro passfile sigue rechazado.
 # ============================================================
 from __future__ import annotations
 
@@ -42,6 +44,10 @@ ACEPTADOS = {
     "url": ("postgresql://postgres@127.0.0.1:5469/gapto2027_lab_m3", "postgresql://postgres@127.0.0.1:5469/gapto2027_lab_m3"),
     "localhost": ("host=localhost port=5461 user=postgres dbname=x", "postgresql://postgres@127.0.0.1:5461/x"),
     "comillas": ("host='127.0.0.1' port='5461' user='postgres' dbname='x'", "postgresql://postgres@127.0.0.1:5461/x"),
+    "semilla_aj_cu3_08": ("host=127.0.0.1 hostaddr=127.0.0.1 port=5469 user=postgres dbname=gapto2027_lab_m3 passfile=nul",
+                          "postgresql://postgres@127.0.0.1:5469/gapto2027_lab_m3"),
+    "semilla_aj_cu3_08_posix": ("host=127.0.0.1 port=5469 user=postgres dbname=x passfile=/dev/null",
+                                "postgresql://postgres@127.0.0.1:5469/x"),
 }
 RECHAZADOS = {
     "ip_virtual_172": "host=172.18.0.1 port=5469 user=postgres dbname=x",
@@ -57,6 +63,7 @@ RECHAZADOS = {
     "sin_base": "host=127.0.0.1 port=5469 user=postgres",
     "service": "service=lab host=127.0.0.1 port=5469 user=postgres dbname=x",
     "passfile": "host=127.0.0.1 port=5469 user=postgres dbname=x passfile=C:/p",
+    "passfile_nul_fichero": "host=127.0.0.1 port=5469 user=postgres dbname=x passfile=C:/nul.txt",
     "repetida": "host=127.0.0.1 host=10.0.0.1 port=5469 user=postgres dbname=x",
     "basura": "esto no es un dsn",
 }
