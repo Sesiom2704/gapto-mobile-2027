@@ -27,10 +27,13 @@
 #   inexistente en actores_financieros, 42703 -> 500 INTERNO en 12 tests de test_375); el actor propio es unico por owner.
 #   Replay: la huella sellada lleva orden_cobro (resultado) y se compara sin el (todo replay daba 409). Importes de
 #   cobradas con dos decimales (_centimos), tambien en el replay.
+# Version: 0.2.0 (S-AUD-1 F2 · B2 · H-01, AJ-C33-07): la fecha se normaliza (reparto.normalizar_fecha, zona del owner)
+#   ANTES del replay y la huella se sella y se compara con el tercero de la URL (Peticion.huella(tercero_id)).
 # ============================================================
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import json
 import uuid
@@ -134,7 +137,8 @@ def _p3(sesion, cuenta_id: uuid.UUID, fecha: dt.date, entidades: list[uuid.UUID]
 
 
 # ------------------------------------------------------------------ replay (huella sellada en la auditoria)
-def _replay(sesion, peticion: rp.Peticion, movimiento_id: uuid.UUID) -> Resultado | Rechazo | None:
+def _replay(sesion, tercero_id: uuid.UUID, peticion: rp.Peticion,
+            movimiento_id: uuid.UUID) -> Resultado | Rechazo | None:
     fila = sesion.uno("SELECT datos_despues::text FROM gapto.auditoria WHERE tabla = 'movimientos_tesoreria' "
                       "AND registro_id = %s AND motivo = %s ORDER BY created_at, id LIMIT 1", (movimiento_id, MOTIVO))
     if fila is None:
@@ -143,7 +147,7 @@ def _replay(sesion, peticion: rp.Peticion, movimiento_id: uuid.UUID) -> Resultad
         return None
     sellada = (json.loads(fila[0]) or {}).get("intencion") or {}
     # orden_cobro es el resultado sellado, no parte de la intencion: no entra en la comparacion de huellas.
-    if {k: v for k, v in sellada.items() if k != "orden_cobro"} != peticion.huella():
+    if {k: v for k, v in sellada.items() if k != "orden_cobro"} != peticion.huella(tercero_id):
         return Rechazo(IDENTIDAD_REUTILIZADA)
     with sesion.conexion.cursor() as cur:
         cur.execute("SELECT v.entidad_id, c.hecho_id, c.importe_asignado FROM gapto.hecho_movimientos_tesoreria c "
@@ -162,7 +166,7 @@ def _replay(sesion, peticion: rp.Peticion, movimiento_id: uuid.UUID) -> Resultad
 # ------------------------------------------------------------------ writer
 def saldar(sesion, contexto, tercero_id: uuid.UUID, peticion: rp.Peticion, reloj) -> Resultado | Rechazo:
     from app.api.ejecucion_registro import bloquear_cuentas, rechazo_cuenta, tomar_inversiones
-    from app.comun.fecha_funcional import es_futura
+    from app.comun.fecha_funcional import es_futura, zona_owner
     from app.core.modelos_posicion import (CausaReduccion, DatosCierre, DatosDeltaPosicion, DatosReembolso,
                                            DatosTesoreriaReembolso)
     from app.core.unidad_adscrita import UnidadDeTrabajoAdscrita
@@ -173,7 +177,8 @@ def saldar(sesion, contexto, tercero_id: uuid.UUID, peticion: rp.Peticion, reloj
 
     if peticion.modo == rp.ANTIGUEDAD:                      # R-A2-07b caso B: STOP del modo
         return Rechazo(MODO_ANTIGUEDAD_NO_DISPONIBLE)
-    fecha = peticion.fecha if isinstance(peticion.fecha, dt.date) else dt.date.fromisoformat(str(peticion.fecha))
+    fecha = rp.normalizar_fecha(peticion.fecha, zona_owner(sesion))      # AJ-C33-07: fecha civil normalizada
+    peticion = dataclasses.replace(peticion, fecha=fecha)
     movimiento_id = identidad(peticion.intencion_id, "movimiento")
 
     # 1. raiz del owner y cuenta (orden del cobro unitario)
@@ -182,7 +187,7 @@ def saldar(sesion, contexto, tercero_id: uuid.UUID, peticion: rp.Peticion, reloj
     visible, actor = _actor_de_tercero(sesion, tercero_id)
     if not visible:
         return Rechazo(TERCERO_NO_ENCONTRADO)
-    previo = _replay(sesion, peticion, movimiento_id)
+    previo = _replay(sesion, tercero_id, peticion, movimiento_id)
     if previo is not None:
         return previo
     if es_futura(sesion, fecha, reloj):
@@ -219,7 +224,7 @@ def saldar(sesion, contexto, tercero_id: uuid.UUID, peticion: rp.Peticion, reloj
         return Rechazo(IDENTIDAD_REUTILIZADA)
     version, snapshot = creado
     sello = json.loads(snapshot)
-    sello["intencion"] = {**peticion.huella(), "orden_cobro": [str(p.entidad_id) for p, _ in asignacion]}
+    sello["intencion"] = {**peticion.huella(tercero_id), "orden_cobro": [str(p.entidad_id) for p, _ in asignacion]}
     auditoria.registrar(sesion, tabla=repo_tes.TABLA_MOVIMIENTOS, registro_id=movimiento_id,
                         accion=auditoria.ACCION_CREAR, datos_despues_json=json.dumps(sello, ensure_ascii=False),
                         motivo=MOTIVO)

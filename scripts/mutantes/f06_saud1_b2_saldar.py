@@ -20,6 +20,10 @@
 #   --salida fuera del repositorio; nunca en paralelo con otra tirada de tests/api (cerrojo AD-05).
 # Uso: python scripts/mutantes/f06_saud1_b2_saldar.py --salida C:/DEV/evidencia_saud1/B2/<tirada>/mutantes
 # Version: 0.1.0 (S-AUD-1 fase 1 · B2, decision 13j-2)
+# Version: 0.2.0 (S-AUD-1 F2 · B2 · H-01, AJ-C33-07): mutantes nuevos de la identidad del comando (tercero en la huella,
+#   fecha normalizada antes del replay, instante con zona, zona del owner, importe en centimos) con oraculos en test_393
+#   (las pruebas rojas de la fase 1, ya verdes) y test_398. M-S1-HUELLA-CUENTA y M-S1-HUELLA-FECHA siguen VALIDOS: su
+#   texto exacto no cambia (la fecha normalizada es un dt.date y str() da su forma ISO). Sellado tambien test_398.
 # ============================================================
 from __future__ import annotations
 
@@ -47,9 +51,11 @@ RU = "backend/app/saldar/rutas.py"
 T375 = "tests/api/test_375_f06_m2_saldar.py::"
 T392 = "tests/api/test_392_f06_saud1_b2_saldar_concurrencia_serial.py::"
 T393 = "tests/api/test_393_f06_saud1_b2_saldar_identidad_y_guardas.py::"
+T398 = "tests/api/test_398_f06_saud1_b2_f2_fecha_en_zona_del_owner.py::"
 SELLADOS = ("backend/app/saldar/elegibilidad.py", RP, ES, RU, "backend/app/api/app.py",
             "tests/api/test_375_f06_m2_saldar.py", "tests/api/test_392_f06_saud1_b2_saldar_concurrencia_serial.py",
-            "tests/api/test_393_f06_saud1_b2_saldar_identidad_y_guardas.py")
+            "tests/api/test_393_f06_saud1_b2_saldar_identidad_y_guardas.py",
+            "tests/api/test_398_f06_saud1_b2_f2_fecha_en_zona_del_owner.py")
 
 
 @dataclass(frozen=True)
@@ -119,6 +125,25 @@ CATALOGO: tuple[Mutante, ...] = (
     Mutante("M-S1-HUELLA-FECHA", "la fecha no forma parte de la huella", RP,
             '"fecha": str(self.fecha), ', "",
             (T393 + "test_misma_intencion_con_otra_fecha_es_409",)),
+    # ---------------------------------------------------------------- F2 · H-01 (AJ-C33-07)
+    Mutante("M-F2-HUELLA-TERCERO", "el tercero de la URL no forma parte de la huella", RP,
+            '"tercero_id": str(tercero_id), ', "",
+            (T393 + "test_misma_intencion_contra_otro_tercero_es_409",)),
+    Mutante("M-F2-FECHA-SIN-NORMALIZAR", "la huella sella la fecha tal como llega en el cuerpo", ES,
+            "    peticion = dataclasses.replace(peticion, fecha=fecha)\n", "",
+            (T393 + "test_misma_fecha_en_otra_representacion_es_replay",)),
+    Mutante("M-F2-FECHA-INSTANTE", "un instante ISO con zona no se reconoce como fecha", RP,
+            "    instante = dt.datetime.fromisoformat(valor)\n", "    instante = dt.date.fromisoformat(valor)\n",
+            (T393 + "test_misma_fecha_con_hora_y_zona_es_replay",)),
+    Mutante("M-F2-FECHA-ZONA", "el instante se reduce a su fecha local, no a la del owner", RP,
+            "    return instante.astimezone(zona).date() if instante.tzinfo is not None else instante.date()",
+            "    return instante.date()",
+            (T398 + "test_instante_que_en_la_zona_del_owner_cae_en_la_fecha_sellada_es_replay",
+             T398 + "test_instante_que_en_la_zona_del_owner_cae_en_otro_dia_es_409")),
+    Mutante("M-F2-IMPORTE-ESCALA", "el importe no se normaliza a centimos antes de sellarlo", RP,
+            "    return Peticion(uuid.UUID(str(cuerpo[\"intencion_id\"])), modo, importe.quantize(CENTIMO),",
+            "    return Peticion(uuid.UUID(str(cuerpo[\"intencion_id\"])), modo, importe,",
+            (T393 + "test_mismo_importe_en_otra_escala_es_replay",)),
     # ---------------------------------------------------------------- saldar/rutas.py
     Mutante("M-S1-R-AUTORIZAR", "las rutas de Saldar no exigen el token", RU,
             "    dep = [Depends(autorizar)]", "    dep = []",

@@ -9,10 +9,16 @@
 #   - Reparto en el SERVIDOR por (origen_fecha, entidad_id); centimos exactos, sin redondeo; solo importes > 0; las
 #     seleccionadas que el importe no alcanza no se tocan; exceso -> rechazo (P15).
 # Version: 0.1.0 (F06 0912L tanda A · A2)
+# Version: 0.2.0 (S-AUD-1 F2 · B2 · H-01, AJ-C33-07): identidad semantica del comando. La huella lleva el tercero de la
+#   URL, la cuenta, la fecha NORMALIZADA (fecha civil; ver normalizar_fecha), el importe NORMALIZADO a centimos, el modo
+#   y la seleccion canonica. Un replay equivalente (otra representacion de la misma fecha o del mismo importe, la
+#   seleccion en otro orden) es la misma intencion; un cambio semantico (tercero, cuenta, fecha, importe, seleccion) es
+#   409. Idempotencia tecnica (uuid5 de la intencion) y equivalencia economica (huella) siguen separadas.
 # ============================================================
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from dataclasses import dataclass
 from decimal import Decimal
@@ -46,13 +52,30 @@ class Peticion:
     modo: str
     importe: Decimal
     cuenta_id: uuid.UUID
-    fecha: object
+    fecha: object                                # texto del cuerpo; el writer la sustituye por la fecha normalizada
     posiciones_elegidas: tuple[uuid.UUID, ...]   # canonicalizada por UUID (vacia en ANTIGUEDAD)
 
-    def huella(self) -> dict:
-        """Lo que identifica la intencion para el replay y el conflicto 409."""
-        return {"modo": self.modo, "importe": str(self.importe), "cuenta_id": str(self.cuenta_id),
+    def huella(self, tercero_id: uuid.UUID) -> dict:
+        """Lo que identifica la intencion para el replay y el conflicto 409 (AJ-C33-07): tercero de la URL, cuenta,
+        fecha normalizada (dt.date: str() da la forma ISO canonica), importe en centimos, modo y seleccion canonica."""
+        return {"tercero_id": str(tercero_id), "modo": self.modo, "importe": str(self.importe),
+                "cuenta_id": str(self.cuenta_id),
                 "fecha": str(self.fecha), "posiciones_elegidas": [str(p) for p in self.posiciones_elegidas]}
+
+
+def normalizar_fecha(valor: object, zona) -> dt.date:
+    """Fecha del cobro normalizada a fecha CIVIL (AJ-C33-07). Una fecha ISO 8601 (extendida 2026-10-15 o basica
+    20261015) es esa fecha; un instante ISO con zona es la fecha civil de ese instante en la zona del owner (`zona`,
+    comun.fecha_funcional.zona_owner: la misma politica que «hoy»); un instante sin zona es su fecha civil. Cualquier
+    otra cosa -> ValueError (el codigo de rechazo de una fecha mal formada esta pendiente: STOP S-F2-B2-01)."""
+    if not isinstance(valor, str):
+        raise ValueError("fecha no textual")
+    try:
+        return dt.date.fromisoformat(valor)
+    except ValueError:
+        pass
+    instante = dt.datetime.fromisoformat(valor)
+    return instante.astimezone(zona).date() if instante.tzinfo is not None else instante.date()
 
 
 def validar(cuerpo: dict) -> Peticion:
@@ -77,8 +100,8 @@ def validar(cuerpo: dict) -> Peticion:
         if len(set(uuids)) != len(uuids):
             raise DTOInvalido(SELECCION_DUPLICADA)
         elegidas = tuple(sorted(uuids, key=str))
-    return Peticion(uuid.UUID(str(cuerpo["intencion_id"])), modo, importe, uuid.UUID(str(cuerpo["cuenta_id"])),
-                    cuerpo["fecha"], elegidas)
+    return Peticion(uuid.UUID(str(cuerpo["intencion_id"])), modo, importe.quantize(CENTIMO),
+                    uuid.UUID(str(cuerpo["cuenta_id"])), cuerpo["fecha"], elegidas)
 
 
 def repartir(importe: Decimal, posiciones: list) -> list[tuple[object, Decimal]]:

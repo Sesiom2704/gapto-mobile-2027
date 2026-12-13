@@ -15,6 +15,8 @@
 # Version: 0.1.0 (F06 0912L A2; mandato 7c343d8b…; contrato tanda A v0.2.2 §A2.4)
 # Version: 0.1.1 (F06 0912L A2, primera tests/api dirigida): M-A2-REPLAY-HUELLA apunta a la comparacion sin orden_cobro;
 #   nuevos M-A2-REPLAY-ORDEN y M-A2-CENTIMOS (correcciones de la primera tirada).
+# Version: 0.1.2 (S-AUD-1 F2 · B2 · H-01): M-A2-REPLAY-HUELLA y M-A2-REPLAY-ORDEN se re-anclan a la comparacion con la
+#   huella del tercero de la URL (`peticion.huella(tercero_id)`); misma invariante y mismo oraculo.
 # ============================================================
 from __future__ import annotations
 
@@ -111,11 +113,11 @@ CATALOGO: tuple[Mutante, ...] = (
             "    if peticion.modo == rp.ANTIGUEDAD:", "    if False:",
             (T + "test_antiguedad_en_stop_rechazo_tipado",)),
     Mutante("M-A2-REPLAY-HUELLA", "la misma intencion con otra huella se trata como replay", ES,
-            "    if {k: v for k, v in sellada.items() if k != \"orden_cobro\"} != peticion.huella():", "    if False:",
+            "    if {k: v for k, v in sellada.items() if k != \"orden_cobro\"} != peticion.huella(tercero_id):", "    if False:",
             (T + "test_misma_intencion_con_otro_importe_o_seleccion_es_409",)),
     Mutante("M-A2-REPLAY-ORDEN", "la huella sellada se compara con orden_cobro (todo replay es 409)", ES,
-            "    if {k: v for k, v in sellada.items() if k != \"orden_cobro\"} != peticion.huella():",
-            "    if sellada != peticion.huella():",
+            "    if {k: v for k, v in sellada.items() if k != \"orden_cobro\"} != peticion.huella(tercero_id):",
+            "    if sellada != peticion.huella(tercero_id):",
             (T + "test_replay_devuelve_el_original_aunque_cambien_saldos_y_orden_canonico",)),
     Mutante("M-A2-CENTIMOS", "los importes de cobradas heredan la escala de la base (12.0000)", ES,
             "    return q if q == x else x", "    return x",
