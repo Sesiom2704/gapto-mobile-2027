@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/uxf_c1_sesion.test.tsx
 // Descripción: P11 (UXF C1, contrato v0.9) · sesión de pago y despacho, con la lógica pura de domain/cuota_detalle y con el contenedor real del detalle. (1) Despacho §21.5: la renta (real y de frontera) se excluye ANTES de clasificar la cuota. (2) Envoltorio de `pagarCuotaHipoteca` (§13 puntos 2-3): solo cuenta lo ENVIADO; con otra financiación u otro número, o con la sesión cerrada, no envía. (3) R27b · T-C1-25b: dos callbacks que superan la espera en la MISMA sesión → UNA publicación (se cuentan las publicaciones, no el último texto), en el dominio y en la pantalla (con `PagarCuotaScreen` sustituida por un doble que invoca `onPagada` dos veces seguidas; la pantalla real no cambia y se prueba en uxf_c1_detalle_cuota).
 // Versión: 0.1.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9, mandato C1 v1.1)
+// Versión: 0.2.0 (S-AUD-1 F2 · B7 · decisión 13p-1 (a)): CAMBIO DE ORÁCULO POR DECISIÓN. El no envío del envoltorio ya no es `{ tipo: 'RECHAZADO', codigo: SESION_DE_PAGO_NO_VIGENTE }` sino exactamente `{ tipo: 'NO_ENVIADO_LOCAL', causa: SESION_DE_PAGO_NO_VIGENTE }` (aserción más estricta: toEqual). El resto del fichero no cambia.
 // ============================================================
 
 import './tiempos_rn';
@@ -65,10 +66,10 @@ describe('envoltorio de la sesión (§13 puntos 2 y 3)', () => {
     const e = envolverPago(s, c);
     for (const [f, n] of [['otra', 3], [FID, 4]] as [string, number][]) {
       const r = await e.pagarCuotaHipoteca!(f, n, payload('I-x'));
-      expect(r).toMatchObject({ tipo: 'RECHAZADO', codigo: CODIGO_SESION_NO_VIGENTE });
+      expect(r).toEqual({ tipo: 'NO_ENVIADO_LOCAL', causa: CODIGO_SESION_NO_VIGENTE });             // 13p-1 (a)
     }
     cerrarSesion(s);
-    expect(await e.pagarCuotaHipoteca!(FID, 3, payload('I-y'))).toMatchObject({ tipo: 'RECHAZADO', codigo: CODIGO_SESION_NO_VIGENTE });
+    expect(await e.pagarCuotaHipoteca!(FID, 3, payload('I-y'))).toEqual({ tipo: 'NO_ENVIADO_LOCAL', causa: CODIGO_SESION_NO_VIGENTE }); // 13p-1 (a)
     expect(c.pagarCuotaHipoteca).not.toHaveBeenCalled();
     expect(s.enviadas).toEqual([]);
   });

@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/saud1_b7_stop19_frontera.test.tsx
 // Descripción: S-AUD-1 fase 1 ampliada · B7 (UXF C1) · pruebas de frontera de STOP-19, lado CLIENTE (análisis C:\DEV\evidencia_saud1\fase0\ANALISIS_CUOTA_DETALLE_v1.0.md 784031d4…f53f, §6; oráculos tal cual). Sin tocar producto (ni `cuota_detalle.ts` ni `PagarCuotaScreen`). PF-19-02 (el RECHAZADO local no sale a la red: doble de `fetch` bajo el cliente REAL), PF-19-03 (el aviso visible del rechazo local se distingue de los textos del servidor: HOY ROJA, texto idéntico a MOTIVO_SIN_IDENTIDAD), PF-19-04 (con sesión ABIERTA y objetivo igual el envoltorio envía y devuelve el RECHAZADO del servidor sin alterarlo), PF-19-05 (cliente: un OK con `hecho_id` distinto de la intención apaga el éxito), PF-19-06 (cliente: `alternativaAlcanzable` y la cuota de L-HIP), PF-19-07 (el cliente no amplía la elegibilidad), PF-19-08 (en todo el flujo de C1, la única escritura es el POST de W-HIP-02 del objetivo de la sesión), PF-19-09 (motivo del servidor byte a byte), PF-19-10 (estado mostrado = función de campos del servidor). PF-19-01 y la parte de servidor de PF-19-05/06/10 están en tests/api/test_390.
 // Versión: 0.1.0 (S-AUD-1 fase 1 ampliada · B7 · STOP-19; mandato SAUD1 consolidado v1.0, decisión 13k)
+// Versión: 0.2.0 (S-AUD-1 F2 · B7 · decisión 13p-1 (a)): CAMBIO DE ORÁCULO POR DECISIÓN solo en PF-19-02 (la forma del no envío: `{ tipo: 'NO_ENVIADO_LOCAL', causa: SESION_DE_PAGO_NO_VIGENTE }` en lugar de un RECHAZADO con el texto de MOTIVO_SIN_IDENTIDAD, que era justo el defecto); su oráculo principal (0 peticiones) no cambia. PF-19-03 y las demás, sin modificar.
 // ============================================================
 
 import './tiempos_rn';
@@ -125,7 +126,7 @@ describe('PF-19-02 · el RECHAZADO local no sale a la red', () => {
     const s = abrirSesion('s1', ID, ref(), 'Moisés', 'a1');
     preparar(s);
     const r = await envolverPago(s, clienteReal(fetch_)).pagarCuotaHipoteca!(f, numero, payload());
-    expect(r).toEqual({ tipo: 'RECHAZADO', codigo: CODIGO_SESION_NO_VIGENTE, mensaje: MOTIVO_SIN_IDENTIDAD });
+    expect(r).toEqual({ tipo: 'NO_ENVIADO_LOCAL', causa: CODIGO_SESION_NO_VIGENTE });       // 13p-1 (a): oráculo cambiado por decisión
     expect(peticiones.filter((p) => /\/cuotas\/\d+\/pago$/.test(p.url))).toHaveLength(0);
     expect(peticiones).toHaveLength(0);
     expect(s.enviadas).toEqual([]);

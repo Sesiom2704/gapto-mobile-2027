@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 T3-F06 bloque 2 F06-01H, paso 10)
 // Versión: 0.2.0 (F06 T3-F06 bloque 2 F06-01H; N-30, firma 0f3e5633…): la propuesta del reparto de los intereses es la titularidad DEL PRÉSTAMO de L-HIP en el vencimiento (`titularidadPrestamoEnFecha`, Q-T3D-08); `leerPropuesta` (titularidad de la propiedad) solo si el servidor no da el campo. Con el campo, ATRIBUCION_PROPUESTA_DESFASADA vuelve a cargar la hipoteca.
 // Versión: 0.2.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.3.0 (S-AUD-1 F2 · B7 · decisión 13p-1 (a)): el NO ENVÍO local (`tipo: 'NO_ENVIADO_LOCAL'`, sesión de pago de C1 ya no vigente) se muestra con su texto propio (TEXTO_PAGO_NO_ENVIADO_LOCAL), nunca por la vía de los rechazos del servidor. Los rechazos del servidor no cambian.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -18,6 +19,7 @@ import type { ParteEnFecha } from '../api/patrimonio';
 import { BotonPrimario, Chip, EstadoDato } from '../components/Basicos';
 import { CampoFecha } from '../components/CampoFecha';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, estilosFormulario as ef, RotuloGrupo, Tarjeta } from '../components/Formulario';
+import { type RespuestaPagoSesion, TEXTO_PAGO_NO_ENVIADO_LOCAL } from '../domain/cuota_detalle';
 import { ddmmaaaaAIso, diaMesAnioIso, isoADdmmaaaa } from '../domain/fechas';
 import {
   desglosePago, EleccionReparto, eleccionPropuesta, ETIQUETA_CAPITAL, ETIQUETA_INTERESES, ETIQUETA_SALIDA, faltasPago, payloadPago, TEXTO_INDETERMINADO, TEXTO_NO_CUADRA,
@@ -80,9 +82,12 @@ export function PagarCuotaScreen(p: {
     if (ocupado || faltas.length > 0 || !d.cuadra || !p.cliente.pagarCuotaHipoteca) return;
     setOcupado(true);
     setAviso(null);
-    const r = await p.cliente.pagarCuotaHipoteca(p.hipoteca.financiacion_id, q.numero, payloadPago(p.hipoteca, cuenta!, fechaIso!, eleccion, propuesta, intencion.current));
+    // 13p-1 (a): envuelto por la sesión de C1 puede volver `NoEnviadoLocal` (no salió nada); el cliente real, nunca.
+    const r = (await p.cliente.pagarCuotaHipoteca(p.hipoteca.financiacion_id, q.numero, payloadPago(p.hipoteca, cuenta!, fechaIso!, eleccion, propuesta, intencion.current))) as RespuestaPagoSesion;
     setOcupado(false);
     if (r.tipo === 'OK') return p.onPagada(r.datos.hipoteca);
+    // 13p-1 (a): no se envió nada (decisión local): texto propio; no es un rechazo del servidor ni pasa por textoErrorHipoteca.
+    if (r.tipo === 'NO_ENVIADO_LOCAL') return setAviso({ tipo: 'AVISO', texto: TEXTO_PAGO_NO_ENVIADO_LOCAL });
     if (r.tipo === 'INDETERMINADO') return setAviso({ tipo: 'AVISO', texto: TEXTO_INDETERMINADO });
     if (r.codigo === 'VERSION_DESFASADA') return p.onRecargar();
     // N-30: con la titularidad del préstamo en L-HIP, la propuesta nueva llega releyendo la hipoteca.
