@@ -27,6 +27,8 @@
 # Version: 0.1.1 (S-AUD-1 fase 1 · B2, calibracion t1): cierre con enabled=false (ck_cuentas__cierre_deshabilita);
 #   oraculos exactos observados de OP-21 (INTEGRIDAD_POSICION_VIOLADA) y de «corregir categoria» (no alcanzable);
 #   OP-21P con motivo; el replay concurrente compara asignaciones (la respuesta completa: defecto en test_393).
+# Version: 0.2.0 (S-AUD-1 consolidado, decision 13k, AJ-C33-06): el replay concurrente vuelve a exigir la respuesta
+#   original completa (ROJA por defecto, STOP S-B2-01); entrada: INVENTARIO_LOCKS_A2_v0.1 (riesgos R-L1..R-L6).
 # ============================================================
 from __future__ import annotations
 
@@ -276,11 +278,9 @@ def test_reintento_concurrente_misma_intencion_misma_huella(t, orden):
     assert espera is not None and espera["evento"] == "advisory", espera
     assert r1.status_code == 200 and r1.json()["idempotente"] is False, r1.text
     assert r2.status_code == 200 and r2.json()["idempotente"] is True, r2.text
-    # Mismo movimiento y mismas asignaciones (entidad, hecho, importe). La respuesta del replay NO es identica a la
-    # original (saldo_restante None y cerrada False): defecto aparte, test_393 (xfail estricto).
-    assert r1.json()["movimiento_id"] == r2.json()["movimiento_id"]
-    assert [(c["entidad_id"], c["hecho_id"], c["importe"]) for c in r1.json()["cobradas"]] == [
-        (c["entidad_id"], c["hecho_id"], c["importe"]) for c in r2.json()["cobradas"]]
+    # R-A2-07c: el replay devuelve el resultado ORIGINAL. Hoy ROJA por defecto de producto (STOP S-B2-01: el replay
+    # rehace las cobradas con saldo_restante None y cerrada False); sin xfail ni aserto degradado (13k).
+    assert r1.json()["movimiento_id"] == r2.json()["movimiento_id"] and r1.json()["cobradas"] == r2.json()["cobradas"]
     assert _saldo(owner, a) == D("6") and _movimientos(owner) == 1
 
 
