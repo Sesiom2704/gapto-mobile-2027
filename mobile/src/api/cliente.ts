@@ -44,6 +44,7 @@
 // v0.32.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.34.0] (F06 T6 · S5 N1; dictamen 1 Q2/A3): `preferenciasAmbos` (POST /v1/preferencias/ambos), opcional en la interfaz; tipos `OperacionAmbos` y `ConflictoAmbos`.
 // v0.33.0 (F06 T6 · S7-A N2; DP-09, DT-04): `listarTerceros({ rol: 'ENTIDAD_FINANCIERA' })` lista solo los bancos (GET /v1/terceros?rol=…); sin opciones, igual que antes.
 // Versión: 0.34.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+// Versión: 0.35.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §4 C1-C1, §14.1): tipos aditivos OPCIONALES del detalle de una previsión de cuota, `acciones.pagar_cuota?` (`AccionPagarCuota`) y `cuota_ref?` (`CuotaRef`, posiblemente null). Ninguna llamada ni clasificación cambia; la ordinaria no lleva ninguno de los dos.
 // ============================================================
 
 import type { Ambito, CategoriaNodo } from '../domain/categoria';
@@ -741,6 +742,27 @@ export interface AccionPrevision {
   /** F04-R-HIP S7/S10 (D-08): PREVISION_DE_CUOTA en la previsión de una cuota; ausente o null en el resto. */
   codigo?: string | null;
 }
+/** UXF C1 (RN-1, §6): disponibilidad informativa del botón «Registrar pago» de la cuota; W-HIP-02 revalida bajo sus locks. */
+export interface AccionPagarCuota {
+  disponible: boolean;
+  /** Compuesto por el servidor; el cliente lo muestra tal cual. null solo cuando está disponible. */
+  motivo: string | null;
+  /** null (disponible) | PREVISION_TERMINAL | IDENTIDAD_NO_ACREDITADA | VARIAS_HIPOTECAS | HIPOTECA_NO_ADMITE_PAGOS | CUOTA_ANTERIOR_PENDIENTE. */
+  codigo: string | null;
+}
+/** UXF C1 §14.1: identidad inequívoca de la cuota (una fila, HIPOTECA, una propiedad). */
+export interface CuotaRef {
+  financiacion_id: string;
+  numero_cuota: number;
+  /** YYYY-MM-DD, de la cuota objetivo. */
+  vencimiento_cuota: string;
+  numero_cuotas: number;
+  propiedad_id: string;
+  financiacion_row_version: number;
+  /** Mismo predicado que D14; null nunca se sustituye por 0. */
+  primera_no_realizada: number | null;
+  vencimiento_primera_no_realizada: string | null;
+}
 export interface DetallePrevision extends FilaPrevision {
   estado_derivado: 'REALIZADA_SIN_REALIDAD_ACTIVA' | 'REQUIERE_REVISION' | null;
   vinculos: { vinculo_id: string; hecho_id: string; importe_asignado: string; fecha_hecho: string; concepto: string | null; importe_total: string | null }[];
@@ -751,7 +773,11 @@ export interface DetallePrevision extends FilaPrevision {
     swipe: AccionPrevision;
     dar_por_cubierta: AccionPrevision;
     reabrir: AccionPrevision;
+    /** UXF C1 (RN-1): acción de NAVEGACIÓN a W-HIP-02, solo en el detalle de una previsión CLASIFICADA como cuota. */
+    pagar_cuota?: AccionPagarCuota;
   };
+  /** UXF C1 §14.1: identidad de la cuota; null = identidad no acreditada. Ausente en las ordinarias (y en las rentas reales). */
+  cuota_ref?: CuotaRef | null;
   /** M5-B: esperado − registrado con signo (negativo = registrado de más); null si el esperado es desconocido. Derivado: nunca se guarda. */
   pendiente: string | null;
   recalculable: boolean;

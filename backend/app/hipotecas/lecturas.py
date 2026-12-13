@@ -36,6 +36,11 @@
 #   apertura y solo los efectos DEUDA con fecha_hecho >= fecha_inicio_seguimiento (F04-D053 A1), porque RV3 P5/P6
 #   escribe HIPOTECAS con apertura conocida = capital pendiente V3. La usan L-HIP y la comprobacion de capital del
 #   pago (pago.py). Con apertura NULL devuelve None (los llamadores la tratan antes como indeterminada).
+# Version: 0.5.0 (S-AUD-1 F2 · B7 · decision 13q-3, STOP-B7-S1; 13d-3): campo ADITIVO `bloqueada_por` en cada cuota
+#   (y por tanto en `proxima_cuota`): el numero de la PRIMERA cuota anterior cuya prevision no es REALIZADA (OMITIDA,
+#   CANCELADA o sin prevision), con el MISMO predicado que D14 en W-HIP-02 (`estado IS DISTINCT FROM 'REALIZADA'`);
+#   None si no hay ninguna o si la cuota ya esta PAGADA. Es la verdad del bloqueo para el cuadro y para C1. No cambia
+#   `proxima_cuota` ni ningun otro campo.
 # ============================================================
 
 from __future__ import annotations
@@ -212,6 +217,11 @@ def leer(sesion: SesionMotor, fid: uuid.UUID, hoy: dt.date) -> dict[str, Any] | 
                       "estado": _estado_cuota(estado_prev, venc, hoy), "version_id": version_id,
                       "hecho_pago_id": hecho_pago if estado_prev == "REALIZADA" else None,
                       "_cuenta": cuenta})
+    # 13q-3: bloqueo D14 servido (mismo predicado que pago.py: prevision IS DISTINCT FROM 'REALIZADA').
+    primera_no_realizada = next((f["numero"] for f in filas if f["estado"] != PAGADA), None)
+    for f in filas:
+        f["bloqueada_por"] = (primera_no_realizada if primera_no_realizada is not None
+                              and f["numero"] > primera_no_realizada and f["estado"] != PAGADA else None)
     pagadas = [f for f in filas if f["estado"] == PAGADA]
     proxima = next((f for f in filas if f["estado"] in (PENDIENTE, VENCIDA)), None)
     cargo = next((f["_cuenta"] for f in ([proxima] if proxima else []) + filas[::-1] if f["_cuenta"]), None)

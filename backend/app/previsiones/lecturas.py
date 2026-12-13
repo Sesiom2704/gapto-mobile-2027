@@ -77,6 +77,11 @@
 #   Pendientes (no las resueltas) ganan el bloque `cuota` (hipotecas.swipe_cuota.anadir_bloques, lectura en
 #   lote, sin lock, solo sobre las filas que se publican), despues de la marca. Las filas ordinarias, el orden y
 #   los recuentos no cambian.
+# Version: 0.7.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §4 C1-S2, §14.4, §18.2, §19.1; mandato C1 v1.1):
+#   `detalle` clasifica con UNA sentencia (hipotecas.boton_cuota.instantanea). La prevision de una cuota toma de
+#   esa misma instantanea la fila (estado, realidad, cobertura), el derivado, los vinculos activos, `cuota_ref` y
+#   la accion de navegacion `pagar_cuota`; sus seis acciones genericas no cambian. La ordinaria sigue el camino de
+#   siempre, byte a byte (sin `cuota_ref` ni `pagar_cuota`).
 # ============================================================
 
 from __future__ import annotations
@@ -377,7 +382,14 @@ def _acciones_m5(fila: dict[str, Any], estado_derivado: str | None) -> dict[str,
 
 def detalle(sesion: SesionMotor, prevision_id: uuid.UUID, hoy: dt.date) -> dict[str, Any] | None:
     """Detalle por id en CUALQUIER estado (AJ de Q6); None si no es visible."""
+    from app.hipotecas import boton_cuota
+
     nodos = catalogo(sesion)
+    foto = boton_cuota.instantanea(sesion, _COLUMNAS, prevision_id)  # UNA sentencia (C1 §14.4, §19.1)
+    if foto is None:
+        return None
+    if boton_cuota.es_cuota(foto):
+        return _detalle_cuota(sesion, prevision_id, foto, nodos, hoy)
     f = sesion.uno(_COLUMNAS + "WHERE p.id = %s", (prevision_id,))
     if f is None:
         return None
@@ -390,6 +402,26 @@ def detalle(sesion: SesionMotor, prevision_id: uuid.UUID, hoy: dt.date) -> dict[
             "WHERE pv.prevision_id = %s AND h.estado = 'ACTIVO' ORDER BY h.fecha_hecho, pv.id", (prevision_id,))
         vinculos = [{"vinculo_id": v[0], "hecho_id": v[1], "importe_asignado": _texto(v[2]), "fecha_hecho": v[3],
                      "concepto": v[4], "importe_total": _texto(v[5])} for v in cur.fetchall()]
+    return _cola_detalle(sesion, prevision_id, fila, derivado, vinculos,
+                         acciones(fila, derivado, de_cuota=False))
+
+
+def _detalle_cuota(sesion: SesionMotor, prevision_id: uuid.UUID, foto: tuple, nodos: dict,
+                   hoy: dt.date) -> dict[str, Any]:
+    """C1: estado, realidad, derivado, vinculos activos, `cuota_ref` y `pagar_cuota` de la MISMA instantanea."""
+    from app.hipotecas import boton_cuota
+
+    fila = _fila(foto[:boton_cuota.N_BASE], nodos, hoy)
+    derivado = _derivado(fila)
+    ref, pagar = boton_cuota.evaluar(foto, fila["estado"], hoy)
+    salida = _cola_detalle(sesion, prevision_id, fila, derivado, boton_cuota.vinculos(foto, _texto),
+                           {**acciones(fila, derivado, de_cuota=True), "pagar_cuota": pagar})
+    salida["cuota_ref"] = ref
+    return salida
+
+
+def _cola_detalle(sesion: SesionMotor, prevision_id: uuid.UUID, fila: dict[str, Any], derivado: str | None,
+                  vinculos: list[dict[str, Any]], acciones_: dict[str, dict[str, Any]]) -> dict[str, Any]:
     pendiente = None if fila["_esperado"] is None else fila["_esperado"] - fila["_cubierto"]
     extra = sesion.uno("SELECT p.recalculo_automatico, p.fecha_objetivo_regla, v.regla_id FROM gapto.previsiones p "
                        "LEFT JOIN gapto.regla_versiones v ON v.id = p.regla_version_id WHERE p.id = %s", (prevision_id,))
@@ -403,7 +435,7 @@ def detalle(sesion: SesionMotor, prevision_id: uuid.UUID, hoy: dt.date) -> dict[
         if s is not None:
             sucesor = {"id": s[0], "row_version": s[1]}
     return {**_publica(fila), "estado_derivado": derivado, "vinculos": vinculos,
-            "acciones": acciones(fila, derivado, de_cuota=es_prevision_de_cuota(sesion, prevision_id)),
+            "acciones": acciones_,
             "pendiente": _texto_con_signo(pendiente),
             "recalculable": bool(recalculable), "sucesor": sucesor}
 
