@@ -29,6 +29,9 @@
 #   OP-21P con motivo; el replay concurrente compara asignaciones (la respuesta completa: defecto en test_393).
 # Version: 0.2.0 (S-AUD-1 consolidado, decision 13k, AJ-C33-06): el replay concurrente vuelve a exigir la respuesta
 #   original completa (ROJA por defecto, STOP S-B2-01); entrada: INVENTARIO_LOCKS_A2_v0.1 (riesgos R-L1..R-L6).
+# Version: 0.2.1 (S-AUD-1 consolidado, tirada t3): OP-21P sobre un gasto repartido rechaza con
+#   CORRECCION_AGREGADA_REQUERIDA tras tomar C, H y P (regla de producto, no defecto); «rival primero» con pausa tras
+#   hechos y tras posiciones.
 # ============================================================
 from __future__ import annotations
 
@@ -456,10 +459,15 @@ ESPERADO_SIN_RAIZ = {
     # de bloquear nada (sin espera en ningun sentido). Se deja como prueba de que no es alcanzable.
     ("op21_corregir_categoria", "saldar_primero"): (409, "CATEGORIA_V3_NO_CORREGIBLE"),
     ("op21_corregir_categoria", "rival_primero"): (409, "CATEGORIA_V3_NO_CORREGIBLE"),
-    # OP-21P sin importe (cambia la cuenta de pago a la cuenta de Saldar): C -> H -> P sin INVERSIONES.
-    ("op21p_corregir_pago", "saldar_primero"): (200, None),
-    ("op21p_corregir_pago", "rival_primero"): (200, None),
-    ("op21p_corregir_pago", "rival_tras_hechos"): (200, None),
+    # OP-21P sin importe (cambia la cuenta de pago a la cuenta de Saldar): C -> H -> P sin INVERSIONES. Un gasto
+    # repartido no se corrige por OP-21P (CORRECCION_AGREGADA_REQUERIDA, motivo TIPO_NO_SOPORTADO; edicion.py:20-21,
+    # «Corregir reparto» es la via): el rechazo llega DESPUES de tomar C, H y P, con el mismo resultado en los tres
+    # interleavings. Como el rechazo es una excepcion del motor, el rival no llega a una pausa `precommit`: el sentido
+    # «rival primero» se prueba deteniendolo tras sus hechos y tras sus posiciones (los dos puntos en los que retiene
+    # la cuenta y el hecho que Saldar necesita: interleaving del riesgo R-L1).
+    ("op21p_corregir_pago", "saldar_primero"): (409, "CORRECCION_AGREGADA_REQUERIDA"),
+    ("op21p_corregir_pago", "rival_tras_hechos"): (409, "CORRECCION_AGREGADA_REQUERIDA"),
+    ("op21p_corregir_pago", "rival_tras_posiciones"): (409, "CORRECCION_AGREGADA_REQUERIDA"),
 }
 
 
@@ -475,7 +483,7 @@ def test_saldar_frente_a_writers_sin_raiz(t, rival, orden):
     fr = _rival_sin_raiz(rival, cli_b, owner, cta, cta2, hecho)
     sal = lambda: _saldar(cli, tania, cta2, "10.00", [a])    # noqa: E731  misma cuenta que pide el OP-21P
     saldar_primero = orden == "saldar_primero"
-    punto = "tras_hechos" if orden == "rival_tras_hechos" else "precommit"
+    punto = {"rival_tras_hechos": "tras_hechos", "rival_tras_posiciones": "tras_posiciones"}.get(orden, "precommit")
     r1, r2, espera = serie(arb, *((sal, fr) if saldar_primero else (fr, sal)), punto=punto,
                            nombre=f"sin_raiz[{rival},{orden}]")
     rs, rr = (r1, r2) if saldar_primero else (r2, r1)
