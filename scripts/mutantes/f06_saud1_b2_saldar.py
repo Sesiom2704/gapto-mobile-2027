@@ -35,6 +35,10 @@
 #   con oraculos en las 4 pruebas rojas de la fase 1 (test_393) y en test_375 l. 109/122.
 # Version: 0.6.0 (S-AUD-1 F2 · B2 · S-B2-02, decision 13q-4): mutantes de la validacion de la forma de la fecha
 #   (422 FECHA_NO_VALIDA antes de la UdT): sin validacion, codigo generico de excepcion y estado HTTP.
+# Version: 0.7.0 (S-AUD-1 F2 · B2 · S-F2-B2-03, decision 13q-4 y respuesta de la orquestacion en 13r): RETIRADOS por
+#   decision M-F2-FECHA-INSTANTE y M-F2-FECHA-ZONA (la rama del instante ya no existe: con hora o zona -> 422);
+#   nuevo M-F2-FECHA-REINTRODUCE-NORMALIZACION (oraculos: test_393 l. 313 cambiado por decision y test_398 0.3.0);
+#   M-F2-FECHA-VALIDACION reanclado a la nueva llamada de validar (sin zona).
 # ============================================================
 from __future__ import annotations
 
@@ -149,20 +153,22 @@ CATALOGO: tuple[Mutante, ...] = (
     Mutante("M-F2-FECHA-SIN-NORMALIZAR", "la huella sella la fecha tal como llega en el cuerpo", ES,
             "    peticion = dataclasses.replace(peticion, fecha=fecha)\n", "",
             (T393 + "test_misma_fecha_en_otra_representacion_es_replay",)),
-    Mutante("M-F2-FECHA-INSTANTE", "un instante ISO con zona no se reconoce como fecha", RP,
-            "    instante = dt.datetime.fromisoformat(valor)\n", "    instante = dt.date.fromisoformat(valor)\n",
-            (T393 + "test_misma_fecha_con_hora_y_zona_es_replay",)),
-    Mutante("M-F2-FECHA-ZONA", "el instante se reduce a su fecha local, no a la del owner", RP,
-            "    return instante.astimezone(zona).date() if instante.tzinfo is not None else instante.date()",
-            "    return instante.date()",
-            (T398 + "test_instante_que_en_la_zona_del_owner_cae_en_la_fecha_sellada_es_replay",
-             T398 + "test_instante_que_en_la_zona_del_owner_cae_en_otro_dia_es_409")),
+    # M-F2-FECHA-INSTANTE y M-F2-FECHA-ZONA RETIRADOS POR DECISION (13q-4; respuesta de la orquestacion en 13r a
+    #   S-F2-B2-03): la rama del instante ya no existe en el producto (una fecha con hora o zona es 422).
+    Mutante("M-F2-FECHA-REINTRODUCE-NORMALIZACION",
+            "una fecha con hora o zona se vuelve a normalizar a su fecha en lugar de dar 422", RP,
+            "    return dt.date.fromisoformat(valor)                                  # 13q-4: con hora o zona -> ValueError\n",
+            "    try:\n        return dt.date.fromisoformat(valor)\n    except ValueError:\n"
+            "        return dt.datetime.fromisoformat(valor).date()\n",
+            (T393 + "test_misma_fecha_con_hora_y_zona_es_422",
+             T398 + "test_instante_con_zona_en_el_replay_es_422_sin_efectos",
+             T398 + "test_instante_con_zona_en_un_cobro_nuevo_es_422_sin_movimiento")),
     Mutante("M-F2-IMPORTE-ESCALA", "el importe no se normaliza a centimos antes de sellarlo", RP,
             "    return Peticion(uuid.UUID(str(cuerpo[\"intencion_id\"])), modo, importe.quantize(CENTIMO),",
             "    return Peticion(uuid.UUID(str(cuerpo[\"intencion_id\"])), modo, importe,",
             (T393 + "test_mismo_importe_en_otra_escala_es_replay",)),
     Mutante("M-F2-FECHA-VALIDACION", "una fecha mal formada llega al writer (500)", RP,
-            "        normalizar_fecha(cuerpo.get(\"fecha\"), dt.timezone.utc)      # solo la forma; la fecha civil, en el writer",
+            "        normalizar_fecha(cuerpo.get(\"fecha\"))      # 13q-4: solo una fecha; con hora o zona -> 422",
             "        pass",
             (T393 + "test_fecha_mal_formada_es_422_tipado",
              T398 + "test_fecha_mal_formada_es_422_fecha_no_valida_sin_efectos")),

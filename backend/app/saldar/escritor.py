@@ -38,6 +38,9 @@
 # Version: 0.4.0 (S-AUD-1 F2 · B2 · H-06 / STOP-09, AJ-C33-08): P-3 usa el nucleo comun app.comun.igualdad_reparto
 #   (conjunto, reparto_cuenta, coincide), el mismo que W2/W3, en lugar de los simbolos privados de alquileres/cobro.py.
 #   Mismo punto de la UdT (tras el reparto, bajo los locks ya tomados), mismo codigo y detalle.
+# Version: 0.4.1 (S-AUD-1 F2 · B2 · S-F2-B2-03, decision 13q-4 y respuesta de la orquestacion en 13r): la
+#   fecha ya no se convierte a la zona del owner (una fecha con hora o zona es 422 en validar); el writer
+#   solo la normaliza a dt.date.
 # ============================================================
 
 from __future__ import annotations
@@ -186,7 +189,7 @@ def _resultado_sellado(s: dict, intencion_id: uuid.UUID, movimiento_id: uuid.UUI
 # ------------------------------------------------------------------ writer
 def saldar(sesion, contexto, tercero_id: uuid.UUID, peticion: rp.Peticion, reloj) -> Resultado | Rechazo:
     from app.api.ejecucion_registro import bloquear_cuentas, rechazo_cuenta, tomar_inversiones
-    from app.comun.fecha_funcional import es_futura, zona_owner
+    from app.comun.fecha_funcional import es_futura
     from app.core.modelos_posicion import (CausaReduccion, DatosCierre, DatosDeltaPosicion, DatosReembolso,
                                            DatosTesoreriaReembolso)
     from app.core.unidad_adscrita import UnidadDeTrabajoAdscrita
@@ -197,7 +200,7 @@ def saldar(sesion, contexto, tercero_id: uuid.UUID, peticion: rp.Peticion, reloj
 
     if peticion.modo == rp.ANTIGUEDAD:                      # R-A2-07b caso B: STOP del modo
         return Rechazo(MODO_ANTIGUEDAD_NO_DISPONIBLE)
-    fecha = rp.normalizar_fecha(peticion.fecha, zona_owner(sesion))      # AJ-C33-07: fecha civil normalizada
+    fecha = rp.normalizar_fecha(peticion.fecha)      # AJ-C33-07: fecha civil normalizada (13q-4: sin hora ni zona)
     peticion = dataclasses.replace(peticion, fecha=fecha)
     movimiento_id = identidad(peticion.intencion_id, "movimiento")
 

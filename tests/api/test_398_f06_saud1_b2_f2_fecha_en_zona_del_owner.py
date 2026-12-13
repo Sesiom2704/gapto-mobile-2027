@@ -14,6 +14,12 @@
 # Version: 0.1.0 (S-AUD-1 F2 · B2 · H-01)
 # Version: 0.2.0 (S-AUD-1 F2 · B2 · S-B2-02, decision 13q-4): una fecha que no es ISO 8601 da 422 FECHA_NO_VALIDA, sin
 #   efectos y sin pasar por el writer (oraculo de M-F2-FECHA-VALIDACION y M-F2-FECHA-CODIGO).
+# Version: 0.3.0 (S-AUD-1 F2 · B2 · S-F2-B2-03, decision 13q-4 y respuesta de la orquestacion en 13r): CAMBIO POR
+#   DECISION. Una fecha con hora o zona ya no se normaliza a la zona del owner: es 422 FECHA_NO_VALIDA sin efectos.
+#   Los tres casos que enviaban un instante con zona (replay en la misma fecha civil, 409 en otro dia, fecha civil
+#   del movimiento) pasan a exigir 422 sin efectos (oraculos de M-F2-FECHA-REINTRODUCE-NORMALIZACION). Se anade una
+#   prueba INFORMATIVA (no oraculo de gate: no afirma nada) de la representacion basica 20261015 frente a 2026-10-15
+#   (DUDA-FECHA-BASICA); escribe su resultado en GAPTO_SAUD1_B2_INFO si esta definida.
 # ============================================================
 from __future__ import annotations
 
@@ -56,7 +62,12 @@ def _zona_owner(owner) -> str:
     return m.uno(owner, "SELECT timezone FROM gapto.usuarios WHERE id = %s", (owner,))[0]
 
 
-def test_instante_que_en_la_zona_del_owner_cae_en_la_fecha_sellada_es_replay(t):
+@pytest.mark.parametrize("instante", [
+    "2026-10-14T23:30:00-05:00",      # antes: en Europe/Madrid cae en la fecha sellada (replay 200)
+    "2026-10-15T23:30:00-05:00",      # antes: en Europe/Madrid cae en otro dia (409)
+])
+def test_instante_con_zona_en_el_replay_es_422_sin_efectos(t, instante):
+    """13q-4: con hora o zona -> 422 FECHA_NO_VALIDA, tambien como replay de una intencion ya sellada."""
     owner, cli, cta, tania = t
     assert _zona_owner(owner) == "Europe/Madrid"
     a = _derecho(cli, owner, cta, tania, "10.00", "2026-10-03")
@@ -64,36 +75,49 @@ def test_instante_que_en_la_zona_del_owner_cae_en_la_fecha_sellada_es_replay(t):
     r = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, "2026-10-15", [a], i), headers=h.AUTH)
     assert r.status_code == 200 and r.json()["idempotente"] is False, r.text
     antes = m.huella(owner)
-    # 2026-10-14T23:30-05:00 = 2026-10-15T06:30 en Europe/Madrid: misma fecha civil del owner
-    r2 = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, "2026-10-14T23:30:00-05:00", [a], i),
-                  headers=h.AUTH)
-    assert r2.status_code == 200 and r2.json()["idempotente"] is True, r2.text
+    r2 = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, instante, [a], i), headers=h.AUTH)
+    assert (r2.status_code, r2.json().get("codigo"), r2.json().get("reintentable")) == (422, "FECHA_NO_VALIDA", False), r2.text
     assert m.huella(owner) == antes
 
 
-def test_instante_que_en_la_zona_del_owner_cae_en_otro_dia_es_409(t):
+def test_instante_con_zona_en_un_cobro_nuevo_es_422_sin_movimiento(t):
+    """13q-4: un cobro nuevo con hora y zona no registra movimiento (antes: fecha civil del owner, 2026-10-15)."""
+    owner, cli, cta, tania = t
+    a = _derecho(cli, owner, cta, tania, "10.00", "2026-10-03")
+    antes = m.huella(owner)
+    r = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, "2026-10-14T23:30:00-05:00", [a], uuid.uuid4()),
+                 headers=h.AUTH)
+    assert (r.status_code, r.json().get("codigo"), r.json().get("reintentable")) == (422, "FECHA_NO_VALIDA", False), r.text
+    assert m.huella(owner) == antes
+
+
+def test_informativo_fecha_basica_frente_a_extendida(t):
+    """INFORMATIVA (DUDA-FECHA-BASICA; no es oraculo de gate, no afirma nada): registra si 20261015 y 2026-10-15
+    dan la misma huella sellada y el mismo replay."""
+    import json
+    import os
+
     owner, cli, cta, tania = t
     a = _derecho(cli, owner, cta, tania, "10.00", "2026-10-03")
     i = uuid.uuid4()
-    r = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, "2026-10-15", [a], i), headers=h.AUTH)
-    assert r.status_code == 200, r.text
+    r1 = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, "2026-10-15", [a], i), headers=h.AUTH)
     antes = m.huella(owner)
-    # 2026-10-15T23:30-05:00 = 2026-10-16T06:30 en Europe/Madrid: otra fecha civil del owner
-    r2 = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, "2026-10-15T23:30:00-05:00", [a], i),
-                  headers=h.AUTH)
-    assert (r2.status_code, r2.json().get("codigo")) == (409, "IDENTIDAD_REUTILIZADA_CON_OTRA_INTENCION"), r2.text
-    assert m.huella(owner) == antes
-
-
-def test_el_movimiento_lleva_la_fecha_civil_del_owner(t):
-    owner, cli, cta, tania = t
-    a = _derecho(cli, owner, cta, tania, "10.00", "2026-10-03")
-    r = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, "2026-10-14T23:30:00-05:00", [a], uuid.uuid4()),
-                 headers=h.AUTH)
-    assert r.status_code == 200, r.text
-    fecha = m.uno(owner, "SELECT fecha_movimiento::text FROM gapto.movimientos_tesoreria WHERE id = %s",
-                  (uuid.UUID(r.json()["movimiento_id"]),))[0]
-    assert fecha == "2026-10-15"
+    r2 = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, "20261015", [a], i), headers=h.AUTH)
+    import dataclasses
+    from app.saldar import reparto as rp
+    huellas = []
+    for f in ("2026-10-15", "20261015"):
+        pet = rp.validar(_cuerpo(cta, f, [a], i))
+        huellas.append(dataclasses.replace(pet, fecha=rp.normalizar_fecha(pet.fecha)).huella(tania))
+    info = {"extendida": [r1.status_code, r1.json().get("idempotente"), r1.json().get("codigo")],
+            "basica": [r2.status_code, r2.json().get("idempotente"), r2.json().get("codigo")],
+            "huella_bd_igual_tras_basica": m.huella(owner) == antes,
+            "huella_comando_igual": huellas[0] == huellas[1], "fechas_en_huella": [x["fecha"] for x in huellas]}
+    print("DUDA-FECHA-BASICA", json.dumps(info, ensure_ascii=False))
+    ruta = os.environ.get("GAPTO_SAUD1_B2_INFO")
+    if ruta:
+        with open(ruta, "a", encoding="utf-8") as f:
+            f.write(json.dumps(info, ensure_ascii=False) + "\n")
 
 
 @pytest.mark.parametrize("fecha", ["2026-13-45", "15/10/2026", "ayer", "", None, 20261015])

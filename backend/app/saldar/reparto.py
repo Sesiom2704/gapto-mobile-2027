@@ -17,6 +17,10 @@
 # Version: 0.2.1 (S-AUD-1 F2 · B2 · S-B2-02, decision 13q-4): la FORMA de la fecha se valida en `validar`, fuera de la
 #   UdT: lo que no es una fecha ni un instante ISO 8601 -> 422 FECHA_NO_VALIDA (codigo propio de validacion), nunca
 #   500. La fecha civil (zona del owner) la sigue fijando el writer.
+# Version: 0.2.2 (S-AUD-1 F2 · B2 · S-F2-B2-03, decision 13q-4 y respuesta de la orquestacion en 13r): una fecha con
+#   hora o zona es una fecha mal formada -> 422 FECHA_NO_VALIDA; ya no se normaliza un instante a la fecha civil del
+#   owner (se retira la rama del instante). La representacion basica ISO (20261015) se deja como la acepta
+#   date.fromisoformat (sin regla nueva; DUDA-FECHA-BASICA).
 # ============================================================
 
 from __future__ import annotations
@@ -67,19 +71,13 @@ class Peticion:
                 "fecha": str(self.fecha), "posiciones_elegidas": [str(p) for p in self.posiciones_elegidas]}
 
 
-def normalizar_fecha(valor: object, zona) -> dt.date:
-    """Fecha del cobro normalizada a fecha CIVIL (AJ-C33-07). Una fecha ISO 8601 (extendida 2026-10-15 o basica
-    20261015) es esa fecha; un instante ISO con zona es la fecha civil de ese instante en la zona del owner (`zona`,
-    comun.fecha_funcional.zona_owner: la misma politica que «hoy»); un instante sin zona es su fecha civil. Cualquier
-    otra cosa -> ValueError (validar la traduce a FECHA_NO_VALIDA antes de la UdT; decision 13q-4)."""
+def normalizar_fecha(valor: object) -> dt.date:
+    """Fecha del cobro normalizada a fecha CIVIL (AJ-C33-07): una fecha ISO 8601 (date.fromisoformat) es esa fecha.
+    Una fecha con hora o zona, o cualquier otra cosa -> ValueError (validar la traduce a FECHA_NO_VALIDA antes de la
+    UdT; decision 13q-4: «mal formada, o con hora o zona» -> 422, no se normaliza)."""
     if not isinstance(valor, str):
         raise ValueError("fecha no textual")
-    try:
-        return dt.date.fromisoformat(valor)
-    except ValueError:
-        pass
-    instante = dt.datetime.fromisoformat(valor)
-    return instante.astimezone(zona).date() if instante.tzinfo is not None else instante.date()
+    return dt.date.fromisoformat(valor)                                  # 13q-4: con hora o zona -> ValueError
 
 
 def validar(cuerpo: dict) -> Peticion:
@@ -96,7 +94,7 @@ def validar(cuerpo: dict) -> Peticion:
     if not importe.is_finite() or importe <= 0 or importe != importe.quantize(CENTIMO):
         raise DTOInvalido(IMPORTE_NO_VALIDO)
     try:
-        normalizar_fecha(cuerpo.get("fecha"), dt.timezone.utc)      # solo la forma; la fecha civil, en el writer
+        normalizar_fecha(cuerpo.get("fecha"))      # 13q-4: solo una fecha; con hora o zona -> 422
     except ValueError as exc:
         raise DTOInvalido(FECHA_NO_VALIDA) from exc
     elegidas: tuple[uuid.UUID, ...] = ()

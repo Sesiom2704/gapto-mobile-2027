@@ -22,6 +22,10 @@
 # Version: 0.2.0 (S-AUD-1 consolidado, decision 13k, AJ-C33-07/09): sin xfail; las pruebas que fallan por defecto de
 #   producto quedan ROJAS. Se retiran las «demostraciones positivas» del defecto (acomodaban el oraculo al defecto).
 #   Nuevas: normalizacion temporal con hora y zona, replay equivalente legitimo y C-03 (estado nominal de la lectura).
+# Version: 0.3.0 (S-AUD-1 F2 · B2 · S-F2-B2-03, decision 13q-4 y respuesta de la orquestacion en 13r): el oraculo
+#   de la misma fecha con hora y zona (antes l. 313, «es replay») pasa a 422 FECHA_NO_VALIDA sin efectos: 13q-4
+#   dispone literalmente que una fecha «mal formada, o con hora o zona» es 422 de validacion. Unico oraculo
+#   cambiado; los demas, intactos.
 # ============================================================
 from __future__ import annotations
 
@@ -307,14 +311,14 @@ def test_mismo_importe_en_otra_escala_es_replay(t):
     assert r.status_code == 200 and r.json()["idempotente"] is True, r.text
 
 
-# ROJA POR DEFECTO DE PRODUCTO (fase 2; 13k, AJ-C33-07): normalizacion temporal. La misma fecha expresada con hora y
-#   zona (2026-10-15 en Europe/Madrid) no es la misma intencion para el writer: date.fromisoformat la rechaza dentro
-#   de la UdT (escritor.py:176) y la huella compara el texto crudo (reparto.py:388).
-def test_misma_fecha_con_hora_y_zona_es_replay(t):
+# ORACULO CAMBIADO POR DECISION (13q-4; respuesta de la orquestacion en 13r a S-F2-B2-03): una fecha con hora y zona
+#   no se normaliza; es una fecha mal formada -> 422 FECHA_NO_VALIDA de validacion, sin efectos. Antes (fase 1, 13k)
+#   esperaba replay 200.
+def test_misma_fecha_con_hora_y_zona_es_422(t):
     owner, _, cli, _, tania, _, _, c, _ = _primero(t)
     antes = m.huella(owner)
     r = _post(cli, tania, dict(c, fecha=c["fecha"] + "T10:00:00+02:00"))
-    assert r.status_code == 200 and r.json()["idempotente"] is True, r.text
+    assert (r.status_code, r.json().get("codigo")) == (422, "FECHA_NO_VALIDA"), r.text
     assert m.huella(owner) == antes
 
 
