@@ -14,6 +14,8 @@
 #   INDETERMINADA y la acotacion usan un doble declarado de la operacion de dominio (monkeypatch de la funcion que
 #   la ruta invoca), porque ningun camino real del motor lo produce hoy en la compra.
 # Version: 0.1.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; mandato consolidado S-AUD-1 v1.0, decision 13p-4)
+# Version: 0.1.1 (S-AUD-1 fase 2 · B6): error de la propia prueba, el POST de completitud no llevaba la cabecera de
+#   autorizacion (401 en api_20261213-184631). Oraculo sin cambio.
 # ============================================================
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ import uuid
 import pytest
 
 import f06_01_b2_helpers as c2
+import vs01_api_helpers as h
 import test_396_f06_saud1_b6_replay_compra_confirmada as f1
 from app.api import errores_http as eh
 from app.core.errores import CodigoError, ErrorMotor
@@ -117,7 +120,7 @@ def test_completitud_mismo_comando_sin_estado_ni_mensaje_nuevo(lab, monkeypatch)
     monkeypatch.setattr(habilitacion, "consumidores_0352_habilitados", lambda: True)
     r = lab.cli.post(f"/v1/propiedades/{lab.pid}/completitud", json={
         "intencion_id": str(uuid.uuid4()), "row_version_esperada": lab.version(), "ambito": "ADQUISICION",
-        "completo": True, "fecha_corte": "2026-03-20", "huella_conjunto_vista": "0" * 64})
+        "completo": True, "fecha_corte": "2026-03-20", "huella_conjunto_vista": "0" * 64}, headers=h.AUTH)
     j = r.json()
     assert r.status_code == 500 and j == {"codigo": CODIGO, "mensaje": VIEJO, "reintentable": False}, j
 
