@@ -14,13 +14,17 @@
 //   arneses de mutantes) no están en el árbol.
 //   Sobre `ta-a4-fianzas` (8aa1a86, con I2) estos casos FALLAN; sobre la rama de retirada, PASAN.
 // Versión: 0.1.0 (F06 TU-F06 · retirada de I2 preparada, AJ-TA-17; decisión 13j-1)
+// Versión: 0.1.1 (ídem): fs/path por `require` con tipos locales, como ds_conformidad (tsc sin @types/node).
 // ============================================================
-
-import * as fs from 'fs';
-import * as path from 'path';
 
 import { CONFIG_FIANZA, PLAZO_DESHACER_MS } from '../src/state/colaAccionRapida';
 import * as dominioFianza from '../src/domain/fianza';
+
+// Sin @types/node en el proyecto: mismas declaraciones locales que ds_conformidad.test.ts.
+declare const __dirname: string;
+declare function require(m: string): unknown;
+const fs = require('fs') as { readFileSync(f: string, e: 'utf8'): string; existsSync(f: string): boolean };
+const path = require('path') as { join(...p: string[]): string; resolve(...p: string[]): string };
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const leer = (rel: string) => fs.readFileSync(path.join(RAIZ, rel), 'utf8');
