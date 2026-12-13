@@ -14,6 +14,7 @@
 // Versión: 0.8.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.9.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13p-4): SOLO aditivo: prop opcional `onIrActividad`; «Ver en Actividad» de la compra (C-COMPRA-01 confirmada o indeterminada) cierra la tarea, avisa de cambios y lleva a Día a día. Nada más cambia.
 // Versión: 0.9.1 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13q-2): «Ver en Actividad» también desde el gasto de la compra (C-COMPRA-03). Nada más cambia.
+// Versión: 0.10.0 (F06 TU-F06 B3-UI, rama b3-ui-pat-reanclaje sobre c38a3ff; era 0.9.0 en b3-ui-pat, renumerada porque B6 ya usa 0.9.0/0.9.1; unión sin cambio de contenido; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g): SOLO aditivo: fila «Resumen de patrimonio» encima de la lista, que abre la pila de vistas patrimoniales y Mis deudas (PatrimonioFlujo, A–E de la lámina PAT v0.18) con su cliente `pat` por prop opcional (por defecto, el de `configApi`). Las acciones de «Más» de la vivienda (E14) abren aquí la ficha de gestión y, ya cargada, la tarea o el nivel pedido (editar, valor, titularidad, contratos, hipoteca, historial). Nada más cambia.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -27,6 +28,7 @@ import type { Hipoteca } from '../api/hipoteca';
 import { configApi } from '../api/config';
 import { ClientePatrimonio, Coste, crearClientePatrimonio } from '../api/patrimonio';
 import { ClientePatrimonioB3, crearClientePatrimonioB3 } from '../api/patrimonio_b3';
+import { ClientePat, crearClientePat } from '../api/patrimonio_pat';
 import type { ClientePropiedades, FilaPropiedad, VistaPropiedad } from '../api/propiedades';
 import { EstadoDato } from '../components/Basicos';
 import { estilosFormulario as ef, FilaLista, Tarjeta } from '../components/Formulario';
@@ -44,10 +46,11 @@ import { PropiedadFichaScreen } from './PropiedadFichaScreen';
 import { PropiedadInicioScreen } from './PropiedadInicioScreen';
 import { CambioTitularidadScreen, PropiedadTitularidadScreen } from './PropiedadTitularidadScreen';
 import { HistoricoValoracionesScreen, ValoracionFormScreen } from './PropiedadValorScreen';
+import { AccionGestion, PatrimonioFlujo } from './PatrimonioScreens';
 
 type Lista = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; filas: FilaPropiedad[] };
 type Ficha = { fase: 'CARGANDO'; id: string } | { fase: 'ERROR'; id: string } | { fase: 'OK'; vista: VistaPropiedad };
-type Nivel = 'LISTA' | 'FICHA' | 'TITULARIDAD' | 'HISTORICO';
+type Nivel = 'LISTA' | 'FICHA' | 'TITULARIDAD' | 'HISTORICO' | 'PAT';
 type Tarea = { t: 'ALTA' } | { t: 'EDITAR' } | { t: 'REPARTO' } | { t: 'VALOR' } | { t: 'COMPRA' } | { t: 'GASTO_COMPRA' } | { t: 'GASTOS' } | { t: 'INICIO' } | { t: 'HIPOTECA' } | { t: 'CONTRATOS' };
 
 /** Detalle de la fila de la lista: «Vivienda · Compartida · 245.000,00 €». */
@@ -72,6 +75,8 @@ export function PropiedadesScreen(p: {
   onCambios?: () => void;
   /** 13p-4: «Ver en Actividad» desde la compra confirmada o indeterminada. */
   onIrActividad?: () => void;
+  /** B3-UI: cliente de las vistas patrimoniales y Mis deudas (por prop en tests; por defecto, el de `configApi`). */
+  pat?: ClientePat;
 }) {
   const { tipo } = useEscala();
   const { c } = useTema();
@@ -83,6 +88,9 @@ export function PropiedadesScreen(p: {
   const patrimonio = useMemo(() => p.patrimonio ?? crearClientePatrimonio(configApi), [p.patrimonio]);
   const patrimonioB3 = useMemo(() => p.patrimonioB3 ?? crearClientePatrimonioB3(configApi), [p.patrimonioB3]);
   const contratos = useMemo(() => p.contratos ?? crearClienteContratos(configApi), [p.contratos]);
+  const pat = useMemo(() => p.pat ?? crearClientePat(configApi), [p.pat]);
+  /** E14: acción pedida desde «Más» de la vivienda; se aplica cuando la ficha de gestión ya está cargada. */
+  const [accionPendiente, setAccionPendiente] = useState<AccionGestion | null>(null);
   const [coste, setCoste] = useState<Coste | null | undefined>(undefined);
   /** F06-01H: L-HIP de la propiedad abierta (null: sin hipoteca, sin lectura o sin la llamada opcional). */
   const [hipoteca, setHipoteca] = useState<Hipoteca | null>(null);
@@ -135,6 +143,21 @@ export function PropiedadesScreen(p: {
     setNivel('FICHA');
     void cargarFicha(id);
   };
+  const gestionar = (id: string, accion: AccionGestion) => {
+    setAccionPendiente(accion);
+    abrir(id);
+  };
+  useEffect(() => {
+    if (!accionPendiente || ficha?.fase !== 'OK') return;
+    const a = accionPendiente;
+    setAccionPendiente(null);
+    if (a === 'EDITAR') setTarea({ t: 'EDITAR' });
+    else if (a === 'VALOR') setTarea({ t: 'VALOR' });
+    else if (a === 'CONTRATOS') setTarea({ t: 'CONTRATOS' });
+    else if (a === 'TITULARIDAD') setNivel('TITULARIDAD');
+    else if (a === 'HISTORICO') setNivel('HISTORICO');
+    // LO_INVERTIDO y FINANCIACION: la ficha de gestión muestra el coste y la fila «Hipoteca» (si la hay).
+  }, [accionPendiente, ficha]);
   /** Cierre de una tarea: con la vista nueva del servidor, la ficha la muestra y la lista se relee. */
   const cerrarTarea = (actualizada: VistaPropiedad | null) => {
     const conHechos = tarea?.t === 'COMPRA' || tarea?.t === 'GASTO_COMPRA';
@@ -213,6 +236,12 @@ export function PropiedadesScreen(p: {
   }
   if (tareaVista) return <View style={{ flex: 1 }}>{tareaVista}</View>;
 
+  if (nivel === 'PAT')
+    return (
+      <PatrimonioFlujo pat={pat} cliente={p.cliente} contratos={contratos} nuevoId={p.nuevoId} ahora={p.ahora}
+        onSalir={() => setNivel('LISTA')} onGestionar={gestionar} />
+    );
+
   if (nivel !== 'LISTA' && ficha && ficha.fase !== 'OK') {
     return (
       <View testID="prop-ficha-estado" style={{ flex: 1, backgroundColor: c.background, paddingTop: inset.top + espacio.l, paddingHorizontal: espacio.l, gap: espacio.m }}>
@@ -267,6 +296,9 @@ export function PropiedadesScreen(p: {
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
+        <Tarjeta>
+          <FilaLista testID="prop-resumen-patrimonio" titulo="Resumen de patrimonio" detalle="Neto, viviendas, cuentas y deudas" ultima onPress={() => setNivel('PAT')} />
+        </Tarjeta>
         <Text style={[tipo.titleSmall, { color: c.textPrimary }]}>Propiedades</Text>
         {lista.fase === 'CARGANDO' ? <EstadoDato testID="prop-lista-cargando" estado="CARGANDO" /> : null}
         {lista.fase === 'ERROR' ? (
