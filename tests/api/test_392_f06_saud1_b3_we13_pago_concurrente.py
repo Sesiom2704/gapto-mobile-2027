@@ -20,6 +20,8 @@
 #   (superusuario del cluster desechable, solo lectura). Si una variante falla por el producto, queda ROJA (fase 2).
 #   Datos sinteticos.
 # Version: 0.1.0 (F06 S-AUD-1 fase 1 · B3 · H-09b; decision 13j-2; solo pruebas)
+# Version: 0.1.1 (F06 S-AUD-1 fase 1 · B3): ejecutar_con_traza para leer los reintentos de la UdT (error del arnes
+#   en la tirada t1: ejecutar devuelve el valor, no el Resultado).
 # ============================================================
 from __future__ import annotations
 
@@ -53,8 +55,8 @@ def _ejecutar(owner, intencion: uuid.UUID, operacion, pids: dict, clave: str):
     def op(s):
         pids[clave] = s.conexion.info.backend_pid
         return operacion(s)
-    return c2.unidad().ejecutar(ContextoOperacion.de_usuario(owner, request_id=intencion), op,
-                                nombre=f"SAUD1 B3 {clave}")
+    return c2.unidad().ejecutar_con_traza(ContextoOperacion.de_usuario(owner, request_id=intencion), op,
+                                          nombre=f"SAUD1 B3 {clave}")
 
 
 def _op_e13(lab, intencion: uuid.UUID, version: int, cuenta: uuid.UUID):
