@@ -16,6 +16,8 @@
 #   --salida fuera del repositorio; nunca en paralelo con otra tirada de tests/api.
 # Uso: python scripts/mutantes/f06_0912l_a3.py --salida C:/DEV/evidencia_0912L/A3/mutantes_<yyyyMMdd-HHmmss>
 # Version: 0.1.0 (F06 0912L A3; mandato 7c343d8b…; contrato tanda A v0.2.2 §A3.5)
+# Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · W-E13, AJ-C33-10): mutantes nuevos M-A3-E13-SAVEPOINT (reintroduce el
+#   SAVEPOINT posterior al 0P; oraculos test_391 y test_396[producto]) y M-A3-E13-LIMITE (reintento sin limite).
 # ============================================================
 from __future__ import annotations
 
@@ -44,6 +46,8 @@ E11 = "backend/app/patrimonio/financiacion_edicion.py"
 ALTA = "backend/app/hipotecas/alta.py"
 UDT = "backend/app/core/unidad_trabajo.py"
 T = "tests/api/test_374_f06_06_pat_vistas.py::"
+T391 = "tests/api/test_391_f06_saud1_b3_we13_reintento.py::"
+T396 = "tests/api/test_396_f06_saud1_b3_we13_mecanismo.py::"
 
 
 @dataclass(frozen=True)
@@ -126,6 +130,27 @@ CATALOGO: tuple[Mutante, ...] = (
             "    if {f[4] for f in releidas if f[2] is not None and f[4] is not None} - cuentas:",
             "    if False:",
             (T + "test_w_e13_cambio_concurrente_del_calendario",)),
+    # S-AUD-1 F2 · B3 · W-E13 (AJ-C33-10): el reintento es ROLLBACK de la UdT + transaccion nueva, y uno solo
+    Mutante("M-A3-E13-SAVEPOINT", "W-E13 reintenta con un SAVEPOINT posterior al 0P (no ROLLBACK completo)", E13,
+            "    try:\n        bloqueo = _bloqueo(sesion, financiacion_id, desde_cuota, cuenta_id)\n"
+            "    except _CambioConcurrente:\n"
+            "        if sesion.intento == 1:                                 # ROLLBACK de la UdT y transaccion nueva (unico)\n"
+            "            raise ReintentoTransaccionCompleta() from None\n"
+            "        return Rechazo(CAMBIO_CONCURRENTE)\n",
+            "    bloqueo = None\n    for intento in (1, 2):\n        try:\n"
+            "            with sesion.conexion.transaction():\n"
+            "                bloqueo = _bloqueo(sesion, financiacion_id, desde_cuota, cuenta_id)\n"
+            "            break\n        except _CambioConcurrente:\n            if intento == 2:\n"
+            "                return Rechazo(CAMBIO_CONCURRENTE)\n",
+            (T391 + "test_h09a_cuenta_nueva_que_aparece_reintento_con_exito_en_transaccion_nueva",
+             T391 + "test_h09a_segundo_cambio_se_rechaza_sin_efectos_y_en_transaccion_nueva",
+             T396 + "test_we13_0p_se_libera_entre_intentos_y_se_readquiere[producto]",
+             T396 + "test_we13_efecto_del_primer_intento_no_sobrevive_al_reintento[producto]")),
+    Mutante("M-A3-E13-LIMITE", "W-E13 reintenta sin limite propio (mas de un reintento)", E13,
+            "        if sesion.intento == 1:                                 # ROLLBACK de la UdT",
+            "        if True:                                                # ROLLBACK de la UdT",
+            (T391 + "test_h09a_segundo_cambio_se_rechaza_sin_efectos_y_en_transaccion_nueva",
+             T + "test_w_e13_cambio_concurrente_del_calendario")),
     Mutante("M-A3-E13-VALIDEZ", "W-E13 sin la validez de la cuenta nueva en la fecha", E13,
             "    if invalidas:\n        return Rechazo(CUENTA_NO_VALIDA",
             "    if False:\n        return Rechazo(CUENTA_NO_VALIDA",
