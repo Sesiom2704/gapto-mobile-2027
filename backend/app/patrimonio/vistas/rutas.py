@@ -21,6 +21,9 @@
 #   `rentas_04a` (flag de exposicion de rentas, A1 C-07): sin el, las posiciones de renta existen pero se excluyen con
 #   motivo y el total se marca no exhaustivo.
 # Version: 0.1.0 (F06 0912L tanda A · A3)
+# Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · STOP-B3-N1; decision 13q-1): PERIODO_INVALIDO y SERIE_DEMASIADO_LARGA
+#   responden su 422 tipado (antes 500 INTERNO: el `except ValueError` exterior nunca actuaba porque la UdT envuelve la
+#   excepcion). La traduccion se hace dentro de la operacion de Patrimonio; la UdT y clasificacion_errores no cambian.
 # ============================================================
 
 from __future__ import annotations
@@ -56,6 +59,15 @@ RECHAZOS: dict[str, tuple[int, str]] = {
 }
 
 
+VALIDACION_PERIODO = frozenset({"PERIODO_INVALIDO", "SERIE_DEMASIADO_LARGA"})
+
+
+@dataclasses.dataclass(frozen=True)
+class _Invalido:
+    """Validacion del periodo fallida dentro de la foto (STOP-B3-N1, 13q-1): la ruta responde el 422 tipado."""
+    codigo: str
+
+
 def rechazo(codigo: str, detalle: dict | None = None) -> JSONResponse:
     status, mensaje = RECHAZOS.get(codigo) or RECHAZOS_B3.get(codigo, (409, "No se ha podido guardar."))
     cuerpo: dict[str, Any] = {"codigo": codigo, "mensaje": mensaje, "reintentable": False}
@@ -86,11 +98,20 @@ def registrar(app: FastAPI, *, unidad, owner: Callable[[], uuid.UUID], contexto:
 
     def _foto(nombre: str, operacion) -> Any:
         """Una pantalla = una foto REPEATABLE READ READ ONLY y un solo «hoy» (§A3.2 bis)."""
-        try:
-            salida = unidad.ejecutar(contexto(), lambda s: operacion(s, hoy_owner(s, reloj)),
-                                     nombre=f"F06-06 {nombre}", solo_lectura=True, foto=True)
-        except ValueError as exc:
-            return rechazo(str(exc) if str(exc) in RECHAZOS else "ENTRADA_INVALIDA")
+        def leer(s):
+            # STOP-B3-N1 (13q-1): la validacion del periodo (PERIODO_INVALIDO, SERIE_DEMASIADO_LARGA) depende de «hoy»
+            # y ocurre DENTRO de la foto. La UdT convierte cualquier excepcion en ErrorMotor INTERNO (500), asi que se
+            # traduce aqui, en la operacion de Patrimonio, a un valor tipado; la UdT y su clasificacion no cambian.
+            # Solo los codigos del contrato de error de esta ruta; cualquier otro ValueError sigue su camino.
+            try:
+                return operacion(s, hoy_owner(s, reloj))
+            except ValueError as exc:
+                if str(exc) in VALIDACION_PERIODO:
+                    return _Invalido(str(exc))
+                raise
+        salida = unidad.ejecutar(contexto(), leer, nombre=f"F06-06 {nombre}", solo_lectura=True, foto=True)
+        if isinstance(salida, _Invalido):
+            return rechazo(salida.codigo)
         if salida is None:
             return rechazo("AGREGADO_NO_ENCONTRADO")
         return _texto(salida)
