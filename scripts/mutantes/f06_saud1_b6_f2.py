@@ -18,6 +18,9 @@
 #   PASS = control verde y todos los mutantes NO informativos MUERTOS.
 # Uso: python scripts/mutantes/f06_saud1_b6_f2.py --salida C:/DEV/evidencia_saud1/B6/f2/mut_<grupo>_<ts> --grupo api|jest
 # Version: 0.1.0 (S-AUD-1 fase 2 · B6; mandato consolidado S-AUD-1 v1.0, decision 13p-4)
+# Version: 0.2.0 (S-AUD-1 fase 2 · B6; decision 13q-2, STOP-B6-S1): mutantes del gasto posterior M-B6F2-J10..J14
+#   (oraculos: saud1_b6_f2_estado_gasto y el caso de gasto de saud1_b6_replay_compra, fase 1, sin tocar). M-B6F2-J05
+#   se reancla con el testID de la compra: «{verActividad && p.onIrActividad ?» ya aparece dos veces.
 # ============================================================
 from __future__ import annotations
 
@@ -50,6 +53,9 @@ T395 = "tests/api/test_395_f06_saud1_b6_estado_operacion_compra.py::"
 JF2 = "__tests__/saud1_b6_f2_estado_compra.test.tsx::"
 JF1 = "__tests__/saud1_b6_replay_compra.test.tsx::"
 JCAP = "__tests__/saud1_b6_capacidades_texto.test.tsx::"
+JG = "__tests__/saud1_b6_f2_estado_gasto.test.tsx::"
+D_G = "GastoCompraScreen ante el estado de la operación (13q-2, 13p-4 en C-COMPRA-03) "
+D_G1 = "Gasto de la compra ante el 500 de replay de un gasto confirmado (E-2c, AJ-C25-13) "
 D_F2 = "CompraScreen ante el estado de la operación (13p-4, E-2c, AJ-C25-13) "
 D_CLI = "cliente: estado de la operación de un 5xx (13p-4) "
 D_CAP = "STOP-18: «Todo empieza desactivado…» frente al alta nueva (O1) "
@@ -136,7 +142,8 @@ MUTANTES = (
             ((CLI, "status >= 500 && cuerpo && typeof cuerpo === 'object'", "status >= 400 && cuerpo && typeof cuerpo === 'object'"),),
             (JF2 + D_CLI + "solo un 5xx con un estado válido",)),
     Mutante("M-B6F2-J05", "jest", "«Ver en Actividad» no se ofrece",
-            ((SCR, "{verActividad && p.onIrActividad ?", "{false && p.onIrActividad ?"),),
+            ((SCR, "{verActividad && p.onIrActividad ? <BotonSecundario testID=\"compra-ver-actividad\"",
+              "{false && p.onIrActividad ? <BotonSecundario testID=\"compra-ver-actividad\""),),
             (JF2 + D_F2 + "CONFIRMADA: dice que consta registrada, no la reenvía ni invita a repetirla y lleva a Actividad",
              JF2 + D_F2 + "INDETERMINADA: comprueba con la MISMA intención, no invita a repetir y lleva a Actividad")),
     Mutante("M-B6F2-J06", "jest", "«Ver en Actividad» solo para CONFIRMADA (no para la indeterminada)",
@@ -157,6 +164,29 @@ MUTANTES = (
               "enviarCompraComprobando(() => p.patrimonio.registrarCompra(p.vista.id, { ...cuerpo, intencion_id: p.nuevoId() }),"),),
             (JF2 + D_F2 + "INDETERMINADA: comprueba con la MISMA intención, no invita a repetir y lleva a Actividad",
              JF1 + "CompraScreen ante el 500 de replay de una compra confirmada (E-2c, AJ-C25-13) no muestra el texto falso del servidor ni invita a repetir; todos los envíos con la MISMA intención")),
+    # ------------------------------------------------------------------ gasto posterior (13q-2, STOP-B6-S1)
+    Mutante("M-B6F2-J10", "jest", "GastoCompraScreen vuelve a TEXTO_INDETERMINADO_COMPRA (invita a repetir y habla de compra)",
+            ((SCR, "    if (r.tipo === 'INDETERMINADO') return setAviso({ tipo: 'AVISO', texto: r.estado === 'CONFIRMADA' ? TEXTO_GASTO_CONFIRMADO_SIN_RESPUESTA : TEXTO_GASTO_SIN_CONFIRMAR });",
+              "    if (r.tipo === 'INDETERMINADO') return setAviso({ tipo: 'AVISO', texto: TEXTO_INDETERMINADO_COMPRA });"),),
+            (JF1 + D_G1 + "no invita a repetir un gasto que puede estar confirmado (ROJA hoy: «… antes de repetirla»)",
+             JG + D_G + "INDETERMINADA: texto de gasto sin confirmar, sin «compra» ni invitación a repetir; el reenvío conserva la intención")),
+    Mutante("M-B6F2-J11", "jest", "GastoCompraScreen ignora CONFIRMADA",
+            ((SCR, "texto: r.estado === 'CONFIRMADA' ? TEXTO_GASTO_CONFIRMADO_SIN_RESPUESTA", "texto: false ? TEXTO_GASTO_CONFIRMADO_SIN_RESPUESTA"),),
+            (JG + D_G + "CONFIRMADA: texto de gasto que consta registrado, sin «compra» ni invitación a repetir, y lleva a Actividad",)),
+    Mutante("M-B6F2-J12", "jest", "el texto del gasto sin confirmar habla de la compra",
+            ((DOM, "  'Todavía no podemos confirmar si el gasto se ha guardado. No lo repitas: compruébalo en Actividad dentro de unos minutos.';",
+              "  'Todavía no podemos confirmar si la compra se ha guardado. No la repitas: compruébalo en Actividad dentro de unos minutos.';"),),
+            (JG + D_G + "INDETERMINADA: texto de gasto sin confirmar, sin «compra» ni invitación a repetir; el reenvío conserva la intención",)),
+    Mutante("M-B6F2-J13", "jest", "«Ver en Actividad» no se ofrece en el gasto",
+            ((SCR, "{verActividad && p.onIrActividad ? <BotonSecundario testID=\"compra03-ver-actividad\"",
+              "{false && p.onIrActividad ? <BotonSecundario testID=\"compra03-ver-actividad\""),),
+            (JG + D_G + "CONFIRMADA: texto de gasto que consta registrado, sin «compra» ni invitación a repetir, y lleva a Actividad",
+             JG + D_G + "INDETERMINADA: texto de gasto sin confirmar, sin «compra» ni invitación a repetir; el reenvío conserva la intención")),
+    Mutante("M-B6F2-J14", "jest", "el gasto cambia de intencion tras un INDETERMINADO (segunda intencion economica)",
+            ((SCR, "    if (r.tipo === 'INDETERMINADO') setVerActividad(true);",
+              "    if (r.tipo === 'INDETERMINADO') { setVerActividad(true); intencion.current = p.nuevoId(); }"),),
+            (JF1 + D_G1 + "el reenvío conserva la MISMA intención (ninguna segunda intención económica)",
+             JG + D_G + "INDETERMINADA: texto de gasto sin confirmar, sin «compra» ni invitación a repetir; el reenvío conserva la intención")),
     # ------------------------------------------------------------------ STOP-18 (N3)
     Mutante("M-B6F2-C01", "jest", "STOP-18: el detalle vuelve a mostrar TEXTO_NO_DEDUCE con el alta nueva",
             ((CAPS, "{p.altaCuentas ? TEXTO_NO_DEDUCE_ALTA_NUEVA : TEXTO_NO_DEDUCE}", "{TEXTO_NO_DEDUCE}"),),
