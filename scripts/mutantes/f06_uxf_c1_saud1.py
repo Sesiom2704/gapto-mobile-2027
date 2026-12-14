@@ -38,6 +38,10 @@
 #   (`pago_admitido` de L-HIP con el predicado de estado de W-HIP-02; oraculos de test_407 y PF-19-06 reformulado de
 #   test_390). M-SA1-14-02 rompe la coincidencia entre `pago_admitido` y W-HIP-02 (quita D14). Los grupos anteriores no
 #   cambian.
+# Version: 0.7.0 (adenda 1 · decisiones de Moises sobre STOP-B7-F3-01 y STOP-B7-F3-02): grupo `f3b` con M-SA1-F3B-01
+#   (`bloqueada_por` vuelve a informarse con la bloqueante ABIERTA; oraculos de test_406) y grupo `f3_t388` con
+#   M-SA1-T388-01/02 (cambian un mutante de pago.py en scripts/dev/mutantes_f06_01h.py; oraculo de test_388
+#   T-C1-40f) y el control INFORMATIVO M-SA1-T388-C (cambia el mutante de cliente M-HC-03: debe quedar VIVO).
 # ============================================================
 from __future__ import annotations
 
@@ -186,6 +190,28 @@ A14 = (
      ((LHIP, '    admite = estado == "ACTIVA" and apertura is not None', '    admite = estado == "ACTIVA"'),),
      (_PA_VECTOR, _PA_COINCIDE), "[407-"),
 )
+#: Adenda 1 · STOP-B7-F3-01: `bloqueada_por` solo con bloqueante NO pagable (test_406).
+F3B = (
+    ("M-SA1-F3B-01", "`bloqueada_por` vuelve a marcar las cuotas tras una bloqueante ABIERTA (pagable)",
+     ((LHIP, 'f["numero"] == primera_no_realizada and f["estado"] not in (PENDIENTE, VENCIDA)',
+       'f["numero"] == primera_no_realizada and True'),),
+     (T406 + "test_406_bloqueada_por_de_cada_cuota", T406 + "test_406_bloqueante_abierta_cuadro_normal_sin_marcas"),
+     "[406-"),
+)
+#: Adenda 1 · STOP-B7-F3-02: el congelado de T-C1-40f cubre los mutantes de pago.py del arnes 01h (y no los de cliente).
+ARNES_01H = "scripts/dev/mutantes_f06_01h.py"
+_T388_PAGO = T388 + "test_t_c1_40f_mutantes_de_pago_del_arnes_sin_cambio_desde_48519c5"
+F3_T388 = (
+    ("M-SA1-T388-01", "cambia la sustitucion de un mutante de pago.py (M-H-01) en el arnes 01h",
+     ((ARNES_01H, "'m2.filas(i[\"efecto_deuda\"], capital,'),", "'m2.filas(i[\"efecto_deuda\"], capital + 0,'),"),),
+     (_T388_PAGO,), "[40f-estatico-pago]"),
+    ("M-SA1-T388-02", "cambia los discriminantes de un mutante de pago.py (M-H-04) en el arnes 01h",
+     ((ARNES_01H, '[T293 + "test_o_h7_pago_doble_cuota_no_pendiente"], None, 1),', '[T293 + "test_o_h6_pago_de_la_primera_cuota"], None, 1),'),),
+     (_T388_PAGO,), "[40f-estatico-pago]"),
+)
+F3_T388_CONTROL = ("M-SA1-T388-C", "CONTROL: cambia el mutante de CLIENTE M-HC-03 (fuera del congelado: debe quedar VIVO)",
+                   ((ARNES_01H, '("M-HC-03", "ofrecePagoCuota sin `expuesto &&`",', '("M-HC-03", "ofrecePagoCuota sin `expuesto &&` (control)",'),),
+                   (_T388_PAGO,), "")
 #: M-SA1-05 (quitar `and propiedad is not None`) no se ejecuta: con `n_props == 1`, `min(pid)` nunca es nulo.
 NO_EJECUTABLES = {
     "M-SA1-05": ("EQUIVALENTE",
@@ -242,6 +268,9 @@ def catalogo() -> list[Mutante]:
     cat += [Mutante(i, "f2_b", inv, subs, ora, causa) for i, inv, subs, ora, causa in F2_B]
     cat += [Mutante(i, "q3", inv, subs, ora, causa) for i, inv, subs, ora, causa in Q3]
     cat += [Mutante(i, "a14", inv, subs, ora, causa) for i, inv, subs, ora, causa in A14]
+    cat += [Mutante(i, "f3b", inv, subs, ora, causa) for i, inv, subs, ora, causa in F3B]
+    cat += [Mutante(i, "f3_t388", inv, subs, ora, causa) for i, inv, subs, ora, causa in F3_T388]
+    cat.append(Mutante(F3_T388_CONTROL[0], "f3_t388", *F3_T388_CONTROL[1:], informativo=True))
     cat += [Mutante(i + "@380", "h15_380", inv + " (contra test_380 completo)", subs, (T380,), "", informativo=True)
             for i, inv, subs, _ora, _c in H15]
     hip = _importar("scripts/dev/mutantes_f06_01h.py")
