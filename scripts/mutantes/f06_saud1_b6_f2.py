@@ -21,6 +21,8 @@
 # Version: 0.2.0 (S-AUD-1 fase 2 · B6; decision 13q-2, STOP-B6-S1): mutantes del gasto posterior M-B6F2-J10..J14
 #   (oraculos: saud1_b6_f2_estado_gasto y el caso de gasto de saud1_b6_replay_compra, fase 1, sin tocar). M-B6F2-J05
 #   se reancla con el testID de la compra: «{verActividad && p.onIrActividad ?» ya aparece dos veces.
+# Version: 0.3.0 (S-AUD-1 cierre · B6; decision 14b-3): M-B6F2-11 pasa de informativo a VINCULANTE, con oraculos de
+#   test_440 (corte de sesion antes del COMMIT en la compra y en el gasto posterior: ESCRITURA_INTERRUMPIDA).
 # ============================================================
 from __future__ import annotations
 
@@ -50,6 +52,7 @@ CAPD = "mobile/src/domain/capacidades.ts"
 CAPS = "mobile/src/screens/CuentasCapacidadesScreen.tsx"
 T396 = "tests/api/test_396_f06_saud1_b6_replay_compra_confirmada.py::"
 T395 = "tests/api/test_395_f06_saud1_b6_estado_operacion_compra.py::"
+T440 = "tests/api/test_440_f06_saud1_b6_compra_persistencia_indeterminada.py::"
 JF2 = "__tests__/saud1_b6_f2_estado_compra.test.tsx::"
 JF1 = "__tests__/saud1_b6_replay_compra.test.tsx::"
 JCAP = "__tests__/saud1_b6_capacidades_texto.test.tsx::"
@@ -118,11 +121,12 @@ MUTANTES = (
     Mutante("M-B6F2-10", "api", "con_estado_operacion toca los 4xx",
             ((EH, "    if status < 500 or estado not in ESTADOS_OPERACION:\n", "    if estado not in ESTADOS_OPERACION:\n"),),
             (T395 + "test_con_estado_operacion_no_toca_4xx_ni_estados_desconocidos",)),
-    Mutante("M-B6F2-11", "api", "con persistencia, el 5xx de compra no pasa a RESULTADO_NO_CONFIRMADO (informativo: "
-            "ninguna prueba alcanza un ErrorMotor de compra con persistencia)",
+    Mutante("M-B6F2-11", "api", "con persistencia (corte antes del COMMIT), el 5xx de compra no pasa a "
+            "RESULTADO_NO_CONFIRMADO",
             ((APP, "            if _persistencia(request) is not pet.Persistencia.NINGUNA:\n                status, cuerpo = eh.resultado_no_confirmado()\n",
               "            if False:\n                status, cuerpo = eh.resultado_no_confirmado()\n"),),
-            (T395 + "test_error_de_motor_no_acreditado_en_la_compra_es_indeterminada",), informativo=True),
+            (T440 + "test_compra_cortada_antes_del_commit_es_resultado_no_confirmado_indeterminada",
+             T440 + "test_gasto_posterior_cortado_antes_del_commit_es_resultado_no_confirmado_indeterminada")),
     # ------------------------------------------------------------------ cliente (13p-4, E-2c, AJ-C25-13)
     Mutante("M-B6F2-J01", "jest", "CompraScreen ignora CONFIRMADA (texto de compra sin confirmar)",
             ((SCR, "    if (res.tipo === 'INDETERMINADO' && res.estado === 'CONFIRMADA') return",
