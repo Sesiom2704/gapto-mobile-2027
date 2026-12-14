@@ -14,6 +14,8 @@
 # Version: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; decision 13g)
 # Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01; decision 13p-3): M-B3UI-19, la causa de «no exhaustivo» vuelve a
 #   decir que son rentas (causa especifica en lugar de generica).
+# Version: 0.3.0 (F06 TU-F06 B3-UI · reanclaje sobre el candidato de la Tanda I, mandato a1747c1c…; decision 13p-3):
+#   M-B3UI-20, la hoja Te deben muestra un recuento junto a «No están todos» (oraculo D4: sin digitos).
 # ============================================================
 from __future__ import annotations
 
@@ -79,6 +81,10 @@ MUTANTES = [
     ("M-B3UI-19", VISTA, "O-E4-01 la causa de «no exhaustivo» revela que son rentas (13p-3: causa generica)",
      "  SALDOS_NO_EXPUESTOS: 'Hay saldos que aún no se muestran.',",
      "  SALDOS_NO_EXPUESTOS: 'Hay saldos de rentas que aún no se muestran.',"),
+    # B3-UI reanclaje (13p-3, sobre el candidato de la Tanda I): la pantalla nunca muestra un recuento
+    ("M-B3UI-20", PANT, "O-E4-01 la hoja Te deben muestra un recuento junto a «No están todos» (13p-3: sin recuento)",
+     "No están todos. {causa(t.motivos_no_exhaustivo)}",
+     "No están todos ({t.motivos_no_exhaustivo.length}). {causa(t.motivos_no_exhaustivo)}"),
 ]
 
 
