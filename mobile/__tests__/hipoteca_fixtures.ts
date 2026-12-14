@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/hipoteca_fixtures.ts
 // Descripción: Datos sintéticos de la hipoteca para los Jest del cliente (F06-01H): una L-HIP con 6 cuotas (2 pagadas, la 3 próxima), el reparto Tú 60 % · Ana 40 % y un cuadro previo de W-HIP-00. Los importes son los que daría el servidor: el cliente no los calcula (capital + intereses = cuota en cada fila).
 // Versión: 0.1.0 (F06 T3-F06 bloque 2 F06-01H, paso 10)
+// Versión: 0.2.0 (S-AUD-1 cierre por delta · B7 · decisión 14a-2): cada cuota lleva `pago_admitido` como lo daría el servidor en este estado (hipoteca ACTIVA, deuda conocida): solo la 3 (primera no PAGADA, previsión ABIERTA, sin anterior no REALIZADA). Sin cambio de importes ni estados.
 // ============================================================
 
 import type { CuadroPrevio, CuotaHipoteca, Hipoteca } from '../src/api/hipoteca';
@@ -23,6 +24,7 @@ export const PARTES: ParteEnFecha[] = [
 
 const q = (numero: number, vencimiento: string, cuota: string, interes: string, capital: string, pendiente: string, estado: string): CuotaHipoteca => ({
   numero, vencimiento, cuota, interes, capital, pendiente, estado, version_id: 'v-alta', hecho_pago_id: estado === 'PAGADA' ? `h-${numero}` : null,
+  pago_admitido: numero === 3,
 });
 
 export function hipoteca(cambios: Partial<Hipoteca> = {}): Hipoteca {

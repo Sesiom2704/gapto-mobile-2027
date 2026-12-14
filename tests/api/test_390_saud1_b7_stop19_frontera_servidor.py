@@ -3,19 +3,28 @@
 # Fichero: test_390_saud1_b7_stop19_frontera_servidor.py
 # Ruta: tests/api/test_390_saud1_b7_stop19_frontera_servidor.py
 # Descripcion: S-AUD-1 fase 1 ampliada · B7 (UXF C1) · pruebas de frontera de STOP-19, lado SERVIDOR (analisis
-#   C:\DEV\evidencia_saud1\fase0\ANALISIS_CUOTA_DETALLE_v1.0.md 784031d4…f53f, §6 PF-19-01..10; oraculos tal cual):
+#   evidencia_saud1/fase0/ANALISIS_CUOTA_DETALLE_v1.0.md, fuera del repo, 784031d4…f53f, §6 PF-19-01..10; oraculos
+#   tal cual salvo PF-19-06, reformulado por decision 14a-1):
 #   - PF-19-01: `SESION_DE_PAGO_NO_VIGENTE` no es un codigo del servidor (backend/, migrations/ y tests/api de
 #     W-HIP-02: 0 apariciones; ningun rechazo real de W-HIP-02 lo emite).
 #   - PF-19-05: contrato `hecho_id = intencion_id` de W-HIP-02 (base de `acreditaExito`): primer envio y replay
 #     idempotente devuelven `hecho_id == intencion_id` y el detalle releido tiene un vinculo activo de ese hecho.
 #     Mutantes M-SA1-PF05a/b (scripts/mutantes/f06_uxf_c1_saud1.py) cambian el `hecho_id` devuelto.
-#   - PF-19-06: `proxima_cuota` de L-HIP frente a `primera_no_realizada` de `cuota_ref` (D14) en el corpus: cuota
-#     anterior sin prevision, OMITIDA y CANCELADA (y el caso base). Oraculo: coinciden. «Pago fuera de orden» no es
+#   - PF-19-06 (reformulado por DECISION 14a-1 (a) y (b); el oraculo anterior y su evidencia roja se conservan fuera
+#     del repo, en evidencia_saud1/B7/f3/pf1906_oraculo_previo/): corpus BASE, cuota 1 sin prevision, OMITIDA,
+#     CANCELADA y PAGADA. (a) la cuota que L-HIP identifica como frontera (`bloqueada_por` de la proxima si hay
+#     bloqueo; si no, la proxima) coincide con `cuota_ref.primera_no_realizada` (D14), con su vencimiento; en los
+#     casos de bloqueo, L-HIP lo marca. (b) toda cuota que L-HIP ofrece como pagable (`pago_admitido`) la acepta
+#     W-HIP-02, y en bloqueo no ofrece ninguna (y W-HIP-02 rechaza la proxima). «Pago fuera de orden» no es
 #     alcanzable (D14 lo rechaza): se prueba ese rechazo en su lugar.
 #   - PF-19-10 (servidor): REALIZADA + REQUIERE_REVISION no es alcanzable; `estado_derivado` es exactamente el de
 #     `_derivado` para cada estado x con/sin realidad.
 #   Solo prueba: no toca producto. Una prueba roja por defecto se queda roja (mandato SAUD1 consolidado v1.0).
 # Version: 0.1.0 (S-AUD-1 fase 1 ampliada · B7 · STOP-19; mandato SAUD1 consolidado v1.0, decision 13k)
+# Version: 0.2.0 (S-AUD-1 cierre por delta · B7 · decisiones 14a-1 y 14a-3.1): CAMBIO DE ORACULO POR DECISION en
+#   PF-19-06 (14a-1 (a) y (b)): `..._coincide_con_primera_no_realizada` pasa a `test_pf_19_06_a_...` y
+#   `..._la_cuota_que_ofrece_l_hip_es_pagable_por_w_hip_02` pasa a `test_pf_19_06_b_...` (correspondencia aserto
+#   viejo -> nuevo en el informe B7 f3). Ruta de la cabecera relativa (STOP-GATE-01, test_rv3_000).
 # ============================================================
 from __future__ import annotations
 
@@ -102,8 +111,7 @@ def _sin_prevision_la_1(lab) -> None:
         (lab.f,), lab.owner)
 
 
-@pytest.mark.parametrize("caso", ["BASE", "SIN_PREVISION", "OMITIDA", "CANCELADA", "PAGADA"])
-def test_pf_19_06_proxima_cuota_de_l_hip_coincide_con_primera_no_realizada(lab, caso):
+def _preparar_pf_19_06(lab, caso: str) -> None:
     cuotas = lab.cuotas()
     if caso == "SIN_PREVISION":
         _sin_prevision_la_1(lab)
@@ -111,26 +119,45 @@ def test_pf_19_06_proxima_cuota_de_l_hip_coincide_con_primera_no_realizada(lab, 
         lab.owner_sql("UPDATE gapto.previsiones SET estado = %s WHERE id = %s", (caso, cuotas[1]))
     elif caso == "PAGADA":
         assert _pagar(lab, 1, _cuerpo(lab, 1)).status_code == 200
+
+
+BLOQUEO = ("SIN_PREVISION", "OMITIDA", "CANCELADA")
+
+
+@pytest.mark.parametrize("caso", ["BASE", "SIN_PREVISION", "OMITIDA", "CANCELADA", "PAGADA"])
+def test_pf_19_06_a_la_frontera_que_identifica_l_hip_es_primera_no_realizada(lab, caso):
+    """14a-1 (a): la cuota bloqueante que identifica L-HIP (o la proxima, sin bloqueo) es la de D14."""
+    _preparar_pf_19_06(lab, caso)
     ref = _det(lab, 2)["cuota_ref"]
-    proxima = _l_hip(lab)["proxima_cuota"]
+    hip = _l_hip(lab)
+    proxima = hip["proxima_cuota"]
     assert proxima is not None
-    assert proxima["numero"] == ref["primera_no_realizada"], (
-        f"[PF-19-06] {caso}: L-HIP proxima_cuota={proxima['numero']} ({proxima['estado']}) y "
-        f"cuota_ref.primera_no_realizada={ref['primera_no_realizada']} (D14)")
-    assert proxima["vencimiento"] == ref["vencimiento_primera_no_realizada"]
+    if caso in BLOQUEO:
+        assert proxima["bloqueada_por"] is not None, f"[PF-19-06] {caso}: L-HIP no marca el bloqueo de la proxima"
+    frontera = proxima["numero"] if proxima["bloqueada_por"] is None else proxima["bloqueada_por"]
+    assert frontera == ref["primera_no_realizada"], (
+        f"[PF-19-06] {caso}: L-HIP identifica la cuota {frontera} (proxima {proxima['numero']}, bloqueada_por "
+        f"{proxima['bloqueada_por']}) y cuota_ref.primera_no_realizada={ref['primera_no_realizada']} (D14)")
+    fila = next(q for q in hip["cuotas"] if q["numero"] == frontera)
+    assert fila["vencimiento"] == ref["vencimiento_primera_no_realizada"]
 
 
-@pytest.mark.parametrize("caso", ["SIN_PREVISION", "OMITIDA", "CANCELADA"])
-def test_pf_19_06_la_cuota_que_ofrece_l_hip_es_pagable_por_w_hip_02(lab, caso):
-    """Consecuencia observable: la cuota que L-HIP presenta como proxima (la que paga el cuadro) la acepta W-HIP-02."""
-    cuotas = lab.cuotas()
-    if caso == "SIN_PREVISION":
-        _sin_prevision_la_1(lab)
+@pytest.mark.parametrize("caso", ["BASE", "SIN_PREVISION", "OMITIDA", "CANCELADA", "PAGADA"])
+def test_pf_19_06_b_lo_que_l_hip_ofrece_como_pagable_lo_acepta_w_hip_02(lab, caso):
+    """14a-1 (b): toda cuota que L-HIP ofrece como pagable la acepta W-HIP-02; en bloqueo no ofrece ninguna."""
+    _preparar_pf_19_06(lab, caso)
+    hip = _l_hip(lab)
+    ofrecidas = [q["numero"] for q in hip["cuotas"] if q.get("pago_admitido") is True]
+    if caso in BLOQUEO:
+        assert ofrecidas == [], f"[PF-19-06] {caso}: en bloqueo L-HIP ofrece como pagables {ofrecidas}"
+        n = hip["proxima_cuota"]["numero"]
+        r = _pagar(lab, n, lab.cuerpo(cuenta=lab.cc, fecha=str(lab.vencimiento(n)), version=hip["row_version"]))
+        assert r.status_code == 409, f"[PF-19-06] {caso}: la proxima sin oferta y W-HIP-02 responde {r.status_code}"
     else:
-        lab.owner_sql("UPDATE gapto.previsiones SET estado = %s WHERE id = %s", (caso, cuotas[1]))
-    n = _l_hip(lab)["proxima_cuota"]["numero"]
-    r = _pagar(lab, n, lab.cuerpo(cuenta=lab.cc, fecha=str(lab.vencimiento(n)), version=_l_hip(lab)["row_version"]))
-    assert r.status_code == 200, f"[PF-19-06] {caso}: L-HIP ofrece la cuota {n} y W-HIP-02 responde {r.status_code} {r.text}"
+        assert ofrecidas != [], f"[PF-19-06] {caso}: sin bloqueo L-HIP no ofrece ninguna cuota"
+    for n in ofrecidas:
+        r = _pagar(lab, n, lab.cuerpo(cuenta=lab.cc, fecha=str(lab.vencimiento(n)), version=_l_hip(lab)["row_version"]))
+        assert r.status_code == 200, f"[PF-19-06] {caso}: L-HIP ofrece la cuota {n} y W-HIP-02 responde {r.status_code} {r.text}"
 
 
 def test_pf_19_06_pago_fuera_de_orden_no_alcanzable(lab):

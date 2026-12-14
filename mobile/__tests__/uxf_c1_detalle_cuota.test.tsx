@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/uxf_c1_detalle_cuota.test.tsx
 // Descripción: P11 «pagar la cuota desde su previsión» en el cliente (UXF C1, contrato v0.9; manda §21; mandato C1 v1.1). Pruebas de COMPORTAMIENTO con el DTO real del detalle (uxf_c1_fixtures) y la `PagarCuotaScreen` real, sin cambios: (A) despacho y vista de la cuota (R2, R8, R8b, R10, R32, R33, R41, R42, R43; T-C1-30, 31, 32, 32b, 32c, 36, 37, 38, 39f, 40c, 40d, 40e); (B) coexistencia renta/cuota (§21.5; T-C1-40a1, 40a2, 40a3, casos a–f del punto 3 del mandato); (C) navegación con relectura doble y fail-closed (R3, R3b, R6, R28–R31, R36a/b/c, R37, R38, R39, R44; T-C1-20, 26, 27, 28, 39d, 39e, 39g); (D) sesión de pago y éxito acreditado (R7, R12, R23a/b, R24a/b, R25, R26, R27, R34-o/u; T-C1-13..19, 21a/b, 22a/b, 23, 24, 25, 33o, 33u, 38b) y la política heredada de `onRecargar`. Pulsar «Registrar pago» hace 0 escrituras.
 // Versión: 0.1.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9, mandato C1 v1.1)
+// Versión: 0.2.0 (S-AUD-1 cierre por delta · B7 · decisión 14a-2): CAMBIO DE DATOS POR DECISIÓN solo en R36c: la variante «la hipoteca no está ACTIVA» lleva lo que el servidor envía en ese estado (`pago_admitido: false` en la próxima cuota), porque el cliente ya no evalúa el estado. Mismo aserto.
 // ============================================================
 
 import './tiempos_rn';
@@ -436,7 +437,7 @@ describe('C · «Registrar pago» relee, reevalúa y solo navega', () => {
 
   test('R36c · M-C1-33c · la vía no permite abrir el pago de ESA cuota (el cuadro ofrece otra próxima o la hipoteca no está ACTIVA): sin la segunda frase', async () => {
     const h = hip({ row_version: 4 });
-    for (const variante of [{ ...h, proxima_cuota: h.cuotas[3] }, { ...h, estado: 'CANCELADA' }]) {
+    for (const variante of [{ ...h, proxima_cuota: h.cuotas[3] }, { ...h, estado: 'CANCELADA', proxima_cuota: { ...h.proxima_cuota!, pago_admitido: false } }]) {
       const c = clienteC1({ detalles: [cuota()], hipotecas: [variante] });
       const r = await abrirDetalle(c);
       await pulsar(BOTON);

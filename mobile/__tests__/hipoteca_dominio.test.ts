@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F06 T3-F06 bloque 2 F06-01H; N-31, firma 0f3e5633…): `REVISION_TIPO_EXPUESTA` constante propia (true) y `ofreceRevisionTipo`.
 // Versión: 0.3.0 (F06 T3-F06 bloque 2 F06-01H; N-30, firma 0f3e5633…): `titularidadPrestamoEnFecha` (tramos y límites; sin campo, null).
 // Versión: 0.4.0 (F06 T3-F06 bloque 2 F06-01H; firma e446b4c3…, N-40): la constante real de exposición del pago vale true.
+// Versión: 0.5.0 (S-AUD-1 cierre por delta · B7 · decisión 14a-2, STOP-B7-F2-C1): CAMBIO DE ORÁCULO POR DECISIÓN en «exposición»: la hipoteca no ACTIVA y la deuda indeterminada ya no las evalúa el cliente; el servidor las vuelca en `pago_admitido` (False en esos estados), y el aserto comprueba que el cliente no ofrece el pago con lo que el servidor envía en esos estados. Correspondencia en el informe B7 f3.
 // ============================================================
 
 import { crearCliente } from '../src/api/cliente';
@@ -63,13 +64,14 @@ test('N-31: REVISION_TIPO_EXPUESTA es una constante de código propia (true); of
   expect(dominio.ofreceRevisionTipo(hipoteca({ deuda_indeterminada: true, deuda_pendiente: null }), true)).toBe(false);
 });
 
-test('exposición: el botón de pago solo con exposición, próxima cuota, hipoteca ACTIVA y deuda conocida', () => {
+test('exposición: el botón de pago solo con exposición, próxima cuota y pago admitido por el servidor (hipoteca ACTIVA y deuda conocida van en `pago_admitido`, 14a-2)', () => {
   const h = hipoteca();
   expect(ofrecePagoCuota(h, true)).toBe(true);
   expect(ofrecePagoCuota(h, false)).toBe(false);
   expect(ofrecePagoCuota(hipoteca({ proxima_cuota: null }), true)).toBe(false);
-  expect(ofrecePagoCuota(hipoteca({ estado: 'CERRADA' }), true)).toBe(false);
-  expect(ofrecePagoCuota(hipoteca({ deuda_pendiente: null, deuda_indeterminada: true }), true)).toBe(false);
+  const noAdmitida = { ...h.proxima_cuota!, pago_admitido: false };
+  expect(ofrecePagoCuota(hipoteca({ estado: 'CERRADA', proxima_cuota: noAdmitida }), true)).toBe(false);
+  expect(ofrecePagoCuota(hipoteca({ deuda_pendiente: null, deuda_indeterminada: true, proxima_cuota: noAdmitida }), true)).toBe(false);
 });
 
 // ------------------------------------------------------------------ alta en la compra
