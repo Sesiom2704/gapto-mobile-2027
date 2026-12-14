@@ -39,6 +39,8 @@
 #   decision M-F2-FECHA-INSTANTE y M-F2-FECHA-ZONA (la rama del instante ya no existe: con hora o zona -> 422);
 #   nuevo M-F2-FECHA-REINTRODUCE-NORMALIZACION (oraculos: test_393 l. 313 cambiado por decision y test_398 0.3.0);
 #   M-F2-FECHA-VALIDACION reanclado a la nueva llamada de validar (sin zona).
+# Version: 0.7.1 (S-AUD-1 cierre delta · B2, decision 14a-3.4): nuevo M-F2-FECHA-BASICA-RECHAZADA y oraculo nuevo de
+#   test_398 (AAAAMMDD y AAAA-MM-DD, misma huella e idempotentes) en M-F2-FECHA-SIN-NORMALIZAR (sella el texto crudo).
 # ============================================================
 from __future__ import annotations
 
@@ -152,7 +154,13 @@ CATALOGO: tuple[Mutante, ...] = (
             (T393 + "test_misma_intencion_contra_otro_tercero_es_409",)),
     Mutante("M-F2-FECHA-SIN-NORMALIZAR", "la huella sella la fecha tal como llega en el cuerpo", ES,
             "    peticion = dataclasses.replace(peticion, fecha=fecha)\n", "",
-            (T393 + "test_misma_fecha_en_otra_representacion_es_replay",)),
+            (T393 + "test_misma_fecha_en_otra_representacion_es_replay",
+             T398 + "test_fecha_basica_y_extendida_misma_huella_e_idempotentes")),
+    Mutante("M-F2-FECHA-BASICA-RECHAZADA", "la forma basica AAAAMMDD deja de ser la misma fecha (422)", RP,
+            "    return dt.date.fromisoformat(valor)                                  # 13q-4: con hora o zona -> ValueError\n",
+            "    return dt.datetime.strptime(valor, \"%Y-%m-%d\").date()\n",
+            (T393 + "test_misma_fecha_en_otra_representacion_es_replay",
+             T398 + "test_fecha_basica_y_extendida_misma_huella_e_idempotentes")),
     # M-F2-FECHA-INSTANTE y M-F2-FECHA-ZONA RETIRADOS POR DECISION (13q-4; respuesta de la orquestacion en 13r a
     #   S-F2-B2-03): la rama del instante ya no existe en el producto (una fecha con hora o zona es 422).
     Mutante("M-F2-FECHA-REINTRODUCE-NORMALIZACION",

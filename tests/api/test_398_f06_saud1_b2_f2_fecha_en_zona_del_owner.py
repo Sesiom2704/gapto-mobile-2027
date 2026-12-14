@@ -20,6 +20,9 @@
 #   del movimiento) pasan a exigir 422 sin efectos (oraculos de M-F2-FECHA-REINTRODUCE-NORMALIZACION). Se anade una
 #   prueba INFORMATIVA (no oraculo de gate: no afirma nada) de la representacion basica 20261015 frente a 2026-10-15
 #   (DUDA-FECHA-BASICA); escribe su resultado en GAPTO_SAUD1_B2_INFO si esta definida.
+# Version: 0.4.0 (S-AUD-1 cierre delta · B2, decision 14a-3.4): la prueba informativa de DUDA-FECHA-BASICA pasa a
+#   oraculo: AAAAMMDD y AAAA-MM-DD dan la misma huella y son idempotentes (200 y 200 de replay), en los dos
+#   ordenes. Hora y zona siguen en 422 (13q-4). Oraculo de M-F2-FECHA-SIN-NORMALIZAR y M-F2-FECHA-BASICA-RECHAZADA.
 # ============================================================
 from __future__ import annotations
 
@@ -91,33 +94,31 @@ def test_instante_con_zona_en_un_cobro_nuevo_es_422_sin_movimiento(t):
     assert m.huella(owner) == antes
 
 
-def test_informativo_fecha_basica_frente_a_extendida(t):
-    """INFORMATIVA (DUDA-FECHA-BASICA; no es oraculo de gate, no afirma nada): registra si 20261015 y 2026-10-15
-    dan la misma huella sellada y el mismo replay."""
-    import json
-    import os
+@pytest.mark.parametrize("primera,segunda", [("2026-10-15", "20261015"), ("20261015", "2026-10-15")])
+def test_fecha_basica_y_extendida_misma_huella_e_idempotentes(t, primera, segunda):
+    """14a-3.4 (DUDA-FECHA-BASICA): AAAAMMDD y AAAA-MM-DD son la misma fecha: misma huella del comando y replay
+    idempotente (200 y luego 200 de replay), sin efectos nuevos, en los dos ordenes."""
+    import dataclasses
+    from app.saldar import reparto as rp
 
     owner, cli, cta, tania = t
     a = _derecho(cli, owner, cta, tania, "10.00", "2026-10-03")
     i = uuid.uuid4()
-    r1 = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, "2026-10-15", [a], i), headers=h.AUTH)
-    antes = m.huella(owner)
-    r2 = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, "20261015", [a], i), headers=h.AUTH)
-    import dataclasses
-    from app.saldar import reparto as rp
     huellas = []
-    for f in ("2026-10-15", "20261015"):
+    for f in (primera, segunda):
         pet = rp.validar(_cuerpo(cta, f, [a], i))
         huellas.append(dataclasses.replace(pet, fecha=rp.normalizar_fecha(pet.fecha)).huella(tania))
-    info = {"extendida": [r1.status_code, r1.json().get("idempotente"), r1.json().get("codigo")],
-            "basica": [r2.status_code, r2.json().get("idempotente"), r2.json().get("codigo")],
-            "huella_bd_igual_tras_basica": m.huella(owner) == antes,
-            "huella_comando_igual": huellas[0] == huellas[1], "fechas_en_huella": [x["fecha"] for x in huellas]}
-    print("DUDA-FECHA-BASICA", json.dumps(info, ensure_ascii=False))
-    ruta = os.environ.get("GAPTO_SAUD1_B2_INFO")
-    if ruta:
-        with open(ruta, "a", encoding="utf-8") as f:
-            f.write(json.dumps(info, ensure_ascii=False) + "\n")
+    assert huellas[0] == huellas[1] and huellas[0]["fecha"] == "2026-10-15"
+    r1 = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, primera, [a], i), headers=h.AUTH)
+    assert r1.status_code == 200 and r1.json()["idempotente"] is False, r1.text
+    antes = m.huella(owner)
+    r2 = cli.post(f"/v1/terceros/{tania}/saldar", json=_cuerpo(cta, segunda, [a], i), headers=h.AUTH)
+    assert r2.status_code == 200 and r2.json()["idempotente"] is True, r2.text
+    assert r2.json()["movimiento_id"] == r1.json()["movimiento_id"]
+    assert m.huella(owner) == antes
+    fecha = m.uno(owner, "SELECT fecha_movimiento::text FROM gapto.movimientos_tesoreria WHERE id = %s",
+                  (uuid.UUID(r1.json()["movimiento_id"]),))[0]
+    assert fecha == "2026-10-15"
 
 
 @pytest.mark.parametrize("fecha", ["2026-13-45", "15/10/2026", "ayer", "", None, 20261015])
