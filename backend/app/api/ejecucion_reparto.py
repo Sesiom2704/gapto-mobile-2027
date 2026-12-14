@@ -72,6 +72,10 @@
 #   HECHO_DE_FINANCIACION antes de cualquier lock; su lectura dice corregible = false con ese motivo y la de
 #   anulacion lo lista. S10: gasto compartido con bloque `prevision` de una cuota -> PREVISION_DE_CUOTA antes
 #   del advisory por raiz (que sigue siendo el primer lock, il1b).
+# Version: 0.8.0 (S-AUD-1 cierre delta · adenda 1 · B2, STOP S-F4-B2-01 resuelto por Moises: «Ordenar en el
+#   servidor»; R-A2-02 / R-T5-01): pendiente_con devuelve las posiciones con la MISMA clave de orden que Saldar
+#   (origen_fecha, sin fecha al final, y desempate por entidad_id en texto; saldar.elegibilidad.Evaluacion.orden).
+#   El orden se aplica en esta lectura: posiciones_para_neto y el calculo del neto no cambian.
 # ============================================================
 
 from __future__ import annotations
@@ -560,6 +564,9 @@ def pendiente_con(sesion: SesionMotor, contexto: ContextoOperacion, tercero_id: 
             "origen_concepto": None if origen is None else origen[1],
             "origen_tercero": None if origen is None else origen[2],  # el comercio del gasto (C1)
         })
+
+    # R-A2-02 / R-T5-01 (S-F4-B2-01): el mismo orden de negocio que Saldar, aplicado por el servidor
+    posiciones.sort(key=lambda x: (x["origen_fecha"] or dt.date.max, str(x["entidad_id"])))
 
     def _suma(valores):
         if not valores:
