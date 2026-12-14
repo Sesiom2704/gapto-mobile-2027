@@ -4,6 +4,9 @@
 // Ruta: mobile/src/components/Pat.tsx
 // Descripción: Piezas comunes de B3-UI · Patrimonio y Mis deudas (lámina F06-06 PAT v0.18): cifra con su estado (etiqueta «parcial», «sin dato», «no aplica», «más adelante» o «no incluida», rótulo «Subtotal conocido» y causa en una línea; DS-RULE-39/40), fila etiqueta–cifra, selector Mi parte / Total, hoja con ✕ que se cierra también tocando fuera (patrón de HojaTipos), barras de una serie calculada con sus huecos (sin interpolar ni dibujar 0) y su tabla «Ver datos» (C6). Reutiliza Velo, Segmentado y los tokens del Design System; iconos Ionicons outline.
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
+// Versión: 0.2.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-3/14t-4): D3/D6 la fila etiqueta–cifra lleva el
+//   relleno horizontal del sistema (espacio.m, como FilaLista y ef.filaTarjeta) y hay una fila de navegación común (FilaNav)
+//   sobre ef.filaTarjeta; R7 el contenedor de cada barra se estira al ancho de su columna (antes medía 0 y la barra no se veía).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +19,7 @@ import { alturas, Cifra, PuntoDibujo, ROTULO_HUECO, ROTULO_SERIE, TEXTO_BASE } f
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { Segmentado, Velo } from './Basicos';
+import { estilosFormulario as ef } from './Formulario';
 
 /** Chip del estado de una cifra (neutro, no de error). */
 export function EtiquetaEstado({ cifra, testID }: { cifra: Cifra; testID?: string }) {
@@ -78,6 +82,31 @@ export function FilaCifra(p: { etiqueta: string; cifra: Cifra; testID: string; o
   );
 }
 
+/** Fila de navegación dentro de una `Tarjeta`, con las medidas de `FilaLista` (ef.filaTarjeta): icono opcional, título, detalle y «›». */
+export function FilaNav(p: {
+  testID: string;
+  titulo: string;
+  onPress: () => void;
+  icono?: React.ComponentProps<typeof Ionicons>['name'];
+  detalle?: string;
+  ultima?: boolean;
+  apagada?: boolean;
+}) {
+  const { tipo } = useEscala();
+  const { c } = useTema();
+  return (
+    <Pressable testID={p.testID} accessibilityRole="button" accessibilityLabel={[p.titulo, p.detalle].filter(Boolean).join('. ')} onPress={p.onPress}
+      style={({ pressed }) => [ef.filaTarjeta, s.filaNav, !p.ultima && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }, { opacity: pressed ? 0.7 : p.apagada ? 0.5 : 1 }]}>
+      {p.icono ? <Ionicons name={p.icono} size={22} color={c.accentText} /> : null}
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[tipo.body, { color: c.textPrimary }]}>{p.titulo}</Text>
+        {p.detalle ? <Text testID={`${p.testID}-detalle`} style={[tipo.caption, { color: c.textSecondary }]}>{p.detalle}</Text> : null}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={c.textSecondary} />
+    </Pressable>
+  );
+}
+
 export function SelectorBase(p: { valor: BasePat; onCambiar: (b: BasePat) => void; testIDBase: string }) {
   return (
     <Segmentado<BasePat>
@@ -134,7 +163,7 @@ export function BarrasSerie(p: { titulo: string; puntos: PuntoDibujo[]; testID: 
             <Pressable key={pt.mes} testID={`${p.testID}-mes-${pt.mes}`} accessibilityRole="button"
               accessibilityLabel={`${pt.etiqueta}: ${alto === null ? ROTULO_HUECO : pt.cifra.texto}`}
               onPress={() => p.onTocarMes?.(pt)} style={s.columna}>
-              <View style={{ height: ALTO, justifyContent: 'flex-end', alignItems: 'center' }}>
+              <View testID={`${p.testID}-contenedor-${pt.mes}`} style={{ height: ALTO, alignSelf: 'stretch', justifyContent: 'flex-end', alignItems: 'center' }}>
                 {alto === null ? (
                   <Text testID={`${p.testID}-hueco-${pt.mes}`} style={[tipo.caption, { color: c.textSecondary }]}>·</Text>
                 ) : (
@@ -180,7 +209,8 @@ export function TablaSerie(p: { puntos: PuntoDibujo[]; testID: string }) {
 
 const s = StyleSheet.create({
   chip: { borderRadius: radio.pill, paddingHorizontal: espacio.s, paddingVertical: 2 },
-  filaCifra: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, minHeight: TACTIL_MIN, paddingVertical: espacio.s },
+  filaCifra: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, minHeight: TACTIL_MIN, paddingVertical: espacio.s, paddingHorizontal: espacio.m },
+  filaNav: { justifyContent: 'flex-start', gap: espacio.m },
   contenedor: { flex: 1, justifyContent: 'flex-end' },
   hoja: { borderTopLeftRadius: radio.xl, borderTopRightRadius: radio.xl, padding: espacio.l, gap: espacio.m, maxHeight: '85%' },
   asa: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3 },

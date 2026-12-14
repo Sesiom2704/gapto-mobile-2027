@@ -7,6 +7,10 @@
 // Versión: 0.1.1 (F06 LOTE30 punto 1 a, N3 de cliente): A3 ofrece «Registrar la compra» pulsable (abre B2); la que sigue no disponible es «La compré hace tiempo».
 // Versión: 0.1.2 (F06 T6 · tandas 2-3, REG-PASOS A4): el «Paso 2 de 2» se lee en la barra común (`prop-alta-paso-actual`, nombre corto «¿De quién?»).
 // Versión: 0.2.0 (F06 T6 · cola del 27-11, 8b): «Revisar valor» y «Nuevo reparto» preguntan «¿Descartar cambios?» al salir solo si hay datos.
+// Versión: 0.2.1 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-1/14t-2): la pantalla monta la lista antigua en su modo
+//   RETIRADO (`inicio="LISTA"`): la app ya abre el Resumen de patrimonio y estas pruebas siguen cubriendo las tareas, que la nueva ficha
+//   reutiliza. Cambia SOLO la prueba de la raíz, por requisito nuevo (14t-1, no por adaptarse a un defecto): «Patrimonio» abre el Resumen
+//   de patrimonio (sin «atrás») y el alta se abre desde «+ Nueva propiedad» de Mis viviendas; la barra se oculta igual durante el alta.
 // ============================================================
 
 import './tiempos_rn';
@@ -29,6 +33,7 @@ import { TEXTOS_ERROR_B1 } from '../src/domain/propiedad';
 import { PropiedadesScreen } from '../src/screens/PropiedadesScreen';
 import { ordenHistorico } from '../src/screens/PropiedadValorScreen';
 import { ProveedorTema } from '../src/theme/tema';
+import { resumen as resumenPat } from './b3ui_pat_fixtures';
 
 const HOY = '2026-11-06';
 const AHORA = () => new Date(2026, 10, 6, 10);
@@ -119,7 +124,7 @@ async function montar(srv: ReturnType<typeof servidor>, esquema: 'light' | 'dark
   render(
     <SafeAreaProvider initialMetrics={METRICAS}>
       <ProveedorTema forzar={esquema}>
-        <PropiedadesScreen cliente={clienteTerceros()} propiedades={srv.api} nuevoId={nuevoId} ahora={AHORA} onInmersiva={inmersiva} />
+        <PropiedadesScreen inicio="LISTA" cliente={clienteTerceros()} propiedades={srv.api} nuevoId={nuevoId} ahora={AHORA} onInmersiva={inmersiva} />
       </ProveedorTema>
     </SafeAreaProvider>,
   );
@@ -389,21 +394,27 @@ test('modo oscuro: la ficha se pinta con los tokens del tema oscuro', async () =
 
 // ------------------------------------------------------------------ raíz: pestaña Patrimonio
 
-test('raíz: «Patrimonio» monta Propiedades y la barra inferior se oculta durante el alta', async () => {
+test('raíz (14t-1): «Patrimonio» abre el Resumen de patrimonio; el alta está en Mis viviendas y la barra inferior se oculta durante el alta', async () => {
   const srv = servidor();
+  const pat = { resumen: jest.fn(async () => ok(resumenPat())) } as never;
   const generico = new Proxy({}, { get: (_o, k) => (k === 'then' ? undefined : k === 'listarTerceros' ? async () => ok({ terceros: TERCEROS }) : async () => ({ tipo: 'INDETERMINADO', mensaje: '' })) });
   render(
     <SafeAreaProvider initialMetrics={METRICAS}>
       <ProveedorTema forzar="light">
-        <Raiz cliente={generico as ClienteApi} nuevoId={nuevoId} ahora={AHORA} propiedades={srv.api} />
+        <Raiz cliente={generico as ClienteApi} nuevoId={nuevoId} ahora={AHORA} propiedades={srv.api} pat={pat} />
       </ProveedorTema>
     </SafeAreaProvider>,
   );
   expect(srv.api.listarPropiedades).not.toHaveBeenCalled(); // se monta en la primera visita
   await pulsar('tab-PATRIMONIO');
-  await waitFor(() => expect(screen.getByTestId('pantalla-propiedades')).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId('pat-resumen')).toBeTruthy());
+  expect(screen.queryByTestId('pantalla-propiedades')).toBeNull();
+  expect(screen.queryByTestId('pat-resumen-atras')).toBeNull();
   expect(screen.getByTestId('tab-INICIO')).toBeTruthy();
-  await pulsar('prop-nueva');
+  await screen.findByTestId('pat-linea-viviendas');
+  await pulsar('pat-linea-viviendas');
+  await screen.findByTestId('pat-viviendas');
+  await pulsar('pat-viviendas-nueva');
   expect(screen.queryByTestId('tab-INICIO')).toBeNull();
   await pulsar('prop-alta-cancelar');
   expect(screen.getByTestId('tab-INICIO')).toBeTruthy();

@@ -9,6 +9,9 @@
 //   b) guardar la compra desde Patrimonio avisa con `onCambios` (la raíz sube `refresco` y Día a día vuelve a leer); cancelar no avisa.
 // Versión: 0.1.0 (F06 LOTE30 punto 1, N3 de cliente)
 // Versión: 0.1.1 (F06 TU-F06 B6 · 0912N paso 1 · enmienda B2 v1.2 E-3): el fixture de la respuesta de compra lleva `liquidez_atribuible_causa: null` (el backend la emite siempre); aserciones sin cambios.
+// Versión: 0.1.2 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-1/14t-2): la pantalla monta la lista antigua en su modo
+//   RETIRADO (`inicio="LISTA"`): la app ya abre el Resumen de patrimonio y estas pruebas siguen cubriendo las tareas, que la nueva ficha
+//   reutiliza. Ninguna aserción cambia.
 // ============================================================
 
 import './tiempos_rn';
@@ -82,7 +85,7 @@ async function montar(d: ReturnType<typeof dobles>, onCambios = jest.fn()) {
   render(
     <SafeAreaProvider initialMetrics={METRICAS}>
       <ProveedorTema forzar="light">
-        <PropiedadesScreen cliente={cliente()} propiedades={d.propiedades} patrimonio={d.patrimonio} nuevoId={nuevoId} ahora={AHORA} onInmersiva={jest.fn()} onCambios={onCambios} />
+        <PropiedadesScreen inicio="LISTA" cliente={cliente()} propiedades={d.propiedades} patrimonio={d.patrimonio} nuevoId={nuevoId} ahora={AHORA} onInmersiva={jest.fn()} onCambios={onCambios} />
       </ProveedorTema>
     </SafeAreaProvider>,
   );

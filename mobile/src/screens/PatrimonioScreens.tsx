@@ -10,19 +10,26 @@
 // Cada pantalla compuesta usa UNA lectura con foto: el resumen (/v1/patrimonio/resumen: neto, te deben, flujos y ocupación con un solo «hoy») o la serie (/v1/patrimonio/series). No cambia el servidor. Lo que la lámina dibuja y ningún lector expone se declara en el handoff (STOP de esa pieza) y aquí se muestra con su causa, nunca como 0.
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
 // Versión: 0.1.1 (F06 1217q PAT500 · F06-91): clave y testID de la contraparte sin actor_id (null) = «sin-contraparte».
+// Versión: 0.2.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; mandato 8fd100dc…, decisión 14t): D1 el Resumen es la raíz
+//   de la pestaña (sin «atrás» si no hay `onSalir`); la pila puede ser controlada por el contenedor (`pila`/`onPila`) para que
+//   sobreviva a las acciones de gestión (R15: al volver se está en la misma ficha, pestaña Más); D2 «+ Nueva propiedad» en la
+//   cabecera de Mis viviendas y sección «Otras propiedades» (las de la lista de propiedades sin fila en el análisis) para que
+//   ninguna quede inalcanzable; la pestaña Más de la ficha muestra la gestión que le pasa el contenedor (`gestion`), una sola
+//   ficha por vivienda; D4 deslizar para actualizar en el Resumen (relee la lectura única del resumen); R3 fila fija «Qué falta ›»
+//   bajo las líneas; D3/D6 filas con FilaNav / relleno del sistema. Sin cambio de lecturas ni de semántica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi } from '../api/cliente';
 import type { ClienteContratos } from '../api/contratos';
 import type { BasePat, ClientePat, ResumenPat, SeriePat } from '../api/patrimonio_pat';
 import { CabeceraNavegacion, EstadoDato, Segmentado } from '../components/Basicos';
-import { estilosFormulario as ef, Tarjeta } from '../components/Formulario';
-import { BarrasSerie, CifraVista, FilaCifra, HojaPat, SelectorBase, TablaSerie } from '../components/Pat';
+import { estilosFormulario as ef, FilaLista, Tarjeta } from '../components/Formulario';
+import { BarrasSerie, CifraVista, FilaCifra, FilaNav, HojaPat, SelectorBase, TablaSerie } from '../components/Pat';
 import { isoLocal } from '../domain/fechas';
 import {
   causa,
@@ -67,14 +74,19 @@ type Carga<T> = { fase: 'CARGANDO' } | { fase: 'ERROR'; mensaje: string } | { fa
 /** Acciones de E14 que viven en la ficha de gestión existente (F06-01 B1, B1-R, B2, F06-02/03, F06-01H). */
 export type AccionGestion = 'EDITAR' | 'VALOR' | 'TITULARIDAD' | 'LO_INVERTIDO' | 'CONTRATOS' | 'FINANCIACION' | 'HISTORICO';
 
-type Nivel =
+/** Un nivel de la pila de Patrimonio. La ficha recuerda la pestaña a la que se vuelve (R15: «Más» tras una gestión). */
+export type NivelPat =
   | { n: 'RESUMEN' }
   | { n: 'VIVIENDAS' }
-  | { n: 'FICHA'; id: string; nombre: string }
+  | { n: 'FICHA'; id: string; nombre: string; pestana?: Pestana }
   | { n: 'COMPARAR' }
   | { n: 'EVOLUCION' }
   | { n: 'DEUDAS' }
   | { n: 'DEUDA'; id: string; desde: 'DEUDAS' };
+type Nivel = NivelPat;
+
+/** Una propiedad de la lista de propiedades (L-PROP) que no tiene fila en el análisis: se gestiona desde «Otras propiedades». */
+export type OtraPropiedad = { id: string; nombre: string; detalle: string; apagada: boolean };
 
 /** Estado de carga con reintento, común a las pantallas. */
 function EstadoCarga(p: { carga: { fase: 'CARGANDO' } | { fase: 'ERROR'; mensaje: string }; onReintentar: () => void; testID: string }) {
@@ -89,15 +101,23 @@ function EstadoCarga(p: { carga: { fase: 'CARGANDO' } | { fase: 'ERROR'; mensaje
 
 function useResumen(pat: ClientePat, periodo: Periodo) {
   const [carga, setCarga] = useState<Carga<ResumenPat>>({ fase: 'CARGANDO' });
+  const [refrescando, setRefrescando] = useState(false);
   const cargar = useCallback(async () => {
     setCarga({ fase: 'CARGANDO' });
     const r = await pat.resumen(periodo.desde, periodo.hastaExclusiva);
     setCarga(r.tipo === 'OK' ? { fase: 'OK', datos: r.datos } : { fase: 'ERROR', mensaje: r.mensaje });
   }, [pat, periodo.desde, periodo.hastaExclusiva]);
+  /** D4: deslizar para actualizar. Relee la lectura única del resumen (neto, te deben, flujos y ocupación con un solo «hoy») sin vaciar la pantalla mientras llega. */
+  const refrescar = useCallback(async () => {
+    setRefrescando(true);
+    const r = await pat.resumen(periodo.desde, periodo.hastaExclusiva);
+    setCarga(r.tipo === 'OK' ? { fase: 'OK', datos: r.datos } : { fase: 'ERROR', mensaje: r.mensaje });
+    setRefrescando(false);
+  }, [pat, periodo.desde, periodo.hastaExclusiva]);
   useEffect(() => {
     void cargar();
   }, [cargar]);
-  return { carga, cargar };
+  return { carga, cargar, refrescando, refrescar };
 }
 
 // ================================================================== raíz de la pila
@@ -107,20 +127,38 @@ export function PatrimonioFlujo(p: {
   contratos: ClienteContratos;
   nuevoId: () => string;
   ahora: () => Date;
-  onSalir: () => void;
+  /** Sin `onSalir`, el Resumen es la raíz de la pestaña (D1) y no tiene «atrás». */
+  onSalir?: () => void;
   onGestionar: (propiedadId: string, accion: AccionGestion) => void;
+  /** Pila controlada por el contenedor (R15): sobrevive a las acciones de gestión. Sin ella, la pila es local. */
+  pila?: NivelPat[];
+  onPila?: (pila: NivelPat[]) => void;
+  /** D2: la gestión de la vivienda abierta, para la pestaña Más de su ficha (una sola ficha por vivienda). */
+  gestion?: (propiedadId: string) => React.ReactNode;
+  /** D2: «+ Nueva propiedad» en la cabecera de Mis viviendas. */
+  onNuevaPropiedad?: () => void;
+  /** D2: propiedades de la lista de propiedades; las que no tienen fila en el análisis salen en «Otras propiedades». */
+  otrasPropiedades?: OtraPropiedad[];
 }) {
-  const [pila, setPila] = useState<Nivel[]>([{ n: 'RESUMEN' }]);
+  const [pilaLocal, setPilaLocal] = useState<Nivel[]>([{ n: 'RESUMEN' }]);
+  const pila = p.pila ?? pilaLocal;
+  const setPila = (f: (s: Nivel[]) => Nivel[]) => (p.onPila ? p.onPila(f(pila)) : setPilaLocal(f));
   const [base, setBase] = useState<BasePat>('MI_PARTE');
   const hoy = isoLocal(p.ahora());
   const arriba = pila[pila.length - 1];
   const ir = (x: Nivel) => setPila((s) => [...s, x]);
-  const atras = () => (pila.length === 1 ? p.onSalir() : setPila((s) => s.slice(0, -1)));
+  const atras = () => (pila.length === 1 ? p.onSalir?.() : setPila((s) => s.slice(0, -1)));
 
   if (arriba.n === 'VIVIENDAS')
-    return <MisViviendasScreen pat={p.pat} hoy={hoy} base={base} onBase={setBase} onAtras={atras} onAbrir={(id, nombre) => ir({ n: 'FICHA', id, nombre })} onComparar={() => ir({ n: 'COMPARAR' })} />;
+    return (
+      <MisViviendasScreen pat={p.pat} hoy={hoy} base={base} onBase={setBase} onAtras={atras} onAbrir={(id, nombre) => ir({ n: 'FICHA', id, nombre })}
+        onComparar={() => ir({ n: 'COMPARAR' })} onNueva={p.onNuevaPropiedad} otras={p.otrasPropiedades} />
+    );
   if (arriba.n === 'FICHA')
-    return <FichaViviendaScreen pat={p.pat} hoy={hoy} id={arriba.id} nombre={arriba.nombre} baseInicial={base} onAtras={atras} onGestionar={(a) => p.onGestionar(arriba.id, a)} />;
+    return (
+      <FichaViviendaScreen key={arriba.id} pat={p.pat} hoy={hoy} id={arriba.id} nombre={arriba.nombre} baseInicial={base} pestanaInicial={arriba.pestana}
+        onAtras={atras} onGestionar={(a) => p.onGestionar(arriba.id, a)} gestion={p.gestion?.(arriba.id)} />
+    );
   if (arriba.n === 'COMPARAR') return <CompararScreen pat={p.pat} hoy={hoy} base={base} onBase={setBase} onAtras={atras} />;
   if (arriba.n === 'EVOLUCION') return <EvolucionScreen pat={p.pat} hoy={hoy} base={base} onBase={setBase} onAtras={atras} />;
   if (arriba.n === 'DEUDAS')
@@ -141,7 +179,8 @@ export function ResumenPatrimonioScreen(p: {
   hoy: string;
   base: BasePat;
   onBase: (b: BasePat) => void;
-  onAtras: () => void;
+  /** Sin `onAtras`, el Resumen es la raíz de la pestaña Patrimonio (D1). */
+  onAtras?: () => void;
   onViviendas: () => void;
   onDeudas: () => void;
   onEvolucion: () => void;
@@ -150,17 +189,23 @@ export function ResumenPatrimonioScreen(p: {
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const periodo = useMemo(() => periodoUltimos12(p.hoy), [p.hoy]);
-  const { carga, cargar } = useResumen(p.pat, periodo);
+  const { carga, cargar, refrescando, refrescar } = useResumen(p.pat, periodo);
   const [hoja, setHoja] = useState<HojaResumen>(null);
   const datos = carga.fase === 'OK' ? carga.datos : null;
   const b = datos?.neto.bases?.[p.base] ?? null;
 
   return (
     <View testID="pat-resumen" style={{ flex: 1, backgroundColor: c.background }}>
-      <CabeceraNavegacion titulo="Patrimonio" atras={{ etiqueta: 'Propiedades', onPress: p.onAtras }} testIDAtras="pat-resumen-atras" />
-      <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
+      <CabeceraNavegacion titulo="Patrimonio" atras={p.onAtras ? { etiqueta: 'Propiedades', onPress: p.onAtras } : undefined} testIDAtras="pat-resumen-atras" />
+      <ScrollView testID="pat-resumen-scroll" contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}
+        refreshControl={<RefreshControl testID="pat-resumen-refresco" refreshing={refrescando} onRefresh={() => void refrescar()} />}>
         <SelectorBase valor={p.base} onCambiar={p.onBase} testIDBase="pat-resumen-base" />
         {carga.fase !== 'OK' ? <EstadoCarga carga={carga} onReintentar={() => void cargar()} testID="pat-resumen" /> : null}
+        {carga.fase === 'ERROR' ? (
+          <Tarjeta testID="pat-resumen-sin-datos">
+            <FilaNav testID="pat-resumen-viviendas" titulo="Mis viviendas" detalle="Tus propiedades y su gestión" icono="home-outline" onPress={p.onViviendas} ultima />
+          </Tarjeta>
+        ) : null}
         {datos && datos.neto.estado === 'NO_APLICA' ? (
           <EstadoDato testID="pat-resumen-no-aplica" estado="NO_DISPONIBLE" detalle={textoMotivo(datos.neto.motivo ?? 'NO_OBSERVADO')} />
         ) : null}
@@ -181,17 +226,16 @@ export function ResumenPatrimonioScreen(p: {
               <FilaCifra testID="pat-linea-deudas" etiqueta="Deudas" cifra={cifraAgregado(b.deudas)} onPress={p.onDeudas} />
               <FilaCifra testID="pat-linea-te-deben" etiqueta="Te deben y debes" cifra={cifraAgregado(b.posiciones)} onPress={() => setHoja('TE_DEBEN')} ultima />
             </Tarjeta>
+            <Tarjeta testID="pat-resumen-que-falta">
+              <FilaNav testID="pat-que-falta" titulo="Qué falta" detalle="Lo que aún no suma en tu patrimonio y por qué" onPress={() => setHoja('QUE_FALTA')} ultima />
+            </Tarjeta>
             {b.neto.no_incluidos.length > 0 ? (
               <Text testID="pat-no-incluidas" style={[tipo.caption, { color: c.textSecondary }]}>
                 No incluidas: {b.neto.no_incluidos.map((k) => k.nombre ?? SIN_DATO).join(', ')}. {causa(b.neto.no_incluidos.flatMap((k) => k.motivos))}
               </Text>
             ) : null}
             <Tarjeta>
-              <Pressable testID="pat-evolucion" accessibilityRole="button" onPress={p.onEvolucion} style={st.filaNav}>
-                <Ionicons name="trending-up-outline" size={22} color={c.accentText} />
-                <Text style={[tipo.body, { color: c.textPrimary, flex: 1 }]}>Evolución</Text>
-                <Ionicons name="chevron-forward" size={18} color={c.textSecondary} />
-              </Pressable>
+              <FilaNav testID="pat-evolucion" titulo="Evolución" icono="trending-up-outline" onPress={p.onEvolucion} ultima />
             </Tarjeta>
             <Text style={[tipo.caption, { color: c.textSecondary, textAlign: 'center' }]}>A {datos.hoy.split('-').reverse().join('-')} · calculado al abrir.</Text>
           </>
@@ -276,6 +320,10 @@ export function MisViviendasScreen(p: {
   onAtras: () => void;
   onAbrir: (id: string, nombre: string) => void;
   onComparar: () => void;
+  /** D2: «+ Nueva propiedad». */
+  onNueva?: () => void;
+  /** D2: las propiedades de la lista de propiedades; las que no tienen fila aquí salen en «Otras propiedades». */
+  otras?: OtraPropiedad[];
 }) {
   const { tipo } = useEscala();
   const { c } = useTema();
@@ -287,10 +335,17 @@ export function MisViviendasScreen(p: {
   const datos = carga.fase === 'OK' ? carga.datos : null;
   const filas = datos ? ordenarViviendas(filasViviendas(datos.neto, datos.flujos.viviendas, datos.ocupacion.viviendas, p.base), orden) : [];
   const cab = datos?.neto.bases?.[p.base]?.propiedades ?? null;
+  /** Sin el resumen (error), todas las propiedades siguen alcanzables para gestionarlas. */
+  const otras = datos ? (p.otras ?? []).filter((o) => !filas.some((f) => f.id === o.id)) : carga.fase === 'ERROR' ? p.otras ?? [] : [];
 
   return (
     <View testID="pat-viviendas" style={{ flex: 1, backgroundColor: c.background }}>
-      <CabeceraNavegacion titulo="Mis viviendas" atras={{ etiqueta: 'Patrimonio', onPress: p.onAtras }} testIDAtras="pat-viviendas-atras" />
+      <CabeceraNavegacion titulo="Mis viviendas" atras={{ etiqueta: 'Patrimonio', onPress: p.onAtras }} testIDAtras="pat-viviendas-atras"
+        derecha={p.onNueva ? (
+          <Pressable testID="pat-viviendas-nueva" accessibilityRole="button" accessibilityLabel="Nueva propiedad" hitSlop={8} onPress={p.onNueva} style={ef.mas}>
+            <Ionicons name="add" size={26} color={c.accentText} />
+          </Pressable>
+        ) : undefined} />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
         <SelectorBase valor={p.base} onCambiar={p.onBase} testIDBase="pat-viviendas-base" />
         {carga.fase !== 'OK' ? <EstadoCarga carga={carga} onReintentar={() => void cargar()} testID="pat-viviendas" /> : null}
@@ -319,13 +374,23 @@ export function MisViviendasScreen(p: {
               <TarjetaVivienda key={f.id} f={f} base={p.base} onPress={() => p.onAbrir(f.id, f.nombre)} />
             ))}
             <Tarjeta>
-              <Pressable testID="pat-comparar" accessibilityRole="button" onPress={p.onComparar} style={st.filaNav}>
-                <Ionicons name="bar-chart-outline" size={22} color={c.accentText} />
-                <Text style={[tipo.body, { color: c.textPrimary, flex: 1 }]}>Comparar viviendas</Text>
-                <Ionicons name="chevron-forward" size={18} color={c.textSecondary} />
-              </Pressable>
+              <FilaNav testID="pat-comparar" titulo="Comparar viviendas" icono="bar-chart-outline" onPress={p.onComparar} ultima />
             </Tarjeta>
           </>
+        ) : null}
+        {otras.length > 0 ? (
+          <View testID="pat-viviendas-otras" style={{ gap: espacio.s }}>
+            <Text style={[tipo.titleSmall, { color: c.textPrimary }]}>{datos ? 'Otras propiedades' : 'Tus propiedades'}</Text>
+            <Text style={[tipo.caption, { color: c.textSecondary }]}>
+              {datos ? 'Sin parte tuya hoy o sin datos para el análisis. Ábrelas para gestionarlas.' : 'Las cifras no han llegado; puedes abrirlas para gestionarlas.'}
+            </Text>
+            <Tarjeta>
+              {otras.map((o, i) => (
+                <FilaLista key={o.id} testID={`pat-otra-${o.id}`} titulo={o.nombre} detalle={o.detalle} apagada={o.apagada} ultima={i === otras.length - 1}
+                  onPress={() => p.onAbrir(o.id, o.nombre)} />
+              ))}
+            </Tarjeta>
+          </View>
         ) : null}
       </ScrollView>
       {hojaOrden ? (
@@ -388,7 +453,7 @@ function Dato(p: { etiqueta: string; texto: string; testID: string; etiqueta2?: 
 }
 
 // ================================================================== B · ficha de vivienda
-type Pestana = 'RESUMEN' | 'RENDIMIENTO' | 'ACTIVIDAD' | 'MAS';
+export type Pestana = 'RESUMEN' | 'RENDIMIENTO' | 'ACTIVIDAD' | 'MAS';
 type HojaFicha = null | { h: 'PERIODO' } | { h: 'INDICADOR'; clave: 'BRUTA' | 'NETA' | 'OCUPACION' } | { h: 'OCUPACION' } | { h: 'DATOS' } | { h: 'MES'; pt: PuntoDibujo };
 
 export function FichaViviendaScreen(p: {
@@ -397,13 +462,17 @@ export function FichaViviendaScreen(p: {
   id: string;
   nombre: string;
   baseInicial: BasePat;
+  /** R15: la pestaña con la que se abre (al volver de una gestión, «Más»). */
+  pestanaInicial?: Pestana;
   onAtras: () => void;
   onGestionar: (a: AccionGestion) => void;
+  /** D2: la gestión de la vivienda (datos y acciones de la antigua ficha) para la pestaña Más. Sin ella, la lista de acciones de E14. */
+  gestion?: React.ReactNode;
 }) {
   const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
-  const [pestana, setPestana] = useState<Pestana>('RESUMEN');
+  const [pestana, setPestana] = useState<Pestana>(p.pestanaInicial ?? 'RESUMEN');
   const [base, setBase] = useState<BasePat>(p.baseInicial);
   const [periodo, setPeriodo] = useState<Periodo>(() => periodoEsteAnio(p.hoy));
   const { carga, cargar } = useResumen(p.pat, periodo);
@@ -528,7 +597,10 @@ export function FichaViviendaScreen(p: {
           </View>
         ) : null}
 
-        {pestana === 'MAS' ? (
+        {pestana === 'MAS' && p.gestion ? (
+          <View testID="pat-ficha-mas" style={{ gap: espacio.m }}>{p.gestion}</View>
+        ) : null}
+        {pestana === 'MAS' && !p.gestion ? (
           <View testID="pat-ficha-mas" style={{ gap: espacio.m }}>
             <Tarjeta>
               {([
@@ -539,20 +611,12 @@ export function FichaViviendaScreen(p: {
                 ['CONTRATOS', 'Contratos', 'document-text-outline'],
                 ['FINANCIACION', 'Financiación', 'card-outline'],
               ] as [AccionGestion, string, React.ComponentProps<typeof Ionicons>['name']][]).map(([a, t, ic], i, arr) => (
-                <Pressable key={a} testID={`pat-mas-${a}`} accessibilityRole="button" onPress={() => p.onGestionar(a)}
-                  style={[st.filaNav, i < arr.length - 1 && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>
-                  <Ionicons name={ic} size={22} color={c.accentText} />
-                  <Text style={[tipo.body, { color: c.textPrimary, flex: 1 }]}>{t}</Text>
-                  <Ionicons name="chevron-forward" size={18} color={c.textSecondary} />
-                </Pressable>
+                <FilaNav key={a} testID={`pat-mas-${a}`} titulo={t} icono={ic} onPress={() => p.onGestionar(a)} ultima={i === arr.length - 1} />
               ))}
             </Tarjeta>
             <Text style={[tipo.footnote, { color: c.textSecondary }]}>Solo lectura</Text>
             <Tarjeta>
-              <Pressable testID="pat-mas-HISTORICO" accessibilityRole="button" onPress={() => p.onGestionar('HISTORICO')} style={st.filaNav}>
-                <Text style={[tipo.body, { color: c.textPrimary, flex: 1 }]}>Historial de valoraciones</Text>
-                <Ionicons name="chevron-forward" size={18} color={c.textSecondary} />
-              </Pressable>
+              <FilaNav testID="pat-mas-HISTORICO" titulo="Historial de valoraciones" onPress={() => p.onGestionar('HISTORICO')} ultima />
             </Tarjeta>
           </View>
         ) : null}
@@ -792,5 +856,5 @@ const st = StyleSheet.create({
   botonBase: { flex: 1, minHeight: TACTIL_MIN, borderRadius: radio.m, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: espacio.s },
   redondo: { width: TACTIL_MIN, height: TACTIL_MIN, borderRadius: TACTIL_MIN / 2, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   botonAplicar: { minHeight: 52, borderRadius: radio.m, alignItems: 'center', justifyContent: 'center' },
-  filaTabla: { flexDirection: 'row', alignItems: 'center', gap: espacio.s, minHeight: TACTIL_MIN },
+  filaTabla: { flexDirection: 'row', alignItems: 'center', gap: espacio.s, minHeight: TACTIL_MIN, paddingHorizontal: espacio.m },
 });

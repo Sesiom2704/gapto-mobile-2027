@@ -11,6 +11,9 @@
 // Versión: 0.5.0 (F06 T3-F06 bloque 2 F06-01H, paso 10; contrato v0.4 §8): SOLO aditivo: props opcionales `hipoteca` (L-HIP) y `onHipoteca`, y la fila «Hipoteca» SOLO con hipoteca (lo que queda por pagar —«no disponible» si el saldo es desconocido, nunca 0— y la cuota). Es una fila normal, sin swipe. Sin esas props la ficha no cambia.
 // Versión: 0.6.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente): SOLO aditivo: prop opcional `onContratos` y la fila «Contratos» (lámina CON v0.8 A1; sin importes: la renta llega con la parte de cobros). Sin esa prop la ficha no cambia.
 // Versión: 0.6.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.7.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-2, «una sola ficha por vivienda»): el cuerpo
+//   (datos y acciones) se extrae a `CuerpoGestionPropiedad`, que la pestaña Más de la ficha de vivienda muestra con los mismos
+//   testID; `PropiedadFichaScreen` queda RETIRADA de la navegación (solo la usa el modo retirado de PropiedadesScreen) y no cambia.
 // ============================================================
 
 import React from 'react';
@@ -36,9 +39,8 @@ export const TEXTO_INVERSION_VALOR = 'Inversión y valor no se suman ni se resta
 /** «Mercado · ene 2028». */
 const procedencia = (metodo: MetodoValoracion, fecha: string | null) => `${etiquetaMetodo(metodo)} · ${fecha ? mesCortoAnioIso(fecha) : 'Sin fecha'}`;
 
-export function PropiedadFichaScreen(p: {
+type PropsGestion = {
   vista: VistaPropiedad;
-  onAtras: () => void;
   onRevisarValor: () => void;
   onHistorico: () => void;
   onTitularidad: () => void;
@@ -56,22 +58,38 @@ export function PropiedadFichaScreen(p: {
   onHipoteca?: () => void;
   /** F06-02/03: contratos de la propiedad (A1). Sin la prop no hay fila. */
   onContratos?: () => void;
-}) {
-  const { tipo } = useEscala();
+  /** Rótulos de los dos grupos (en la ficha de vivienda: «Datos de la propiedad» y «Gestión»). */
+  rotuloDatos?: string;
+  rotuloAcciones?: string;
+};
+
+export function PropiedadFichaScreen(p: PropsGestion & { onAtras: () => void }) {
   const { c } = useTema();
   const inset = useSafeAreaInsets();
+  return (
+    <View testID="prop-ficha" style={{ flex: 1, backgroundColor: c.background }}>
+      <CabeceraNavegacion titulo={p.vista.nombre} atras={{ etiqueta: 'Propiedades', onPress: p.onAtras }} testIDAtras="prop-ficha-atras" />
+      <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
+        <CuerpoGestionPropiedad {...p} />
+      </ScrollView>
+    </View>
+  );
+}
+
+/** Datos y acciones de gestión de una propiedad (B1, B1-R, B2, B3, F06-01H, F06-02/03). D2: los muestra la pestaña Más de la ficha de vivienda. */
+export function CuerpoGestionPropiedad(p: PropsGestion) {
+  const { tipo } = useEscala();
+  const { c } = useTema();
   const v = p.vista;
   const tu = tuParticipacion(v.titularidad);
   const sinDatos = !v.valor_estimado && !v.referencia_fiscal;
 
   return (
-    <View testID="prop-ficha" style={{ flex: 1, backgroundColor: c.background }}>
-      <CabeceraNavegacion titulo={v.nombre} atras={{ etiqueta: 'Propiedades', onPress: p.onAtras }} testIDAtras="prop-ficha-atras" />
-      <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
+    <>
         <Text testID="prop-ficha-tipo" style={[tipo.footnote, { color: c.textSecondary }]}>
           {[etiquetaTipo(v.tipo_propiedad), v.fecha_adquisicion ? `adquirida el ${diaMesAnioIso(v.fecha_adquisicion)}` : 'adquisición desconocida'].join(' · ')}
         </Text>
-        <RotuloGrupo texto="Resumen" />
+        <RotuloGrupo texto={p.rotuloDatos ?? 'Resumen'} />
         <Tarjeta testID="prop-resumen">
           <Magnitud testID="prop-valor-estimado" etiqueta="Valor estimado (100 %)" importe={v.valor_estimado?.valor_total ?? null}
             detalle={v.valor_estimado ? procedencia(v.valor_estimado.metodo, v.valor_estimado.fecha_valoracion) : null} />
@@ -101,7 +119,7 @@ export function PropiedadFichaScreen(p: {
             {`Cambio de reparto programado desde el ${diaMesAnioIso(v.cambio_programado.desde!)}: ${textoTitularidad(v.cambio_programado)}.`}
           </Text>
         ) : null}
-        <RotuloGrupo texto="Más" />
+        <RotuloGrupo texto={p.rotuloAcciones ?? 'Más'} />
         <Tarjeta>
           {p.onRegistrarCompra && p.coste !== undefined && !hayCompra(p.coste?.ADQUISICION) ? (
             <FilaLista testID="prop-accion-compra" titulo="Registrar la compra" detalle="Para conocer lo que te costó" onPress={p.onRegistrarCompra} />
@@ -122,8 +140,7 @@ export function PropiedadFichaScreen(p: {
           ) : null}
           <FilaLista testID="prop-accion-editar" titulo="Editar datos" ultima onPress={p.onEditar} />
         </Tarjeta>
-      </ScrollView>
-    </View>
+    </>
   );
 }
 

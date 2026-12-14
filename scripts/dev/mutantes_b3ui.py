@@ -16,6 +16,12 @@
 #   decir que son rentas (causa especifica en lugar de generica).
 # Version: 0.3.0 (F06 TU-F06 B3-UI · reanclaje sobre el candidato de la Tanda I, mandato a1747c1c…; decision 13p-3):
 #   M-B3UI-20, la hoja Te deben muestra un recuento junto a «No están todos» (oraculo D4: sin digitos).
+# Version: 0.4.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decision 14t): la suite discriminante suma
+#   b3ui_pat_diseno.test.tsx y entran M-B3UI-21..36, uno por guarda nueva: vuelta de gestion a la misma ficha y pestaña
+#   (R15), barra con ancho (R7), fila «Qué falta» siempre presente y operativa (R3), deslizar para actualizar (D4), raiz
+#   en el Resumen (D1), caminos del inventario (alta, otras propiedades, gestion en Más, acceso sin resumen) y la prueba
+#   del sistema de diseño (relleno de FilaNav, FilaCifra, filas de Comparar y de la ficha de deuda). Los 20 anteriores
+#   no cambian.
 # ============================================================
 from __future__ import annotations
 
@@ -35,7 +41,9 @@ VISTA = RAIZ / "mobile" / "src" / "domain" / "pat_vista.ts"
 PAT = RAIZ / "mobile" / "src" / "components" / "Pat.tsx"
 PANT = RAIZ / "mobile" / "src" / "screens" / "PatrimonioScreens.tsx"
 DEUD = RAIZ / "mobile" / "src" / "screens" / "DeudasScreens.tsx"
-SUITE = ["npx", "jest", "__tests__/b3ui_pat_dominio.test.ts", "__tests__/b3ui_pat_pantallas.test.tsx", "--silent"]
+PROPS = RAIZ / "mobile" / "src" / "screens" / "PropiedadesScreen.tsx"
+SUITE = ["npx", "jest", "__tests__/b3ui_pat_dominio.test.ts", "__tests__/b3ui_pat_pantallas.test.tsx",
+         "__tests__/b3ui_pat_diseno.test.tsx", "--silent"]
 
 MUTANTES = [
     ("M-B3UI-01", VISTA, "G-01 un DESCONOCIDO sin importe se escribe 0,00 €",
@@ -85,6 +93,44 @@ MUTANTES = [
     ("M-B3UI-20", PANT, "O-E4-01 la hoja Te deben muestra un recuento junto a «No están todos» (13p-3: sin recuento)",
      "No están todos. {causa(t.motivos_no_exhaustivo)}",
      "No están todos ({t.motivos_no_exhaustivo.length}). {causa(t.motivos_no_exhaustivo)}"),
+    # B3-UI diseño tras S-PROX (decision 14t): una por guarda nueva
+    ("M-B3UI-21", PROPS, "R15 la gestion no deja la ficha en la pestaña Más (vuelve a Resumen)",
+     "pestana: 'MAS' as const } : x)));", "pestana: 'RESUMEN' as const } : x)));"),
+    ("M-B3UI-22", PROPS, "R15 la vuelta de una gestion abre la ficha antigua",
+     "const volverDeGestion = () => setNivel(raiz === 'PAT' ? 'PAT' : 'FICHA');", "const volverDeGestion = () => setNivel('FICHA');"),
+    ("M-B3UI-23", PROPS, "R15 la pila de Patrimonio no se conserva al gestionar (vuelve al Resumen)",
+     "pila={raiz === 'PAT' ? pilaPat : undefined}", "pila={undefined}"),
+    ("M-B3UI-24", PAT, "R7 el contenedor de la barra no se estira (ancho 0)",
+     "height: ALTO, alignSelf: 'stretch', justifyContent", "height: ALTO, justifyContent"),
+    ("M-B3UI-25", PANT, "R3 la fila «Qué falta» no abre la hoja",
+     "titulo=\"Qué falta\" detalle=\"Lo que aún no suma en tu patrimonio y por qué\" onPress={() => setHoja('QUE_FALTA')}",
+     "titulo=\"Qué falta\" detalle=\"Lo que aún no suma en tu patrimonio y por qué\" onPress={() => undefined}"),
+    ("M-B3UI-26", PANT, "R3 la fila «Qué falta» solo sale con el neto parcial",
+     "<FilaNav testID=\"pat-que-falta\" titulo=\"Qué falta\" detalle=\"Lo que aún no suma en tu patrimonio y por qué\" onPress={() => setHoja('QUE_FALTA')} ultima />",
+     "{b.neto.estado !== 'CONOCIDO' ? <FilaNav testID=\"pat-que-falta\" titulo=\"Qué falta\" detalle=\"Lo que aún no suma en tu patrimonio y por qué\" onPress={() => setHoja('QUE_FALTA')} ultima /> : null}"),
+    ("M-B3UI-27", PANT, "D4 deslizar no relee el resumen",
+     "    setRefrescando(true);\n    const r = await pat.resumen(periodo.desde, periodo.hastaExclusiva);\n    setCarga(r.tipo === 'OK' ? { fase: 'OK', datos: r.datos } : { fase: 'ERROR', mensaje: r.mensaje });\n    setRefrescando(false);",
+     "    setRefrescando(true);\n    setRefrescando(false);"),
+    ("M-B3UI-28", PANT, "D4 deslizar sin indicador de carga",
+     "    setRefrescando(true);\n",
+     "    setRefrescando(false);\n"),
+    ("M-B3UI-29", PROPS, "D1 la pestaña abre la lista antigua",
+     "p.inicio === 'LISTA' ? 'LISTA' : 'PAT'", "p.inicio === 'PAT' ? 'PAT' : 'LISTA'"),
+    ("M-B3UI-30", PROPS, "D2 sin «+ Nueva propiedad» en Mis viviendas (se pierde el alta)",
+     "onNuevaPropiedad={raiz === 'PAT' ? () => setTarea({ t: 'ALTA' }) : undefined}", "onNuevaPropiedad={undefined}"),
+    ("M-B3UI-31", PROPS, "D2 sin «Otras propiedades» (se pierden las que no tienen analisis)",
+     "otrasPropiedades={raiz === 'PAT' && lista.fase === 'OK'", "otrasPropiedades={raiz === 'LISTA' && lista.fase === 'OK'"),
+    ("M-B3UI-32", PROPS, "D2 la pestaña Más no tiene la gestion de la ficha antigua",
+     "gestion={raiz === 'PAT' ? gestionDe : undefined}", "gestion={undefined}"),
+    ("M-B3UI-33", PANT, "D2 sin resumen no hay camino a Mis viviendas",
+     "<FilaNav testID=\"pat-resumen-viviendas\" titulo=\"Mis viviendas\" detalle=\"Tus propiedades y su gestión\" icono=\"home-outline\" onPress={p.onViviendas} ultima />", "null"),
+    ("M-B3UI-34", PAT, "D3/D6 FilaNav sin el relleno del sistema",
+     "[ef.filaTarjeta, s.filaNav,", "[s.filaNav,"),
+    ("M-B3UI-35", PAT, "D3/D6 FilaCifra sin relleno horizontal",
+     "paddingVertical: espacio.s, paddingHorizontal: espacio.m },", "paddingVertical: espacio.s },"),
+    ("M-B3UI-36", DEUD, "D3/D6 filas de texto de la ficha de deuda sin relleno",
+     "gap: espacio.m, minHeight: TACTIL_MIN, paddingHorizontal: espacio.m },\n  filaActividad",
+     "gap: espacio.m, minHeight: TACTIL_MIN },\n  filaActividad"),
 ]
 
 

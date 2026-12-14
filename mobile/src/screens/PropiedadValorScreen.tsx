@@ -10,6 +10,8 @@
 // Versión: 0.5.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En «Revisar valor» (nueva valoración).
 // Versión: 0.6.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta revisión del valor?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // Versión: 0.6.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.7.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-2/R15): SOLO aditivo: prop opcional `etiquetaAtras` (desde la ficha
+//   de vivienda, su nombre); sin ella, «Resumen» como antes.
 // ============================================================
 
 import React, { useRef, useState } from 'react';
@@ -167,7 +169,7 @@ export function ValoracionFormScreen(p: {
 }
 
 /** B2 Histórico (solo lectura). */
-export function HistoricoValoracionesScreen(p: { vista: VistaPropiedad; onAtras: () => void; onNueva: () => void }) {
+export function HistoricoValoracionesScreen(p: { vista: VistaPropiedad; onAtras: () => void; onNueva: () => void; etiquetaAtras?: string }) {
   const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
@@ -176,7 +178,7 @@ export function HistoricoValoracionesScreen(p: { vista: VistaPropiedad; onAtras:
 
   return (
     <View testID="prop-val-historico" style={{ flex: 1, backgroundColor: c.background }}>
-      <CabeceraNavegacion titulo="Histórico de valoraciones" atras={{ etiqueta: 'Resumen', onPress: p.onAtras }} testIDAtras="prop-val-historico-atras" />
+      <CabeceraNavegacion titulo="Histórico de valoraciones" atras={{ etiqueta: p.etiquetaAtras ?? 'Resumen', onPress: p.onAtras }} testIDAtras="prop-val-historico-atras" />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
         {lista.length === 0 ? <EstadoDato testID="prop-val-historico-vacio" estado="NO_DISPONIBLE" detalle="Aún no hay valoraciones" /> : null}
         {lista.length > 0 ? (

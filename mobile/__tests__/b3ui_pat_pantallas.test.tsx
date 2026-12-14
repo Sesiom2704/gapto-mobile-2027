@@ -6,6 +6,9 @@
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
 // Versión: 0.1.1 (F06 TU-F06 B3-UI): solo tipos del doble `cliPat` (mapa de jest.Mock) y `as const` en el neto NO_APLICA, para tsc 0; ninguna aserción cambia.
 // Versión: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01; decisión 13p-3, cambio de oráculo LEGÍTIMO POR DECISIÓN): D4 espera la causa genérica «Hay saldos que aún no se muestran.» y, además, que el texto no diga «rentas» ni muestre un recuento.
+// Versión: 0.2.1 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-1/14t-2): la pantalla monta la lista antigua en su modo
+//   RETIRADO (`inicio="LISTA"`): la app ya abre el Resumen de patrimonio y estas pruebas siguen cubriendo las tareas, que la nueva ficha
+//   reutiliza. Ninguna aserción cambia.
 // ============================================================
 
 import './tiempos_rn';
@@ -454,7 +457,7 @@ describe('Pila de Patrimonio y enganche desde Propiedades', () => {
       leerPropiedad: jest.fn(async () => ok({ propiedad: vista })),
     } as unknown as ClientePropiedades;
     const patrimonio = { leerCoste: jest.fn(async () => ok({ coste: null })) } as never;
-    envolver(<PropiedadesScreen cliente={cliApi()} propiedades={propiedades} nuevoId={nuevoId} ahora={() => new Date(2026, 11, 13, 10)} onInmersiva={jest.fn()} patrimonio={patrimonio} contratos={contratos} pat={cliPat()} />);
+    envolver(<PropiedadesScreen inicio="LISTA" cliente={cliApi()} propiedades={propiedades} nuevoId={nuevoId} ahora={() => new Date(2026, 11, 13, 10)} onInmersiva={jest.fn()} patrimonio={patrimonio} contratos={contratos} pat={cliPat()} />);
     fireEvent.press(await screen.findByTestId('prop-resumen-patrimonio'));
     fireEvent.press(await screen.findByTestId('pat-linea-viviendas'));
     fireEvent.press(await screen.findByTestId(`vivienda-${BETA}`));

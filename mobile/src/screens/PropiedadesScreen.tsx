@@ -16,7 +16,15 @@
 // Versión: 0.9.2 (F06 C1-A1 bloque B · F06-18; decisión 17i, base apilada sobre KO-SWIPE): SOLO aditivo: props opcionales `onAbrirCuota` y `retornoCuota`, pasadas a HipotecaCuadroScreen. Nada más cambia.
 // Versión: 0.10.0 (F06 TU-F06 B3-UI, rama b3-ui-pat-reanclaje sobre c38a3ff; era 0.9.0 en b3-ui-pat, renumerada porque B6 ya usa 0.9.0/0.9.1; unión sin cambio de contenido; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g): SOLO aditivo: fila «Resumen de patrimonio» encima de la lista, que abre la pila de vistas patrimoniales y Mis deudas (PatrimonioFlujo, A–E de la lámina PAT v0.18) con su cliente `pat` por prop opcional (por defecto, el de `configApi`). Las acciones de «Más» de la vivienda (E14) abren aquí la ficha de gestión y, ya cargada, la tarea o el nivel pedido (editar, valor, titularidad, contratos, hipoteca, historial). Nada más cambia.
 // Versión: 0.10.1 (F06 1217r2 INTEG2): integra 0.9.2 (C1-A1) con 0.10.0 (B3-UI); sin cambio de código.
-// =====================================================
+// Versión: 0.11.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; mandato 8fd100dc…, decisión 14t-1/14t-2; integración PAT v2 sobre main, decisión 17af): D1 la pestaña abre
+//   el Resumen de patrimonio (`inicio` = 'PAT' por defecto). D2 «Mis viviendas» sustituye a la lista: el alta («+ Nueva propiedad»)
+//   está en su cabecera, las propiedades sin fila en el análisis salen en «Otras propiedades», y la ficha de vivienda es la única
+//   ficha: su pestaña Más muestra los datos y TODAS las acciones de la antigua ficha (CuerpoGestionPropiedad, mismos testID).
+//   R15: la pila de PatrimonioFlujo vive aquí (`pilaPat`), así que las tareas y los niveles de gestión (titularidad, historial)
+//   vuelven a la misma ficha, en la pestaña Más. La lista y la ficha antiguas quedan RETIRADAS: no se alcanzan desde la app y
+//   su código se conserva (modo `inicio` = 'LISTA', solo para las pruebas de las tareas que ya existían). Sin lecturas nuevas.
+// ============================================================
+
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -42,11 +50,11 @@ import { HipotecaCuadroScreen } from './HipotecaCuadroScreen';
 import { ContratosFlujo } from './ContratosScreen';
 import { PropiedadAltaScreen } from './PropiedadAltaScreen';
 import { PropiedadEditarScreen } from './PropiedadEditarScreen';
-import { PropiedadFichaScreen } from './PropiedadFichaScreen';
+import { CuerpoGestionPropiedad, PropiedadFichaScreen } from './PropiedadFichaScreen';
 import { PropiedadInicioScreen } from './PropiedadInicioScreen';
 import { CambioTitularidadScreen, PropiedadTitularidadScreen } from './PropiedadTitularidadScreen';
 import { HistoricoValoracionesScreen, ValoracionFormScreen } from './PropiedadValorScreen';
-import { AccionGestion, PatrimonioFlujo } from './PatrimonioScreens';
+import { AccionGestion, NivelPat, PatrimonioFlujo } from './PatrimonioScreens';
 
 type Lista = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; filas: FilaPropiedad[] };
 type Ficha = { fase: 'CARGANDO'; id: string } | { fase: 'ERROR'; id: string } | { fase: 'OK'; vista: VistaPropiedad };
@@ -81,12 +89,19 @@ export function PropiedadesScreen(p: {
   onIrActividad?: () => void;
   /** B3-UI: cliente de las vistas patrimoniales y Mis deudas (por prop en tests; por defecto, el de `configApi`). */
   pat?: ClientePat;
+  /** D1: 'PAT' (por defecto) abre el Resumen de patrimonio. 'LISTA' es el modo RETIRADO (lista y ficha antiguas), solo para pruebas. */
+  inicio?: 'PAT' | 'LISTA';
 }) {
+  const raiz: 'PAT' | 'LISTA' = p.inicio === 'LISTA' ? 'LISTA' : 'PAT';
   const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [lista, setLista] = useState<Lista>({ fase: 'CARGANDO' });
-  const [nivel, setNivel] = useState<Nivel>('LISTA');
+  const [nivel, setNivel] = useState<Nivel>(raiz);
+  /** R15: la pila de Patrimonio vive en el contenedor y sobrevive a las tareas y niveles de gestión. */
+  const [pilaPat, setPilaPat] = useState<NivelPat[]>([{ n: 'RESUMEN' }]);
+  const arribaPat = pilaPat[pilaPat.length - 1];
+  const fichaPatId = raiz === 'PAT' && arribaPat.n === 'FICHA' ? arribaPat.id : null;
   const [ficha, setFicha] = useState<Ficha | null>(null);
   const [tarea, setTarea] = useState<Tarea | null>(null);
   const patrimonio = useMemo(() => p.patrimonio ?? crearClientePatrimonio(configApi), [p.patrimonio]);
@@ -138,6 +153,27 @@ export function PropiedadesScreen(p: {
   useEffect(() => {
     void cargarLista();
   }, [cargarLista]);
+  /** D2: al abrir una ficha de vivienda se lee su gestión (L-PROP, L-COSTE y L-HIP), la misma que leía la ficha antigua. */
+  useEffect(() => {
+    if (fichaPatId && !(ficha && (ficha.fase === 'OK' ? ficha.vista.id : ficha.id) === fichaPatId)) void cargarFicha(fichaPatId);
+  }, [fichaPatId]);
+  /** R15: antes de una gestión, la ficha queda en la pestaña Más para volver a ella. */
+  const enMas = (fn: () => void) => () => {
+    setPilaPat((s) => s.map((x, i) => (i === s.length - 1 && x.n === 'FICHA' ? { ...x, pestana: 'MAS' as const } : x)));
+    fn();
+  };
+  /** Vuelta de un nivel de gestión: a Patrimonio (la misma ficha) o, en el modo retirado, a la ficha antigua. */
+  const volverDeGestion = () => setNivel(raiz === 'PAT' ? 'PAT' : 'FICHA');
+  /** Tras un alta: su ficha (pestaña Más) encima de la pila de Patrimonio. */
+  const abrirCreada = (creada: VistaPropiedad) => {
+    void cargarLista(true);
+    setFicha({ fase: 'OK', vista: creada });
+    void cargarCoste(creada.id);
+    if (raiz === 'PAT') {
+      setPilaPat((s) => [...s, { n: 'FICHA', id: creada.id, nombre: creada.nombre, pestana: 'MAS' }]);
+      setNivel('PAT');
+    } else setNivel('FICHA');
+  };
   useEffect(() => {
     p.onInmersiva(tarea !== null);
   }, [tarea]);
@@ -179,6 +215,36 @@ export function PropiedadesScreen(p: {
   };
   const vista = ficha?.fase === 'OK' ? ficha.vista : null;
 
+  /** D2: la pestaña Más de la ficha de vivienda: datos y todas las acciones de la antigua ficha, que vuelven a esta ficha. */
+  const gestionDe = (id: string): React.ReactNode => {
+    if (!ficha || (ficha.fase === 'OK' ? ficha.vista.id : ficha.id) !== id || ficha.fase === 'CARGANDO') return <EstadoDato testID="pat-gestion-cargando" estado="CARGANDO" />;
+    if (ficha.fase === 'ERROR')
+      return (
+        <Pressable testID="pat-gestion-error" accessibilityRole="button" onPress={() => void cargarFicha(id)} style={{ minHeight: TACTIL_MIN }}>
+          <EstadoDato estado="ERROR_CARGA" detalle="Tocar para reintentar" />
+        </Pressable>
+      );
+    return (
+      <CuerpoGestionPropiedad
+        vista={ficha.vista}
+        rotuloDatos="Datos de la propiedad"
+        rotuloAcciones="Gestión"
+        onRevisarValor={enMas(() => setTarea({ t: 'VALOR' }))}
+        onHistorico={enMas(() => setNivel('HISTORICO'))}
+        onTitularidad={enMas(() => setNivel('TITULARIDAD'))}
+        onEditar={enMas(() => setTarea({ t: 'EDITAR' }))}
+        coste={coste}
+        onRegistrarCompra={enMas(() => setTarea({ t: 'COMPRA' }))}
+        onGastoCompra={enMas(() => setTarea({ t: 'GASTO_COMPRA' }))}
+        onGastos={enMas(() => setTarea({ t: 'GASTOS' }))}
+        onCorregirInicio={enMas(() => setTarea({ t: 'INICIO' }))}
+        hipoteca={hipoteca}
+        onHipoteca={enMas(() => setTarea({ t: 'HIPOTECA' }))}
+        onContratos={enMas(() => setTarea({ t: 'CONTRATOS' }))}
+      />
+    );
+  };
+
   let tareaVista: React.ReactNode = null;
   if (tarea?.t === 'ALTA') {
     tareaVista = (
@@ -189,18 +255,10 @@ export function PropiedadesScreen(p: {
         ahora={p.ahora}
         onCerrar={(creada) => {
           setTarea(null);
-          if (creada) {
-            void cargarLista(true);
-            setFicha({ fase: 'OK', vista: creada });
-            void cargarCoste(creada.id);
-            setNivel('FICHA');
-          }
+          if (creada) abrirCreada(creada);
         }}
         onRegistrarCompra={(creada) => {
-          void cargarLista(true);
-          setFicha({ fase: 'OK', vista: creada });
-          void cargarCoste(creada.id);
-          setNivel('FICHA');
+          abrirCreada(creada);
           setTarea({ t: 'COMPRA' });
         }}
       />
@@ -244,13 +302,17 @@ export function PropiedadesScreen(p: {
   if (nivel === 'PAT')
     return (
       <PatrimonioFlujo pat={pat} cliente={p.cliente} contratos={contratos} nuevoId={p.nuevoId} ahora={p.ahora}
-        onSalir={() => setNivel('LISTA')} onGestionar={gestionar} />
+        onSalir={raiz === 'LISTA' ? () => setNivel('LISTA') : undefined} onGestionar={gestionar}
+        pila={raiz === 'PAT' ? pilaPat : undefined} onPila={raiz === 'PAT' ? setPilaPat : undefined}
+        gestion={raiz === 'PAT' ? gestionDe : undefined}
+        onNuevaPropiedad={raiz === 'PAT' ? () => setTarea({ t: 'ALTA' }) : undefined}
+        otrasPropiedades={raiz === 'PAT' && lista.fase === 'OK' ? lista.filas.map((f) => ({ id: f.id, nombre: f.nombre, detalle: detalleFila(f), apagada: !f.enabled })) : undefined} />
     );
 
   if (nivel !== 'LISTA' && ficha && ficha.fase !== 'OK') {
     return (
       <View testID="prop-ficha-estado" style={{ flex: 1, backgroundColor: c.background, paddingTop: inset.top + espacio.l, paddingHorizontal: espacio.l, gap: espacio.m }}>
-        <Pressable testID="prop-ficha-volver" accessibilityRole="button" onPress={() => setNivel('LISTA')} style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
+        <Pressable testID="prop-ficha-volver" accessibilityRole="button" onPress={() => setNivel(raiz)} style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
           <Text style={[tipo.body, { color: c.accentText }]}>‹ Propiedades</Text>
         </Pressable>
         {ficha.fase === 'CARGANDO' ? <EstadoDato estado="CARGANDO" /> : null}
@@ -281,12 +343,13 @@ export function PropiedadesScreen(p: {
         onContratos={() => setTarea({ t: 'CONTRATOS' })}
       />
     );
-  if (vista && nivel === 'TITULARIDAD') return <PropiedadTitularidadScreen vista={vista} onAtras={() => setNivel('FICHA')} onCambiar={() => setTarea({ t: 'REPARTO' })} />;
+  if (vista && nivel === 'TITULARIDAD') return <PropiedadTitularidadScreen vista={vista} etiquetaAtras={raiz === 'PAT' ? vista.nombre : undefined} onAtras={volverDeGestion} onCambiar={() => setTarea({ t: 'REPARTO' })} />;
   if (vista && nivel === 'HISTORICO')
     return (
       <HistoricoValoracionesScreen
         vista={vista}
-        onAtras={() => setNivel('FICHA')}
+        etiquetaAtras={raiz === 'PAT' ? vista.nombre : undefined}
+        onAtras={volverDeGestion}
         onNueva={() => setTarea({ t: 'VALOR' })}
       />
     );

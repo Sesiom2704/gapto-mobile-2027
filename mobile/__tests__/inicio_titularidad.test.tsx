@@ -5,6 +5,9 @@
 // Descripción: B1-R (O-B1R-17) contra dobles en memoria. (N3, Q-B1R-06) Avisos A1/A2 del alta: aparecen solo en su caso y «Usar la fecha de adquisición» rellena «Desde». (L-01b) El alta no deja guardar con «Desde» futuro y usa el texto del servidor. C-PROP-03bis «Corregir desde cuándo»: la ficha ofrece la acción SOLO si el servidor trae `inicio_corregible`; la pantalla solo deja adelantar (anterior al inicio, no futura, no antes de la adquisición), muestra los gastos afectados, avisa con la adquisición desconocida, exige la confirmación visible antes de enviar, envía `inicio_visto` y `primera_version_vista` del servidor y cierra con la vista nueva; un indeterminado reintenta con la misma intención y un rechazo de dominio la renueva y muestra el texto del servidor.
 // Versión: 0.1.0 (F06 T2-F06 · B1-R (L-01/L-01b); estructura tomada del Jest del laboratorio lab-t2 45736ad y reescrita para el contrato del §4)
 // Versión: 0.2.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» del alta de propiedad pregunta «¿Descartar cambios?» solo si hay datos.
+// Versión: 0.2.1 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-1/14t-2): la pantalla monta la lista antigua en su modo
+//   RETIRADO (`inicio="LISTA"`): la app ya abre el Resumen de patrimonio y estas pruebas siguen cubriendo las tareas, que la nueva ficha
+//   reutiliza. Ninguna aserción cambia.
 // ============================================================
 
 import './tiempos_rn';
@@ -246,7 +249,7 @@ test('navegación: desde la ficha, «Corregir desde cuándo» abre la tarea y al
     gastosAfectados: jest.fn(async (_id: string, nuevo: string | null) => ok({ afectados: afectados(nuevo, 0) })),
   } as unknown as ClientePropiedades;
   const patrimonio = { leerCoste: jest.fn(async () => ({ tipo: 'INDETERMINADO', mensaje: '' })) } as any;
-  envolver(<PropiedadesScreen cliente={clienteTerceros()} propiedades={api} nuevoId={() => 'i-1'} ahora={AHORA} onInmersiva={jest.fn()} patrimonio={patrimonio} />);
+  envolver(<PropiedadesScreen inicio="LISTA" cliente={clienteTerceros()} propiedades={api} nuevoId={() => 'i-1'} ahora={AHORA} onInmersiva={jest.fn()} patrimonio={patrimonio} />);
   await waitFor(() => expect(screen.getByTestId('prop-fila-p1')).toBeTruthy());
   await pulsar('prop-fila-p1');
   await waitFor(() => expect(screen.getByTestId('prop-accion-inicio')).toBeTruthy());

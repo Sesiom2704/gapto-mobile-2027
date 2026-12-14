@@ -10,6 +10,9 @@
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
 // Versión: 0.1.1 (F06 TU-F06 B3-UI · reanclaje, mandato a1747c1c…): el aviso «Guardado» de la ficha usa textPrimary y no positiveText,
 //   reservado a HomeScreen (PT-04, AJ-SET-APA-03 Z4); el defecto venía de 69a5aa6 (ds_rol_superficies y apariencia_roles en rojo).
+// Versión: 0.2.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-3, D3/D6): las filas de texto, de actividad/cuota y de
+//   navegación de la ficha de deuda que viven DENTRO de una Tarjeta llevan el relleno horizontal del sistema (espacio.m), como FilaLista;
+//   `filaNav` sigue sin relleno en las hojas (fuera de Tarjeta). Solo estilo: ningún dato, lectura ni escritura cambia.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -305,7 +308,7 @@ export function FichaDeudaScreen(p: {
               <View testID="pat-deuda-mas" style={{ gap: espacio.m }}>
                 <Tarjeta>
                   <Pressable testID="pat-deuda-banco-nombre" accessibilityRole="button" disabled={d.terminada} onPress={() => { setAviso(null); setHoja('BANCO_NOMBRE'); }}
-                    style={[st.filaNav, { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth, opacity: d.terminada ? 0.5 : 1 }]}>
+                    style={[st.filaNavTarjeta, { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth, opacity: d.terminada ? 0.5 : 1 }]}>
                     <Ionicons name="business-outline" size={22} color={c.accentText} />
                     <View style={{ flex: 1 }}>
                       <Text style={[tipo.body, { color: c.textPrimary }]}>Banco y nombre</Text>
@@ -314,7 +317,7 @@ export function FichaDeudaScreen(p: {
                     <Ionicons name="chevron-forward" size={18} color={c.textSecondary} />
                   </Pressable>
                   <Pressable testID="pat-deuda-cuenta-cargo" accessibilityRole="button" disabled={d.terminada || porPagar.length === 0} onPress={() => { setAviso(null); setHoja('CUENTA_CARGO'); }}
-                    style={[st.filaNav, { opacity: d.terminada || porPagar.length === 0 ? 0.5 : 1 }]}>
+                    style={[st.filaNavTarjeta, { opacity: d.terminada || porPagar.length === 0 ? 0.5 : 1 }]}>
                     <Ionicons name="card-outline" size={22} color={c.accentText} />
                     <View style={{ flex: 1 }}>
                       <Text style={[tipo.body, { color: c.textPrimary }]}>Cuenta de cargo</Text>
@@ -523,8 +526,10 @@ function HojaCuentaCargo(p: {
 
 const st = StyleSheet.create({
   filaNav: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, minHeight: TACTIL_MIN + 8 },
-  filaTexto: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, minHeight: TACTIL_MIN },
-  filaActividad: { paddingVertical: espacio.s, gap: 2 },
+  /** D3/D6: filas DENTRO de una Tarjeta (sin relleno propio): el relleno horizontal del sistema, como FilaLista. */
+  filaNavTarjeta: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, minHeight: TACTIL_MIN + 8, paddingHorizontal: espacio.m },
+  filaTexto: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, minHeight: TACTIL_MIN, paddingHorizontal: espacio.m },
+  filaActividad: { paddingVertical: espacio.s, paddingHorizontal: espacio.m, gap: 2 },
   tarjeta: { borderRadius: radio.l, borderWidth: StyleSheet.hairlineWidth, padding: espacio.m, gap: espacio.s },
   botonOrdenar: { flex: 1, minHeight: TACTIL_MIN, borderRadius: radio.m, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   redondo: { width: TACTIL_MIN, height: TACTIL_MIN, borderRadius: TACTIL_MIN / 2, alignItems: 'center', justifyContent: 'center' },

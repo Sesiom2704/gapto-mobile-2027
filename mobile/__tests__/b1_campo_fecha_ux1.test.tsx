@@ -14,6 +14,9 @@
 //   fija el reloj del sistema en el 6 nov 2026 (`jest.useFakeTimers({ now, advanceTimers: true })`). El fallo era PREVIO a
 //   M3: el calendario del alta abre en el mes actual del sistema y el test esperaba «Noviembre 2026», así que fallaba en
 //   cualquier otro mes (en diciembre de 2026 decía «Diciembre 2026»). El oráculo no cambia.
+// Versión: 0.1.2 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-1/14t-2): la pantalla monta la lista antigua en su modo
+//   RETIRADO (`inicio="LISTA"`): la app ya abre el Resumen de patrimonio y estas pruebas siguen cubriendo las tareas, que la nueva ficha
+//   reutiliza. Ninguna aserción cambia.
 // ============================================================
 
 import './tiempos_rn';
@@ -144,7 +147,7 @@ async function montarAlta(api: ClientePropiedades) {
   render(
     <SafeAreaProvider initialMetrics={METRICAS}>
       <ProveedorTema forzar="light">
-        <PropiedadesScreen cliente={{ listarTerceros: jest.fn(async () => ok({ terceros: [] })) } as unknown as ClienteApi} propiedades={api}
+        <PropiedadesScreen inicio="LISTA" cliente={{ listarTerceros: jest.fn(async () => ok({ terceros: [] })) } as unknown as ClienteApi} propiedades={api}
           nuevoId={() => '00000000-0000-4000-8000-000000000001'} ahora={() => new Date(2026, 10, 6, 10)} onInmersiva={jest.fn()} />
       </ProveedorTema>
     </SafeAreaProvider>,

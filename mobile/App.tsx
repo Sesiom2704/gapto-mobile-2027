@@ -33,6 +33,9 @@
 // Versión: 0.24.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.23.0 de B7 (UXF C1 · P11) y la 0.23.0 de B6 (S-AUD-1 fase 2, decisión 13p-4); sin otro cambio que la unión.
 // Versión: 0.25.0 (F06 C1-A1 bloque B · F06-18; decisión 17i, base apilada sobre KO-SWIPE): ruta del detalle canónico desde el cuadro de la hipoteca: `onAbrirCuota` abre PrevisionDetalleScreen (etiqueta de retorno «Hipoteca») y al cerrarlo sube `retornoCuota`, que hace releer la hipoteca (G-ID-RETORNO).
 // Versión: 0.26.0 (F06-19 · 1217i A2; integración INTEG: sobre 0.25.0 de C1-A1): A2 «Saldar» oculto: `SaldarScreen` solo se monta con `rutaSaldarMontable()` (`SALDAR_EXPUESTO = false`); `abrirSaldar` ignora la apertura con el flag apagado (F-02/F-03). Sin llamadas a /saldar.
+// Versión: 0.27.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-1; integración PAT v2, decisión 17af): la pestaña Patrimonio abre el Resumen de
+//   patrimonio (lo decide PropiedadesScreen 0.11.0). SOLO aditivo aquí: prop opcional `pat` (cliente de las vistas patrimoniales,
+//   para las pruebas de la raíz), que se pasa a Patrimonio.
 // ============================================================
 
 import * as Crypto from 'expo-crypto';
@@ -42,6 +45,7 @@ import { AppState, Keyboard, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ClienteApi, crearCliente } from './src/api/cliente';
+import type { ClientePat } from './src/api/patrimonio_pat';
 import { ClientePropiedades, crearClientePropiedades } from './src/api/propiedades';
 import { crearClienteContratos } from './src/api/contratos';
 import { crearClienteRentas } from './src/api/rentas';
@@ -100,6 +104,8 @@ export function Raiz(p: {
   nuevoId: () => string;
   ahora: () => Date;
   propiedades?: ClientePropiedades;
+  /** B3-UI: cliente de las vistas patrimoniales (por prop en tests; por defecto, el de `configApi` dentro de Patrimonio). */
+  pat?: ClientePat;
   onDesconectar?: () => void;
   /** UXF C1 §19.1 punto 2: época de la autenticación vigente (la da `AppConCredencial`). */
   autenticacion?: () => string | null;
@@ -209,7 +215,7 @@ export function Raiz(p: {
         {patrimonioVisto ? (
           <View style={[s.raiz, destino !== 'PATRIMONIO' && s.oculto]}>
             <PropiedadesScreen cliente={p.cliente} propiedades={propiedades} nuevoId={p.nuevoId} ahora={p.ahora} onInmersiva={setInmersivaPat}
-              onCambios={() => setRefresco((n) => n + 1)} onIrActividad={() => setDestino('DIA')}
+              onCambios={() => setRefresco((n) => n + 1)} onIrActividad={() => setDestino('DIA')} pat={p.pat}
               onAbrirCuota={(id) => abrirPrevision(id, 'Hipoteca')} retornoCuota={retornoCuota} />
           </View>
         ) : null}
