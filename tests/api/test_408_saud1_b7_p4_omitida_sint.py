@@ -15,6 +15,8 @@
 #   - [p4s-abierta] la OMITIDA no se lista como pendiente (ni en Pendientes ni en Inicio), y si lo estaba antes.
 #   Esta prueba NO cuenta como OK del iPhone (14n-3).
 # Version: 0.1.0 (F06 Tanda I · B7 · P4 sintetica; mandato S-1214b adenda 1 §4, decision 14n-3)
+# Version: 0.2.0 (F06 Tanda I · B7 · P4 sintetica): [p4s-abierta] anade una OMITIDA FUTURA (cuota 7) en Inicio y Pendientes;
+#   con solo la vencida M-P4S-04 vivia (mut_servidor_r1): `vencida` exige ABIERTA y la saca de las secciones.
 # ============================================================
 from __future__ import annotations
 
@@ -77,3 +79,10 @@ def test_p4s_abierta_la_omitida_no_es_pendiente(lab):
     assert lab.fila(1, INICIO) is None, "[p4s-abierta] la OMITIDA sigue en Inicio"
     assert lab.fila(2, PENDIENTES) is not None, "control: la cuota 2 ABIERTA sigue en Pendientes"
     assert _det(lab, 1)["estado"] == "OMITIDA", "[p4s-abierta] estado"
+    # 0.2.0: una OMITIDA VENCIDA no basta para discriminar (`vencida` exige ABIERTA en `_fila`: se cae de las secciones
+    # aunque la consulta la devuelva; M-P4S-04 VIVO en mut_servidor_r1). La cuota 7 (2026-10-20, reloj 2026-10-10) es
+    # FUTURA: ABIERTA esta en «proximos» de Inicio; OMITIDA no debe estar ni en Inicio ni en Pendientes.
+    assert lab.fila(7, INICIO) is not None, "control: la cuota 7 ABIERTA y futura esta en los proximos de Inicio"
+    _omitir_sintetico(lab, 7)
+    assert lab.fila(7, INICIO) is None, "[p4s-abierta] la OMITIDA futura sigue en Inicio"
+    assert lab.fila(7, PENDIENTES) is None, "[p4s-abierta] la OMITIDA futura sigue en Pendientes"
