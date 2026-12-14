@@ -14,6 +14,12 @@
 #   Mutantes M-SA1-Q-01..03 en scripts/mutantes/f06_uxf_c1_saud1.py (grupo `q3`).
 #   Solo prueba: no toca producto.
 # Version: 0.1.0 (S-AUD-1 F2 · B7 · decision 13q-3)
+# Version: 0.2.0 (S-AUD-1 cierre por delta · B7 · decision de Moises sobre STOP-B7-F3-01, «bloqueo solo si la
+#   bloqueante no es pagable»): CAMBIO DE ORACULO POR DECISION en el vector esperado de BASE y PAGADA (la bloqueante
+#   segun D14 esta ABIERTA: ninguna cuota lleva `bloqueada_por`; antes [None, 1 x 11] y [None, None, 2 x 10]).
+#   SIN_PREVISION, OMITIDA y CANCELADA no cambian (marcadas). Se anade `[406-normal]`: con la bloqueante ABIERTA
+#   ninguna marca y solo la proxima con `pago_admitido`. Version anterior y evidencia roja en
+#   evidencia_saud1/B7/f3/adenda1/ (fuera del repo); correspondencia en INFORME_B7_F3_adenda1.md.
 # ============================================================
 from __future__ import annotations
 
@@ -59,11 +65,11 @@ def _preparar(lab, caso: str) -> None:
 
 
 ESPERADO = {
-    "BASE": [None] + [1] * (N - 1),
+    "BASE": [None] * N,
     "SIN_PREVISION": [None] + [1] * (N - 1),
     "OMITIDA": [None] + [1] * (N - 1),
     "CANCELADA": [None] + [1] * (N - 1),
-    "PAGADA": [None, None] + [2] * (N - 2),
+    "PAGADA": [None] * N,
 }
 
 
@@ -93,3 +99,15 @@ def test_406_el_bloqueo_coincide_con_d14_del_servidor(lab, caso):
         assert d["cuota_ref"]["primera_no_realizada"] == prox["bloqueada_por"], f"[406-d14] {caso}: {d['cuota_ref']}"
         assert d["acciones"]["pagar_cuota"]["disponible"] is False
         assert d["acciones"]["pagar_cuota"]["codigo"] == "CUOTA_ANTERIOR_PENDIENTE", f"[406-d14] {caso}: {d['acciones']['pagar_cuota']}"
+
+
+@pytest.mark.parametrize("caso", ["BASE", "PAGADA"])
+def test_406_bloqueante_abierta_cuadro_normal_sin_marcas(lab, caso):
+    """STOP-B7-F3-01: con la bloqueante segun D14 ABIERTA (pagable), ninguna marca; solo la proxima es pagable."""
+    _preparar(lab, caso)
+    hip = _l_hip(lab)
+    prox = hip["proxima_cuota"]
+    assert prox["estado"] in ("PENDIENTE", "VENCIDA"), f"[406-normal] {caso}: {prox}"
+    marcadas = [q["numero"] for q in hip["cuotas"] if q["bloqueada_por"] is not None]
+    assert marcadas == [], f"[406-normal] {caso}: cuotas marcadas {marcadas} con la bloqueante {prox['numero']} pagable"
+    assert [q["numero"] for q in hip["cuotas"] if q["pago_admitido"]] == [prox["numero"]], f"[406-normal] {caso}"

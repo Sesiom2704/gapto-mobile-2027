@@ -27,10 +27,21 @@
 #   Solo prueba: no toca producto.
 # Version: 0.1.0 (S-AUD-1 fase 1 · B7 · H-14; decision 13j-2, mandato COLA 1213 punto 3)
 # Version: 0.1.1 (S-AUD-1 fase 1 · B7): causa [40g-S10-L] en las seis acciones genericas (discrimina M-SA1-L).
+# Version: 0.2.0 (S-AUD-1 cierre por delta · B7 · decision de Moises sobre STOP-B7-F3-02, «congelar solo lo de
+#   pago.py»): CAMBIO DE ORACULO POR DECISION (N1) en T-C1-40f (a): scripts/dev/mutantes_f06_01h.py sale del congelado
+#   por blob; en su lugar `test_t_c1_40f_mutantes_de_pago_del_arnes_sin_cambio_desde_48519c5` compara, frente a
+#   48519c5, SOLO los mutantes del arnes que mutan hipotecas/pago.py (M-H-01..04, 13, 14, 15, 42, 43b: id,
+#   descripcion, sustituciones, discriminantes, equivalencia y repeticiones). Los mutantes de cliente (M-HC-03, cuyo
+#   texto cambio por 14a-2) quedan fuera. Lee el arnes del arbol de trabajo para que un mutante del arnes lo
+#   discrimine (grupo `f3_t388` de scripts/mutantes/f06_uxf_c1_saud1.py). Version anterior y evidencia roja en
+#   evidencia_saud1/B7/f3/ (fuera del repo); correspondencia en INFORME_B7_F3_adenda1.md.
 # ============================================================
 from __future__ import annotations
 
+import importlib.util
+import pathlib
 import subprocess
+import sys
 import uuid
 from decimal import Decimal
 
@@ -82,12 +93,39 @@ def _pagar_ref(lab, ref: dict, cuerpo: dict):
 
 # ================================================================== T-C1-40f (a) estatico
 W_HIP_02 = ("backend/app/hipotecas/pago.py", "backend/app/hipotecas/rutas.py", "backend/app/hipotecas/vinculo.py",
-            "tests/api/test_293_f06_01h_pago_cuota.py", "tests/api/test_295_f06_01h_concurrencia_serial.py",
-            "scripts/dev/mutantes_f06_01h.py")
+            "tests/api/test_293_f06_01h_pago_cuota.py", "tests/api/test_295_f06_01h_concurrencia_serial.py")
+RAIZ = pathlib.Path(__file__).resolve().parents[2]
+ARNES_01H = "scripts/dev/mutantes_f06_01h.py"
+PAGO_01H = "backend/app/hipotecas/pago.py"
+#: Los mutantes vigentes de W-HIP-02 (los que importa scripts/mutantes/f06_uxf_c1_saud1.py, grupo 40f_vig).
+IDS_PAGO = ["M-H-01", "M-H-02", "M-H-03", "M-H-04", "M-H-13", "M-H-14", "M-H-15", "M-H-42", "M-H-43b"]
 
 
 def test_t_c1_40f_escritor_y_sus_tests_sin_cambio_desde_48519c5():
     assert _sin_cambio(W_HIP_02) == [], "[40f-estatico] W-HIP-02 o sus tests cambiaron respecto a 48519c5"
+
+
+def _mutantes_de_pago(texto: str, carpeta: pathlib.Path, nombre: str) -> list[tuple[str, str]]:
+    """Carga una version del arnes 01h (sin ejecutar su main) y devuelve, en orden, (id, repr) de sus mutantes de pago.py."""
+    f = carpeta / f"{nombre}.py"
+    f.write_text(texto, encoding="utf-8")
+    dev = str(RAIZ / "scripts" / "dev")
+    if dev not in sys.path:
+        sys.path.insert(0, dev)
+    spec = importlib.util.spec_from_file_location(nombre, f)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return [(mu[0], repr(tuple(mu))) for mu in mod.MUTANTES + mod.MUTANTES_CLIENTE if any(c[0] == PAGO_01H for c in mu[2])]
+
+
+def test_t_c1_40f_mutantes_de_pago_del_arnes_sin_cambio_desde_48519c5(tmp_path):
+    base = subprocess.run(["git", "show", f"{BASE}:{ARNES_01H}"], cwd=RAIZ, capture_output=True, check=True
+                          ).stdout.decode("utf-8")
+    actual = (RAIZ / ARNES_01H).read_bytes().decode("utf-8")
+    vb = _mutantes_de_pago(base, tmp_path, "arnes_01h_base")
+    va = _mutantes_de_pago(actual, tmp_path, "arnes_01h_actual")
+    assert [i for i, _r in vb] == IDS_PAGO, f"[40f-estatico-pago] la base no tiene los mutantes de pago esperados: {vb}"
+    assert va == vb, "[40f-estatico-pago] los mutantes de pago.py del arnes 01h cambiaron respecto a 48519c5"
 
 
 # ================================================================== T-C1-40f (b) dinamico
