@@ -36,6 +36,11 @@
 #   foto=False y lo pasa a original(...) solo si es verdadero. Variante compatible elegida por la orquestacion: el
 #   literal rompe la rama B2 aislada, que no tiene foto en la UdT; con la UdT de B3 el efecto es identico. Sin tocar
 #   oraculos, pausas ni aserciones.
+# Version: 0.2.3 (S-AUD-1 cierre delta · adenda 1 · B2, decision 14b-5; S-F2-B2-02 / Q-MT-06): espera DETERMINISTA en
+#   _esperar_bloqueo. Una fila solo cuenta cuando el backend bloqueado por `pid` ya publica su espera
+#   (wait_event_type no nulo) Y tiene un lock no concedido en pg_locks; antes se aceptaba la primera fila de
+#   pg_blocking_pids, que podia llegar con wait_event aun NULL (carrera de observacion). Plazo ESPERA_S y, si se
+#   agota, diagnostico con pg_stat_activity y los locks no concedidos. Sin tocar aserciones.
 # ============================================================
 from __future__ import annotations
 
@@ -136,20 +141,30 @@ class Hilo(threading.Thread):
 
 
 def _esperar_bloqueo(pid: int, otro: Hilo) -> dict | None:
-    """Sondeo de pg_stat_activity hasta que un backend este bloqueado por `pid` (o el otro hilo termine)."""
+    """Sondeo hasta que un backend este bloqueado por `pid` (o el otro hilo termine). 14b-5: la fila solo cuenta
+    cuando la espera ya es observable y estable: wait_event_type publicado Y un lock no concedido en pg_locks."""
     with psycopg.connect(h.dsn(), autocommit=True) as c:
         fin = time.monotonic() + ESPERA_S
         while time.monotonic() < fin:
             fila = c.execute(
-                "SELECT pid, wait_event_type, wait_event, left(regexp_replace(query, '\\s+', ' ', 'g'), 160) "
-                "FROM pg_stat_activity WHERE datname = current_database() AND %s = ANY(pg_blocking_pids(pid))",
+                "SELECT a.pid, a.wait_event_type, a.wait_event, left(regexp_replace(a.query, '\\s+', ' ', 'g'), 160) "
+                "FROM pg_stat_activity a WHERE a.datname = current_database() AND %s = ANY(pg_blocking_pids(a.pid)) "
+                "AND a.wait_event_type IS NOT NULL "
+                "AND EXISTS (SELECT 1 FROM pg_locks l WHERE l.pid = a.pid AND NOT l.granted)",
                 (pid,)).fetchone()
             if fila is not None:
                 return {"pid": fila[0], "tipo": fila[1], "evento": fila[2], "sentencia": fila[3]}
             if not otro.is_alive():
                 return None
             threading.Event().wait(0.01)
-    raise AssertionError("el segundo ni se bloqueo ni termino")
+        actividad = c.execute(
+            "SELECT pid, state, wait_event_type, wait_event, pg_blocking_pids(pid), "
+            "left(regexp_replace(query, '\\s+', ' ', 'g'), 120) FROM pg_stat_activity "
+            "WHERE datname = current_database() AND pid <> pg_backend_pid()").fetchall()
+        pendientes = c.execute(
+            "SELECT pid, locktype, mode, relation::regclass::text, objid FROM pg_locks WHERE NOT granted").fetchall()
+    raise AssertionError(f"el segundo ni se bloqueo ni termino en {ESPERA_S} s (primero pid={pid}); "
+                         f"actividad={actividad!r}; locks_no_concedidos={pendientes!r}")
 
 
 def _traza(nombre: str, datos: dict) -> None:
