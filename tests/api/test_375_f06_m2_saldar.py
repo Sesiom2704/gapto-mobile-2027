@@ -13,6 +13,12 @@
 # Version: 0.1.2 (S-AUD-1 F2 · B2 · STOP-10, AJ-C33-09; decision 13p-2): los asertos de `exhaustivo` de 0.1.1 (l. 109 y
 #   l. 122) pasan al estado nominal de C-03 (oraculos LEGITIMOS segun ORACULOS_AFECTADOS_v1.0 §3; el de solo cerradas
 #   lo fija 13p-2: CONOCIDO = 0.00 y exhaustivo). Ningun otro aserto cambia.
+# Version: 0.1.3 (S-AUD-1 cierre delta · B2, decision 14a-3.2; S-F2b-B2-01 / S-DELTA-01): oraculos DETERMINISTAS de
+#   M-A2-ORDEN y M-A2-DESEMPATE. La entidad de cada derecho es uuid5(intencion, «posicion.<tercero>»)
+#   (ejecucion_reparto._id): se eligen las intenciones para fijar el orden de los identificadores y se parametrizan
+#   LOS DOS ordenes (identificador a favor y en contra de la fecha; menor identificador creado primero y segundo, con
+#   el orden de la cadena invertida siempre distinto). Solo cambian los datos; los asertos son los mismos y se anaden
+#   la comprobacion de la entidad prevista y el estado 200 del desempate.
 # ============================================================
 from __future__ import annotations
 
@@ -47,13 +53,44 @@ def _cod(r):
     return r.json().get("codigo")
 
 
-def _derecho(cli, owner, cuenta, tercero, importe: str, fecha: str) -> uuid.UUID:
+def _derecho(cli, owner, cuenta, tercero, importe: str, fecha: str, intencion_id=None) -> uuid.UUID:
     """Gasto pagado por mi y repartido: `tercero` me debe `importe` (derecho de GASTO, origen acreditado)."""
     c = m.cuerpo(f"{D(importe) * 2:.2f}", pagado_por=m.con_cuenta(cuenta), fecha=fecha, nota="Gasto",
-                 reparto=m.repartir(importe, (tercero, importe, "SI")))
+                 reparto=m.repartir(importe, (tercero, importe, "SI")), intencion_id=intencion_id)
     r = m.registrar(cli, c)
     assert r.status_code == 200, r.text
-    return m.entidad_de_posicion(owner, uuid.UUID(c["intencion_id"]))
+    entidad = m.entidad_de_posicion(owner, uuid.UUID(c["intencion_id"]))
+    if intencion_id is not None:                                  # 14a-3.2: el dato fijado es el que se usa
+        assert entidad == _entidad_prevista(intencion_id, tercero)
+    return entidad
+
+
+def _entidad_prevista(intencion_id: uuid.UUID, tercero) -> uuid.UUID:
+    from app.api.ejecucion_reparto import _id
+    return _id(intencion_id, f"posicion.{tercero}")
+
+
+def _intenciones(tercero, cumple) -> tuple[uuid.UUID, uuid.UUID]:
+    """14a-3.2: par de intenciones cuyas entidades (e1, e2) cumplen `cumple` (orden de identificadores fijado)."""
+    base = uuid.uuid4()
+    for n in range(10_000):
+        i1, i2 = uuid.uuid5(base, f"primera.{n}"), uuid.uuid5(base, f"segunda.{n}")
+        if cumple(str(_entidad_prevista(i1, tercero)), str(_entidad_prevista(i2, tercero))):
+            return i1, i2
+    raise AssertionError("sin par de intenciones para el orden pedido")
+
+
+# 14a-3.2: orden de los identificadores respecto de la fecha (reciente, antiguo). «contra»: el identificador del
+#   reciente es MENOR (un orden por identificador contradice el de negocio: M-A2-ORDEN muere siempre).
+ORDEN_IDS = {"ids_contra_fecha": lambda reciente, antiguo: reciente < antiguo,
+             "ids_con_fecha": lambda reciente, antiguo: antiguo < reciente}
+
+
+def _reciente_y_antiguo(cli, owner, cta, tania, orden_ids):
+    i_rec, i_ant = _intenciones(tania, ORDEN_IDS[orden_ids])
+    reciente = _derecho(cli, owner, cta, tania, "15.00", "2026-10-09", i_rec)
+    antiguo = _derecho(cli, owner, cta, tania, "12.00", "2026-10-03", i_ant)
+    return reciente, antiguo
 
 
 def _saldar(cli, tercero, cuenta, importe, elegidas, *, modo="MANUAL", intencion_id=None, fecha="2026-10-15",
@@ -101,10 +138,10 @@ def test_ninguna_ruta_alternativa_elude_el_interruptor():
 
 
 # ------------------------------------------------------------------ lectura (misma elegibilidad)
-def test_lectura_elegible_conocido_orden_de_negocio_y_obligaciones_fuera(t):
+@pytest.mark.parametrize("orden_ids", sorted(ORDEN_IDS))
+def test_lectura_elegible_conocido_orden_de_negocio_y_obligaciones_fuera(t, orden_ids):
     owner, _, cli, cta, tania, _ = t
-    reciente = _derecho(cli, owner, cta, tania, "15.00", "2026-10-09")
-    antiguo = _derecho(cli, owner, cta, tania, "12.00", "2026-10-03")
+    reciente, antiguo = _reciente_y_antiguo(cli, owner, cta, tania, orden_ids)
     m.peluqueria(cli, tania)                                     # OBLIGACION: le debo a Tania
     r = cli.get(f"/v1/terceros/{tania}/saldar", headers=h.AUTH)
     assert r.status_code == 200, r.text
@@ -171,10 +208,10 @@ def test_elegibilidad_renta_excluida_y_no_renta_no_basta():
 
 
 # ------------------------------------------------------------------ R-A2-01/02/08 · todo, orden y un movimiento
-def test_manual_reparte_por_origen_fecha_un_movimiento_n_reembolsos(t):
+@pytest.mark.parametrize("orden_ids", sorted(ORDEN_IDS))
+def test_manual_reparte_por_origen_fecha_un_movimiento_n_reembolsos(t, orden_ids):
     owner, _, cli, cta, tania, _ = t
-    reciente = _derecho(cli, owner, cta, tania, "15.00", "2026-10-09")
-    antiguo = _derecho(cli, owner, cta, tania, "12.00", "2026-10-03")
+    reciente, antiguo = _reciente_y_antiguo(cli, owner, cta, tania, orden_ids)
     _, r = _saldar(cli, tania, cta, "20.00", [reciente, antiguo])
     assert r.status_code == 200, r.text
     j = r.json()
@@ -202,12 +239,21 @@ def test_seleccionadas_no_alcanzadas_no_se_tocan(t):
     assert r.json()["no_alcanzadas"] == [str(b)] and _saldo(owner, b) == D("10")
 
 
-def test_desempate_por_entidad_id_a_igual_fecha(t):
+# 14a-3.2: el orden por identificador y el de su cadena invertida son SIEMPRE distintos (M-A2-DESEMPATE muere siempre);
+#   se cubren los dos ordenes de creacion y de envio (el menor identificador creado y enviado primero o segundo).
+DESEMPATE = {"menor_primero": lambda e1, e2: e1 < e2 and e1[::-1] > e2[::-1],
+             "menor_segundo": lambda e1, e2: e2 < e1 and e2[::-1] > e1[::-1]}
+
+
+@pytest.mark.parametrize("orden", sorted(DESEMPATE))
+def test_desempate_por_entidad_id_a_igual_fecha(t, orden):
     owner, _, cli, cta, tania, _ = t
-    a = _derecho(cli, owner, cta, tania, "10.00", "2026-10-03")
-    b = _derecho(cli, owner, cta, tania, "10.00", "2026-10-03")
+    i1, i2 = _intenciones(tania, DESEMPATE[orden])
+    a = _derecho(cli, owner, cta, tania, "10.00", "2026-10-03", i1)
+    b = _derecho(cli, owner, cta, tania, "10.00", "2026-10-03", i2)
     primero = min(a, b, key=str)
     _, r = _saldar(cli, tania, cta, "5.00", [a, b])
+    assert r.status_code == 200, r.text
     assert r.json()["cobradas"][0]["entidad_id"] == str(primero), r.text
 
 
