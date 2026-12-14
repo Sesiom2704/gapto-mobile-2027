@@ -34,6 +34,10 @@
 #   intencion_id` de W-HIP-02; oraculos de test_405). Los grupos anteriores no cambian.
 # Version: 0.5.0 (S-AUD-1 F2 · B7 · decision 13q-3): grupo `q3` con M-SA1-Q-01..03 (`bloqueada_por` de L-HIP con el
 #   predicado de D14; oraculos de test_406).
+# Version: 0.6.0 (S-AUD-1 cierre por delta · B7 · decisiones 14a-1 y 14a-2): grupo `a14` con M-SA1-14-01..04
+#   (`pago_admitido` de L-HIP con el predicado de estado de W-HIP-02; oraculos de test_407 y PF-19-06 reformulado de
+#   test_390). M-SA1-14-02 rompe la coincidencia entre `pago_admitido` y W-HIP-02 (quita D14). Los grupos anteriores no
+#   cambian.
 # ============================================================
 from __future__ import annotations
 
@@ -160,6 +164,28 @@ Q3 = (
      (T406 + "test_406_bloqueada_por_de_cada_cuota", T406 + "test_406_el_bloqueo_coincide_con_d14_del_servidor"),
      "[406-"),
 )
+#: S-AUD-1 cierre por delta · 14a-1/14a-2: `pago_admitido` de L-HIP con el predicado de estado de W-HIP-02 (test_407).
+T407 = "tests/api/test_407_saud1_b7_f3_lhip_pago_admitido.py::"
+T390 = "tests/api/test_390_saud1_b7_stop19_frontera_servidor.py::"
+_PA_VECTOR = T407 + "test_407_pago_admitido_de_cada_cuota"
+_PA_COINCIDE = T407 + "test_407_pago_admitido_coincide_con_w_hip_02"
+_PF06B = T390 + "test_pf_19_06_b_lo_que_l_hip_ofrece_como_pagable_lo_acepta_w_hip_02"
+A14 = (
+    ("M-SA1-14-01", "`pago_admitido` no mira la financiacion (ACTIVA y apertura conocida)",
+     ((LHIP, 'f["pago_admitido"] = (admite and f["estado"] in (PENDIENTE, VENCIDA)',
+       'f["pago_admitido"] = (f["estado"] in (PENDIENTE, VENCIDA)'),),
+     (_PA_VECTOR, _PA_COINCIDE), "[407-"),
+    ("M-SA1-14-02", "`pago_admitido` sin D14: rompe la coincidencia con W-HIP-02",
+     ((LHIP, '                              and f["numero"] == primera_no_realizada)',
+       '                              and True)'),),
+     (_PA_VECTOR, _PA_COINCIDE, _PF06B), "["),
+    ("M-SA1-14-03", "`pago_admitido` no exige prevision ABIERTA (CUOTA_NO_PENDIENTE)",
+     ((LHIP, '(admite and f["estado"] in (PENDIENTE, VENCIDA)', '(admite and f["estado"] != PAGADA'),),
+     (_PA_VECTOR, _PA_COINCIDE, _PF06B), "["),
+    ("M-SA1-14-04", "`pago_admitido` ignora la apertura desconocida (SALDO_PRINCIPAL_INDETERMINADO)",
+     ((LHIP, '    admite = estado == "ACTIVA" and apertura is not None', '    admite = estado == "ACTIVA"'),),
+     (_PA_VECTOR, _PA_COINCIDE), "[407-"),
+)
 #: M-SA1-05 (quitar `and propiedad is not None`) no se ejecuta: con `n_props == 1`, `min(pid)` nunca es nulo.
 NO_EJECUTABLES = {
     "M-SA1-05": ("EQUIVALENTE",
@@ -215,6 +241,7 @@ def catalogo() -> list[Mutante]:
     cat += [Mutante(i, "stop19", inv, subs, ora, causa) for i, inv, subs, ora, causa in PF05]
     cat += [Mutante(i, "f2_b", inv, subs, ora, causa) for i, inv, subs, ora, causa in F2_B]
     cat += [Mutante(i, "q3", inv, subs, ora, causa) for i, inv, subs, ora, causa in Q3]
+    cat += [Mutante(i, "a14", inv, subs, ora, causa) for i, inv, subs, ora, causa in A14]
     cat += [Mutante(i + "@380", "h15_380", inv + " (contra test_380 completo)", subs, (T380,), "", informativo=True)
             for i, inv, subs, _ora, _c in H15]
     hip = _importar("scripts/dev/mutantes_f06_01h.py")

@@ -15,6 +15,9 @@
 # Version: 0.1.0 (S-AUD-1 F2 · B7 · decision 13p-1)
 # Version: 0.2.0 (S-AUD-1 F2 · B7 · decision 13q-3): M-F2-Q1..Q5 (bloqueo D14 servido por L-HIP; discriminante
 #   mobile/__tests__/saud1_b7_f2_bloqueo.test.tsx).
+# Version: 0.3.0 (S-AUD-1 cierre por delta · B7 · decisiones 14a-1 y 14a-2): M-F3-P1..P3 (`ofrecePagoCuota` solo lee
+#   `pago_admitido` del servidor; discriminantes mobile/__tests__/saud1_b7_f3_pago_admitido.test.tsx y
+#   hipoteca_dominio «exposición»). Journal por defecto en evidencia_saud1/B7/f3/mut. Los mutantes anteriores no cambian.
 # ============================================================
 from __future__ import annotations
 
@@ -37,6 +40,9 @@ TF = "__tests__/saud1_b7_stop19_frontera.test.tsx"
 TB = "__tests__/saud1_b7_f2_bloqueo.test.tsx"
 H = "mobile/src/domain/hipoteca.ts"
 PC = "mobile/src/screens/HipotecaCuadroScreen.tsx"
+TP = "__tests__/saud1_b7_f3_pago_admitido.test.tsx"
+TDOM = "__tests__/hipoteca_dominio.test.ts"
+_LINEA_PA = "  expuesto && h.proxima_cuota !== null && h.proxima_cuota.pago_admitido === true;\n"
 
 _NO_ENVIO = "      return { tipo: 'NO_ENVIADO_LOCAL', causa: CODIGO_SESION_NO_VIGENTE };\n"
 
@@ -99,12 +105,22 @@ MUTANTES = (
     Mutante("M-F2-Q5", "(13q-3) senala otra cuota como bloqueante",
             ((H, "`Bloqueada por la cuota ${n}`", "`Bloqueada por la cuota ${n + 1}`"),),
             ((TB, "[q-regla]"), (TB, "[q-cuadro]"))),
+    # ------------------------------------------------------------------ 14a-1 / 14a-2 `pago_admitido` servido por L-HIP
+    Mutante("M-F3-P1", "(14a-2) ofrecePagoCuota ignora `pago_admitido` del servidor",
+            ((H, _LINEA_PA, "  expuesto && h.proxima_cuota !== null;\n"),),
+            ((TP, "[p-solo-lee]"), (TP, "[p-ausente]"), (TP, "[p-cuadro-no-admitida]"), (TP, "[b1-alternativa]"), (TDOM, "exposición"))),
+    Mutante("M-F3-P2", "(14a-2) el cliente vuelve a evaluar su propia regla (ACTIVA && !deuda_indeterminada)",
+            ((H, _LINEA_PA, "  expuesto && h.proxima_cuota !== null && h.proxima_cuota.pago_admitido === true && h.estado === 'ACTIVA' && !h.deuda_indeterminada;\n"),),
+            ((TP, "[p-solo-lee]"), (TP, "[p-cuadro-admitida]"), (TP, "[b1-alternativa]"))),
+    Mutante("M-F3-P3", "(14a-2) `pago_admitido` ausente se toma como admitido (no fail-closed)",
+            ((H, _LINEA_PA, "  expuesto && h.proxima_cuota !== null && h.proxima_cuota.pago_admitido !== false;\n"),),
+            ((TP, "[p-solo-lee]"), (TP, "[p-ausente]"), (TP, "[b1-alternativa]"))),
 )
 
 
 def main(argv: list[str]) -> int:
-    motor.JOURNAL = pathlib.Path(os.environ.get("GAPTO_SAUD1_F2_JOURNAL", "C:/DEV/evidencia_saud1/B7/f2/mut/_journal_f2_cliente.json"))
-    motor.SALIDA_DEF = pathlib.Path("C:/DEV/evidencia_saud1/B7/f2/mut")
+    motor.JOURNAL = pathlib.Path(os.environ.get("GAPTO_SAUD1_F2_JOURNAL", "C:/DEV/evidencia_saud1/B7/f3/mut/_journal_f2_cliente.json"))
+    motor.SALIDA_DEF = pathlib.Path("C:/DEV/evidencia_saud1/B7/f3/mut")
     motor.MUTANTES = MUTANTES
     return motor.main(argv)
 

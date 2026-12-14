@@ -28,6 +28,9 @@
 # Version: 0.2.1 (H3, N-10): descripcion de M-H-45 sin caracteres fuera de cp1252 (la consola de Windows abortaba
 #   el arnes al imprimirla); ningun texto de mutante ni discriminante cambia.
 # Version: 0.3.0 (F06 T3 · MANT N1 arneses, AJ-03 del 19-11; enmienda 01): base limpia por mutante (cada llamada a correr clona la plantilla de GAPTO_TEST_DATABASE_URL y la elimina al terminar) y clasificacion de la muerte, con scripts/dev/base_limpia_mutante.py; sin cambios en mutaciones, discriminantes ni restauracion.
+# Version: 0.3.1 (S-AUD-1 cierre por delta · B7 · decision 14a-2): solo el TEXTO de M-HC-03, porque la linea protegida de
+#   `ofrecePagoCuota` cambia (el cliente lee `pago_admitido` del servidor). Mismo mutante (quitar `expuesto &&`), mismos
+#   discriminantes.
 # ============================================================
 
 from __future__ import annotations
@@ -359,8 +362,8 @@ MUTANTES_CLIENTE = [
      [(PCUA, "ofrecePagoCuota(hip, PAGO_CUOTA_EXPUESTO)", "ofrecePagoCuota(hip, true)")],
      [P_NO_EXPUESTO, P_N31], None, 1),
     ("M-HC-03", "ofrecePagoCuota sin `expuesto &&`",
-     [(DOMH, "  expuesto && h.proxima_cuota !== null && h.estado === 'ACTIVA' && !h.deuda_indeterminada;",
-       "  h.proxima_cuota !== null && h.estado === 'ACTIVA' && !h.deuda_indeterminada;")],
+     [(DOMH, "  expuesto && h.proxima_cuota !== null && h.proxima_cuota.pago_admitido === true;",
+       "  h.proxima_cuota !== null && h.proxima_cuota.pago_admitido === true;")],
      [D_BOTON, P_NO_EXPUESTO], None, 1),
     ("M-HC-05", "el boton de pago no se deshabilita si el desglose no cuadra",
      [(PPAG, "deshabilitado={faltas.length > 0 || !d.cuadra}", "deshabilitado={faltas.length > 0}")],
