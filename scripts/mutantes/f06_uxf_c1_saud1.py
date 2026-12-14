@@ -42,6 +42,10 @@
 #   (`bloqueada_por` vuelve a informarse con la bloqueante ABIERTA; oraculos de test_406) y grupo `f3_t388` con
 #   M-SA1-T388-01/02 (cambian un mutante de pago.py en scripts/dev/mutantes_f06_01h.py; oraculo de test_388
 #   T-C1-40f) y el control INFORMATIVO M-SA1-T388-C (cambia el mutante de cliente M-HC-03: debe quedar VIVO).
+# Version: 0.8.0 (adenda 1 · STOP-ADENDA1-01, decision 14c-1.5 de Moises, mutante obligatorio N1): grupo `c14_t388`
+#   con M-SA1-T388-14C-01 (cambia el orden de pendiente_con introducido por B2 0.8.0) y M-SA1-T388-14C-02 (cambia
+#   solo una linea de cabecera): cualquier cambio de backend/app/api/ejecucion_reparto.py respecto a su blob 0.8.0
+#   pone T-C1-40g (a) en rojo con la causa [40g-estatico-reparto]. Sin cambios en los demas grupos.
 # ============================================================
 from __future__ import annotations
 
@@ -212,6 +216,18 @@ F3_T388 = (
 F3_T388_CONTROL = ("M-SA1-T388-C", "CONTROL: cambia el mutante de CLIENTE M-HC-03 (fuera del congelado: debe quedar VIVO)",
                    ((ARNES_01H, '("M-HC-03", "ofrecePagoCuota sin `expuesto &&`",', '("M-HC-03", "ofrecePagoCuota sin `expuesto &&` (control)",'),),
                    (_T388_PAGO,), "")
+#: STOP-ADENDA1-01 / 14c-1.5: ejecucion_reparto.py congelado en su blob 0.8.0 (B2); cualquier cambio pone T-C1-40g en rojo.
+REPARTO = "backend/app/api/ejecucion_reparto.py"
+_T388_S10 = T388 + "test_t_c1_40g_s10_guardas_tests_y_arnes_sin_cambio_desde_48519c5"
+C14_T388 = (
+    ("M-SA1-T388-14C-01", "pendiente_con invierte el orden de Saldar introducido por B2 (ejecucion_reparto 0.8.0)",
+     ((REPARTO, 'posiciones.sort(key=lambda x: (x["origen_fecha"] or dt.date.max, str(x["entidad_id"])))',
+       'posiciones.sort(key=lambda x: (x["origen_fecha"] or dt.date.max, str(x["entidad_id"])), reverse=True)'),),
+     (_T388_S10,), "[40g-estatico-reparto]"),
+    ("M-SA1-T388-14C-02", "solo cambia una linea de cabecera de ejecucion_reparto.py (cualquier cambio cuenta)",
+     ((REPARTO, "# Fichero: ejecucion_reparto.py", "# Fichero: ejecucion_reparto.py (mutante)"),),
+     (_T388_S10,), "[40g-estatico-reparto]"),
+)
 #: M-SA1-05 (quitar `and propiedad is not None`) no se ejecuta: con `n_props == 1`, `min(pid)` nunca es nulo.
 NO_EJECUTABLES = {
     "M-SA1-05": ("EQUIVALENTE",
@@ -271,6 +287,7 @@ def catalogo() -> list[Mutante]:
     cat += [Mutante(i, "f3b", inv, subs, ora, causa) for i, inv, subs, ora, causa in F3B]
     cat += [Mutante(i, "f3_t388", inv, subs, ora, causa) for i, inv, subs, ora, causa in F3_T388]
     cat.append(Mutante(F3_T388_CONTROL[0], "f3_t388", *F3_T388_CONTROL[1:], informativo=True))
+    cat += [Mutante(i, "c14_t388", inv, subs, ora, causa) for i, inv, subs, ora, causa in C14_T388]
     cat += [Mutante(i + "@380", "h15_380", inv + " (contra test_380 completo)", subs, (T380,), "", informativo=True)
             for i, inv, subs, _ora, _c in H15]
     hip = _importar("scripts/dev/mutantes_f06_01h.py")

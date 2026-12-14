@@ -35,6 +35,14 @@
 #   texto cambio por 14a-2) quedan fuera. Lee el arnes del arbol de trabajo para que un mutante del arnes lo
 #   discrimine (grupo `f3_t388` de scripts/mutantes/f06_uxf_c1_saud1.py). Version anterior y evidencia roja en
 #   evidencia_saud1/B7/f3/ (fuera del repo); correspondencia en INFORME_B7_F3_adenda1.md.
+# Version: 0.3.0 (S-AUD-1 cierre · adenda 1 · STOP-ADENDA1-01, decision 14c-1 de Moises, F06-00_Decisiones_Moises_
+#   2026-12-14c_STOP_ADENDA1_01.md 822a2d40…c846; N1): CAMBIO DE ORACULO POR DECISION en T-C1-40g (a). El fichero
+#   backend/app/api/ejecucion_reparto.py se congela en su blob 0.8.0 a38d5523a107758c353835bbe9c5e1cbee138374 (el
+#   cambio N1 de B2 2aadf05 / 46082d9, decision S-F4-B2-01 «Ordenar en el servidor»), y ya NO frente a 48519c5
+#   (14c-1.1). El resto de S10 sigue congelado frente a 48519c5 sin cambios (14c-1.2). Para que cualquier cambio de
+#   ese fichero ponga T-C1-40g en rojo (14c-1.3 y mutante obligatorio 14c-1.5) se compara el blob en HEAD Y el del
+#   arbol de trabajo (git hash-object), como ya hace T-C1-40f con el arnes 01h. En una rama sin B2 esta prueba queda
+#   ROJA por diseño (14c). Version anterior en evidencia_saud1/B7/f6/oraculo_previo/ (fuera del repo).
 # ============================================================
 from __future__ import annotations
 
@@ -221,8 +229,23 @@ S10 = ("backend/app/api/guarda_financiacion.py", "backend/app/api/ejecucion_gast
        "tests/api/test_297_f06_01h_f05_q3_listas.py", "scripts/dev/mutantes_f04_r_hip.py")
 
 
+#: 14c-1 (STOP-ADENDA1-01; S-F4-B2-01): ejecucion_reparto.py se congela en su blob 0.8.0 de B2 (2aadf05 / 46082d9).
+REPARTO = "backend/app/api/ejecucion_reparto.py"
+BLOB_REPARTO_B2 = "a38d5523a107758c353835bbe9c5e1cbee138374"
+
+
+def _blob_arbol(ruta: str) -> str:
+    return subprocess.run(["git", "hash-object", ruta], cwd=RAIZ, capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
 def test_t_c1_40g_s10_guardas_tests_y_arnes_sin_cambio_desde_48519c5():
-    assert _sin_cambio(S10) == [], "[40g-estatico] una superficie, test o arnes de S10 cambio respecto a 48519c5"
+    assert REPARTO in S10
+    assert _sin_cambio(tuple(r for r in S10 if r != REPARTO)) == [], (
+        "[40g-estatico] una superficie, test o arnes de S10 cambio respecto a 48519c5")
+    assert _blob("HEAD", REPARTO) == BLOB_REPARTO_B2, "[40g-estatico-reparto] HEAD no tiene el blob 0.8.0 de B2 (14c-1)"
+    assert _blob_arbol(REPARTO) == BLOB_REPARTO_B2, (
+        "[40g-estatico-reparto] el arbol de trabajo cambia ejecucion_reparto.py respecto al blob 0.8.0 (14c-1)")
 
 
 # ================================================================== T-C1-40g (b) dinamico
