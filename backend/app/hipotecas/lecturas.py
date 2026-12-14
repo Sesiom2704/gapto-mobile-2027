@@ -48,6 +48,11 @@
 #   causa D14 va en `bloqueada_por`. En bloqueo (14a-1) `proxima_cuota` se mantiene pero sin oferta de pago
 #   (`pago_admitido` False): L-HIP no ofrece ninguna cuota pagable. Las guardas que dependen de la peticion
 #   (row_version, fecha, cuenta, propuesta) y la de capital > deuda no entran (ver informe B7 f3, DNB).
+# Version: 0.7.0 (S-AUD-1 cierre por delta · B7 · decision de Moises sobre STOP-B7-F3-01, «bloqueo solo si la
+#   bloqueante no es pagable»): `bloqueada_por` solo se informa si la bloqueante segun D14 (la primera cuota no
+#   REALIZADA) NO es pagable: OMITIDA, CANCELADA, sin prevision u otro estado no ABIERTO. Con la bloqueante ABIERTA
+#   (PENDIENTE o VENCIDA, cuadro normal) ninguna cuota lleva `bloqueada_por`. `pago_admitido` no cambia (predicado
+#   de W-HIP-02: solo la proxima pagable).
 # ============================================================
 
 from __future__ import annotations
@@ -226,8 +231,11 @@ def leer(sesion: SesionMotor, fid: uuid.UUID, hoy: dt.date) -> dict[str, Any] | 
                       "_cuenta": cuenta})
     # 13q-3: bloqueo D14 servido (mismo predicado que pago.py: prevision IS DISTINCT FROM 'REALIZADA').
     primera_no_realizada = next((f["numero"] for f in filas if f["estado"] != PAGADA), None)
+    # STOP-B7-F3-01: solo bloquea una bloqueante NO pagable (no ABIERTA); con ella ABIERTA el cuadro es el normal.
+    bloqueante_no_pagable = any(f["numero"] == primera_no_realizada and f["estado"] not in (PENDIENTE, VENCIDA)
+                                for f in filas)
     for f in filas:
-        f["bloqueada_por"] = (primera_no_realizada if primera_no_realizada is not None
+        f["bloqueada_por"] = (primera_no_realizada if bloqueante_no_pagable
                               and f["numero"] > primera_no_realizada and f["estado"] != PAGADA else None)
     # 14a-2: pago_admitido con el predicado de estado de W-HIP-02 (orden de pago.py: ACTIVA, apertura, ABIERTA, D14).
     admite = estado == "ACTIVA" and apertura is not None
