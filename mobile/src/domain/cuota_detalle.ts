@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9, mandato C1 v1.1)
 // Versión: 0.2.0 (S-AUD-1 F2 · B7 · decisión 13p-1, STOP-19 cerrado con ajustes): (a) el no envío local de `envolverPago` es `NoEnviadoLocal` (`tipo: 'NO_ENVIADO_LOCAL'`, causa SESION_DE_PAGO_NO_VIGENTE) con su texto propio TEXTO_PAGO_NO_ENVIADO_LOCAL; ya no es un RECHAZADO ni usa el texto de MOTIVO_SIN_IDENTIDAD del servidor. (b) `hecho_id = intencion_id` de W-HIP-02 queda fijado como contrato (tests/api/test_405 y test_390 PF-19-05; Jest saud1_b7_f2_ajustes). (c) `acreditaExito` solo lee campos del servidor (OK de W-HIP-02, detalle releído, owner de /v1/yo); `alternativaAlcanzable` queda SIN CAMBIO a la espera de STOP-B7-F2-C1 (el DTO de C1 no trae el dato).
 // Versión: 0.2.1 (S-AUD-1 F2 · B7 · decisión 13q-3): sin cambio de código aquí. `alternativaAlcanzable` deja de sugerir «Ábrela desde la hipoteca.» para una cuota que el servidor marca bloqueada (L-HIP `bloqueada_por`, leído por `ofrecePagoCuota` de domain/hipoteca), es decir, una vía que W-HIP-02 rechazaría por D14.
+// Versión: 0.2.2 (S-AUD-1 cierre por delta · B7 · decisión 14a-2): sin cambio de código aquí. `alternativaAlcanzable` solo lee campos del servidor a través de `ofrecePagoCuota` (`pago_admitido` y `bloqueada_por` de L-HIP); ya no depende de la regla del cliente `ACTIVA && !deuda_indeterminada`.
 // ============================================================
 
 import type { AccionPrevision, ClienteApi, CuotaRef, DetallePrevision, Respuesta } from '../api/cliente';

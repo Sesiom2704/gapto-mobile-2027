@@ -9,6 +9,7 @@
 // Versión: 0.4.0 (F06 T3-F06 bloque 2 F06-01H; firma e446b4c3…, N-40): `PAGO_CUOTA_EXPUESTO = true` antes del gate (Q3-C5 implementada, STOP 3 resuelto); vuelve a false sin nueva firma si al final falla #96 (D17), el bloque 1, Q3, el botón o el no swipe.
 // Versión: 0.5.0 (F06 T3 · MANT N1 de revisión del tipo, A3; dictamen MANT R-B2-06 punto 3 y AJ-03; decisión 14): `enviarRevisionComprobando` (ante un INDETERMINADO reenvía la MISMA petición, misma intención: el servidor la resuelve como replay idempotente sin escribir; máximo `COMPROBACIONES_REVISION` = 2), `TEXTO_COMPROBANDO_REVISION` y `TEXTO_REVISION_SIN_CONFIRMAR` (nunca «fallo» ni «repítela»). Mismo patrón que la compra (1a36dc6). No cambia el cálculo, las guardas, la exposición ni el límite de cuotas.
 // Versión: 0.6.0 (S-AUD-1 F2 · B7 · decisión 13q-3, STOP-B7-S1; 13d-3): `ofrecePagoCuota` exige además que la próxima cuota NO esté bloqueada según el servidor (`bloqueada_por` de L-HIP); `textoBloqueadaPor(n)` = «Bloqueada por la cuota N». El cliente no calcula el bloqueo: lo lee.
+// Versión: 0.7.0 (S-AUD-1 cierre por delta · B7 · decisión 14a-2, STOP-B7-F2-C1): `ofrecePagoCuota` solo lee campos del servidor: `pago_admitido` de la próxima cuota (L-HIP) y su causa D14 `bloqueada_por`. Fuera la regla del cliente `estado === 'ACTIVA' && !deuda_indeterminada` (la evalúa el servidor dentro de `pago_admitido`).
 // ============================================================
 
 import type {
@@ -275,9 +276,9 @@ export function desglosePago(q: CuotaHipoteca): { capital: string; intereses: st
 export const bloqueoDe = (q: CuotaHipoteca | null): number | null => q?.bloqueada_por ?? null;
 export const textoBloqueadaPor = (n: number): string => `Bloqueada por la cuota ${n}`;
 
-/** Botón «Pagar la cuota»: solo con la exposición de código, una próxima cuota NO bloqueada según el servidor (13q-3), la hipoteca activa y la deuda conocida. Nunca swipe. */
+/** Botón «Pagar la cuota»: solo con la exposición de código y una próxima cuota que el SERVIDOR admite pagar (`pago_admitido`, 14a-2) y no marca bloqueada (13q-3). El cliente no evalúa estado ni deuda. Nunca swipe. */
 export const ofrecePagoCuota = (h: Hipoteca, expuesto: boolean): boolean => bloqueoDe(h.proxima_cuota) === null &&
-  expuesto && h.proxima_cuota !== null && h.estado === 'ACTIVA' && !h.deuda_indeterminada;
+  expuesto && h.proxima_cuota !== null && h.proxima_cuota.pago_admitido === true;
 
 export function faltasPago(fechaIso: string | null, hoyIso: string, cuentaId: string | null, e: EleccionReparto, propuesta: ParteEnFecha[] | null): string[] {
   const r: string[] = [];

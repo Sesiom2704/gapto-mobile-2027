@@ -41,6 +41,13 @@
 #   CANCELADA o sin prevision), con el MISMO predicado que D14 en W-HIP-02 (`estado IS DISTINCT FROM 'REALIZADA'`);
 #   None si no hay ninguna o si la cuota ya esta PAGADA. Es la verdad del bloqueo para el cuadro y para C1. No cambia
 #   `proxima_cuota` ni ningun otro campo.
+# Version: 0.6.0 (S-AUD-1 cierre por delta · B7 · decisiones 14a-1 y 14a-2, STOP-B7-F2-Q y STOP-B7-F2-C1): campo
+#   ADITIVO `pago_admitido` en cada cuota (y en `proxima_cuota`), evaluado AQUI con el predicado de estado de W-HIP-02
+#   (pago.py) sin los datos de la peticion: financiacion ACTIVA, apertura conocida (no SALDO_PRINCIPAL_INDETERMINADO),
+#   prevision ABIERTA (PENDIENTE o VENCIDA; no CUOTA_NO_PENDIENTE) y ninguna cuota anterior no REALIZADA (D14). La
+#   causa D14 va en `bloqueada_por`. En bloqueo (14a-1) `proxima_cuota` se mantiene pero sin oferta de pago
+#   (`pago_admitido` False): L-HIP no ofrece ninguna cuota pagable. Las guardas que dependen de la peticion
+#   (row_version, fecha, cuenta, propuesta) y la de capital > deuda no entran (ver informe B7 f3, DNB).
 # ============================================================
 
 from __future__ import annotations
@@ -222,6 +229,11 @@ def leer(sesion: SesionMotor, fid: uuid.UUID, hoy: dt.date) -> dict[str, Any] | 
     for f in filas:
         f["bloqueada_por"] = (primera_no_realizada if primera_no_realizada is not None
                               and f["numero"] > primera_no_realizada and f["estado"] != PAGADA else None)
+    # 14a-2: pago_admitido con el predicado de estado de W-HIP-02 (orden de pago.py: ACTIVA, apertura, ABIERTA, D14).
+    admite = estado == "ACTIVA" and apertura is not None
+    for f in filas:
+        f["pago_admitido"] = (admite and f["estado"] in (PENDIENTE, VENCIDA)
+                              and f["numero"] == primera_no_realizada)
     pagadas = [f for f in filas if f["estado"] == PAGADA]
     proxima = next((f for f in filas if f["estado"] in (PENDIENTE, VENCIDA)), None)
     cargo = next((f["_cuenta"] for f in ([proxima] if proxima else []) + filas[::-1] if f["_cuenta"]), None)
