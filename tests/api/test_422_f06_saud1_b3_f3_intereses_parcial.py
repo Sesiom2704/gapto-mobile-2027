@@ -10,9 +10,11 @@
 #   ESTADO INYECTADO (declarado): mismo arnes que test_416 (`intereses_12m` con sesion minima y pagos y participaciones
 #   fijos). hoy 2026-10-10, ventana (2025-10-10, 2026-10-10]. Valores calculados a mano.
 # Version: 0.1.0 (F06 S-AUD-1 cierre · adenda 1 · 14b-4 · B3-CTR-22)
+# Version: 0.1.1 (14b-4, antes de la tirada de evidencia): import de vs01_api_helpers (backend/ en sys.path) antes de app.
 # ============================================================
 from __future__ import annotations
 
+import vs01_api_helpers  # noqa: F401  (anade backend/ al sys.path, como en test_374)
 from app.patrimonio.vistas import comun as c
 from app.patrimonio.vistas import financiaciones as fin
 from test_416_f06_saud1_b3_f3_intereses_ventana import intereses

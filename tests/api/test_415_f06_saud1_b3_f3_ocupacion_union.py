@@ -9,11 +9,13 @@
 #   (dos contratos solapados de vivienda) con tres casos: tres contratos con solape parcial y hueco, solape dentro de
 #   una misma habitacion y contratos contiguos (sin solape).
 # Version: 0.1.0 (F06 S-AUD-1 cierre · adenda 1 · 14b-4 · B3-0912L-A3-12)
+# Version: 0.1.1 (14b-4, antes de la tirada de evidencia): import de vs01_api_helpers (backend/ en sys.path) antes de app.
 # ============================================================
 from __future__ import annotations
 
 import datetime as dt
 
+import vs01_api_helpers  # noqa: F401  (anade backend/ al sys.path, como en test_374)
 from app.patrimonio.vistas import comun as c
 from app.patrimonio.vistas import ocupacion as oc
 

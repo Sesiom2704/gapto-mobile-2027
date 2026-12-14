@@ -16,6 +16,7 @@
 #   Por HTTP como gapto_runtime con RLS, laboratorio LabPago (hipoteca de 360 cuotas, cuota 1 el 2026-04-20; reloj
 #   fijo 2026-10-10). Datos sinteticos.
 # Version: 0.1.0 (F06 S-AUD-1 cierre · adenda 1 · 14b-4 · B3-CTR-02)
+# Version: 0.1.1 (14b-4, antes de la tirada de evidencia): finales de linea LF (como el resto de tests/api).
 # ============================================================
 from __future__ import annotations
 

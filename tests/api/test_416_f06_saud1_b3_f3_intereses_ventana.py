@@ -12,6 +12,7 @@
 #   cubre test_374::test_l_fin_intereses_12m_pagados_frente_al_plan por HTTP). Valores calculados a mano.
 #   Helpers reutilizados por test_422.
 # Version: 0.1.0 (F06 S-AUD-1 cierre · adenda 1 · 14b-4 · B3-0912L-A3-14)
+# Version: 0.1.1 (14b-4, antes de la tirada de evidencia): import de vs01_api_helpers (backend/ en sys.path) antes de app.
 # ============================================================
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
+import vs01_api_helpers  # noqa: F401  (anade backend/ al sys.path, como en test_374)
 from app.patrimonio.vistas import comun as c
 from app.patrimonio.vistas import financiaciones as fin
 

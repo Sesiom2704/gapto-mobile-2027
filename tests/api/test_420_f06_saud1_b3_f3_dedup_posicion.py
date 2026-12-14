@@ -11,6 +11,7 @@
 #   deduplicacion). ESTADO DECLARADO: posiciones y hechos por SQL (fixtures de test_374). Por HTTP como gapto_runtime
 #   con RLS, reloj fijo 2026-10-10. Valores calculados a mano.
 # Version: 0.1.0 (F06 S-AUD-1 cierre · adenda 1 · 14b-4 · B3-CTR-15)
+# Version: 0.1.1 (14b-4, antes de la tirada de evidencia): finales de linea LF (como el resto de tests/api).
 # ============================================================
 from __future__ import annotations
 
