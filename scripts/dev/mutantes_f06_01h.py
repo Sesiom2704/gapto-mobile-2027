@@ -31,6 +31,10 @@
 # Version: 0.3.1 (S-AUD-1 cierre por delta · B7 · decision 14a-2): solo el TEXTO de M-HC-03, porque la linea protegida de
 #   `ofrecePagoCuota` cambia (el cliente lee `pago_admitido` del servidor). Mismo mutante (quitar `expuesto &&`), mismos
 #   discriminantes.
+# Version: 0.4.0 (S-AUD-1 cierre · B7 f5 · STOP-CIERRE-01, decision de Moises «Reanclar ya en B7»; N1): solo el
+#   ANCLA de MC-H-05, que salia NO_CLASIFICABLE porque `onCuadro={setPrevio} />` no existe en CompraScreen.tsx desde
+#   e2a4db5 (23-11). Ancla nueva `onCuadro={setPrevio} precio={b.precio}` (misma prop del bloque Hipoteca; identica en
+#   esta rama y en el candidato 0a74bf8). Misma mutacion (Ver el cuadro tambien guarda), mismo discriminante P_COMPRA.
 # ============================================================
 
 from __future__ import annotations
@@ -321,7 +325,9 @@ MUTANTES_CLIENTE = [
      [(DOMH, "  const x = t.trim().replace(',', '.');", "  const x = t.trim();")],
      [D_TASA], None, 1),
     ("MC-H-05", "«Ver el cuadro» guarda la compra (W-HIP-00 deja de ser vista previa sin escritura)",
-     [(PCOM, "onCuadro={setPrevio} />", "onCuadro={(x) => { setPrevio(x); void guardar(); }} />")],
+     # Ancla anterior (0.3.1 y previas, sin efecto desde e2a4db5): "onCuadro={setPrevio} />" ->
+     #   "onCuadro={(x) => { setPrevio(x); void guardar(); }} />"
+     [(PCOM, "onCuadro={setPrevio} precio={b.precio}", "onCuadro={(x) => { setPrevio(x); void guardar(); }} precio={b.precio}")],
      [P_COMPRA], None, 1),
     ("MC-H-06", "el desglose siempre cuadra (= candidato 4 del paso 10, `cuadra: true`)",
      [(DOMH, "cuadra: !Number.isNaN(cap + int + total) && cap + int === total }", "cuadra: true }")],
