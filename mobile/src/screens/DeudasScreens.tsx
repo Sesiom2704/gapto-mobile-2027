@@ -8,6 +8,8 @@
 //   W-E11 (POST …/banco-nombre) y W-E13 (POST …/cuenta-cargo, desde la cuota N; las pagadas no cambian). Tras escribir se relee la ficha (sin optimistic update); un rechazo muestra el mensaje del servidor; un indeterminado pide volver a cargar antes de repetir.
 // Fuera: E9 (pagar deslizando, mini-bloque KO-SWIPE-01: la pestaña Cuotas es solo lectura) y E6 / PAT-D (tren 2: la vivienda de cada deuda sale «Más adelante» con su causa).
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
+// Versión: 0.1.1 (F06 TU-F06 B3-UI · reanclaje, mandato a1747c1c…): el aviso «Guardado» de la ficha usa textPrimary y no positiveText,
+//   reservado a HomeScreen (PT-04, AJ-SET-APA-03 Z4); el defecto venía de 69a5aa6 (ds_rol_superficies y apariencia_roles en rojo).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -232,7 +234,7 @@ export function FichaDeudaScreen(p: {
               {d.terminada ? ' · Terminado' : ''}
             </Text>
             {aviso ? (
-              <Text testID="pat-ficha-deuda-aviso" style={[tipo.footnote, { color: aviso.tipo === 'OK' ? c.positiveText : c.warningText, textAlign: 'center' }]}>{aviso.texto}</Text>
+              <Text testID="pat-ficha-deuda-aviso" style={[tipo.footnote, { color: aviso.tipo === 'OK' ? c.textPrimary : c.warningText, textAlign: 'center' }]}>{aviso.texto}</Text>
             ) : null}
             <Segmentado<PestanaDeuda>
               opciones={[{ valor: 'RESUMEN', etiqueta: 'Resumen' }, { valor: 'CUOTAS', etiqueta: 'Cuotas' }, { valor: 'ACTIVIDAD', etiqueta: 'Actividad' }, { valor: 'MAS', etiqueta: 'Más' }]}
