@@ -30,6 +30,9 @@
 #   row_version y una UdT por comando de W-E13/W-E11 (CTR-02), monedas (CTR-10), pasivos sin duplicar (CTR-12),
 #   deduplicacion por posicion (CTR-15), devoluciones, negativos y reforma (CTR-17), PARCIAL/DESCONOCIDO de L-FIN
 #   (CTR-22) y guardas de L-PAT-A/C/E con test pero sin mutante (0912L-08). Oraculos test_415..422 y test_374.
+# Version: 0.6.0 (F06 Tanda I · 36-bis · decision 14f-1, B3-CTR-16): M-A3-OE401-D1-EXH-FORZADO y
+#   M-A3-OE401-D1-SIN-MARCA, con oraculo SOLO en test_397 test_d1_real_* (escenario D1 real, sin estado inyectado):
+#   forzar `exhaustivo = true` en L-PAT-F o quitar la marca de la posicion oculta en la ruta real debe matarlos.
 # ============================================================
 from __future__ import annotations
 
@@ -149,6 +152,15 @@ CATALOGO: tuple[Mutante, ...] = (
     Mutante("M-A3-OE401-CAUSA-AGREGADO", "los agregados dicen que lo no expuesto son rentas", COMUN,
             "NO_APLICA, None, None, [NO_EXPUESTOS],", "NO_APLICA, None, None, [NO_EXPUESTOS, \"OCULTA_POR_EXPOSICION_DE_RENTAS\"],",
             (T411 + "test_l_pat_a_sin_componente_ni_faltan_de_la_oculta",)),
+    # Tanda I · 36-bis · 14f-1 (B3-CTR-16): la marca «no exhaustivo» sobre la cadena D1 REAL (test_397, sin inyeccion)
+    Mutante("M-A3-OE401-D1-EXH-FORZADO", "L-PAT-F se declara exhaustivo aunque haya una posicion oculta (D1 real)",
+            TE_DEBEN, '"exhaustivo": not ocultas,', '"exhaustivo": True,',
+            (T397 + "test_d1_real_l_pat_f_no_exhaustivo_con_causa_generica_y_sin_recuento",)),
+    Mutante("M-A3-OE401-D1-SIN-MARCA", "la posicion oculta por D1 real desaparece sin marcar «no exhaustivo»", STOCKS,
+            "            componentes.append(c.no_expuesto(tipo))         # O-E4-01 (13p-3): solo marca «no exhaustivo»\n",
+            "            pass\n",
+            (T397 + "test_d1_real_l_pat_f_no_exhaustivo_con_causa_generica_y_sin_recuento",
+             T397 + "test_d1_real_l_pat_a_marca_la_causa_generica_sin_recuento")),
     Mutante("M-A3-PERIODO-422", "la validacion del periodo sale como 500 INTERNO (STOP-B3-N1)", RUTAS_V,
             "                if str(exc) in VALIDACION_PERIODO:", "                if False:",
             (T412 + "test_periodo_invalido_es_422_tipado",

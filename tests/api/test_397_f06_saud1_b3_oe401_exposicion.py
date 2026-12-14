@@ -22,6 +22,11 @@
 #   nombre ni contraparte) hace pasar el mismo oraculo, que por tanto no depende de la existencia ni del recuento.
 #   No corrige O-E4-01 (fase 2). Datos sinteticos.
 # Version: 0.1.0 (F06 S-AUD-1 fase 1 ampliada · B3 · AJ-C33-11; decision 13k; solo pruebas)
+# Version: 0.2.0 (F06 Tanda I · 36-bis · decision 14f-1, B3-CTR-16): test_d1_real_* fija sobre ESTE escenario real
+#   (cadena D1 por HTTP, sin estado inyectado, lectura como gapto_runtime con RLS y flag apagado) lo que test_411
+#   fija con `_es_renta` inyectado: el total queda NO exhaustivo con la causa GENERICA de 13p-3 (SALDOS_NO_EXPUESTOS)
+#   y sin recuento. Control con el flag encendido: exhaustivo y sin la causa. Mutantes M-A3-OE401-D1-* del arnes
+#   f06_0912l_a3 0.6.0. Solo prueba, sin cambio de producto.
 # ============================================================
 from __future__ import annotations
 
@@ -246,3 +251,49 @@ def test_error_de_periodo_en_series_sin_la_posicion_oculta(escena, mecanismo):
     assert r.status_code == 422 and r.json()["codigo"] == "SERIE_DEMASIADO_LARGA", r.text
     _exigir_sin_exposicion("error series", r.json(), {**escena.identificadores(), **escena.referencias()},
                            escena.nombre)
+
+
+# ================================================================== 14f-1 · B3-CTR-16: «no exhaustivo» sobre D1 real
+GENERICA = "SALDOS_NO_EXPUESTOS"                    # 13p-3: causa generica (comun.NO_EXPUESTOS)
+ESPECIFICA = "OCULTA_POR_EXPOSICION_DE_RENTAS"      # la causa que dice que son rentas (stocks.OCULTA_RENTAS)
+
+
+def _sin_causa_especifica_ni_recuento(superficie: str, cuerpo) -> None:
+    import json
+    texto = json.dumps(cuerpo, ensure_ascii=False)
+    assert ESPECIFICA not in texto, f"{superficie}: la causa revela que son rentas (13p-3: causa generica)"
+    assert '"ocultas"' not in texto, f"{superficie}: recuento de ocultas en la respuesta (13p-3)"
+
+
+def test_d1_real_l_pat_f_no_exhaustivo_con_causa_generica_y_sin_recuento(escena):
+    """14f-1: la posicion que la cadena D1 REAL identifica como renta marca el total de L-PAT-F como no exhaustivo,
+    solo con la causa generica y sin recuento (sin _es_renta inyectado: el producto la identifica por si mismo)."""
+    j = _ok(escena.get(escena.sin_flag, "/v1/patrimonio/te-deben"))
+    assert j["exhaustivo"] is False, j
+    assert j["motivos_no_exhaustivo"] == [GENERICA], j["motivos_no_exhaustivo"]
+    assert "ocultas" not in j, sorted(j)
+    _sin_causa_especifica_ni_recuento("L-PAT-F", j)
+
+
+def test_d1_real_l_pat_a_marca_la_causa_generica_sin_recuento(escena):
+    """14f-1: en L-PAT-A (hoy) el agregado de posiciones y el neto llevan la causa generica en las dos bases, sin
+    recuento ni causa especifica, y ningun componente la lleva (la oculta no se lista ni anonimizada)."""
+    j = _ok(escena.get(escena.sin_flag, "/v1/patrimonio/neto"))
+    _sin_causa_especifica_ni_recuento("L-PAT-A", j)
+    assert all(GENERICA not in x["motivos"] for x in j["componentes"]), j["componentes"]
+    for base in ("MI_PARTE", "TOTAL"):
+        b = j["bases"][base]
+        assert GENERICA in b["neto"]["motivos"], (base, b["neto"])
+        assert GENERICA in b["posiciones"]["motivos"], (base, b["posiciones"])
+        assert b["posiciones"]["estado"] != "CONOCIDO", (base, b["posiciones"])
+
+
+def test_d1_real_control_con_flag_exhaustivo_y_sin_causa(escena):
+    """Control de 14f-1: con rentas_04a=True la misma escena es exhaustiva y sin la causa generica; la marca de las
+    pruebas anteriores la produce la ocultacion de la posicion D1, no otra cosa del escenario."""
+    j = _ok(escena.get(escena.con_flag, "/v1/patrimonio/te-deben"))
+    assert j["exhaustivo"] is True and j["motivos_no_exhaustivo"] == [], j
+    n = _ok(escena.get(escena.con_flag, "/v1/patrimonio/neto"))
+    for base in ("MI_PARTE", "TOTAL"):
+        assert GENERICA not in n["bases"][base]["neto"]["motivos"], (base, n["bases"][base]["neto"])
+        assert GENERICA not in n["bases"][base]["posiciones"]["motivos"], (base, n["bases"][base]["posiciones"])
