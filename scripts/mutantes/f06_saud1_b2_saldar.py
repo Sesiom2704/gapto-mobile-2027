@@ -41,6 +41,8 @@
 #   M-F2-FECHA-VALIDACION reanclado a la nueva llamada de validar (sin zona).
 # Version: 0.7.1 (S-AUD-1 cierre delta · B2, decision 14a-3.4): nuevo M-F2-FECHA-BASICA-RECHAZADA y oraculo nuevo de
 #   test_398 (AAAAMMDD y AAAA-MM-DD, misma huella e idempotentes) en M-F2-FECHA-SIN-NORMALIZAR (sella el texto crudo).
+# Version: 0.8.0 (S-AUD-1 cierre delta · adenda 1 · B2, decision 14b-4): mutantes de los huecos B2-CTR-14 (orden del
+#   writer y de la lectura, test_430) y B2-CTR-19 (una exclusion por la API, test_431). Sellados test_430 y test_431.
 # ============================================================
 from __future__ import annotations
 
@@ -71,12 +73,16 @@ T375 = "tests/api/test_375_f06_m2_saldar.py::"
 T392 = "tests/api/test_392_f06_saud1_b2_saldar_concurrencia_serial.py::"
 T393 = "tests/api/test_393_f06_saud1_b2_saldar_identidad_y_guardas.py::"
 T398 = "tests/api/test_398_f06_saud1_b2_f2_fecha_en_zona_del_owner.py::"
+T430 = "tests/api/test_430_f06_saud1_b2_ctr14_orden_servidor_y_pendiente.py::"
+T431 = "tests/api/test_431_f06_saud1_b2_ctr19_exclusiones_por_api.py::"
 T342 = "tests/api/test_342_f06_04a_m2_b3_cobro.py::"
 T366 = "tests/api/test_366_f06_04a_m3_lecturas_rentas.py::"
 SELLADOS = ("backend/app/saldar/elegibilidad.py", RP, ES, RU, "backend/app/api/app.py",
             "tests/api/test_375_f06_m2_saldar.py", "tests/api/test_392_f06_saud1_b2_saldar_concurrencia_serial.py",
             "tests/api/test_393_f06_saud1_b2_saldar_identidad_y_guardas.py",
             "tests/api/test_398_f06_saud1_b2_f2_fecha_en_zona_del_owner.py",
+            "tests/api/test_430_f06_saud1_b2_ctr14_orden_servidor_y_pendiente.py",
+            "tests/api/test_431_f06_saud1_b2_ctr19_exclusiones_por_api.py",
             IR, "backend/app/alquileres/cobro.py", "tests/api/test_342_f06_04a_m2_b3_cobro.py",
             "tests/api/test_366_f06_04a_m3_lecturas_rentas.py")
 
@@ -222,6 +228,31 @@ CATALOGO: tuple[Mutante, ...] = (
             '    return {"estado": estado, "elegible": elegible,', '    return {"elegible": elegible,',
             (T393 + "test_c03_la_lectura_http_lleva_el_estado_nominal",
              T375 + "test_lectura_elegible_conocido_orden_de_negocio_y_obligaciones_fuera")),
+    # ---------------------------------------------------------------- 14b-4 · B2-CTR-14 (R-A2-02) y B2-CTR-19 (R-A2-05b)
+    Mutante("M-CTR14-REPARTO-SIN-ORDEN", "el writer reparte en el orden recibido (el de la BD), no en el de negocio", RP,
+            "    ordenadas = sorted(posiciones, key=lambda p: p.orden)", "    ordenadas = list(posiciones)",
+            (T430 + "test_el_servidor_reparte_por_origen_fecha_sea_cual_sea_el_orden_del_cliente",)),
+    Mutante("M-CTR14-LECTURA-SIN-ORDEN", "la lectura de Saldar no ordena por origen_fecha y entidad_id", EL,
+            "    elegibles = sorted((e for e in evaluaciones if e.elegible), key=lambda e: e.orden)",
+            "    elegibles = [e for e in evaluaciones if e.elegible]",
+            (T430 + "test_la_lectura_de_saldar_ofrece_el_orden_de_negocio",)),
+    Mutante("M-CTR19-MONEDA", "otra moneda deja de excluirse por su motivo", EL,
+            "    if moneda != MONEDA:", "    if False:", (T431 + "test_otra_moneda_excluida_por_api",)),
+    Mutante("M-CTR19-INDETERMINADA", "una indeterminada deja de excluirse por su motivo", EL,
+            "    if apertura is None:", "    if False:", (T431 + "test_indeterminada_excluida_por_api_y_lectura_parcial",)),
+    Mutante("M-CTR19-SALDO-CERO", "un saldo conocido 0 deja de excluirse por su motivo", EL,
+            "    if saldo is None or Decimal(saldo) <= 0:", "    if saldo is None or Decimal(saldo) < 0:",
+            (T431 + "test_saldo_cero_excluida_por_api",)),
+    Mutante("M-CTR19-SIN-ORIGEN", "una migrada sin hecho de origen deja de excluirse por su motivo", EL,
+            '    if origen is None or est_origen != "ACTIVO":', "    if False:",
+            (T431 + "test_migrada_sin_discriminante_excluida_por_api",)),
+    Mutante("M-CTR19-ORIGEN-GASTO", "un origen que no es un gasto es elegible", EL,
+            "    if codigo not in ORIGENES_GASTO or not con_gasto:", "    if False:",
+            (T431 + "test_sin_origen_de_gasto_acreditado_excluida_por_api",)),
+    Mutante("M-CTR19-REPERCUSION", "una repercusion (fixture SQL: relacion reservada) es elegible", EL,
+            "    if repercusion:", "    if False:", (T431 + "test_repercusion_excluida_por_api",)),
+    Mutante("M-CTR19-OBLIGACION-RENTA", "la obligacion de renta W3 deja de excluirse como obligacion", EL,
+            '    if tipo != "DERECHO_COBRO":', "    if False:", (T431 + "test_renta_w3_excluida_por_api",)),
     # ---------------------------------------------------------------- saldar/rutas.py
     Mutante("M-S1-R-AUTORIZAR", "las rutas de Saldar no exigen el token", RU,
             "    dep = [Depends(autorizar)]", "    dep = []",
