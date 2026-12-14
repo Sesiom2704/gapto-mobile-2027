@@ -43,6 +43,8 @@
 #   test_398 (AAAAMMDD y AAAA-MM-DD, misma huella e idempotentes) en M-F2-FECHA-SIN-NORMALIZAR (sella el texto crudo).
 # Version: 0.8.0 (S-AUD-1 cierre delta · adenda 1 · B2, decision 14b-4): mutantes de los huecos B2-CTR-14 (orden del
 #   writer y de la lectura, test_430) y B2-CTR-19 (una exclusion por la API, test_431). Sellados test_430 y test_431.
+# Version: 0.9.0 (S-AUD-1 cierre delta · adenda 1 · B2, S-F4-B2-01 resuelto: «Ordenar en el servidor»): mutante
+#   M-CTR14-PENDIENTE-POR-ID (pendiente_con vuelve al orden por entidad_id), oraculo test_430. Sellado ejecucion_reparto.py.
 # ============================================================
 from __future__ import annotations
 
@@ -69,6 +71,7 @@ ES = "backend/app/saldar/escritor.py"
 IR = "backend/app/comun/igualdad_reparto.py"
 EL = "backend/app/saldar/elegibilidad.py"
 RU = "backend/app/saldar/rutas.py"
+ER = "backend/app/api/ejecucion_reparto.py"
 T375 = "tests/api/test_375_f06_m2_saldar.py::"
 T392 = "tests/api/test_392_f06_saud1_b2_saldar_concurrencia_serial.py::"
 T393 = "tests/api/test_393_f06_saud1_b2_saldar_identidad_y_guardas.py::"
@@ -77,7 +80,7 @@ T430 = "tests/api/test_430_f06_saud1_b2_ctr14_orden_servidor_y_pendiente.py::"
 T431 = "tests/api/test_431_f06_saud1_b2_ctr19_exclusiones_por_api.py::"
 T342 = "tests/api/test_342_f06_04a_m2_b3_cobro.py::"
 T366 = "tests/api/test_366_f06_04a_m3_lecturas_rentas.py::"
-SELLADOS = ("backend/app/saldar/elegibilidad.py", RP, ES, RU, "backend/app/api/app.py",
+SELLADOS = ("backend/app/saldar/elegibilidad.py", RP, ES, RU, "backend/app/api/app.py", ER,
             "tests/api/test_375_f06_m2_saldar.py", "tests/api/test_392_f06_saud1_b2_saldar_concurrencia_serial.py",
             "tests/api/test_393_f06_saud1_b2_saldar_identidad_y_guardas.py",
             "tests/api/test_398_f06_saud1_b2_f2_fecha_en_zona_del_owner.py",
@@ -236,6 +239,10 @@ CATALOGO: tuple[Mutante, ...] = (
             "    elegibles = sorted((e for e in evaluaciones if e.elegible), key=lambda e: e.orden)",
             "    elegibles = [e for e in evaluaciones if e.elegible]",
             (T430 + "test_la_lectura_de_saldar_ofrece_el_orden_de_negocio",)),
+    Mutante("M-CTR14-PENDIENTE-POR-ID", "pendiente_con vuelve al orden por entidad_id (S-F4-B2-01)", ER,
+            '    posiciones.sort(key=lambda x: (x["origen_fecha"] or dt.date.max, str(x["entidad_id"])))',
+            '    posiciones.sort(key=lambda x: str(x["entidad_id"]))',
+            (T430 + "test_pendiente_con_ofrece_el_mismo_orden_que_saldar",)),
     Mutante("M-CTR19-MONEDA", "otra moneda deja de excluirse por su motivo", EL,
             "    if moneda != MONEDA:", "    if False:", (T431 + "test_otra_moneda_excluida_por_api",)),
     Mutante("M-CTR19-INDETERMINADA", "una indeterminada deja de excluirse por su motivo", EL,
