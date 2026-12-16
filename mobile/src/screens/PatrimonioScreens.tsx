@@ -17,6 +17,10 @@
 //   ninguna quede inalcanzable; la pestaña Más de la ficha muestra la gestión que le pasa el contenedor (`gestion`), una sola
 //   ficha por vivienda; D4 deslizar para actualizar en el Resumen (relee la lectura única del resumen); R3 fila fija «Qué falta ›»
 //   bajo las líneas; D3/D6 filas con FilaNav / relleno del sistema. Sin cambio de lecturas ni de semántica.
+// Versión: 0.2.1 (F06 B3-UI · OBS-01 del acta S-PATV2 v1.2, decisión 16d-6; cola 1216d T4, N3): el Resumen como raíz de la
+//   pestaña (sin `onAtras`) usa la cabecera de «Día a día»: título `titleLarge` alineado a la izquierda, sin la línea inferior de
+//   `CabeceraNavegacion`. Con `onAtras` (abierto desde Propiedades) conserva la cabecera de navegación con «‹ Propiedades». Sin
+//   cambio de lógica ni de datos.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -196,7 +200,14 @@ export function ResumenPatrimonioScreen(p: {
 
   return (
     <View testID="pat-resumen" style={{ flex: 1, backgroundColor: c.background }}>
-      <CabeceraNavegacion titulo="Patrimonio" atras={p.onAtras ? { etiqueta: 'Propiedades', onPress: p.onAtras } : undefined} testIDAtras="pat-resumen-atras" />
+      {p.onAtras ? (
+        <CabeceraNavegacion titulo="Patrimonio" atras={{ etiqueta: 'Propiedades', onPress: p.onAtras }} testIDAtras="pat-resumen-atras" />
+      ) : (
+        // OBS-01: como raíz de la pestaña, la cabecera de «Día a día» (ActividadScreen): título grande a la izquierda, sin línea.
+        <View style={{ paddingTop: inset.top + espacio.s, paddingHorizontal: espacio.l }}>
+          <Text testID="pat-resumen-titulo" accessibilityRole="header" style={[tipo.titleLarge, { color: c.textPrimary }]}>Patrimonio</Text>
+        </View>
+      )}
       <ScrollView testID="pat-resumen-scroll" contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}
         refreshControl={<RefreshControl testID="pat-resumen-refresco" refreshing={refrescando} onRefresh={() => void refrescar()} />}>
         <SelectorBase valor={p.base} onCambiar={p.onBase} testIDBase="pat-resumen-base" />
