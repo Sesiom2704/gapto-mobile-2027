@@ -188,3 +188,12 @@ Las dudas que no bloquean se anotan y se resuelven en el handoff, sin detener el
 - Durante la ejecución, al empezar cada paso indicar "Paso N/M — inicio hh:mm — estimado X min", y al terminarlo la duración real. Así Moisés sabe si puede ausentarse y cuánto.
 - En pasos de larga duración, si el comando lo permite, mostrar progreso periódico; si no lo permite, decir antes de lanzarlo que no habrá salida hasta el final.
 - En el handoff final, incluir una tabla paso / estimado / real, para que las estimaciones mejoren en bloques siguientes.
+
+### Trabajo nocturno (Moisés, 2026-12-04)
+- De 22:00 a 06:00 se trabaja las 8 horas. Si una tarea se para (STOP, duda o fin de mandato), anota el motivo en el handoff y empieza de inmediato la siguiente tarea de la cola. Nunca te quedes esperando respuesta de noche; Moisés lo revisa a las 06:00.
+
+### Registro de tareas con el ID de la hoja de ruta (Moisés, 2026-12-16)
+- Toda tarea se registra en la COLA del canal (`handoffs\COLA_FINDE_ESTADO.md`; ruta en `CLAUDE.local.md`) con líneas INICIO / FIN / PAUSA / STOP / REANUDA y la hora de `date`, con el formato `<date> · <INICIO|FIN|PAUSA|STOP|REANUDA> · <cola> <tarea> · [F06-xx] · <texto> · estimado … / real …`.
+- El ID `F06-xx` lo asigna la orquestación en su hoja de ruta. Si el mandato no lo trae, se escribe `[SIN-ID]` y se avisa en el handoff; los IDs no se inventan. Si una tarea abarca varios IDs, se ponen todos (`[F06-14, F06-15]`). El trabajo nuevo que no esté en el mandato se registra como `[SIN-ID]`, con su estimación, y se menciona en el handoff.
+- Las líneas ya escritas no se editan. El handoff incluye una tabla ID · estimado · inicio · fin · real.
+- Puede haber varios chats de orquestación activos: el handoff copia el nombre del chat que trae la primera línea del mandato.
