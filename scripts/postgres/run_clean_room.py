@@ -56,6 +56,16 @@
 # ROLE DRIFT, que es correcto y deliberado. En ese caso se usa --desde 0002
 # y el clean-room demuestra reproducibilidad DE LA BASE, no de la instancia.
 # Reproducir tambien la instancia exige un proyecto nuevo.
+# Versión: 0.24.0 -- RUN0357 [F06-53] (1217i; SIN commit, candidato). El runner YA declaraba 0354, 0355 y
+#                    0356 con contrato y huellas D-111; el FALLO de api0 (funciones 34/35, triggers 65/68)
+#                    fue por lanzar SIN --head: el contrato por defecto SIGUE en 0355 (decision de 0.23.0;
+#                    test_048/049/050 lo fijan), y 0356 exige --head 0356. Las huellas de 0354, 0355 y 0356
+#                    se RE-OBSERVARON en local (PostgreSQL 17.5, 0001..0356, cluster desechable) y
+#                    COINCIDEN con las declaradas; siguen provisionales hasta Neon. Se deja la estructura
+#                    para 0357 (rama ta-a1-04b @2b1e921): CONTRATO_0357_PROVISIONAL y
+#                    HUELLAS_D111_0357_PROVISIONAL, observadas en local, NO registradas en
+#                    CONTRATOS_POR_HEAD ni en HUELLAS_D111_POR_HEAD (se registran al integrar la 0357).
+#                    test_052 comprueba que el contrato cubre las migrations hasta el head declarado.
 # Versión: 0.23.0 -- F06 T4 P-RB206-1 (mandato 753bebb2… §2.6, enmienda 01 257be460…):
 #                    se DECLARA el head 0356 (G2 deduplicada con memo de transaccion):
 #                    CONTRATO_0356 = 0355 con funciones 35 y triggers no internos 68
@@ -308,7 +318,7 @@ from pathlib import Path
 
 # Version del runner que se materializa en el manifest. Debe coincidir con la
 # primera linea "Versión:" de la cabecera; test_040 lo comprueba.
-VERSION_RUNNER = "0.23.0"
+VERSION_RUNNER = "0.24.0"
 
 try:
     import psycopg
@@ -418,6 +428,13 @@ CONTRATO_0355 = {**CONTRATO_0354}
 # tres triggers ordinarios AFTER ROW; el despachador de G2 se reemplaza (h6). Sin
 # tablas, columnas, indices, FK, policies, ACL ni constraint triggers nuevos.
 CONTRATO_0356 = {**CONTRATO_0355, "funciones": 35, "triggers_no_internos": 68}
+
+# 0357 (ta-a1-04b @2b1e921, SHA 64eb14bd...2e78). PROVISIONAL: observado en local sobre 0001..0356 + 0357;
+# no declarado como head hasta integrar la rama y confirmar en Neon.
+CONTRATO_0357_PROVISIONAL = {**CONTRATO_0356, "tablas": 82, "force_rls": 77, "policies": 84,
+                             "foreign_keys": 181, "unique_constraints": 44, "exclude_constraints": 13,
+                             "funciones": 36, "triggers_no_internos": 70,
+                             "runtime_select": 82, "runtime_insert": 76}
 
 CONTRATOS_POR_HEAD = {
     "0300": CONTRATO_0300,
@@ -661,6 +678,19 @@ HUELLAS_D111_POR_HEAD = {
     },
 }
 
+
+# Huellas D-111 de 0357, observadas en local (PostgreSQL 17.5 UTC, 0001..0357). PROVISIONALES.
+HUELLAS_D111_0357_PROVISIONAL = {
+    "h1_columnas":    "bdf284af6f5931720ecbe97bd6d39016",
+    "h2_constraints": "e766df1d302aa528dc7f7360945e9d1a",
+    "h3_indices":     "ea5b2393cbc389ed0cf17c619d038811",
+    "h4_policies":    "d04f1af37a62b4ae05201b8249b76e74",
+    "h5_triggers":    "f7bb7df79b25bfe3e0a2e19a8ed96016",
+    "h6_funciones":   "62b250b56a32ea3ee0a7a2c6e4448ed7",
+    "h7_grants":      "c3bb0344eeb3feadfe7ab7d68d5b1e2e",
+    "h8_vistas":      "bc29f409364899f99402b8ed06f77149",
+    "recuentos":      "818/685/298/84/70/36/1047/3",
+}
 
 def tests_exigidos_de(head):
     """Modulos de test que el head declarado obliga a haber ejecutado."""
