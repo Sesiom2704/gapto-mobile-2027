@@ -14,6 +14,7 @@
 // Versión: 0.9.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.10.0 (F06 T6 · 8b, W1′ de ADENDA_06; D-8b-02, «Me parece bien tu recomendación»): «Cancelar» en el cobro, el pago o el perdón de «Pendiente con…» pregunta con el panel de gasto e ingreso («¿Descartar este cobro/pago/perdón?», «Seguir aquí» / «Salir») solo si se ha cambiado algo; si no, sale sin preguntar.
 // Versión: 0.10.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.11.0 (F06-19 · 1217i A2): botón «Saldar varias deudas» OCULTO tras `SALDAR_EXPUESTO = false` (F-01); con el flag de prueba encendido solo se pinta si el GET de Saldar responde OK con elegibles (F-05: un 404 no pinta nada ni error). Con el flag apagado no hay llamadas a /saldar.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -21,6 +22,8 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi, CuentaElegible } from '../api/cliente';
+import type { ClienteSaldar } from '../api/saldar';
+import { botonSaldarVisible } from '../domain/saldar';
 import { FilaDeslizable, accesibilidadLados, propsScrollSwipe, propsZonaSwipe, type LadoSwipe } from '../components/AccionRapida';
 import { useAccionFinanciera } from '../components/ColaAccionRapida';
 import { textosCobroPago } from '../domain/textosCola';
@@ -76,6 +79,10 @@ export function PendienteConScreen(p: {
   /** Vuelve atrás; `cambios`: se registró algo. */
   onCerrar: (cambios: boolean) => void;
   onVerHecho?: (hechoId: string) => void;
+  /** F06-19: cliente de Saldar y apertura de la pantalla; sin flag encendido no se usan. */
+  saldar?: ClienteSaldar;
+  onSaldar?: () => void;
+  saldarExpuesto?: boolean;
 }) {
   const { tipo, importe } = useEscala();
   const { c } = useTema();
@@ -111,6 +118,17 @@ export function PendienteConScreen(p: {
   useEffect(() => {
     void cargar();
   }, [p.terceroId]);
+  // F-01/F-04/F-05: con el flag apagado no se llama a /saldar; encendido, el boton solo existe si la lectura responde OK con elegibles.
+  const [hayElegibles, setHayElegibles] = useState(false);
+  useEffect(() => {
+    setHayElegibles(false);
+    if (!botonSaldarVisible(p.saldarExpuesto) || !p.saldar || !p.onSaldar) return;
+    let ok = true;
+    void p.saldar.leer(p.terceroId).then((r) => ok && setHayElegibles(r.tipo === 'OK' && r.datos.posiciones.length > 0), () => undefined);
+    return () => {
+      ok = false;
+    };
+  }, [p.terceroId, p.saldarExpuesto, p.saldar]);
   const cargarCuentas = async (a: Accion, f: string) => {
     setCuentas({ fase: 'CARGANDO' });
     // El cobro entra dinero (RECIBIR_INGRESO); el pago sale (PAGAR_GASTO). Ninguno es un ingreso ni un gasto nuevo.
@@ -409,6 +427,7 @@ export function PendienteConScreen(p: {
               <>
                 {lista('Te debe', activasDe(carga.p, 'DERECHO_COBRO'), 'pendiente-lista-te-debe')}
                 {lista('Le debes', activasDe(carga.p, 'OBLIGACION_PAGO'), 'pendiente-lista-le-debes')}
+                {botonSaldarVisible(p.saldarExpuesto) && hayElegibles ? <BotonTexto testID="pendiente-saldar" titulo="Saldar varias deudas" onPress={() => p.onSaldar?.()} /> : null}
                 <Text testID="pendiente-neto" style={[tipo.footnote, { color: c.textSecondary }]}>{textoNeto(carga.p)}</Text>
               </>
             )}

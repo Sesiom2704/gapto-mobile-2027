@@ -31,6 +31,7 @@
 // Versión: 0.23.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §19.1 punto 2, §20.1 R34-u; mandato C1 v1.1): `AppConCredencial` da a `Raiz` la época de la autenticación (`autenticacion()`: contador de cambios de estado del proveedor de la credencial, null fuera de CONECTADA) y `Raiz` la pasa al detalle de la previsión, cuya sesión de pago de una cuota se invalida si cambia. `Raiz` sin la prop (pruebas existentes) no cambia. Nada más cambia.
 // Versión: 0.23.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13p-4): Patrimonio › Propiedades recibe `onIrActividad` («Ver en Actividad» de la compra confirmada o indeterminada): cambia a Día a día. Nada más cambia.
 // Versión: 0.24.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.23.0 de B7 (UXF C1 · P11) y la 0.23.0 de B6 (S-AUD-1 fase 2, decisión 13p-4); sin otro cambio que la unión.
+// Versión: 0.25.0 (F06-19 · 1217i A2): A2 «Saldar» oculto: `SaldarScreen` solo se monta con `rutaSaldarMontable()` (`SALDAR_EXPUESTO = false`); `abrirSaldar` ignora la apertura con el flag apagado (F-02/F-03). Sin llamadas a /saldar.
 // ============================================================
 
 import * as Crypto from 'expo-crypto';
@@ -70,6 +71,9 @@ import { CorregirRepartoScreen } from './src/screens/CorregirRepartoScreen';
 import { DevolucionScreen } from './src/screens/DevolucionScreen';
 import { GastoCompartidoScreen } from './src/screens/GastoCompartidoScreen';
 import { PendienteConScreen } from './src/screens/PendienteConScreen';
+import { crearClienteSaldar } from './src/api/saldar';
+import { rutaSaldarMontable } from './src/domain/saldar';
+import { SaldarScreen } from './src/screens/SaldarScreen';
 import { PendientesScreen } from './src/screens/PendientesScreen';
 import { PropiedadesScreen } from './src/screens/PropiedadesScreen';
 import { PrevisionDetalleScreen } from './src/screens/PrevisionDetalleScreen';
@@ -137,6 +141,10 @@ export function Raiz(p: {
   const [compartido, setCompartido] = useState<{ base: BaseCompartido; inicial: { repartir: boolean; otraPersona: boolean }; clave: number } | null>(null);
   const [pendienteDe, setPendienteDe] = useState<{ terceroId: string; nombre: string; entidadId?: string; clave: number } | null>(null);
   const [corregirDe, setCorregirDe] = useState<{ hechoId: string; clave: number } | null>(null);
+  // F06-19 (1217i A2): A2 «Saldar» OCULTO. Sin `SALDAR_EXPUESTO` no hay boton, no se monta la ruta y no se crea la intencion de abrirla (F-02/F-03).
+  const clienteSaldar = useMemo(() => crearClienteSaldar(configApi, g1Fetch(fetch)), []);
+  const [saldarDe, setSaldarDe] = useState<{ terceroId: string; nombre: string; clave: number } | null>(null);
+  const abrirSaldar = useCallback((t: { terceroId: string; nombre: string }) => { if (rutaSaldarMontable()) setSaldarDe({ ...t, clave: Date.now() }); }, []);
   const abrirPendiente = useCallback((t: { terceroId: string; nombre: string; entidadId?: string }) => setPendienteDe({ ...t, clave: Date.now() }), []);
   const abrirCorregir = useCallback((hechoId: string) => setCorregirDe({ hechoId, clave: Date.now() }), []);
   /** F05-06 M1: «Corregir» un registro (OP-21P / OP-21T). */
@@ -411,6 +419,8 @@ export function Raiz(p: {
               terceroId={pendienteDe.terceroId}
               nombre={pendienteDe.nombre}
               entidadId={pendienteDe.entidadId ?? null}
+              saldar={clienteSaldar}
+              onSaldar={() => abrirSaldar({ terceroId: pendienteDe.terceroId, nombre: pendienteDe.nombre })}
               onCerrar={(cambios) => {
                 setPendienteDe(null);
                 if (cambios) setRefresco((n) => n + 1);
@@ -419,6 +429,23 @@ export function Raiz(p: {
                 setPendienteDe(null);
                 setDestino('DIA');
                 setAbrirEnDia({ id, clave: Date.now() });
+              }}
+            />
+          </View>
+        ) : null}
+        {saldarDe && rutaSaldarMontable() ? (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
+            <SaldarScreen
+              key={saldarDe.clave}
+              cliente={p.cliente}
+              saldar={clienteSaldar}
+              nuevoId={p.nuevoId}
+              ahora={p.ahora}
+              terceroId={saldarDe.terceroId}
+              nombre={saldarDe.nombre}
+              onCerrar={(cambios) => {
+                setSaldarDe(null);
+                if (cambios) setRefresco((n) => n + 1);
               }}
             />
           </View>
