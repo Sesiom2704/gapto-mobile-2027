@@ -25,6 +25,10 @@
 #   escritura, `adelantar_inicio_participaciones` (un unico UPDATE de `vigente_desde` POR ID, nunca por rango,
 #   que devuelve las filas afectadas), y la consulta de solo lectura `hechos_afectados_inicio` (gastos vinculados
 #   a la propiedad con fecha en [nuevo_desde, inicio vigente)). Sin DDL, sin GRANT; nada mas cambia.
+# Version: 0.5.0 (F06 TU-F06 · B1-VAL, S-VAL-02; 16d-4, 16g-5; contrato B1-VAL v0.4 §4): `valoraciones` (solo lectura)
+#   selecciona tambien `created_at` y construye el dict con `COLUMNAS_VALORACION_LECTURA`; `COLUMNAS_VALORACION` y
+#   `leer_valoracion` (writer C-PROP-04) no cambian y el ORDER BY tampoco (P-VAL-02 = a).
+#   0.5.1 (1217i SERIE-2): el SELECT con created_at estaba en `leer_valoracion` (writer) y no en `valoraciones` (lector): corregido.
 # ============================================================
 
 from __future__ import annotations
@@ -245,13 +249,16 @@ def insertar_valoracion(sesion: SesionMotor, *, valoracion_id: uuid.UUID, propie
     )
 
 
+COLUMNAS_VALORACION_LECTURA = COLUMNAS_VALORACION + ("created_at",)
+
+
 def valoraciones(sesion: SesionMotor, propiedad_id: uuid.UUID) -> list[dict[str, Any]]:
     with sesion.conexion.cursor() as cur:
         cur.execute(
-            "SELECT id, valor_total, fecha_valoracion, metodo, fuente, notas, moneda, propiedad_entidad_id "
+            "SELECT id, valor_total, fecha_valoracion, metodo, fuente, notas, moneda, propiedad_entidad_id, created_at "
             "FROM gapto.propiedad_valoraciones WHERE propiedad_entidad_id = %s "
             "ORDER BY fecha_valoracion NULLS FIRST, id", (propiedad_id,))
-        return [dict(zip(COLUMNAS_VALORACION, f)) for f in cur.fetchall()]
+        return [dict(zip(COLUMNAS_VALORACION_LECTURA, f)) for f in cur.fetchall()]
 
 
 # ------------------------------------------------------------------ idempotencia (auditoria por request_id)
