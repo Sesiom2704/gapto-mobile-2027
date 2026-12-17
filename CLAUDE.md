@@ -157,6 +157,7 @@ Las dudas que no bloquean se anotan y se resuelven en el handoff, sin detener el
 - C: dos decisiones canónicas vigentes se contradicen.
 - D: hay que crear o modificar una garantía de seguridad, concurrencia, atomicidad o histórico.
 - E: un comando afecta a Neon, Supabase, ENV-DEV, Drive u origin/main y el mandato no lo cubre expresamente.
+- Un STOP detiene la tarea, no la cola, salvo los STOP globales: ver «Un STOP no detiene la cola».
 
 ### Prohibiciones
 - Migrations publicadas (0001..0340) inmutables; ningún DDL sin mandato que lo autorice.
@@ -197,3 +198,17 @@ Las dudas que no bloquean se anotan y se resuelven en el handoff, sin detener el
 - El ID `F06-xx` lo asigna la orquestación en su hoja de ruta. Si el mandato no lo trae, se escribe `[SIN-ID]` y se avisa en el handoff; los IDs no se inventan. Si una tarea abarca varios IDs, se ponen todos (`[F06-14, F06-15]`). El trabajo nuevo que no esté en el mandato se registra como `[SIN-ID]`, con su estimación, y se menciona en el handoff.
 - Las líneas ya escritas no se editan. El handoff incluye una tabla ID · estimado · inicio · fin · real.
 - Puede haber varios chats de orquestación activos: el handoff copia el nombre del chat que trae la primera línea del mandato.
+
+### Un STOP no detiene la cola (Moisés, 2026-12-17, decisión 17a-5)
+- La tarea con STOP se detiene en ese punto: no se busca rodeo, alternativa ni solución provisional, y no se decide nada en su lugar.
+- Se registra en la COLA en el momento: `<date> · STOP · <cola> <tarea> · [F06-xx] · motivo · qué falta para levantarlo · tareas que dependen`. En el handoff va a «STOP abiertos», con su tarjeta para Moisés.
+- Code sigue con la siguiente tarea de la cola que no dependa del STOP, en el orden del mandato; si hay una cola siguiente ya mandatada, puede pasar a ella con el mismo criterio.
+- Una tarea depende del STOP si usa un artefacto, resultado o estado que produce o modifica la tarea detenida; si comparte el recurso que motivó el STOP (cluster, puerto, rama, fichero o entorno); o si el mandato la ordena «después de» la tarea detenida. En la duda, es dependiente y no se ejecuta.
+- Al final de la cola, handoff como siempre, con los STOP abiertos y las tareas saltadas por depender de ellos.
+- STOP globales, que paran la cola entera, avisan en la COLA y esperan a Moisés:
+  - seguridad: credenciales expuestas o sospecha de exposición, privilegios o acceso no esperado;
+  - destino: identidad de proyecto, base, rama o entorno distinta de la esperada, o riesgo de escribir fuera del destino autorizado;
+  - integridad: SHA de precondición que no coincide en 00_CORE, en una migration o en la cadena certificada; estado físico inesperado en un proveedor o en ENV-DEV;
+  - daño potencial: operación destructiva no prevista, disco lleno, o procesos o clusters que no se pueden parar;
+  - cualquier STOP que el mandato declare expresamente global.
+- No cambia: Code no decide ni cierra; siguen las prohibiciones de cada mandato y de 16a–16i; tests/api nunca en paralelo; sigue el registro con el ID de la hoja.
