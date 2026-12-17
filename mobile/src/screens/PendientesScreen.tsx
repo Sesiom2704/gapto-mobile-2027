@@ -15,6 +15,7 @@
 // Versión: 0.9.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra la 0.6.0–0.8.0 de M3 (rentas: grupo «Tareas», filas de renta con su gesto, título y apertura en RentasFlujo) y la 0.6.0 de T6 tandas 2-3 (PEND v0.4: tarjetas filtro, buscador y periodo, cuotas agrupadas). La vista de fila de M3 pasa a llamarse `vistaFila` (T6 usa `vista` para la lectura filtrada); las filas, sueltas o dentro de un grupo, usan `vistaFila`, `abrirFila` y `ladosFila`. «Tareas» y el aviso de renta van tras el aviso de anteriores. Finales de línea CRLF, como en M3.
 // Versión: 0.6.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.10.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
+// Versión: 0.11.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9): el hook de swipe recibe `origenLista: 'PENDIENTES'`.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -90,6 +91,7 @@ export function PendientesScreen(p: {
     cliente: p.cliente, nuevoId: p.nuevoId, ahora: p.ahora, filas,
     onRegistrado: () => { p.onCambios(); return cargar(); },
     onFormularioCompleto: p.onFormularioCompleto,
+    origenLista: 'PENDIENTES',
   });
 
   // B1 · gesto de las filas de renta, común con Inicio (FilasRenta): admisiones y nombres leídos con las filas.

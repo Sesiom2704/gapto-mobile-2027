@@ -15,6 +15,7 @@
 // Versión: 0.8.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // Versión: 0.8.1 (F06 0912D · integ-tren-b, mandato 190381b7…; AJ-SET-APA-04 sobre código de M3): `tipo`/`importe` se leen con useEscala(), como en la migración mecánica de escala; sin cambio de tamaños ni de comportamiento.
 // Versión: 0.9.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra N3 D3–D5 (t6-n3-d3d5) con el historial ya integrado; sin otro cambio que la unión.
+// Versión: 0.9.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9): `ejecutorDe.releerLista` (LR-KS sin caché), `AccionFinanciera.origenLista`, `onGestoNoDisponible`; la cuota no anuncia «Deshacer» hasta que nace la intención.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -33,7 +34,9 @@ import {
   type AlmacenCola,
   type EjecutorCola,
   type IntencionCola,
+  type LecturaLista,
   type NuevaIntencion,
+  type OrigenLista,
   type RutaCola,
   type Temporizadores,
   type TextosCola,
@@ -82,6 +85,24 @@ export function ejecutorDe(cliente: ClienteApi, base: string = configApi.baseUrl
       }
     },
     releerRenta: (contratoId: string) => releerRenta(recursosRentas(cliente), contratoId),
+    // KO-SWIPE · LR-KS: relectura SIN caché de la MISMA lista de la que salió el gesto; todas las secciones aplanadas
+    // (el cliente exige exactamente una fila, §3.6 cond. 7). Cualquier fallo o forma inválida = FALLO (técnico).
+    releerLista: async (origen: OrigenLista): Promise<LecturaLista> => {
+      try {
+        if (origen === 'INICIO') {
+          const r = await cliente.inicioPrevisiones({ fresco: true });
+          const d = r.tipo === 'OK' ? r.datos : null;
+          if (!d || !Array.isArray(d.requiere_atencion?.primeras) || !Array.isArray(d.proximos)) return { tipo: 'FALLO' };
+          return { tipo: 'OK', filas: [...d.requiere_atencion.primeras, ...d.proximos] };
+        }
+        const r = await cliente.pendientesPrevisiones({ fresco: true });
+        const s = r.tipo === 'OK' ? r.datos?.secciones : null;
+        if (!s || !Array.isArray(s.vencidas) || !Array.isArray(s.con_pago_parcial) || !Array.isArray(s.sin_fecha)) return { tipo: 'FALLO' };
+        return { tipo: 'OK', filas: [...s.vencidas, ...s.con_pago_parcial, ...s.sin_fecha] };
+      } catch {
+        return { tipo: 'FALLO' };
+      }
+    },
     identidad: async () => {
       const r = await cliente.yo();
       return r.tipo === 'OK' ? `${base}|${r.datos.nombre ?? ''}` : null;
@@ -146,6 +167,8 @@ export interface AccionFinanciera {
   recursoId: string | null;
   textos: TextosCola;
   componer: (intencionId: string) => Record<string, unknown> & { intencion_id: string };
+  /** KO-SWIPE: solo `PAGO_CUOTA`; lista de la que salió el gesto. */
+  origenLista?: OrigenLista;
 }
 
 let avisosGlobales = 0;
@@ -155,6 +178,8 @@ export function useAccionFinanciera(p: {
   nuevoId: () => string;
   /** Tras una confirmación: la pantalla vuelve a leer. */
   onHecha: () => void | Promise<void>;
+  /** KO-SWIPE: el gesto de una cuota no llegó a encolarse (LR-KS-E negativa o no comprobada). */
+  onGestoNoDisponible?: (clave: string, mensaje: string) => void;
 }) {
   const cola = colaDe(p.cliente);
   useIntenciones(cola);
@@ -162,12 +187,19 @@ export function useAccionFinanciera(p: {
   onHecha.current = p.onHecha;
   // Desmontar solo deja de escuchar: la intención sigue en la cola (A.4), sin cancelarse ni adelantarse.
   useEffect(() => cola.alConfirmarse(() => void onHecha.current()), [cola]);
+  const onNoDisponible = useRef(p.onGestoNoDisponible);
+  onNoDisponible.current = p.onGestoNoDisponible;
+  useEffect(() => cola.alGestoNoDisponible((c, m) => {
+    AccessibilityInfo.announceForAccessibility?.(m);
+    onNoDisponible.current?.(c, m);
+  }), [cola]);
 
   const lanzar = useCallback((a: AccionFinanciera): boolean => {
     if (cola.oculta(a.clave)) return false; // doble swipe: una sola intención
     const intencionId = p.nuevoId();
-    const ok = cola.lanzar({ clave: a.clave, ruta: a.ruta, recursoId: a.recursoId, textos: a.textos, payload: a.componer(intencionId) } as NuevaIntencion);
-    if (ok) AccessibilityInfo.announceForAccessibility?.(`${a.textos.enCurso}. Deshacer durante 5 segundos`);
+    const ok = cola.lanzar({ clave: a.clave, ruta: a.ruta, recursoId: a.recursoId, textos: a.textos, payload: a.componer(intencionId), origenLista: a.origenLista } as NuevaIntencion);
+    // KO-SWIPE: la cuota solo nace tras LR-KS-E; no se anuncia «Deshacer» antes de que exista la intención.
+    if (ok && a.ruta !== 'PAGO_CUOTA') AccessibilityInfo.announceForAccessibility?.(`${a.textos.enCurso}. Deshacer durante 5 segundos`);
     return ok;
   }, [cola, p.nuevoId]);
 

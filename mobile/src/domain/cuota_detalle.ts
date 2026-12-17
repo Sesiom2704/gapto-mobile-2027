@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (S-AUD-1 F2 · B7 · decisión 13p-1, STOP-19 cerrado con ajustes): (a) el no envío local de `envolverPago` es `NoEnviadoLocal` (`tipo: 'NO_ENVIADO_LOCAL'`, causa SESION_DE_PAGO_NO_VIGENTE) con su texto propio TEXTO_PAGO_NO_ENVIADO_LOCAL; ya no es un RECHAZADO ni usa el texto de MOTIVO_SIN_IDENTIDAD del servidor. (b) `hecho_id = intencion_id` de W-HIP-02 queda fijado como contrato (tests/api/test_405 y test_390 PF-19-05; Jest saud1_b7_f2_ajustes). (c) `acreditaExito` solo lee campos del servidor (OK de W-HIP-02, detalle releído, owner de /v1/yo); `alternativaAlcanzable` queda SIN CAMBIO a la espera de STOP-B7-F2-C1 (el DTO de C1 no trae el dato).
 // Versión: 0.2.1 (S-AUD-1 F2 · B7 · decisión 13q-3): sin cambio de código aquí. `alternativaAlcanzable` deja de sugerir «Ábrela desde la hipoteca.» para una cuota que el servidor marca bloqueada (L-HIP `bloqueada_por`, leído por `ofrecePagoCuota` de domain/hipoteca), es decir, una vía que W-HIP-02 rechazaría por D14.
 // Versión: 0.2.2 (S-AUD-1 cierre por delta · B7 · decisión 14a-2): sin cambio de código aquí. `alternativaAlcanzable` solo lee campos del servidor a través de `ofrecePagoCuota` (`pago_admitido` y `bloqueada_por` de L-HIP); ya no depende de la regla del cliente `ACTIVA && !deuda_indeterminada`.
+// Versión: 0.3.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9): G-ID-PAGO explícita (`identidadPagoAcreditada`: ids no vacíos e iguales sobre la L-HIP efectiva); `Apertura` NO lleva `motivo: IDENTIDAD_NO_ACREDITADA` y el texto mostrado es el de ese motivo.
 // ============================================================
 
 import type { AccionPrevision, ClienteApi, CuotaRef, DetallePrevision, Respuesta } from '../api/cliente';
@@ -132,7 +133,18 @@ export function alternativaAlcanzable(ref: CuotaRef | null, h: Hipoteca | null, 
 export type Apertura =
   | { tipo: 'ABRIR'; hipoteca: Hipoteca; cuota: CuotaHipoteca; ref: CuotaRef }
   | { tipo: 'VERSION'; alternativa: boolean }
-  | { tipo: 'NO'; alternativa: boolean };
+  /** `motivo`: `IDENTIDAD_NO_ACREDITADA` cuando falla G-ID-PAGO (misma L-HIP que la cuota); el texto es el del motivo (§1.6). */
+  | { tipo: 'NO'; alternativa: boolean; motivo?: 'IDENTIDAD_NO_ACREDITADA' };
+
+/**
+ * G-ID-PAGO (enmienda C1 «solo ACTIVAS» §1.6, S-08): la L-HIP con la que se navega trae la MISMA financiación que la cuota.
+ * Ambos ids no vacíos (dos `undefined` o dos cadenas vacías no acreditan nada) y estrictamente iguales; nunca un valor
+ * recordado de una lectura anterior (se compara sobre la respuesta efectiva).
+ */
+export function identidadPagoAcreditada(hipotecaId: unknown, cuotaFinanciacionId: unknown): boolean {
+  return typeof hipotecaId === 'string' && hipotecaId.length > 0 && typeof cuotaFinanciacionId === 'string'
+    && cuotaFinanciacionId.length > 0 && hipotecaId === cuotaFinanciacionId;
+}
 
 /**
  * Reevaluación COMPLETA con el detalle nuevo y L-HIP de la misma pareja de lecturas: misma previsión, clasificación y señales
@@ -150,7 +162,10 @@ export function evaluarApertura(
   const cta = ctaCuota(d, expuesto);
   if (!cta || !cta.disponible || !ref) return no;
   if (!mismaIdentidad(ref, refPulsada)) return no;
-  if (!h || h.financiacion_id !== ref.financiacion_id) return no;
+  if (!identidadPagoAcreditada(h?.financiacion_id, ref.financiacion_id)) {
+    return { tipo: 'NO', alternativa, motivo: 'IDENTIDAD_NO_ACREDITADA' };
+  }
+  if (!h) return no;
   const compatibles = cuotasCompatibles(h, ref);
   if (compatibles.length !== 1) return no;
   if (h.row_version !== ref.financiacion_row_version) return { tipo: 'VERSION', alternativa };
