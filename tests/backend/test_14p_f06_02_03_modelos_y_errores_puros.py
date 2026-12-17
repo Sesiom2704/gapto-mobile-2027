@@ -17,6 +17,8 @@
 #     - derivaciones de lectura: situacion, `fin_previsto_vencido` y ocupacion con los oraculos O-1a y O-1b.
 #   Es el unico fichero de este bloque que se puede ejecutar sin GAPTO_TEST_DATABASE_URL.
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, paso 3; escrito y ejecutable sin base)
+# Version: 0.1.1 (F06 0912L A1; E2 O-REN-25e, R-04b-03): el mapa fisico incluye la CHECK del % fijo positivo de 0357
+#   y test_o_ren_25e_porcentaje_fijo_no_positivo (0 y negativos rechazados; IPC sin porcentaje se admite).
 # ============================================================
 
 from __future__ import annotations
@@ -148,6 +150,7 @@ def test_el_mapa_cubre_las_filas_de_1_5_con_su_sqlstate_y_codigo():
         "ck_contrato_servicios__porcentaje": ("23514", "TRATAMIENTO_INCOMPATIBLE"),
         "ck_contrato_revision_renta_versiones__porcentaje_fijo_exigido": ("23514", "CLAUSULA_INCOMPLETA"),
         "ck_contrato_revision_renta_versiones__ninguna_sin_parametros": ("23514", "CLAUSULA_INCOMPLETA"),
+        "ck_contrato_revision_renta_versiones__porcentaje_fijo_positivo": ("23514", "PORCENTAJE_FIJO_NO_POSITIVO"),
         "ck_contratos__fin_prevista_no_anterior": ("23514", "FECHA_ANTERIOR_INICIO"),
         "ck_contratos__fin_real_no_anterior": ("23514", "FECHA_ANTERIOR_INICIO"),
         "uq_clasificaciones_tercero__owner_parent_nombre": ("23505", "CLASIFICACION_NOMBRE_REPETIDO"),
@@ -260,6 +263,15 @@ def test_clausula_ipc_con_parametros_desconocidos_queda_en_null():
     assert cols["tipo_revision"] == "IPC" and cols["indice_referencia"] == "IPC INE"
     assert cols["periodicidad_meses"] is None and cols["fecha_primera_revision"] is None
     assert m.validar_clausula(m.Clausula(tipo="IPC", periodicidad_meses=12))["periodicidad_meses"] == 12
+
+
+def test_o_ren_25e_porcentaje_fijo_no_positivo():
+    """O-REN-25e (DIS-1a, R-04b-03): un % fijo de 0 o negativo se rechaza con su codigo; IPC sin % se guarda."""
+    for pct in (D("0"), D("0.0000"), D("-1"), D("-0.0001")):
+        assert m.validar_clausula(m.Clausula(tipo="PORCENTAJE_FIJO", porcentaje_fijo=pct)).codigo == "PORCENTAJE_FIJO_NO_POSITIVO", pct
+    assert m.validar_clausula(m.Clausula(tipo="PORCENTAJE_FIJO", porcentaje_fijo=D("0.0001")))["porcentaje_fijo"] == D("0.0001")
+    assert m.validar_clausula(m.Clausula(tipo="IPC", periodicidad_meses=12))["porcentaje_fijo"] is None
+    assert e.RECHAZOS[e.PORCENTAJE_FIJO_NO_POSITIVO][0] == 422
 
 
 def test_clausula_ninguna_frente_a_no_lo_se_y_porcentaje_fijo():

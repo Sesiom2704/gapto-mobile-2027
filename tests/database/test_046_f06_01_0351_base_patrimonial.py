@@ -80,6 +80,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from sucesora_0357 import HUELLA_D111_0357_LOCAL, TABLAS_0357, head_0357, retirar_0357  # noqa: E402,F401  (L-06-A1)
 
 RAIZ = Path(__file__).resolve().parents[2]
 MIGRATION = RAIZ / "migrations" / "0351_f06_01_b0_base_patrimonial.sql"
@@ -186,7 +187,8 @@ def test_0351_huella_d111_current(db: psycopg.Connection) -> None:
     # T3-F06 F06-02/03: con 0355 aplicada, la de 0355 (test_050 la compara con 0354).
     head = "0356" if _head_0356(db) else "0355" if _head_0355(db) else ("0354" if _head_0354(db) else (
         "0353" if _head_0353(db) else ("0352" if _head_0352(db) else "0351")))
-    referencia = _runner().HUELLAS_D111_POR_HEAD[head]
+    # L-06-A1: con la 0357 LOCAL aplicada, su huella medida (sucesora_0357; no esta en run_clean_room, 10e).
+    referencia = HUELLA_D111_0357_LOCAL if head_0357(db) else _runner().HUELLAS_D111_POR_HEAD[head]
     sql = (RAIZ / "scripts" / "postgres" / "huellas_d111.sql").read_text(encoding="utf-8")
     cursor = db.execute(sql)
     observadas = dict(zip([d.name for d in cursor.description], cursor.fetchone()))

@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import psycopg
 import pytest
+from sucesora_0357 import TABLAS_0357, head_0357  # noqa: E402,F401  (L-06-A1)
 
 GUARD_TABLES = {
     "auditoria", "cierre_metricas", "cierre_posiciones_entidad",
@@ -68,7 +69,8 @@ def _has_table_priv(db: psycopg.Connection, role: str, tabla: str, priv: str) ->
 
 def test_b14_runtime_select_on_79_tables(db: psycopg.Connection) -> None:
     # SUCESORA 0286 / D-146: 79 tablas en B14 + efecto_cuentas.
-    assert _grant_count(db, "gapto_runtime", "SELECT") == 80
+    # SUCESORA 0357 (L-06-A1, local): +2 tablas con SELECT de runtime.
+    assert _grant_count(db, "gapto_runtime", "SELECT") == (82 if head_0357(db) else 80)
 
 
 def test_b14_runtime_insert_on_tenant_tables(db: psycopg.Connection) -> None:
@@ -82,7 +84,8 @@ def test_b14_runtime_insert_on_tenant_tables(db: psycopg.Connection) -> None:
     criterio que la corrección de D-073 sobre los conteos globales de B02/B03.
     """
     concedidas = _grant_count(db, "gapto_runtime", "INSERT")
-    assert concedidas in (73, 74), (
+    # SUCESORA 0357 (L-06-A1, local): INSERT en las dos tablas nuevas.
+    assert concedidas in ((75, 76) if head_0357(db) else (73, 74)), (
         f"INSERT esperado en 74 tablas (pre-B15) o 73 (post-B15); encontrado {concedidas}"
     )
     for catalogo in ("paises", "regiones", "localidades", "tipos_hecho", "metricas_definicion"):
@@ -119,7 +122,7 @@ def test_b14_runtime_delete_on_tenant_tables(db: psycopg.Connection) -> None:
 
 
 def test_b14_backup_select_only_on_79_tables_no_write(db: psycopg.Connection) -> None:
-    assert _grant_count(db, "gapto_backup", "SELECT") == 80
+    assert _grant_count(db, "gapto_backup", "SELECT") == (82 if head_0357(db) else 80)
     for priv in ("INSERT", "UPDATE", "DELETE"):
         assert _grant_count(db, "gapto_backup", priv) == 0, (
             f"gapto_backup no debe tener {priv}"
@@ -197,7 +200,8 @@ def test_b14_exactly_7_guard_triggers(db: psycopg.Connection) -> None:
                AND t.tgname LIKE '%%guard_append_only%%'
         """)
         found = {r[0] for r in cursor.fetchall()}
-    assert found == GUARD_TABLES
+    # SUCESORA 0357 (L-06-A1, local): renta_revisiones es historico append-only (fn_guard_append_only).
+    assert found == (GUARD_TABLES | {"renta_revisiones"} if head_0357(db) else GUARD_TABLES)
 
 
 def test_b14_guard_blocks_update_even_with_bypassrls(db: psycopg.Connection) -> None:

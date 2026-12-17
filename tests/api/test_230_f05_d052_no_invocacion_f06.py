@@ -76,6 +76,15 @@
 #   para completar el antiguo ultimo medio mes NO congelado tras retirar su excepcion (la restriccion por ocurrencia
 #   la discriminan las pruebas dinamicas de W5, test_355). Nueva guarda G-W5-MAT: `recalcular_futuras` solo en sus
 #   DOS usos nominales de 04a (prorroga y terminacion). Mutante de alcance M-W5-MAT: anadirlo a alta.py.
+# Version: 0.8.0 (F06 0912L A1, mandato 7c343d8b…; contrato tanda A v0.2.2 §A1.4 puntos 3-5; R-T3-02, R-04b-09; cambio
+#   N1 de guardas que sostienen gates): (1) el grafo se construye con la app REAL en los DOS estados del flag
+#   (`rentas_04a` False y True): la fixture `g` es parametrica y todo test de grafo corre en ambos. (2) La matriz gana
+#   `app/alquileres/revision.py` (04b: W8-W10) con `crear_version`, `recalcular_futuras` y `corregir_excepcion` (medio
+#   mes acordado, AD2 §3). (3) G-REN-03-A se INVIERTE: `crear_version` solo en revision.py y NINGUNA ruta alcanza
+#   revision.py en ningun estado del flag (C-07: la exposicion sigue bloqueada; esta guarda no autoriza nada, A1.5).
+#   Mutante de alcance M-REN-03-A (nuevo): conceder `crear_version` a otro modulo. (4) G-W5-MAT ampliada:
+#   recalcular_futuras en [prorroga, revision, terminacion]; corregir_excepcion en [prorroga, revision, terminacion].
+#   Rutas ya permitidas: mismas aserciones (AJ-TA-06). R19 NO se levanta (A1.4.6).
 # ============================================================
 
 from __future__ import annotations
@@ -134,7 +143,12 @@ MATRIZ_ESCRITORES_REGLAS: dict[str, frozenset] = {
                                                 "PrevisionesService.recalcular_futuras",
                                                 "ReglasService.registrar_excepcion",
                                                 "ReglasService.corregir_excepcion"}),
+    # F06 0912L A1 (contrato tanda A §A1.4 punto 4): 04b W8-W10. Exposicion BLOQUEADA (C-07): ninguna ruta llega aqui.
+    "app/alquileres/revision.py": frozenset({"ReglasService.crear_version", "PrevisionesService.recalcular_futuras",
+                                             "ReglasService.corregir_excepcion"}),
 }
+#: Modulos de la matriz que ninguna ruta puede alcanzar todavia (R19 abierta, C-07), con el flag en cualquier estado.
+NO_EXPUESTOS = ("app/alquileres/revision.py",)
 
 #: F06-04a M2 B2 (RN-17, A2-04; RN-03): entradas especializadas de renta. Solo su frontera nominal las alcanza.
 _CS = "app/services/compuesto_service.py"
@@ -322,7 +336,7 @@ def _metodos_implicitos(c: Clase, clases: dict[str, list[Clase]], vistos: set) -
     return out
 
 
-def _app_real():
+def _app_real(rentas_04a: bool = False):
     from app.api.app import create_app
     from app.api.configuracion import cargar_desde_entorno
 
@@ -376,7 +390,7 @@ def _app_real():
         "GAPTO_DEV_TOKEN": "t" * 64,
         "GAPTO_DEV_DB_ALLOWLIST": "gapto2027_no_invocacion",
     })
-    return create_app(cfg, proveedor_conexion=_proveedor)
+    return create_app(cfg, proveedor_conexion=_proveedor, rentas_04a=rentas_04a)
 
 
 def _callables_de_rutas(app) -> list[tuple[str, object]]:
@@ -459,10 +473,10 @@ def violaciones_matriz(raices: list, sucesores, funciones: list[Funcion], objeti
     return out
 
 
-def grafo() -> dict:
+def grafo(rentas_04a: bool = False) -> dict:
     funciones, clases, modulos = indexar()
     sucesores, por_nombre = construir_sucesores(funciones, clases)
-    app = _app_real()
+    app = _app_real(rentas_04a)
     rutas = [r for r in app.routes if r.__class__.__name__ == "APIRoute"]
     raices: list[tuple[str, Funcion]] = []
     externas: list[str] = []
@@ -524,9 +538,12 @@ def grafo() -> dict:
     }
 
 
-@pytest.fixture(scope="module")
-def g() -> dict:
-    return grafo()
+@pytest.fixture(scope="module", params=[False, True], ids=["flag_off", "flag_on"])
+def g(request) -> dict:
+    # R-T3-02 (A1.4 punto 3): el grafo con la app real en los DOS estados de `rentas_04a`.
+    salida = grafo(request.param)
+    salida["rentas_04a"] = request.param
+    return salida
 
 
 def test_rutas_enumeradas_desde_la_app_real_y_todas_casadas(g):
@@ -553,6 +570,8 @@ def test_objetivos_reglas_existen_una_vez(g):
 def test_control_positivo_el_grafo_alcanza_el_motor(g):
     # Sin este control, un grafo vacio pasaria el test negativo: OP-22 debe ser alcanzable desde la ruta VS-01.
     alc = {(f.fichero, f.qualname) for f in g["alcanzables"]}
+    # Con el flag, las rutas de rentas 04a SI se registran (si no, el estado flag_on no probaria nada).
+    assert any(r.path == "/v1/alquileres/terminacion" for r in g["rutas"]) == g["rentas_04a"]
     assert ("app/api/ejecucion_gasto_pagado.py", "registrar_gasto_pagado") in alc
     assert any(fi == "app/services/compuesto_service.py" and not q.startswith("<") for fi, q in alc)
     # Otros metodos de los mismos servicios SI son alcanzables: la exclusion es por funcion, no por modulo.
@@ -580,8 +599,9 @@ def test_matriz_nominal_escritores_de_reglas(g):
 
 def test_matriz_corregir_excepcion_solo_en_sus_dos_usos_nominales():
     usos = sorted(m for m, objs in MATRIZ_ESCRITORES_REGLAS.items() if "ReglasService.corregir_excepcion" in objs)
-    # Proyeccion 04a (paquete RN v1.1 §3): E1 afirmaba [prorroga, revision] (M-E1-MAT-02, evidencia de E1).
-    assert usos == ["app/alquileres/prorroga.py", "app/alquileres/terminacion.py"]
+    # Proyeccion 04a (paquete RN v1.1 §3): E1 afirmaba [prorroga, revision] (M-E1-MAT-02, evidencia de E1); 04b (A1)
+    # anade revision.py para confirmar el importe de un medio mes acordado (AD2 §3).
+    assert usos == ["app/alquileres/prorroga.py", "app/alquileres/revision.py", "app/alquileres/terminacion.py"]
     usos = sorted(m for m, objs in MATRIZ_ESCRITORES_REGLAS.items() if "ReglasService.cerrar_vigencia" in objs)
     assert usos == ["app/alquileres/terminacion.py"]
     assert all(m.startswith("app/alquileres/") for m in MATRIZ_ESCRITORES_REGLAS)
@@ -591,17 +611,28 @@ def test_matriz_corregir_excepcion_solo_en_sus_dos_usos_nominales():
 def test_g_w5_mat_recalcular_futuras_solo_en_sus_dos_usos_nominales():
     # G-W5-MAT (enmienda RN-02 de W5, AJ-4/AJ-5): recalcular_futuras solo en prorroga (antiguo ultimo medio mes no
     # congelado) y terminacion (W6). Mutante de alcance M-W5-MAT: anadirlo a otro modulo (p. ej. alta.py).
+    # Ampliada en 04b (A1.4 punto 4): revision.py (W8/W10) recalcula desde la fecha efectiva.
     usos = sorted(m for m, objs in MATRIZ_ESCRITORES_REGLAS.items() if "PrevisionesService.recalcular_futuras" in objs)
-    assert usos == ["app/alquileres/prorroga.py", "app/alquileres/terminacion.py"]
+    assert usos == ["app/alquileres/prorroga.py", "app/alquileres/revision.py", "app/alquileres/terminacion.py"]
     assert "ReglasService.crear_version" not in MATRIZ_ESCRITORES_REGLAS["app/alquileres/prorroga.py"]
     assert "ReglasService.cerrar_vigencia" not in MATRIZ_ESCRITORES_REGLAS["app/alquileres/prorroga.py"]
 
 
-def test_g_ren_03_a_sin_autorizacion_anticipada_de_04b():
-    # G-REN-03-A (paquete RN v1.1 §3): la matriz 04a no autoriza nada de 04b (W8-W10): ni el modulo de revision ni
-    # `crear_version` en ningun modulo. Mutante M-REN-03-A: anadir `app/alquileres/revision.py` a la matriz.
-    assert "app/alquileres/revision.py" not in MATRIZ_ESCRITORES_REGLAS
-    assert not any("ReglasService.crear_version" in objs for objs in MATRIZ_ESCRITORES_REGLAS.values())
+def test_g_ren_03_a_crear_version_solo_en_revision_y_sin_exposicion(g):
+    # G-REN-03-A INVERTIDA (A1.4 punto 4; la 0.3.0 prohibia revision.py en la matriz 04a): `crear_version` lo
+    # autoriza SOLO revision.py, con exactamente sus tres objetivos, y NINGUNA ruta alcanza revision.py con el flag
+    # en ningun estado (C-07). Mutante de alcance M-REN-03-A: conceder `crear_version` a otro modulo.
+    usos = sorted(m for m, objs in MATRIZ_ESCRITORES_REGLAS.items() if "ReglasService.crear_version" in objs)
+    assert usos == ["app/alquileres/revision.py"]
+    assert MATRIZ_ESCRITORES_REGLAS["app/alquileres/revision.py"] == {
+        "ReglasService.crear_version", "PrevisionesService.recalcular_futuras", "ReglasService.corregir_excepcion"}
+    # Raices: todas las rutas y TODOS los modulos salvo el propio (su codigo de modulo no llama a nada del motor).
+    raices = [(e, f) for e, f in g["raices"] if not any(e == f"modulo {m}" for m in NO_EXPUESTOS)]
+    padre = alcanzables_con_barrera(raices, g["sucesores"], lambda f: False)
+    expuestos = [g["por_id"][k] for k in padre if g["por_id"][k].fichero in NO_EXPUESTOS]
+    assert expuestos == [], sorted(f.qualname for f in expuestos)
+    # Control positivo: el modulo existe (si no, la ausencia de caminos seria trivial).
+    assert any(f.fichero == "app/alquileres/revision.py" for f in g["funciones"])
 
 
 def test_permisos_de_la_matriz_pendientes_hasta_e3(g):

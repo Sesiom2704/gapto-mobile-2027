@@ -19,6 +19,10 @@
 #   Uso: python scripts/dev/mutantes_f05_d052_no_invocacion.py [--solo ID,ID] [--salida fichero]
 #   No ejecutar en paralelo con otro arnes ni con la suite sobre el mismo arbol.
 # Version: 0.1.0 (F05-D052 paso 7)
+# Version: 0.2.0 (F06 0912L A1, mandato 7c343d8b…; contrato tanda A §A1.4 punto 4: «actualizar
+#   mutantes_f05_d052_no_invocacion.py … si cambia la matriz»): test_230 0.8.0 ejecuta cada test de grafo en los DOS
+#   estados del flag `rentas_04a` (fixture parametrica), asi que un discriminante recogido son VARIANTES_GRAFO casos.
+#   El preflight exige `len(tests) * VARIANTES_GRAFO passed`. Catalogo N01-N07 y oraculos sin cambios.
 # ============================================================
 
 from __future__ import annotations
@@ -84,13 +88,17 @@ def sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
+#: test_230 0.8.0: cada test de grafo se recoge con [flag_off] y [flag_on].
+VARIANTES_GRAFO = 2
+
+
 def correr(tests: list[str]) -> int:
     """pytest de tests/api sin base de datos; rc != 0 si algun discriminante falla o no se recoge."""
     cmd = [sys.executable, "-B", "-m", "pytest", *tests, "-q", "-p", "no:cacheprovider", "--rootdir=tests/api"]
     r = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, encoding="utf-8", errors="replace")
     ultima = (r.stdout.strip().splitlines() or [""])[-1]
     # Un discriminante que no se recoge no discrimina: se trata como fallo de preflight.
-    if r.returncode == 0 and f"{len(tests)} passed" not in ultima:
+    if r.returncode == 0 and f"{len(tests) * VARIANTES_GRAFO} passed" not in ultima:
         return 2
     return r.returncode
 

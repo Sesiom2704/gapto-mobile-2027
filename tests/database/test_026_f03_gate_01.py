@@ -69,6 +69,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from sucesora_0357 import HUELLA_D111_0357_LOCAL, TABLAS_0357, head_0357, retirar_0357  # noqa: E402,F401  (L-06-A1)
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 
@@ -138,6 +139,11 @@ SUCESORA_0354 = {**SUCESORA_0310, "funciones": 34,
 # SUCESORA 0356 (F06 T4, P-RB206-1): una funcion y tres triggers ordinarios de
 # invalidacion del memo de G2; ningun otro campo cambia.
 SUCESORA_0356 = {**SUCESORA_0354, "funciones": 35, "triggers_no_internos": 68}
+# SUCESORA 0357 (L-06-A1, local): +2 tablas tenant (FORCE, policy), +6 FK, +3 UNIQUE, +2 EXCLUDE, +1 funcion,
+# +2 triggers (uno de ellos guard append-only). Solo vale con el head 0357 presente.
+SUCESORA_0357 = {**SUCESORA_0356, "tablas": 82, "tenant_force_rls": 77, "policies": 84,
+                 "foreign_keys": 181, "unique_constraints": 44, "exclude_constraints": 13, "funciones": 36,
+                 "triggers_no_internos": 70, "guards_append_only": 8}
 
 # La matriz de runtime la fija B14/B18/B21; 0286 suma efecto_cuentas en
 # SELECT, INSERT y UPDATE, y NO en DELETE (bucket A de D-093).
@@ -145,6 +151,9 @@ SUCESORA_0356 = {**SUCESORA_0354, "funciones": 35, "triggers_no_internos": 68}
 MATRIZ_RUNTIME = {"SELECT": 80, "INSERT": 74, "UPDATE": 68, "DELETE": 48}
 # F06-D002 / 0351: siete tablas pierden DELETE de runtime (48 - 7).
 MATRIZ_RUNTIME_SUCESORA_0351 = {**MATRIZ_RUNTIME, "DELETE": 41}
+# SUCESORA 0357 (L-06-A1, local, decision 10e): renta_revisiones y contrato_topes_renta con SELECT e INSERT de
+# runtime (el UPDATE del tope es de COLUMNA: no cuenta aqui); DELETE sin cambio.
+MATRIZ_RUNTIME_SUCESORA_0357 = {**MATRIZ_RUNTIME_SUCESORA_0351, "SELECT": 82, "INSERT": 76}
 
 
 def _uno(db: psycopg.Connection, sql: str, params: tuple | None = None):
@@ -218,7 +227,9 @@ def test_gate_g2_contrato_fisico(db: psycopg.Connection) -> None:
     }
     if obtenido in (SUCESORA_0270, SUCESORA_0280, SUCESORA_0285, SUCESORA_0286,
                     SUCESORA_0288, SUCESORA_0290, SUCESORA_0300, SUCESORA_0310,
-                    SUCESORA_0354, SUCESORA_0356):
+                    SUCESORA_0354, SUCESORA_0356) and not head_0357(db):
+        return
+    if head_0357(db) and obtenido == SUCESORA_0357:
         return
     diferencias = {
         k: (CONTRATO_ESPERADO[k], obtenido[k])
@@ -244,6 +255,8 @@ def test_gate_g2_matriz_runtime(db: psycopg.Connection, privilegio: str, esperad
     # del caso conserva el valor del gate (DELETE-48) para no romper su traza.
     if privilegio == "DELETE" and _head_0351(db):
         esperado = MATRIZ_RUNTIME_SUCESORA_0351["DELETE"]
+    if head_0357(db):
+        esperado = MATRIZ_RUNTIME_SUCESORA_0357[privilegio]
     total = _uno(db, """
         SELECT count(*) FROM pg_catalog.pg_class c
           JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace

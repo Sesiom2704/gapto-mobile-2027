@@ -18,6 +18,8 @@
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, paso 3)
 # Version: 0.2.0 (F06-04a M2 B1; contrato F06-04 E2 §5 GC (c-3), O-REN-33): FIN_PREVISTO_CON_RENTA (409, nombre
 #   propuesto en el contrato): con renta, `fecha_fin_prevista` solo cambia por la prorroga (W5) o la terminacion (W6).
+# Version: 0.2.1 (F06 0912L A1; contrato tanda A v0.2.2 §A1.2.4, E2 O-REN-25e, R-04b-03): PORCENTAJE_FIJO_NO_POSITIVO
+#   (422): una clausula de % fijo con porcentaje <= 0; traduce tambien la CHECK nueva de 0357.
 # ============================================================
 
 from __future__ import annotations
@@ -62,6 +64,7 @@ CONTRATO_NO_VIGENTE = "CONTRATO_NO_VIGENTE"
 SUCESOR_SOLAPADO = "SUCESOR_SOLAPADO"
 FECHA_INICIO_REQUERIDA = "FECHA_INICIO_REQUERIDA"
 CLAUSULA_INCOMPLETA = "CLAUSULA_INCOMPLETA"
+PORCENTAJE_FIJO_NO_POSITIVO = "PORCENTAJE_FIJO_NO_POSITIVO"  # F06-04b O-REN-25e (DIS-1a)
 SERVICIO_NO_VINCULADO_A_PROPIEDAD = "SERVICIO_NO_VINCULADO_A_PROPIEDAD"
 ACTOR_NO_ES_INQUILINO = "ACTOR_NO_ES_INQUILINO"
 TRATAMIENTO_INCOMPATIBLE = "TRATAMIENTO_INCOMPATIBLE"
@@ -122,6 +125,7 @@ RECHAZOS: dict[str, tuple[int, str]] = {
     SUCESOR_SOLAPADO: (422, "El nuevo contrato tiene que empezar después de que termine el anterior."),
     FECHA_INICIO_REQUERIDA: (422, "Indica la fecha de inicio."),
     CLAUSULA_INCOMPLETA: (422, "Revisa los datos de la cláusula de revisión."),
+    PORCENTAJE_FIJO_NO_POSITIVO: (422, "El porcentaje de la revisión tiene que ser mayor que 0."),
     SERVICIO_NO_VINCULADO_A_PROPIEDAD: (422, "Ese servicio no está vinculado a la propiedad del contrato en esa fecha."),
     ACTOR_NO_ES_INQUILINO: (422, "Solo se puede repercutir a un inquilino del contrato."),
     TRATAMIENTO_INCOMPATIBLE: (422, "Revisa el tratamiento del servicio: no puede estar incluido y repercutido a la vez, "
@@ -167,6 +171,7 @@ MAPA_FISICO: dict[str, tuple[str, str]] = {
     "ck_contrato_servicios__porcentaje": ("23514", TRATAMIENTO_INCOMPATIBLE),
     "ck_contrato_revision_renta_versiones__porcentaje_fijo_exigido": ("23514", CLAUSULA_INCOMPLETA),
     "ck_contrato_revision_renta_versiones__ninguna_sin_parametros": ("23514", CLAUSULA_INCOMPLETA),
+    "ck_contrato_revision_renta_versiones__porcentaje_fijo_positivo": ("23514", PORCENTAJE_FIJO_NO_POSITIVO),
     "ck_contratos__fin_prevista_no_anterior": ("23514", FECHA_ANTERIOR_INICIO),
     "ck_contratos__fin_real_no_anterior": ("23514", FECHA_ANTERIOR_INICIO),
     "uq_clasificaciones_tercero__owner_parent_nombre": ("23505", CLASIFICACION_NOMBRE_REPETIDO),
