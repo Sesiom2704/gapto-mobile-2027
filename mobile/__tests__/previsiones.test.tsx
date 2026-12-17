@@ -15,6 +15,7 @@
 // Versión: 0.9.0 (F05-06 M5-B cierre, AJ-M5BM1-CIERRE-02): procedencia de la fecha: con `resuelta_por = OBJETIVO` la línea dice «prevista el …», nunca la presenta como fecha de resolución.
 // Versión: 0.11.0 (F06 T6 · tandas 2-3, PEND v0.4 B1): la cabecera de Pendientes muestra el importe sin «~» (el «aprox.» va en la línea de abajo); mismos totales.
 // Versión: 0.12.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b) §3.1; rama t6-n3-d3d5, sin integrar): se AÑADEN los oráculos de wire de los DOS consumidores de `QuedaCubierta`, cada uno con su caso (Registro: bloque `prevision` de `registrarGastoPagado`; Detalle «Ya lo registré»: `marcar_realizada` de `vincularPrevision`): nulo sin llamada, cuerpo, alternancia. Solo usan `testID` que N3 no cambia, así que los mismos bytes se ejecutan sobre B y sobre la punta (comparación antes/después). Sin cambios en los tests existentes.
+// Versión: 0.13.0 (cola 1217i RT4D, F06-90; R-T4D-01 opción a) de V-03): la propuesta «✓» de la cuenta llega en un segundo commit (useEffect); A3/A4 y `hastaRegistrar` esperan ese estado final con `waitFor` en vez de comprobarlo de forma síncrona tras `findByTestId`. Misma aserción; sin cambios de producto.
 // ============================================================
 
 import './tiempos_rn';
@@ -357,8 +358,8 @@ describe('detalle', () => {
     const c = conDetalle(detalle(fila()));
     const onCerrar = montarDetalle(c);
     fireEvent.press(await screen.findByTestId('prevision-accion-registrar'));
-    await screen.findByTestId('prevision-cuenta-nomina');
-    expect(screen.getByTestId('prevision-cuenta-nomina')).toHaveTextContent('✓ Cuenta nómina · De la previsión'); // propuesta visible
+    // R-T4D-01: el «✓» de la propuesta llega en un commit posterior al chip; se espera el estado final.
+    await waitFor(() => expect(screen.getByTestId('prevision-cuenta-nomina')).toHaveTextContent('✓ Cuenta nómina · De la previsión')); // propuesta visible
     expect(screen.getByTestId('prevision-tercero')).toHaveTextContent('Iberdrola · De la previsión');
     expect(screen.getByTestId('cubierta-si').props.accessibilityState.checked).toBe(false);
     expect(screen.getByTestId('cubierta-no').props.accessibilityState.checked).toBe(false);
@@ -739,7 +740,8 @@ describe('N3 §3.1 · QuedaCubierta, consumidor PrevisionRegistroScreen (bloque 
   async function hastaRegistrar(c: ClienteApi) {
     montarDetalle(c);
     fireEvent.press(await screen.findByTestId('prevision-accion-registrar'));
-    await screen.findByTestId('prevision-cuenta-nomina');
+    // R-T4D-01 (latente): se espera la propuesta ya aplicada, no solo el chip pintado.
+    await waitFor(() => expect(screen.getByTestId('prevision-cuenta-nomina')).toHaveTextContent('✓ Cuenta nómina · De la previsión'));
   }
   test('nulo: ninguna marcada, «Revisar» deshabilitado y NINGUNA llamada al servidor', async () => {
     const c = conDetalle(detalle(fila()));
