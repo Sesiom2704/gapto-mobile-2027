@@ -4,10 +4,11 @@
 // Ruta: mobile/src/screens/FianzaScreen.tsx
 // Descripción: Ficha de la fianza de un contrato (F06 T5 · E5 op 8 mínima; CONTRATO_E5_OP8_MIN v0.2.3 §6.3, §7 y §3.6; decisiones M-8, M-12, M-13 y M-14). Lee GET /v1/contratos/{id}/fianza y pinta el estado del par: A1 registrar la fianza (importe vacío y sin propuesta; acreedor sin preselección, con su nombre real, bajo «¿A quién tendrás que devolverla?»; «No es un ingreso: es dinero que tendrás que devolver.»; nota de que aún no se registra la devolución; aviso de pruebas si `avisoPrueba`); A2 la fianza (importe y lo que tendrás que devolver, sin distribución ni «Devolver»; motivo si la titularidad no está acreditada; INCONSISTENTE sin cifras); «Más opciones» → depósito (importe vacío con máximo = la fianza; solo organismos, «¿Ante qué organismo la depositas?»); «Te debe [organismo] X» mientras haya saldo; A6 «Recuperar el depósito» solo con el depósito ACTIVO y su saldo conocido. Las escrituras salen SIEMPRE por la partición de fianzas de COLA-AR (`cola`, CONFIG_FIANZA; clave `<ruta>:<contrato_id>`): resultado desconocido con solo «Reintentar» (misma intención), BLOQUEADA con su motivo y «Reintentar», «Descartar» solo para lo nunca enviado, almacén ilegible sin ninguna operación nueva. Los formularios se conservan ante un error; las acciones de la ficha son orientativas (el servidor revalida).
 // Versión: 0.1.0 (F06 T5 E5 op 8 mínima, parte B, B7)
+// Versión: 0.2.0 (F06 1217i B4 · FIA-BUSC, H-V04-01; patron del buscador de banco de fc809be, D-C7-08): campo `fianza-tercero-filtro` en el selector de acreedor u organismo, filtro local por nombre (`filtrar`, normalizacion C06) sobre los candidatos ya cargados por naturaleza (M-13); el elegido siempre sigue visible; «Ningun resultado» si el filtro no encuentra nada. Sin endpoint ni servidor nuevos.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi, CuentaElegible, Tercero } from '../api/cliente';
@@ -22,11 +23,12 @@ import {
   TEXTO_PREGUNTA_ORGANISMO, TEXTO_RECUPERAR, TEXTO_REGISTRAR_DEPOSITO, TEXTO_SIN_DEVOLUCION, type RutaFianza,
 } from '../domain/fianza';
 import { diaMesAnioIso, isoLocal } from '../domain/fechas';
+import { filtrar } from '../domain/maestros';
 import { formatearEur, parsearImporte } from '../domain/importe';
 import { esFechaIso } from '../domain/intencion';
 import type { ColaAccionRapida, IntencionCola } from '../state/colaAccionRapida';
 import { useEscala, useTema } from '../theme/tema';
-import { espacio, radio } from '../theme/tokens';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; f: FichaFianza };
 type Formulario = null | RutaFianza;
@@ -57,6 +59,7 @@ export function FianzaScreen(p: {
   const [fecha, setFecha] = useState(hoyIso);
   const [cuenta, setCuenta] = useState<string | null>(null);
   const [tercero, setTercero] = useState<string | null>(null);
+  const [filtroTercero, setFiltroTercero] = useState('');
   const [cuentas, setCuentas] = useState<CuentaElegible[]>([]);
   const [terceros, setTerceros] = useState<Tercero[]>([]);
   const [falta, setFalta] = useState<string | null>(null);
@@ -98,6 +101,7 @@ export function FianzaScreen(p: {
     setFecha(hoyIso);
     setCuenta(null);
     setTercero(null);
+    setFiltroTercero('');
     setFalta(null);
   };
 
@@ -153,6 +157,9 @@ export function FianzaScreen(p: {
     const esD = form === 'FIANZA_D';
     const maximo = esD ? f.fianza?.importe : form === 'FIANZA_V' ? f.deposito?.saldo : null;
     const candidatos = terceros.filter((t) => t.enabled && (esD ? t.naturaleza === 'ORGANISMO' : t.naturaleza === 'PERSONA' || t.naturaleza === 'EMPRESA'));
+    const visibles = filtrar(candidatos, filtroTercero);
+    const elegido = candidatos.find((t) => t.id === tercero);
+    const lista = elegido && !visibles.includes(elegido) ? [elegido, ...visibles] : visibles;
     return (
       <View testID={`fianza-form-${form}`} style={{ gap: espacio.m }}>
         <Text style={[tipo.headline, { color: c.textPrimary }]}>{esR ? 'Registrar la fianza' : esD ? TEXTO_REGISTRAR_DEPOSITO : TEXTO_RECUPERAR}</Text>
@@ -169,9 +176,19 @@ export function FianzaScreen(p: {
               <Text testID="fianza-terceros-vacio" style={[tipo.footnote, { color: c.textSecondary }]}>
                 {esD ? 'No tienes ningún organismo. Créalo en Ajustes › Terceros.' : 'No tienes ninguna persona ni empresa.'}
               </Text>
-            ) : candidatos.map((t) => (
-              <OpcionFila key={t.id} testID={`fianza-tercero-${t.id}`} titulo={t.nombre} seleccionada={tercero === t.id} onPress={() => setTercero(t.id)} />
-            ))}
+            ) : (
+              <>
+                <TextInput testID="fianza-tercero-filtro" accessibilityLabel={esD ? 'Buscar organismo' : 'Buscar persona o empresa'}
+                  placeholder={esD ? 'Buscar organismo' : 'Buscar persona o empresa'} placeholderTextColor={c.textSecondary}
+                  value={filtroTercero} onChangeText={setFiltroTercero} autoCorrect={false}
+                  style={[tipo.body, s.input, { color: c.textPrimary, backgroundColor: c.surfacePrimary, borderColor: c.borderStandard }]} />
+                {lista.length === 0 ? (
+                  <Text testID="fianza-terceros-sin-resultado" style={[tipo.footnote, { color: c.textSecondary }]}>Ningún resultado.</Text>
+                ) : lista.map((t) => (
+                  <OpcionFila key={t.id} testID={`fianza-tercero-${t.id}`} titulo={t.nombre} seleccionada={tercero === t.id} onPress={() => setTercero(t.id)} />
+                ))}
+              </>
+            )}
           </View>
         ) : null}
         <View testID="fianza-cuentas" style={{ gap: espacio.xs }}>
@@ -267,5 +284,6 @@ const s = StyleSheet.create({
   cuerpo: { padding: espacio.l, gap: espacio.m },
   tarjeta: { borderRadius: radio.m, padding: espacio.m, gap: espacio.s },
   aviso: { borderWidth: StyleSheet.hairlineWidth, borderRadius: radio.m, padding: espacio.m, gap: espacio.s },
+  input: { borderWidth: 1, borderRadius: radio.s, paddingHorizontal: espacio.m, minHeight: TACTIL_MIN + 4, minWidth: 0 },
   acciones: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.m },
 });
