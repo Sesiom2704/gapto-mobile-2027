@@ -19,6 +19,7 @@
 #   test_o_a3_r15_inv_estatico_escritores_cerrados): P-L2-5 admite los UPDATE del nombre de contrato y de servicio
 #   (contratos/repositorio.py, C-CON-02 y C-SRV-02), cerrados por funcion; el nombre solo llega por `editar`, que sube
 #   la version despues de escribir, y el resto de llamadas pasan un dict literal sin «nombre». Lo de propiedades no cambia.
+# Version: 0.2.1 (INTEG 1217i [F06-16]): SHA_PROPIEDADES repinada para lecturas.py y repositorio.py al estado de BVAL F06-37 (95c1a70, selector de valoracion vigente); el oraculo sigue fijando los 4 ficheros.
 # Version: 0.2.0 (F06 dictamen 22 · A3, mandato ad71a87e…, AJ-D22-05; solo pruebas): el conjunto cerrado de escritores
 #   de `UPDATE gapto.entidades SET nombre` admite, nominalmente, `financiacion_edicion.editar` (W-E11, contrato tanda A
 #   §A3.3; matriz MATRIZ_ALTAS_A3_D22_v1.0). Su alcance se fija aparte (test_o_d22_w_e11_escritor_acotado): solo
@@ -558,10 +559,10 @@ def test_o_a3_inv_ningun_test_fuerza_el_interruptor():
     assert "def habilitar_0352" not in ayuda and '"CONSUMIDORES_0352_HABILITADOS", False)' in ayuda
 
 
-SHA_PROPIEDADES = {   # HEAD de inicio de A3-0352 (eb1e719): propiedades/ no se toca (O-A3-B1, CS-04)
+SHA_PROPIEDADES = {   # A3-0352 no toca propiedades/ (O-A3-B1, CS-04); lecturas.py y repositorio.py repinados a 95c1a70 (BVAL F06-37, INTEG 1217i)
     "__init__.py": "bf1934d8b2a75fd37542f8f25838e29bcac085f9ed2b26ee1b36db4fb758e8c4",
-    "lecturas.py": "fc8b68cfe8c51da5f00bece858c1e2be330fb04036b7048cdfed3c2d5f7cea17",
-    "repositorio.py": "01fd95e6bd2c3ba7e884cdd9161ec738710cac632a9cefa11ee132ed8bae9fd9",
+    "lecturas.py": "d418b7ba995304ccb219f1c7fc03309a6828363272ecc21ed4899a45bdfdd65c",
+    "repositorio.py": "a322eea6c2d5bdd9c462b35fe292ceefc522adbdf4c9d0793b11f72801cb8d0d",
     "servicio.py": "14ed8a1fecf24834eb2bbf16b3ce6fb80003ab9dd3be17715acb9cb4ddbe1eb0",
 }
 
