@@ -12,6 +12,7 @@
 #   runner se fija solo dentro del hijo.
 #   Subcomandos: comprobar-entradas | preflight | p5-hashes | preparar | cargar | comparar | hipotecas | g2.
 #   Sin salida de datos a la consola.
+# Version: 0.10.1 (F06 1217r2 INTEG2): un head fisico sin referencia D-111 en el runner (0357, solo local) se declara `declaradas=False` en lugar de abortar con KeyError.
 # Version: 0.1.0 (RV3-bis v1.2, mandato 948e1612…; rama rv3bis-banda, no se integra)
 # Version: 0.7.1 hipotecas: G2 con las mismas expresiones que fn_validar_cuadro_hipoteca (corrige numeracion)
 # Version: 0.7.0 g2: contraste con fn_validar_cuadro_hipoteca (transaccion revertida)
@@ -222,7 +223,10 @@ def preflight() -> list:
         campos.append((f"script.{n}.sha256", "hash_fichero", str(MV3 / f"{n}.py")))
     P7 = _mod("rv3_p7_integridad", MV3 / "rv3_p7_integridad.py")
     for h in heads:
-        ref = P7.huellas_referencia(h) or {}
+        try:
+            ref = P7.huellas_referencia(h) or {}
+        except KeyError:                       # head sin referencia D-111 en el runner (p. ej. 0357, solo local, 10e)
+            ref = {}
         hh = hashlib.sha256(json.dumps(ref, sort_keys=True).encode()).hexdigest()
         campos += [(f"huellas.{h}.declaradas", "booleano", bool(ref)), (f"huellas.{h}.sha256", "hash", hh)]
     campos += [("postgresql.version", "version", version_postgresql()),

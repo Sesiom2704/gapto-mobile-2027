@@ -9,6 +9,7 @@
 #              GRANT/REVOKE ni FK; matriz de runtime 80/74/68/41 de sus postchecks; tipos_hecho = 10 en el
 #              postcheck de 0352) y el contrato del runner (CONTRATOS_POR_HEAD, HUELLAS_D111_POR_HEAD,
 #              HEAD_AUTORIZADO_ENVDEV de bootstrap_dev_db). Sin base de datos.
+# Versión: 0.1.1  -- 1217r2 INTEG2: ENV-DEV autorizado = 0355 tras integrar el tren (test_044).
 # Versión: 0.1.0  -- 1217e T3-R2 (CANDIDATO N1, sirve a F06-93; no se integra).
 # ============================================================
 from __future__ import annotations
@@ -54,8 +55,8 @@ def _head_envdev() -> str:
     raise AssertionError("HEAD_AUTORIZADO_ENVDEV no encontrado")
 
 
-def test_envdev_autorizado_es_0353_y_esta_cubierto():
-    assert _head_envdev() == "0353"
+def test_envdev_autorizado_es_0355_y_esta_cubierto():
+    assert _head_envdev() == "0355"       # el tren T4 sube HEAD_AUTORIZADO_ENVDEV a 0355 (con test_044); antes 0353
     for h in HEADS:
         assert h in P7.SEMILLAS_SISTEMA_POR_HEAD and h in P5B.RUNTIME_SIN_DELETE_POR_HEAD
         assert h in P5B.RUNTIME_UPDATE_FK_POR_HEAD and h in P9.CONTRATO_ACL_POR_HEAD
