@@ -1,13 +1,14 @@
 # ============================================================
 # GAPTO MOBILE 2027
-# Fichero: test_458_pat_lectores_1217i_puros.py
-# Ruta: tests/api/test_458_pat_lectores_1217i_puros.py
+# Fichero: test_462_pat_lectores_1217i_puros.py
+# Ruta: tests/api/test_462_pat_lectores_1217i_puros.py
 # Descripcion: Lectores PAT 1217i (contrato de lectores PAT v0.9): fichas 01 (cuota_proxima y orden E4), 04 (viviendas
 #   sin participacion), 09 (componentes por naturaleza con atribucion del efecto), 11 (condiciones) y R3 (no_incluidos).
 #   Calculo PURO: SIN base de datos y sin HTTP (los modulos son funciones sobre filas ya leidas). Cada valor esperado
 #   esta calculado a mano. NO cubre el SQL de las lecturas ni la forma HTTP: eso queda para un test con base desechable
 #   (ver RESUMEN de la tarea 1217i PAT).
 # Version: 0.1.0 (F06 1217i PAT)
+# Version: 0.1.1 (INTEG 1217i [F06-16]: renumerado de 458 a 462 por colision con test_458_f06_b1_val_desempate)
 # ============================================================
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
 # ============================================================
 # GAPTO MOBILE 2027
-# Fichero: test_052_runner_cobertura_contrato_heads.py
-# Ruta: tests/database/test_052_runner_cobertura_contrato_heads.py
+# Fichero: test_053_runner_cobertura_contrato_heads.py
+# Ruta: tests/database/test_053_runner_cobertura_contrato_heads.py
 # Descripcion: RUN0357 [F06-53]. El contrato del runner de clean-room cubre todas
 #              las migrations hasta el head declarado: cada head >= 0350 con
 #              migration tiene contrato, referencia D-111 completa (8 huellas +
@@ -10,6 +10,7 @@
 #              importa el runner. Estructura provisional de 0357 (rama
 #              ta-a1-04b): forma verificada, sin registrar como head.
 # Version: 0.1.0 (RUN0357 [F06-53]; 1217i)
+# Version: 0.1.1 (INTEG 1217i [F06-16]: renumerado de 052 a 053 por colision con test_052_envdev_sin_fixtures)
 # ============================================================
 from __future__ import annotations
 
