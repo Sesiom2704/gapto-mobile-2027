@@ -14,7 +14,14 @@
 // v0.10.0 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): «Resultado» del mes usa `positiveText` / `criticalText` (sobre `surfacePrimary`, PT-04) y el icono de «Registrar» `accentText`.
 // Versión: 0.10.0
 // v0.11.0 (F06 T2-F06 PAG, §1.5 del mandato; lista cerrada de F05 autorizada por el párrafo 3 del literal de PAG (decisión 3 del lote 35, bfbba1e6…); Q-VP-02, decisión literal del paquete n.º 3): fila «Invertido en viviendas este mes» (mi parte de las reformas y mejoras del mes, sin compras), en un bloque APARTE de «Este mes» y fuera del Resultado (GET /v1/patrimonio/invertido-mes con la fecha del dispositivo). Solo se pinta si el cliente trae la lectura y responde; Ingresos, Gastos y Resultado no cambian.
+// v0.12.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): las filas de renta de «Requiere atención» (L-REN-02) tienen el gesto B1 de Pendientes con el hook común `useFilasRenta` (misma precedencia de §9.5, L-REN-03 y cola COBRO_RENTA); si no cobra directamente abre B3b/B5 por `onRenta`. Sin rentas disponibles o sin `onRenta`, la fila de renta no tiene gesto (como antes).
+// Versión: 0.12.0
 // Versión: 0.11.0
+// Versión: 0.12.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): «Liquidez actual» escala con `escalarTexto`.
+// Versión: 0.13.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
+// Versión: 0.12.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.14.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
+// Versión: 0.15.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9): el hook de swipe recibe `origenLista: 'INICIO'`.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -27,13 +34,15 @@ import { BotonTexto, EstadoDato, Seccion } from '../components/Basicos';
 import { CampanaPendientes, FilaPrevisionVista } from '../components/Prevision';
 import { propsScrollSwipe, propsZonaSwipe } from '../components/AccionRapida';
 import { useSwipePrevision } from '../components/SwipePrevision';
+import { useFilasRenta } from '../components/FilasRenta';
+import type { DestinoRenta } from './RentasScreens';
 import { fechaCorta, isoLocal, mesLocal, nombreMes } from '../domain/fechas';
 import { formatearEur } from '../domain/importe';
 import { accesosDeInicio, resultadoDelMes, TEXTO_SIN_ACCESOS, textoSinIndicar } from '../domain/inicio';
 import { admiteSwipe, contadorCampana, TEXTO_FALLO_PENDIENTES, TEXTO_FALLO_PENDIENTES_DETALLE } from '../domain/prevision';
 import { glifoDe } from '../theme/iconosCategoria';
-import { useTema } from '../theme/tema';
-import { espacio, importe, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 // Assets de marca (entrega F09-MARCA-AJ04_R0; @2x/@3x los resuelve la plataforma, sin reescalar).
 const MARCA = {
@@ -71,7 +80,10 @@ export function HomeScreen(p: {
   onPrevision?: (fila: FilaPrevision) => void;
   onFormularioCompleto?: (fila: FilaPrevision, importe: string | null) => void;
   nuevoId?: () => string;
+  /** F06-04a M3 (D-M3-08): el gesto de una fila de renta abre las pantallas de rentas (B3b/B5) cuando no cobra directamente. */
+  onRenta?: (contratoId: string, inicial: DestinoRenta) => void;
 }) {
+  const { tipo, escalarTexto } = useEscala();
   const { c, esquema } = useTema();
   const inset = useSafeAreaInsets();
   const hoy = p.ahora();
@@ -98,7 +110,12 @@ export function HomeScreen(p: {
     filas: previsiones.fase === 'OK' && p.nuevoId ? previsiones.datos.requiere_atencion.primeras : [],
     onRegistrado: () => cargarPrevisiones(),
     onFormularioCompleto: (f, imp) => p.onFormularioCompleto?.(f, imp),
+    origenLista: 'INICIO',
   });
+  // F06-04a M3 (D-M3-08): las filas de renta de «Requiere atención» tienen el MISMO gesto B1 que Pendientes (hook común).
+  const renta = useFilasRenta({ cliente: p.cliente, ahora: p.ahora,
+    filas: previsiones.fase === 'OK' && p.nuevoId && p.onRenta ? previsiones.datos.requiere_atencion.primeras : [],
+    lanzar: swipe.lanzar, abrir: (k, d) => p.onRenta?.(k, d) });
 
   const cargar = useCallback(async () => {
     setGasto({ fase: 'CARGANDO' });
@@ -169,7 +186,7 @@ export function HomeScreen(p: {
 
       {/* 2. Liquidez — hero (§4.3). Sin read model: no se muestra cifra. */}
       <View testID="bloque-liquidez" style={[s.hero, { backgroundColor: c.accentSurface }]}>
-        <Text style={[tipo.titleSmall, { color: c.textPrimary, fontSize: 19 }]}>Liquidez actual</Text>
+        <Text style={[tipo.titleSmall, { color: c.textPrimary, fontSize: escalarTexto(19) }]}>Liquidez actual</Text>
         <Text style={[tipo.subheadline, { color: c.textSecondary }]}>Solo pagos y cobros reales confirmados.</Text>
         <EstadoDato estado="NO_DISPONIBLE" detalle="Aún no se calcula en esta versión." />
         {/* Ilustración decorativa (A1): oculta a VoiceOver y TalkBack. */}
@@ -290,10 +307,11 @@ export function HomeScreen(p: {
         >
           <View style={s.tarjetas}>
             {primeras.map((f, i) => (
-              <FilaPrevisionVista key={f.id} testID={`atencion-${f.id}`} fila={f} ultima={i === primeras.length - 1}
-                onPress={() => p.onPrevision?.(f)} {...(p.nuevoId ? swipe.lados(f) : {})} />
+              <FilaPrevisionVista key={f.id} testID={`atencion-${f.id}`} fila={renta.vista(f)} ultima={i === primeras.length - 1}
+                onPress={() => p.onPrevision?.(f)} {...(!p.nuevoId ? {} : renta.esRenta(f) ? (p.onRenta ? renta.lados(f) : {}) : swipe.lados(f))} />
             ))}
           </View>
+          {renta.aviso ? <Text testID="atencion-aviso-renta" style={[tipo.footnote, { color: c.warningText }]}>{renta.aviso}</Text> : null}
         </Seccion>
       ) : null}
 
@@ -324,6 +342,7 @@ export function HomeScreen(p: {
 }
 
 function Columna({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={s.columna}>
@@ -334,6 +353,7 @@ function Columna({ etiqueta, children }: { etiqueta: string; children: React.Rea
 }
 
 function CeldaMes({ lectura, campo, onReintentar }: { lectura: LecturaMes; campo: 'ingresos' | 'gastos' | 'resultado'; onReintentar: () => void }) {
+  const { importe } = useEscala();
   const { c } = useTema();
   if (lectura.fase === 'CARGANDO') return <EstadoDato testID={`mes-${campo}-cargando`} estado="CARGANDO" />;
   if (lectura.fase === 'ERROR')
@@ -361,6 +381,7 @@ function CeldaMes({ lectura, campo, onReintentar }: { lectura: LecturaMes; campo
 }
 
 function CeldaGastos({ lectura, onReintentar }: { lectura: Lectura; onReintentar: () => void }) {
+  const { importe } = useEscala();
   const { c } = useTema();
   if (lectura.fase === 'CARGANDO') return <EstadoDato testID="gastos-cargando" estado="CARGANDO" />;
   if (lectura.fase === 'ERROR')

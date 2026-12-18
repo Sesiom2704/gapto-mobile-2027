@@ -7,9 +7,30 @@
 // Versión: 0.2.0 (F05-01 S7-MAG UI, hito 1; F05-D020, F09 §12.97.10, lámina SET-MAG v0.1): catálogo de magnitudes del owner (GET /v1/magnitudes) y lógica pura de la sección «Magnitudes» de Ajustes › Categorías: «unidad · decimales», resumen «N obligatorias, M opcionales», estado «No usable en registros nuevos» (obligatoria deshabilitada, M03), secciones del selector (Disponibles / Deshabilitadas / Ya en <categoría>, M06) con búsqueda por nombre normalizado y subtítulo «… · usada en …» / «sin categorías». Lectura: nunca autoridad; el servidor decide en cada comando.
 // Versión: 0.3.0 (F05-01 S7-MAG UI, hito 2): validación del alta rápida igual que el servidor (nombre 1..80 y unidad 1..20 visibles tras NFKC + recorte + colapso; decimales 0..6) y el texto «Para crear falta: …» (M07); conjunto COMPLETO para reordenar con el orden y la obligatoriedad cargados (M10); lista de impacto de deshabilitar (M14/M15): obligatorias afectadas según el servidor, opcionales del catálogo «sigue usable» y las que aparecen por primera vez marcadas «nueva».
 // Versión: 0.4.0 (F05-D052 paso 3 · A′, D-F0507L-07): `primeraMagnitudPendiente` (dónde se abre el teclado al elegir la categoría) y `siguienteMagnitud` (a dónde lleva «Hecho»): solo obligatorias sin «No lo sé», en el orden del formulario; sin siguiente, se pasa a presupuesto.
+// Versión: 0.5.0 (F06 T6 · Retoques 2 R8, «Mejoras» punto 8): `textoValorMagnitud`, presentación del valor guardado en el detalle del registro: separadores de la app (miles con punto, decimal con coma) y sin los ceros de relleno del NUMERIC del servidor («12.000000» → «12»); con unidad monetaria («€», «EUR»), siempre 2 decimales como el resto de importes («12,00 €»). Solo presentación: el valor no se redondea ni se recorta (los decimales significativos se conservan todos).
 // ============================================================
 
 import type { MagnitudCategoria } from './categoria';
+
+const UNIDADES_MONEDA = new Set(['€', 'EUR', 'eur', 'euros', 'Euros']);
+/** «€», «EUR» y las compuestas que empiezan por la moneda («€/h», «€/m²»). */
+const esUnidadMoneda = (u: string) => UNIDADES_MONEDA.has(u.trim()) || /^(€|EUR)\s*\//i.test(u.trim());
+
+/**
+ * R8: «12.000000» + «€» → «12,00 €»; «85.500000» + «m²» → «85,5 m²»; «1234567.250000» → «1.234.567,25».
+ * Un valor que no es decimal canónico se devuelve tal cual (nunca se inventa un número).
+ */
+export function textoValorMagnitud(valor: string, unidad: string | null): string {
+  const v = (valor ?? '').trim();
+  const sufijo = unidad ? ` ${unidad}` : '';
+  if (!CANONICO.test(v)) return `${v}${sufijo}`;
+  const neg = v.startsWith('-');
+  const [ent, decCrudo = ''] = v.replace('-', '').split('.');
+  let dec = decCrudo.replace(/0+$/, '');
+  if (unidad && esUnidadMoneda(unidad)) dec = dec.padEnd(2, '0');
+  const miles = ent.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${neg ? '−' : ''}${miles}${dec ? `,${dec}` : ''}${sufijo}`;
+}
 
 export type MotivoValor = 'VACIO' | 'FORMATO' | 'CERO_CON_SIGNO' | 'DECIMALES' | 'ENTEROS';
 

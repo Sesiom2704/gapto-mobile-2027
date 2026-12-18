@@ -25,6 +25,9 @@
 #   v0.2.0 (F05-D003): la regla de entorno se acota al mecanismo de identidad
 #   de desarrollo (antes redactada como regla del adaptador entero).
 # Version: 0.2.0
+# Version: 0.3.0 (F06 T4 · MANT rol runtime, R-RB3-01; mandato 5a4e2388…, decision 77fa78d9…): GAPTO_DB_RUNTIME_ROLE
+#   ausente -> gapto_runtime (sin cambio); presente y vacio o solo espacios -> ConfiguracionInvalida. `rol_runtime` ya no
+#   admite None. Nuevo `RolRuntimeInseguro` (comprobacion positiva del rol en el arranque, app.py).
 # ============================================================
 
 from __future__ import annotations
@@ -37,11 +40,16 @@ AVISO_IDENTIDAD = "NO ES AUTENTICACION DE PRODUCCION"
 ENTORNO_UNICO_PERMITIDO = "development"
 MECANISMO_IDENTIDAD_DESARROLLO = "DESARROLLO"
 LONGITUD_MINIMA_TOKEN = 24
+ROL_RUNTIME_POR_DEFECTO = "gapto_runtime"
 BASES_DEV_POR_DEFECTO = ("gapto2027_dev",)
 
 
 class ConfiguracionInvalida(RuntimeError):
     """Arranque rechazado: el adaptador no se levanta en estado dudoso."""
+
+
+class RolRuntimeInseguro(ConfiguracionInvalida):
+    """R-RB3-01: el rol con el que operaria el motor no es el rol runtime sin privilegios (fail-closed)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,7 +58,7 @@ class ConfiguracionApi:
     dsn: str
     owner_user_id: uuid.UUID
     token_desarrollo: str
-    rol_runtime: str | None
+    rol_runtime: str
     bases_permitidas: tuple[str, ...]
 
     def __repr__(self) -> str:  # no filtrar DSN ni token en logs
@@ -97,7 +105,10 @@ def cargar_desde_entorno(env: dict[str, str] | None = None) -> ConfiguracionApi:
             f"GAPTO_DEV_TOKEN ausente o menor de {LONGITUD_MINIMA_TOKEN} caracteres."
         )
 
-    rol = e.get("GAPTO_DB_RUNTIME_ROLE", "gapto_runtime") or None
+    rol = e.get("GAPTO_DB_RUNTIME_ROLE", ROL_RUNTIME_POR_DEFECTO)
+    if not rol.strip():   # R-RB3-01: vacio NUNCA equivale a «sin cambio de rol» (operaria con el usuario del DSN)
+        raise ConfiguracionInvalida("GAPTO_DB_RUNTIME_ROLE presente pero vacio: el adaptador no arranca sin rol runtime.")
+    rol = rol.strip()
     bases = tuple(
         b.strip()
         for b in e.get("GAPTO_DEV_DB_ALLOWLIST", ",".join(BASES_DEV_POR_DEFECTO)).split(",")

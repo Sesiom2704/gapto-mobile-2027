@@ -31,10 +31,28 @@
 // Versión: 0.22.0
 // v0.23.0 (F06 T2-F06 CAT-VIV N1 (L-04, lámina SET-CAT/REG-CAT v1.0)): `viviendaCategoria` (POST /v1/categorias/{id}/vivienda, C-CAT-VIV-01; OPCIONAL en `ClienteApi` para que los dobles de test no cambien) y campo aditivo `DetalleActividad.aviso_vivienda_sin_propiedad` (R07). Ninguna llamada existente cambia.
 // Versión: 0.23.0
+// v0.24.0 (F06 T3-F06 · F04-R-HIP, subhito F05 S7/S10; D-08): campo aditivo OPCIONAL `AccionPrevision.codigo` (PREVISION_DE_CUOTA). Ninguna llamada existente cambia.
+// v0.25.0 (F06 T3-F06 bloque 2 F06-01H; literal F05 Q3-Hd v1.1): Q3-C1 `FilaPrevision.codigo?` (PREVISION_DE_CUOTA) y HD-C1 rol aditivo `PRESTAMO_RECIBIDO` de `CuentaFila`. Ninguna llamada existente cambia.
+// v0.26.0 (F06 T3-F06 bloque 2 F06-01H, paso 10): llamadas OPCIONALES de la hipoteca (tipos en api/hipoteca.ts; opcionales en `ClienteApi` para que los dobles de test no cambien): `cuadroHipoteca` (POST /v1/hipotecas/cuadro, W-HIP-00, sin escritura), `hipotecaDePropiedad` (GET /v1/propiedades/{id}/hipoteca, L-HIP), `pagarCuotaHipoteca` (POST /v1/hipotecas/{id}/cuotas/{n}/pago, W-HIP-02) y `revisarTipoHipoteca` (POST /v1/hipotecas/{id}/revision, W-HIP-03/04), las dos escrituras con la clasificación 'CAMBIO'. Ninguna llamada existente cambia.
+// v0.28.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato): `FilaPrevision.cuota?` (bloque `BloqueCuota` del servidor, solo en la fila de cuota de Inicio y Pendientes): financiación, número, versión de la financiación, vencimiento, cuenta de cargo, propuesta de atribución, `swipe_disponible` y `sin_dudas`. Ninguna llamada cambia.
+// v0.27.0 (F06 T3 · MANT N1 de revisión del tipo, A3; dictamen MANT R-B2-06 punto 3 y AJ-03; decisión 14): `revisarTipoHipoteca` usa un timeout propio `TIMEOUT_REVISION_MS` (nunca menor que el general), dimensionado con la medición por fases de A2 (06_revision_latencia); el resto de llamadas conserva el timeout general de 10 s.
+// v0.29.0 (F06 T4 · AJ-05 ampliado + R-C7-07, mandato b4ff6b70…; diseño v0.2 §7): `crearLlamada` añade `X-Gapto-Intento-Id` (UUID nuevo por intento HTTP; solo traza) y, en escrituras, `X-Gapto-Intencion-Id` tomado del `intencion_id` del cuerpo, sin perder `Authorization` ni `Content-Type`. Mismo cuerpo y misma intención en los reenvíos (vigente). Sin cambios de clasificación: 5xx sigue siendo INDETERMINADO.
+// v0.30.0 (F06 T4 · token BETA_LOCAL, mandato 4f0e40af…; dictamen AJ-TOK-01/06, M-TOK-05/09): `ConfigApi` admite `credencial` (el token se lee en CADA petición, no al crear el cliente: las copias `{ ...cfg }` de revisión y compra lo heredan) y `alNoAutorizado`. Con `credencial`: sin credencial validada la petición NO se envía (INDETERMINADO con texto propio, nada salió); un 401 avisa al proveedor y se clasifica INDETERMINADO, nunca RECHAZADO, para que ninguna escritura pendiente se dé por rechazada ni se rehaga con otra intención (COLA-AR la conserva y la reconcilia con la MISMA intención al reconectar). Sin `credencial` (dobles de test con `token` fijo) nada cambia.
+// v0.31.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): L-REN-02, tipos aditivos `FilaPrevision.codigo` admite PREVISION_DE_RENTA y `FilaPrevision.contrato_id?`. Ninguna llamada ni clasificación cambia.
+// v0.32.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): L-ACT, tipo aditivo `DetalleActividad.actores?` (solo en el detalle de un cobro de renta con el flag). Ninguna llamada ni clasificación cambia.
+// v0.31.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.34.0] (F06 T6 · S4 N1; dictamen 1 Q1/A2): `presupuestoPropuesto` (GET /v1/registro/presupuesto-propuesto), aditivo y opcional en la interfaz; el resto del cliente no cambia.
+// v0.32.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.34.0] (F06 T6 · S5 N1; dictamen 1 Q2/A3): `preferenciasAmbos` (POST /v1/preferencias/ambos), opcional en la interfaz; tipos `OperacionAmbos` y `ConflictoAmbos`.
+// v0.33.0 (F06 T6 · S7-A N2; DP-09, DT-04): `listarTerceros({ rol: 'ENTIDAD_FINANCIERA' })` lista solo los bancos (GET /v1/terceros?rol=…); sin opciones, igual que antes.
+// Versión: 0.34.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+// Versión: 0.35.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §4 C1-C1, §14.1): tipos aditivos OPCIONALES del detalle de una previsión de cuota, `acciones.pagar_cuota?` (`AccionPagarCuota`) y `cuota_ref?` (`CuotaRef`, posiblemente null). Ninguna llamada ni clasificación cambia; la ordinaria no lleva ninguno de los dos.
+// Versión: 0.35.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12, decisión 13p-4): SOLO aditivo: un 5xx cuyo cuerpo trae `estado_operacion` válido (CONFIRMADA, NO_CONFIRMADA o INDETERMINADA; hoy solo lo envían C-COMPRA-01 y C-COMPRA-03) sigue siendo INDETERMINADO y lleva además `estado`. La clasificación, los textos y el resto de respuestas no cambian.
+// Versión: 0.36.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.35.0 de B7 (UXF C1 · P11) y la 0.35.0 de B6 (S-AUD-1 fase 2, STOP-17, decisión 13p-4); sin otro cambio que la unión.
+// Versión: 0.34.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9): `inicioPrevisiones` y `pendientesPrevisiones` aceptan `{ fresco: true }` (cabecera `Cache-Control: no-store`); `llamar` fusiona las cabeceras de `init` (las propias de la llamada ganan solo si son nuevas).
 // ============================================================
 
 import type { Ambito, CategoriaNodo } from '../domain/categoria';
 import type { PayloadGastoPagado } from '../domain/intencion';
+import type { CuadroPrevio, Hipoteca, PayloadCuadroPrevio, PayloadPagoCuota, PayloadRevisionTipo, ResultadoHipoteca } from './hipoteca';
 import type { MagnitudCatalogo } from '../domain/magnitud';
 import type { PayloadGastoReembolsable, ResultadoGastoReembolsable } from '../domain/reembolso';
 import type {
@@ -52,9 +70,19 @@ import type { SenalesCategorias, SenalesTerceros } from '../domain/senales';
 
 export interface ConfigApi {
   baseUrl: string;
+  /** Token fijo (solo dobles de test); la app usa `credencial`. */
   token: string;
   timeoutMs: number;
+  /** Token de la credencial validada, leído en cada petición; null si no hay (la petición no sale). */
+  credencial?: () => string | null;
+  /** Aviso de un 401 recibido con ese token (credencial revocada en el PC). */
+  alNoAutorizado?: (token: string) => void;
 }
+
+/** Sin credencial validada: la petición no se ha enviado. */
+export const MSG_SIN_CREDENCIAL = 'No hay conexión con tu PC: no se ha enviado nada.';
+/** 401: el PC ya no acepta el código de este iPhone. */
+export const MSG_CREDENCIAL_RECHAZADA = 'Tu PC ya no acepta el código de este iPhone. Vuelve a conectar; lo pendiente se conserva.';
 
 export interface ResultadoRegistro {
   hecho_id: string;
@@ -196,6 +224,21 @@ export interface PropuestaRegistro {
 }
 
 /** Contenido COMPLETO de una preferencia (alta y edición: E05, sin parches). */
+/** F06 T6 · S5: una operación de «Ambos» (alta o edición de la preferencia de un ámbito). */
+export interface OperacionAmbos {
+  ambito: 'TERCERO' | 'CATEGORIA';
+  accion: 'ALTA' | 'EDITAR';
+  id: string;
+  row_version?: number;
+  contenido: ContenidoPreferencia;
+}
+/** Conflicto que devuelve el rechazo de «Ambos»: ámbito, código y campos que chocan. */
+export interface ConflictoAmbos {
+  ambito: 'TERCERO' | 'CATEGORIA';
+  codigo: string;
+  campos: string[];
+}
+
 export interface ContenidoPreferencia {
   tipo_hecho_id: string | null;
   categoria_id: string | null;
@@ -337,6 +380,12 @@ export interface PropuestaRegistroTipo {
   avisos: AvisoCampo[];
 }
 
+/** F06 T6 · S4: presupuesto propuesto por el servidor (precedencia preferencia > categoría > «Sí» por defecto). */
+export interface PresupuestoPropuesto {
+  valor: boolean;
+  origen: 'EXPLICITO' | 'PREFERENCIA' | 'CATEGORIA' | 'POR_DEFECTO';
+}
+
 export interface ConsultaPropuestaRegistro {
   tipo: 'GASTO' | 'INGRESO';
   fecha: string;
@@ -440,7 +489,7 @@ export interface FilaActividad {
   categoria: (ReferenciaActividad & { ruta: string; icon_key?: string | null }) | null;
   varias: boolean;
   contexto: ReferenciaActividad | null;
-  cuentas: { cuenta_id: string; nombre: string; rol: 'PAGO' | 'COBRO' | 'ORIGEN' | 'DESTINO'; enabled: boolean }[];
+  cuentas: { cuenta_id: string; nombre: string; rol: 'PAGO' | 'COBRO' | 'ORIGEN' | 'DESTINO' | 'PRESTAMO_RECIBIDO'; enabled: boolean }[];
   estado_reparto: 'COMPLETA' | 'PARCIAL' | 'NO_DISPONIBLE' | null;
   tu_parte: string | null;
   pendiente: string | null;
@@ -468,6 +517,8 @@ export interface DetalleActividad extends FilaActividad {
   devoluciones?: { items: DevolucionDeOrigen[]; devuelto: string; queda: string; neto: string } | null;
   /** T2-F06 CAT-VIV (R07, OBL-VIV-01.6): gasto con categoría «Asociada a vivienda» y sin propiedad (p. ej. tras corregir la categoría). */
   aviso_vivienda_sin_propiedad?: boolean;
+  /** F06-04a M3 · L-ACT (aditivo, solo en el cobro de una renta y con el flag): actores del cobro con su tercero. */
+  actores?: { actor_id: string; propio: boolean; tercero_id: string | null; nombre: string }[];
 }
 
 // ------------------------------------------------------------------ F05-06 M2 devolución contextual
@@ -614,7 +665,25 @@ export interface RefNombre {
   id: string;
   nombre: string;
 }
+/** D-C7-10: datos del gesto «Pagado» de una cuota, calculados en el servidor (nunca inferidos aquí). */
+export interface BloqueCuota {
+  financiacion_id: string | null;
+  numero: number | null;
+  financiacion_row_version: number | null;
+  fecha_vencimiento: string | null;
+  cuenta_cargo: RefNombre | null;
+  /** Titularidad del préstamo en el vencimiento (la del escritor); null si la cuota no ofrece el gesto. */
+  propuesta_atribucion: { actor_id: string; porcentaje: string }[] | null;
+  swipe_disponible: boolean;
+  sin_dudas: boolean;
+}
 export interface FilaPrevision {
+  /** Q3-C1: marca aditiva del servidor, solo en la fila de la previsión de una cuota. F06-04a M3 (L-REN-02): PREVISION_DE_RENTA en la de una renta (solo con el flag). */
+  codigo?: 'PREVISION_DE_CUOTA' | 'PREVISION_DE_RENTA';
+  /** F06-04a M3 (L-REN-02): contrato de la previsión de renta; null si no se determina. Ausente sin el flag. */
+  contrato_id?: string | null;
+  /** D-C7-10: solo en la fila de cuota de Inicio y Pendientes. */
+  cuota?: BloqueCuota;
   id: string;
   row_version: number;
   estado: string;
@@ -673,6 +742,29 @@ export interface ResueltasMes {
 export interface AccionPrevision {
   disponible: boolean;
   motivo: string | null;
+  /** F04-R-HIP S7/S10 (D-08): PREVISION_DE_CUOTA en la previsión de una cuota; ausente o null en el resto. */
+  codigo?: string | null;
+}
+/** UXF C1 (RN-1, §6): disponibilidad informativa del botón «Registrar pago» de la cuota; W-HIP-02 revalida bajo sus locks. */
+export interface AccionPagarCuota {
+  disponible: boolean;
+  /** Compuesto por el servidor; el cliente lo muestra tal cual. null solo cuando está disponible. */
+  motivo: string | null;
+  /** null (disponible) | PREVISION_TERMINAL | IDENTIDAD_NO_ACREDITADA | VARIAS_HIPOTECAS | HIPOTECA_NO_ADMITE_PAGOS | CUOTA_ANTERIOR_PENDIENTE. */
+  codigo: string | null;
+}
+/** UXF C1 §14.1: identidad inequívoca de la cuota (una fila, HIPOTECA, una propiedad). */
+export interface CuotaRef {
+  financiacion_id: string;
+  numero_cuota: number;
+  /** YYYY-MM-DD, de la cuota objetivo. */
+  vencimiento_cuota: string;
+  numero_cuotas: number;
+  propiedad_id: string;
+  financiacion_row_version: number;
+  /** Mismo predicado que D14; null nunca se sustituye por 0. */
+  primera_no_realizada: number | null;
+  vencimiento_primera_no_realizada: string | null;
 }
 export interface DetallePrevision extends FilaPrevision {
   estado_derivado: 'REALIZADA_SIN_REALIDAD_ACTIVA' | 'REQUIERE_REVISION' | null;
@@ -684,7 +776,11 @@ export interface DetallePrevision extends FilaPrevision {
     swipe: AccionPrevision;
     dar_por_cubierta: AccionPrevision;
     reabrir: AccionPrevision;
+    /** UXF C1 (RN-1): acción de NAVEGACIÓN a W-HIP-02, solo en el detalle de una previsión CLASIFICADA como cuota. */
+    pagar_cuota?: AccionPagarCuota;
   };
+  /** UXF C1 §14.1: identidad de la cuota; null = identidad no acreditada. Ausente en las ordinarias (y en las rentas reales). */
+  cuota_ref?: CuotaRef | null;
   /** M5-B: esperado − registrado con signo (negativo = registrado de más); null si el esperado es desconocido. Derivado: nunca se guarda. */
   pendiente: string | null;
   recalculable: boolean;
@@ -828,7 +924,15 @@ export interface ResultadoEdicion {
 export type Respuesta<T> =
   | { tipo: 'OK'; datos: T }
   | { tipo: 'RECHAZADO'; codigo: string; mensaje: string; detalle?: Record<string, unknown> }
-  | { tipo: 'INDETERMINADO'; mensaje: string };
+  | { tipo: 'INDETERMINADO'; mensaje: string; estado?: EstadoOperacion };
+
+/** STOP-17 / 13p-4: estado de la operación que acredita el servidor en un 5xx (solo C-COMPRA-01 y C-COMPRA-03). */
+export type EstadoOperacion = 'CONFIRMADA' | 'NO_CONFIRMADA' | 'INDETERMINADA';
+const ESTADOS_OPERACION: readonly string[] = ['CONFIRMADA', 'NO_CONFIRMADA', 'INDETERMINADA'];
+export const estadoOperacion = (status: number, cuerpo: unknown): EstadoOperacion | null => {
+  const e = status >= 500 && cuerpo && typeof cuerpo === 'object' ? (cuerpo as { estado_operacion?: unknown }).estado_operacion : null;
+  return typeof e === 'string' && ESTADOS_OPERACION.includes(e) ? (e as EstadoOperacion) : null;
+};
 
 const MSG_INDETERMINADO = 'No se ha podido confirmar el registro. Puedes reintentar: no se duplicará.';
 const MSG_INDETERMINADO_CAMBIO = 'No se ha podido confirmar el cambio. Vuelve a cargar antes de repetirlo.';
@@ -887,9 +991,12 @@ export interface ClienteApi {
   editarPreferencia(id: string, c: { row_version: number } & ContenidoPreferencia): Promise<Respuesta<ResultadoComandoPreferencia>>;
   desactivarPreferencia(id: string, row_version: number): Promise<Respuesta<ResultadoComandoPreferencia>>;
   reactivarPreferencia(id: string, row_version: number): Promise<Respuesta<ResultadoComandoPreferencia>>;
+  /** F06 T6 · S5: «Ambos» (dos preferencias independientes en una transacción; todas o ninguna). Opcional en los dobles de prueba. */
+  preferenciasAmbos?(c: { operaciones: OperacionAmbos[] }): Promise<Respuesta<{ resultados: { ambito: string; idempotente: boolean }[] }>>;
   // F05-03/F05-04 J2
   cuentasElegibles(operacion: OperacionCuenta, fecha: string): Promise<Respuesta<{ operacion: OperacionCuenta; cuentas: CuentaElegible[] }>>;
-  listarTerceros(): Promise<Respuesta<{ terceros: Tercero[] }>>;
+  /** F06 T6 · S7-A: con `{ rol: 'ENTIDAD_FINANCIERA' }`, solo los terceros marcados como banco. */
+  listarTerceros(opciones?: { rol?: 'ENTIDAD_FINANCIERA' }): Promise<Respuesta<{ terceros: Tercero[] }>>;
   candidatosTercero(nombre: string): Promise<Respuesta<{ terceros: Tercero[] }>>;
   altaTercero(c: { id: string; nombre: string; naturaleza: NaturalezaTercero | null }): Promise<Respuesta<ResultadoComandoTercero>>;
   editarTercero(id: string, c: { row_version: number; nombre: string; naturaleza: NaturalezaTercero | null }): Promise<Respuesta<ResultadoComandoTercero>>;
@@ -910,6 +1017,8 @@ export interface ClienteApi {
   desactivarAccion(id: string, row_version: number): Promise<Respuesta<ResultadoComandoAccion>>;
   reordenarAcciones(acciones: { id: string; row_version: number }[]): Promise<Respuesta<{ acciones: AccionRapida[]; idempotente: boolean; modificadas: string[] }>>;
   propuestaRegistro(q: ConsultaPropuestaRegistro): Promise<Respuesta<PropuestaRegistroTipo>>;
+  /** F06 T6 · S4 (aditivo): presupuesto propuesto con su origen; las propuestas de hoy no cambian. Opcional en los dobles de prueba. */
+  presupuestoPropuesto?(q: ConsultaPropuestaRegistro): Promise<Respuesta<PresupuestoPropuesto>>;
   registrarIngresoCobrado(p: PayloadIngresoCobrado): Promise<Respuesta<ResultadoRegistroTipo>>;
   registrarTransferencia(p: PayloadTransferencia): Promise<Respuesta<ResultadoRegistroTipo>>;
   categoriasSugeridas(): Promise<Respuesta<{ version: number; nodos: NodoSugerido[] }>>;
@@ -947,8 +1056,9 @@ export interface ClienteApi {
   repartoDeHecho(hechoId: string): Promise<Respuesta<RepartoDeHecho>>;
   corregirReparto(hechoId: string, p: PayloadCorregirReparto): Promise<Respuesta<ResultadoCorreccionReparto>>;
   // F05-06 M5
-  inicioPrevisiones(): Promise<Respuesta<InicioPrevisiones>>;
-  pendientesPrevisiones(): Promise<Respuesta<PendientesPrevisiones>>;
+  /** `fresco`: relectura sin caché (`Cache-Control: no-store`), para LR-KS de KO-SWIPE. */
+  inicioPrevisiones(opciones?: { fresco?: boolean }): Promise<Respuesta<InicioPrevisiones>>;
+  pendientesPrevisiones(opciones?: { fresco?: boolean }): Promise<Respuesta<PendientesPrevisiones>>;
   detallePrevision(id: string): Promise<Respuesta<DetallePrevision>>;
   candidatosPrevision(id: string, ampliado: boolean): Promise<Respuesta<CandidatosPrevision>>;
   vincularPrevision(id: string, p: PayloadVincular): Promise<Respuesta<ResultadoVinculo>>;
@@ -962,6 +1072,11 @@ export interface ClienteApi {
   corregirTransferencia(id: string, p: PayloadCorregirTransferencia): Promise<Respuesta<ResultadoEdicion>>;
   anularDuplicado(id: string, p: PayloadAnularDuplicado): Promise<Respuesta<ResultadoEdicion>>;
   corregirCategoria(id: string, p: PayloadCorregirCategoria): Promise<Respuesta<ResultadoEdicion>>;
+  // F06 T3-F06 bloque 2 F06-01H (paso 10): hipoteca. Opcionales (los dobles de test existentes no las llevan).
+  cuadroHipoteca?(p: PayloadCuadroPrevio): Promise<Respuesta<CuadroPrevio>>;
+  hipotecaDePropiedad?(propiedadId: string): Promise<Respuesta<{ hipoteca: Hipoteca | null }>>;
+  pagarCuotaHipoteca?(financiacionId: string, numero: number, p: PayloadPagoCuota): Promise<Respuesta<ResultadoHipoteca>>;
+  revisarTipoHipoteca?(financiacionId: string, p: PayloadRevisionTipo): Promise<Respuesta<ResultadoHipoteca>>;
 }
 
 const CAT = '/v1/categorias';
@@ -981,16 +1096,53 @@ const post = (cuerpo: unknown): RequestInit => ({ method: 'POST', body: JSON.str
 export type Llamada = <T>(ruta: string, init: RequestInit, esEscritura: boolean | 'CAMBIO') => Promise<Respuesta<T>>;
 
 /** Llamada HTTP clasificada: OK, RECHAZADO (4xx con `codigo`, definitivo) o INDETERMINADO (timeout, red, 5xx u otro 4xx). */
-export function crearLlamada(cfg: ConfigApi, fetchImpl: typeof fetch = fetch): Llamada {
+/** AJ-05 (diseño §7): identificador de un intento HTTP. Solo traza: el servidor no lo usa para nada funcional. */
+export function uuidIntento(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = Math.floor(Math.random() * 16);
+    return (ch === 'x' ? r : (r % 4) + 8).toString(16);
+  });
+}
+
+/** AJ-05: la intención de una escritura es la del cuerpo (la que manda en el motor); la cabecera solo la copia. */
+export function intencionDelCuerpo(body: unknown): string | null {
+  if (typeof body !== 'string') return null;
+  try {
+    const o = JSON.parse(body) as { intencion_id?: unknown } | null;
+    return o && typeof o.intencion_id === 'string' ? o.intencion_id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** KO-SWIPE · LR-KS: cabecera de la relectura sin caché (la lista se pide al servidor, no a una caché). */
+const SIN_CACHE = { 'Cache-Control': 'no-store' };
+
+export function crearLlamada(cfg: ConfigApi, fetchImpl: typeof fetch = fetch, nuevoIntento: () => string = uuidIntento): Llamada {
   return async function llamar<T>(ruta: string, init: RequestInit, esEscritura: boolean | 'CAMBIO'): Promise<Respuesta<T>> {
     const msgIndeterminado = esEscritura === 'CAMBIO' ? MSG_INDETERMINADO_CAMBIO : esEscritura ? MSG_INDETERMINADO : MSG_SIN_CONEXION;
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), cfg.timeoutMs);
+    const intencion = esEscritura ? intencionDelCuerpo(init.body) : null;
+    // Token: el de la credencial validada en este momento (AJ-TOK-01); sin ella no sale nada.
+    const token = cfg.credencial ? cfg.credencial() : cfg.token;
+    if (cfg.credencial && !token) {
+      clearTimeout(t);
+      return { tipo: 'INDETERMINADO', mensaje: MSG_SIN_CREDENCIAL };
+    }
     try {
       const r = await fetchImpl(`${cfg.baseUrl}${ruta}`, {
         ...init,
         signal: ctrl.signal,
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.token}` },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'X-Gapto-Intento-Id': nuevoIntento(),
+          ...((init.headers as Record<string, string> | undefined) ?? {}),
+          ...(intencion ? { 'X-Gapto-Intencion-Id': intencion } : {}),
+        },
       });
       let cuerpo: any = null;
       try {
@@ -999,11 +1151,18 @@ export function crearLlamada(cfg: ConfigApi, fetchImpl: typeof fetch = fetch): L
         cuerpo = null;
       }
       if (r.ok) return { tipo: 'OK', datos: cuerpo as T };
+      if (r.status === 401 && cfg.alNoAutorizado) {
+        // AJ-TOK-06 / M-TOK-09: nunca RECHAZADO (no se descarta ni se rehace con otra intención).
+        cfg.alNoAutorizado(token ?? '');
+        return { tipo: 'INDETERMINADO', mensaje: MSG_CREDENCIAL_RECHAZADA };
+      }
       if (r.status >= 400 && r.status < 500 && cuerpo && typeof cuerpo.codigo === 'string') {
         const rechazo: Respuesta<T> = { tipo: 'RECHAZADO', codigo: cuerpo.codigo, mensaje: String(cuerpo.mensaje ?? '') };
         if (cuerpo.detalle && typeof cuerpo.detalle === 'object') return { ...rechazo, detalle: cuerpo.detalle } as Respuesta<T>;
         return rechazo;
       }
+      const estado = estadoOperacion(r.status, cuerpo);
+      if (estado) return { tipo: 'INDETERMINADO', mensaje: msgIndeterminado, estado };
       return { tipo: 'INDETERMINADO', mensaje: msgIndeterminado };
     } catch {
       return { tipo: 'INDETERMINADO', mensaje: msgIndeterminado };
@@ -1013,8 +1172,12 @@ export function crearLlamada(cfg: ConfigApi, fetchImpl: typeof fetch = fetch): L
   };
 }
 
+/** MANT N1 de revisión del tipo (A3): timeout propio de POST /v1/hipotecas/{id}/revision; nunca menor que el general. */
+export const TIMEOUT_REVISION_MS = 45000;
+
 export function crearCliente(cfg: ConfigApi, fetchImpl: typeof fetch = fetch): ClienteApi {
   const llamar = crearLlamada(cfg, fetchImpl);
+  const llamarRevision = crearLlamada({ ...cfg, timeoutMs: Math.max(cfg.timeoutMs, TIMEOUT_REVISION_MS) }, fetchImpl);
   return {
     registrarGastoPagado: (p) =>
       llamar('/v1/intenciones/gasto-pagado', { method: 'POST', body: JSON.stringify(p) }, true),
@@ -1047,12 +1210,13 @@ export function crearCliente(cfg: ConfigApi, fetchImpl: typeof fetch = fetch): C
       ),
     listarPreferencias: () => llamar(PREF, { method: 'GET' }, false),
     altaPreferencia: (c) => llamar(PREF, post(c), 'CAMBIO'),
+    preferenciasAmbos: (c) => llamar(`${PREF}/ambos`, post(c), 'CAMBIO'),
     editarPreferencia: (id, c) => llamar(`${PREF}/${encodeURIComponent(id)}/editar`, post(c), 'CAMBIO'),
     desactivarPreferencia: (id, row_version) => llamar(`${PREF}/${encodeURIComponent(id)}/desactivar`, post({ row_version }), 'CAMBIO'),
     reactivarPreferencia: (id, row_version) => llamar(`${PREF}/${encodeURIComponent(id)}/reactivar`, post({ row_version }), 'CAMBIO'),
     cuentasElegibles: (operacion, fecha) =>
       llamar(`/v1/cuentas/elegibles?operacion=${encodeURIComponent(operacion)}&fecha=${encodeURIComponent(fecha)}`, { method: 'GET' }, false),
-    listarTerceros: () => llamar(TER, { method: 'GET' }, false),
+    listarTerceros: (opciones) => llamar(opciones?.rol ? `${TER}?rol=${opciones.rol}` : TER, { method: 'GET' }, false),
     candidatosTercero: (nombre) => llamar(`${TER}/candidatos?nombre=${encodeURIComponent(nombre)}`, { method: 'GET' }, false),
     altaTercero: (c) => llamar(TER, post(c), 'CAMBIO'),
     editarTercero: (id, c) => llamar(`${TER}/${encodeURIComponent(id)}/editar`, post(c), 'CAMBIO'),
@@ -1080,6 +1244,15 @@ export function crearCliente(cfg: ConfigApi, fetchImpl: typeof fetch = fetch): C
       if (q.terceroId) ps.set('tercero_id', q.terceroId);
       if (q.sinTercero) ps.set('sin_tercero', 'true');
       return llamar(`/v1/registro/propuesta?${ps.toString()}`, { method: 'GET' }, false);
+    },
+    presupuestoPropuesto: (q) => {
+      const ps = new URLSearchParams({ tipo: q.tipo, fecha: q.fecha });
+      if (q.plantillaId) ps.set('plantilla_id', q.plantillaId);
+      if (q.categoriaId) ps.set('categoria_id', q.categoriaId);
+      if (q.sinCategoria) ps.set('sin_categoria', 'true');
+      if (q.terceroId) ps.set('tercero_id', q.terceroId);
+      if (q.sinTercero) ps.set('sin_tercero', 'true');
+      return llamar(`/v1/registro/presupuesto-propuesto?${ps.toString()}`, { method: 'GET' }, false);
     },
     registrarIngresoCobrado: (p) => llamar('/v1/intenciones/ingreso-cobrado', post(p), true),
     registrarTransferencia: (p) => llamar('/v1/intenciones/transferencia', post(p), true),
@@ -1137,8 +1310,8 @@ export function crearCliente(cfg: ConfigApi, fetchImpl: typeof fetch = fetch): C
     perdonarPosicion: (id, payload) => llamar(`${POS(id)}/perdon`, post(payload), true),
     repartoDeHecho: (id) => llamar(`${HECHO(id)}/reparto`, { method: 'GET' }, false),
     corregirReparto: (id, payload) => llamar(`${HECHO(id)}/reparto`, post(payload), 'CAMBIO'),
-    inicioPrevisiones: () => llamar('/v1/inicio/previsiones', { method: 'GET' }, false),
-    pendientesPrevisiones: () => llamar('/v1/previsiones/pendientes', { method: 'GET' }, false),
+    inicioPrevisiones: (o) => llamar('/v1/inicio/previsiones', o?.fresco ? { method: 'GET', headers: SIN_CACHE } : { method: 'GET' }, false),
+    pendientesPrevisiones: (o) => llamar('/v1/previsiones/pendientes', o?.fresco ? { method: 'GET', headers: SIN_CACHE } : { method: 'GET' }, false),
     detallePrevision: (id) => llamar(PREV(id), { method: 'GET' }, false),
     candidatosPrevision: (id, ampliado) => llamar(`${PREV(id)}/candidatos?ampliado=${ampliado ? 'true' : 'false'}`, { method: 'GET' }, false),
     vincularPrevision: (id, payload) => llamar(`${PREV(id)}/vincular`, post(payload), true),
@@ -1150,5 +1323,9 @@ export function crearCliente(cfg: ConfigApi, fetchImpl: typeof fetch = fetch): C
     corregirTransferencia: (id, payload) => llamar(`/v1/transferencias/${encodeURIComponent(id)}/corregir`, post(payload), true),
     anularDuplicado: (id, payload) => llamar(`${HECHO(id)}/anular-duplicado`, post(payload), true),
     corregirCategoria: (id, payload) => llamar(`${HECHO(id)}/corregir-categoria`, post(payload), true),
+    cuadroHipoteca: (payload) => llamar('/v1/hipotecas/cuadro', post(payload), false),
+    hipotecaDePropiedad: (id) => llamar(`/v1/propiedades/${encodeURIComponent(id)}/hipoteca`, { method: 'GET' }, false),
+    pagarCuotaHipoteca: (id, numero, payload) => llamar(`/v1/hipotecas/${encodeURIComponent(id)}/cuotas/${numero}/pago`, post(payload), 'CAMBIO'),
+    revisarTipoHipoteca: (id, payload) => llamarRevision(`/v1/hipotecas/${encodeURIComponent(id)}/revision`, post(payload), 'CAMBIO'),
   };
 }

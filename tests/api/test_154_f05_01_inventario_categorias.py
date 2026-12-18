@@ -418,6 +418,87 @@
 #     I13a registra SOLO las altas de imports de RegistroGastoScreen del bloque «Propiedad» (api/config,
 #     api/patrimonio_b3, api/propiedades, components/BloquePropiedad, domain/propiedad_registro). El discriminante
 #     (igualdad exacta del conjunto de imports) se conserva. Ninguna regla ni entrada previa cambia.
+# Version: 0.42.0 (F06 T3-F06 bloque 2 F06-01H, paso 5; L-06-T3 del mandato v1.1 §5.1, test_154 en la lista
+#     inicial): alta aditiva en I1 del comparador ampliado de la compra con hipoteca
+#     (backend/app/hipotecas/comparador.py::_p09_efecto_deuda, clase R: lee categoria_id para comparar la pieza 9,
+#     MB2-09; no escribe). El discriminante (toda aparicion registrada) se conserva. Ninguna entrada previa cambia.
+# Version: 0.43.0 (F06 T3-F06 bloque 2 F06-01H; L-06-T3 condicion (1); STOP_F06-T3-2_GATE_B_INVENTARIOS, opcion A
+#     de Moises del 2026-11-18): I13a registra SOLO los 6 `import type` de ./hipoteca en mobile/src/api/cliente.ts
+#     (tipos de L-HIP, W-HIP-00, pago y revision; paso 10). El discriminante (igualdad exacta del conjunto de
+#     imports) se conserva. Ninguna regla ni entrada previa cambia.
+# Version: 0.44.0 (F06 T4 · AJ-05, adenda 03 3dc097a4… F3, adaptacion declarada): alta aditiva en I1 de
+#     backend/app/api/middleware_peticion.py::<modulo>, clase R (no consumidor): solo nombra el parametro
+#     {categoria_id} en plantillas de ruta de la lista cerrada RECHAZOS_TRAS_COMMIT_PREVISTOS; no lee ni escribe
+#     categorias. El discriminante (toda aparicion registrada) se conserva. Ninguna regla ni entrada previa cambia.
+# Version: 0.45.0 (F06 T4 · integracion MANT 21, adenda 01 97ddee92…; adaptacion declarada, patron L-06): I13a da
+#     de alta en IMPORTS_CAMINO de RegistroGastoScreen.tsx SOLO ('../domain/importe', 'formatearImporteAlTeclear'),
+#     que trajo mant-n3-cliente (fc809be, D-C7-07, puntos de miles al teclear): funcion pura de formato del campo de
+#     importe, sin efecto en el camino categorial. La lista cerrada (igualdad exacta del conjunto de imports), el
+#     resto de entradas y las demas guardas no cambian.
+# Version: 0.46.0 (F06-04a M2 B0, mandato 56f7f138… §3 B0; paquete RN v1.1 §3 y RN-03: proyeccion 04a de E1 1db24bd, que la
+#     numeraba 0.48.0 sobre T6; aqui se renumera sobre la 0.45.0 vigente en H″ sin importar 0.46.0/0.47.0 de T6.
+#     Origen: F06 T5 E1 · RN-03, Cons. §7, A §3.1-3; mandato T5E1_HITO v1.0 P1.4, autorizacion de Moises del
+#     2026-11-24 SOLO para la matriz de Cons. §7 y la adenda 3): I3-REGLAS ADITIVA. Escaneo de TODO backend/app (no
+#     solo la frontera): toda referencia a un escritor de reglas/previsiones (crear_regla, crear_version,
+#     registrar_excepcion, corregir_excepcion, cerrar_vigencia, generar_calendario, recalcular_futuras) fuera de sus
+#     ficheros definidores solo puede estar en un modulo de la matriz nominal que lo permita (MATRIZ_ESCRITORES_REGLAS
+#     de test_230, fuente unica). Cubre llamada, referencia sin llamar (adaptador/callback), alias de import y
+#     cadena constante (getattr). `modulo.attr` sobre un modulo de app que define ese nombre (homonimo, p. ej.
+#     app.contratos.repositorio.cerrar_vigencia) no es referencia al escritor. Control positivo y negativo sobre
+#     texto sintetico (O-A36). Lo transitivo lo cubre test_230. Ninguna regla ni entrada previa cambia; test_299 intacto.
+# Version: 0.47.0 (F06-04a M2 B1, mandato 56f7f138… §3 B1; RN-14 del paquete RN v1.1 (D-7q-25 a): adaptacion declarada y
+#     minima de I1/I8 para el escritor nominal del codigo ALQUILER): I8 admite el comando `marcar_alquiler` (advisory
+#     primero) y COLUMNAS_EDITABLES `codigo`, con discriminantes nuevos: `codigo` SOLO lo escribe marcar_alquiler
+#     (un unico actualizar con la clave 'codigo') y `asociada_vivienda` la sigue ESCRIBIENDO solo marcar_vivienda
+#     (marcar_alquiler solo la LEE para validar la candidata y crea la raiz componiendo alta + marcar_vivienda).
+#     I1 registra SOLO las altas nuevas de M2 (bloque «F06-04a M2» al final). Ninguna otra regla ni entrada cambia.
+# Version: 0.48.0 (F06-04a M2 B3, mandato 56f7f138…; W2/W3): I1 registra las tres altas nuevas de app.alquileres.cobro y
+#     del repositorio de alquileres (categoria del INGRESO = la de la version de la regla). Ninguna otra regla ni entrada
+#     cambia.
+# Version: 0.49.0 (F06-04a M2 B7, mandato 56f7f138…; adenda A2 r1 A2-03, RN-02b): I1 registra el alta de la
+#     complementaria de medio mes (PrevisionesService.materializar_complementaria: categoria = snapshot de la version de
+#     la regla, como _materializar_ocurrencia). Ninguna otra regla ni entrada cambia.
+# Version: 0.50.0 (F06-04a M3, mandato 0e9c3045…; contrato M3 v0.4 §2 L-REN-01): I1 registra la LECTURA de la categoria
+#     de la version de la regla en app.alquileres.lecturas._regla (R, sin escritura) e I7 el cliente de rentas
+#     (mobile/src/api/rentas.ts: tipos del wire de W1 y L-REN-01). Ninguna otra regla ni entrada cambia.
+# Version: 0.51.0 (F06-04a M3 · repeticion del gate, mandato fe4436f1… y adenda 3436e328…; hallazgo H-GM3-01 del ensayo
+#     del gate, run 937b49ae…): I13a registra las SEIS altas de imports de RegistroGastoScreen.tsx de A11/A11b (bloqueo del
+#     ingreso de alquiler sin contrato y aviso de rentas asociadas; contrato M3 v0.4.1 §9.12, decision D-M3-08, 07l):
+#     rentasAsociadas/useRentasDisponiblesOpcional (../state/rentasApp) y bloqueoAlquilerSinContrato, textoA11b,
+#     TEXTO_A11, TEXTO_A11_FALTA (../domain/rentas). Omision legitima de registro (entraron en 8a4300a): leen la
+#     categoria YA elegida para bloquear o avisar; no resuelven, proponen ni completan categoria. Ninguna otra regla ni
+#     entrada cambia; la igualdad exacta del conjunto de I13a se conserva.
+# Version: 0.46.0-T6 [numeracion de la rama T6 S1–S3 (6147862); integrada en la 0.52.0] (F06 T6 · UX agil S2, mandato F06-T6 NOCHE v1.2 P3; adaptacion declarada con el precedente de la
+#     adenda 01 de MANT 21, patron L-06): I13a da de alta SOLO imports de presentacion que no participan en resolver la
+#     categoria (F09 0.55 §12.107.1, FORM-AGIL):
+#     - RegistroGastoScreen.tsx: '../components/FormAgil' (BloqueNumerado, LineaResumen, ResumenExpres,
+#       RotuloSeRegistrara: lineas del expres y bloques de 'Mas opciones') y '../components/RevisarVivienda'
+#       (RevisarVivienda, huellaRevision, TEXTO_REVISION_CAMBIADA: 'Revisar' del gasto de vivienda, A6);
+#     - SelectorCategorias.tsx: './Basicos' BotonSecundario (el boton se mueve a Basicos y SelectorCategorias lo
+#       reexporta, AJ-UX2-10) y './PantallaSelector' useCerrarTecladoAlAbrir (cierra el teclado al abrir, FA-04).
+#     La lista cerrada (igualdad exacta del conjunto de imports), las demas entradas y las demas guardas no cambian.
+#     Discriminante: mutante M-A01-154 (import ajeno en RegistroGastoScreen.tsx) MUERTO.
+# Version: 0.52.0 (F06 0912D · integ-tren-b, mandato 190381b7…; adaptacion declarada, regla de T1-F06): union de las
+#     altas de M3 (0.51.0: A11/A11b) y de T6 S2 (0.46.0-T6: FormAgil, RevisarVivienda, BotonSecundario y
+#     useCerrarTecladoAlAbrir). Solo se suman los dos bloques de altas; ninguna regla ni entrada previa cambia y la
+#     igualdad exacta de I13a se conserva.
+# Version: 0.47.0 (F06 T6 · S4–S7-A, mandato MANDATO_F06-T6_S4S7_LAB_v1.2 45edfc8d…98e5 §1; ampliacion autorizada por
+#     Moises el 2026-11-23, precedente adenda 01 de MANT 21): I1 da de alta SOLO las funciones productivas NUEVAS de
+#     S4–S7-A que mencionan categoria_id (bloque «F06 T6 S4–S7-A» al final, cada alta con slice, funcion y motivo;
+#     tabla ALTAS_I1_T6.md en la evidencia). Ninguna entrada existente se quita, renombra ni relaja; la logica de la
+#     guarda no cambia. Discriminantes: M-I1-T6-A (consumidor nuevo sin registrar) y M-I1-T6-B (alta quitada), MUERTOS.
+# Version: 0.53.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+# Version: 0.54.0 (F06 0912D · integ-tren-b, mandato 190381b7… paso 5, adaptacion declarativa): I13a, registro de imports de
+#     RegistroGastoScreen tras integrar la pila de apariencia: entran PanelDescartar/textoDescartar (t6-apariencia) y useEscala de
+#     ../theme/tema (escala, AJ-SET-APA-04), y salen importe/tipo de ../theme/tokens (retirados por la escala). Las ramas de la
+#     pila no actualizaron este registro (el test fallaba ya en t6-apariencia y siguientes). Igual en SelectorCategorias (solo
+#     escala, 0148f58): entra useEscala de ../theme/tema y sale tipo de ../theme/tokens. La logica de la guarda no cambia.
+# Version: 0.55.0 (F06 dictamen 22 · A3, mandato ad71a87e…, AJ-D22-02; solo pruebas): I6 admite, nominalmente, el punto
+#   de SQL dinamico de 0912L A3 `(patrimonio/vistas/comun.py, participaciones)` (lectura de participaciones contratada en
+#   §A3.2/A3.2 bis; matriz MATRIZ_ALTAS_A3_D22_v1.0). Su conjunto cerrado es la tupla literal de su guarda (`@assert`,
+#   leida por AST). Nuevo test_i6b que acredita la seguridad de esa construccion: todo llamador pasa literales del
+#   conjunto (ninguna fuente de identificador no autorizada), solo se interpolan `tabla`/`columna`, los valores van por
+#   %s y la guarda precede a la ejecucion. El RLS del owner lo prueba test_382. El resto de I6 no cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -560,6 +641,9 @@ REGISTRO: dict[tuple[str, str], tuple[str, str, str]] = {
     ("backend/app/patrimonio/compra.py", "agregado_coincide"): (
         "R", "C-COMPRA-01/03 identidad (F06 B2)", "comparador propio del replay de la compra: igualdad exacta del "
         "agregado (F04-D050, AJ-TR1-09); B2 nunca escribe categoria (VALOR_ACTIVO de adquisicion sin categoria)"),
+    ("backend/app/hipotecas/comparador.py", "_p09_efecto_deuda"): (
+        "R", "C-COMPRA-01 con hipoteca identidad (F06-01H, B2 v1.1)", "pieza 9 (efecto DEUDA de Hd) del comparador "
+        "ampliado: igualdad exacta; Hd nunca lleva categoria (categoria_id NULL esperado)"),
     ("backend/app/services/suplementos_service.py", "SuplementosService.registrar.operacion"): (
         "A_MOTOR", "OP-18", "realidad suplementaria nueva con categoria declarada (no se presupone B)"),
     ("backend/app/services/devoluciones_service.py", "DevolucionesService.devolver.operacion"): (
@@ -587,6 +671,8 @@ REGISTRO: dict[tuple[str, str], tuple[str, str, str]] = {
         "B", "generacion", "snapshot de la version de regla ya configurada"),
     ("backend/app/services/previsiones_service.py", "PrevisionesService._regobernar"): (
         "B", "regobernanza", "snapshot de la version de regla ya configurada"),
+    ("backend/app/services/previsiones_service.py", "PrevisionesService.materializar_complementaria.operacion"): (
+        "B", "complementaria de medio mes (A2-03)", "snapshot de la version de regla ya configurada"),
     ("backend/app/services/previsiones_service.py", "PrevisionesService._snapshot_de_version"): (
         "R", "snapshot", "lectura de la version"),
     ("backend/app/repositories/previsiones_repository.py", "<modulo>"): ("R", "tipos SQL", "mapa de columnas"),
@@ -769,7 +855,15 @@ DINAMICAS_AUTORIZADAS: dict[tuple[str, str], tuple[str, str, str]] = {
         "app.repositories.compuesto_repository", "TABLAS_IDENTIDAD", "SELECT por identidad OP-22"),
     ("backend/app/repositories/compuesto_repository.py", "identidades_del_agregado"): (
         "app.repositories.compuesto_repository", "FILTROS_AGREGADO", "SELECT de ids del agregado OP-22"),
+    # D22 (AJ-D22-02): 0912L A3, lectura de participaciones (§A3.2/A3.2 bis). El conjunto cerrado es la tupla literal
+    # de la guarda `assert (tabla, columna) in (...)` de la funcion; test_i6b acredita su origen cerrado.
+    ("backend/app/patrimonio/vistas/comun.py", "participaciones"): (
+        "app.patrimonio.vistas.comun", "@assert", "SELECT de participaciones por ids; pares literales cerrados"),
 }
+
+#: D22 (AJ-D22-02): pares (tabla, columna) que admite `participaciones` y fichero:funcion de su guarda.
+PARTICIPACIONES = ("backend/app/patrimonio/vistas/comun.py", "participaciones")
+PARES_PARTICIPACIONES = {("entidad_participaciones", "entidad_id"), ("cuenta_participaciones", "cuenta_id")}
 
 #: Escritores autorizados de categorias_financieras (I5): exactamente el
 #: repositorio del paquete S4.
@@ -780,7 +874,8 @@ ESCRITORES_CATALOGO: dict[tuple[str, str], str] = {
 SERVICIO = "backend/app/categorias/servicio.py"
 PRIMITIVAS_ESCRITURA = {"insertar", "actualizar"}
 COMANDOS = ("alta", "renombrar", "mover", "ordenar", "cambiar_ambito", "desactivar", "reactivar", "cambiar_icono",
-            "reordenar", "marcar_vivienda")  # v0.40.0: T2-F06 CAT-VIV (C-CAT-VIV-01)
+            "reordenar", "marcar_vivienda",  # v0.40.0: T2-F06 CAT-VIV (C-CAT-VIV-01)
+            "marcar_alquiler")  # v0.47.0: F06-04a M2 B1 (RN-14, escritor nominal del codigo ALQUILER)
 ICONOS = "backend/app/categorias/iconos.py"
 
 
@@ -1282,18 +1377,32 @@ def test_i8_magnitudes_solo_advisory_y_lectura_bloqueante_de_categorias():
 def test_i8_columnas_editables_incluyen_icon_key():
     repo = importlib.import_module("app.categorias.repositorio")
     # v0.40.0 (T2-F06 CAT-VIV, 0353): asociada_vivienda, SOLO para marcar_vivienda (discriminante abajo).
+    # v0.47.0 (F06-04a M2 B1, RN-14): codigo, SOLO para marcar_alquiler (discriminante abajo).
     assert repo.COLUMNAS_EDITABLES == frozenset({"nombre", "parent_id", "orden", "enabled", "ambito", "icon_key",
-                                                 "asociada_vivienda"})
+                                                 "asociada_vivienda", "codigo"})
     texto = (RAIZ / SERVICIO).read_bytes().decode("utf-8")
     lineas = texto.splitlines()
     for q, n in _funciones(ast.parse(texto)):
         cuerpo = "\n".join(lineas[n.lineno - 1:n.end_lineno])
-        if q != "marcar_vivienda":
+        if q not in ("marcar_vivienda", "marcar_alquiler"):
             assert "asociada_vivienda" not in cuerpo, f"{q} toca asociada_vivienda (solo marcar_vivienda)"
     fn = _nodo(SERVICIO, "marcar_vivienda")
     escrituras = [c for c in ast.walk(fn) if isinstance(c, ast.Call) and _nombre_llamada(c) == "actualizar"]
     assert len(escrituras) == 1 and isinstance(escrituras[0].args[2], ast.Dict)
     assert [k.value for k in escrituras[0].args[2].keys] == ["asociada_vivienda"]
+    # v0.47.0: marcar_alquiler LEE asociada_vivienda (candidata) y escribe SOLO `codigo`, una vez; ninguna otra
+    # funcion del servicio escribe `codigo`.
+    fn = _nodo(SERVICIO, "marcar_alquiler")
+    escrituras = [c for c in ast.walk(fn) if isinstance(c, ast.Call) and _nombre_llamada(c) == "actualizar"]
+    assert len(escrituras) == 1 and isinstance(escrituras[0].args[2], ast.Dict)
+    assert [k.value for k in escrituras[0].args[2].keys] == ["codigo"]
+    for q, n in _funciones(ast.parse(texto)):
+        if q == "marcar_alquiler":
+            continue
+        for c in ast.walk(n):
+            if (isinstance(c, ast.Call) and _nombre_llamada(c) == "actualizar" and len(c.args) > 2
+                    and isinstance(c.args[2], ast.Dict)):
+                assert "codigo" not in [getattr(k, "value", None) for k in c.args[2].keys], f"{q} escribe codigo"
 
 
 # ------------------------------------------------------------------ I10
@@ -1345,7 +1454,7 @@ def test_i6_sql_de_tabla_dinamica_solo_en_lista_blanca():
                 halladas.add((_rel(p), q))
     assert halladas == set(DINAMICAS_AUTORIZADAS), f"SQL de tabla dinamica no autorizado: {sorted(halladas ^ set(DINAMICAS_AUTORIZADAS))}"
     for (ruta, qual), (modulo, atributo, _) in DINAMICAS_AUTORIZADAS.items():
-        conjunto = getattr(importlib.import_module(modulo), atributo)
+        conjunto = _conjunto_de_guarda(ruta, qual) if atributo == "@assert" else getattr(importlib.import_module(modulo), atributo)
         assert "categorias_financieras" not in conjunto, (ruta, qual)
         cuerpo = "\n".join(
             (RAIZ / ruta).read_bytes().decode("utf-8").splitlines()[_nodo(ruta, qual).lineno - 1:_nodo(ruta, qual).end_lineno]
@@ -1353,6 +1462,78 @@ def test_i6_sql_de_tabla_dinamica_solo_en_lista_blanca():
         for linea in cuerpo.splitlines():
             if _DINAMICA.search(linea):
                 assert re.search(r"SELECT", linea, re.IGNORECASE), (ruta, qual, linea)
+
+
+def _guarda_inicial(nodo: ast.AST) -> ast.stmt:
+    return next(x for x in nodo.body if not (isinstance(x, ast.Expr) and isinstance(x.value, ast.Constant)))
+
+
+def _conjunto_de_guarda(ruta: str, qual: str) -> set[str]:
+    """D22: tablas del conjunto cerrado escrito como tupla literal en la PRIMERA sentencia `assert (a, b) in (...)`."""
+    guarda = _guarda_inicial(_nodo(ruta, qual))
+    assert isinstance(guarda, ast.Assert) and isinstance(guarda.test, ast.Compare), (ruta, qual, "sin guarda inicial")
+    assert isinstance(guarda.test.ops[0], ast.In), (ruta, qual)
+    return {t for t, _c in ast.literal_eval(guarda.test.comparators[0])}
+
+
+def test_i6b_participaciones_identificador_cerrado_y_valores_parametrizados():
+    """D22 AJ-D22-02: el identificador de tabla de `participaciones` sale SOLO de constantes cerradas."""
+    ruta, qual = PARTICIPACIONES
+    nodo = _nodo(ruta, qual)
+    # (a) la guarda es la primera sentencia y su conjunto es exactamente el autorizado (sin categorias_financieras)
+    guarda = _guarda_inicial(nodo)
+    assert isinstance(guarda, ast.Assert), "la guarda de pares cerrados no es la primera sentencia"
+    assert ast.unparse(guarda.test.left) == "(tabla, columna)", ast.unparse(guarda.test)
+    assert set(ast.literal_eval(guarda.test.comparators[0])) == PARES_PARTICIPACIONES
+    # (c) la unica ejecucion interpola solo `tabla` y `columna`; los valores viajan por %s
+    ejecuciones = [c for c in ast.walk(nodo) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+                   and c.func.attr in ("execute", "uno", "ejecutar")]
+    assert len(ejecuciones) == 1, [ast.unparse(c) for c in ejecuciones]
+    sql, params = ejecuciones[0].args[0], ejecuciones[0].args[1:]
+    interpolados = {ast.unparse(v.value) for v in ast.walk(sql) if isinstance(v, ast.FormattedValue)}
+    assert interpolados == {"tabla", "columna"}, interpolados
+    literales = "".join(v.value for v in ast.walk(sql) if isinstance(v, ast.Constant) and isinstance(v.value, str))
+    assert "= ANY(%s)" in literales, literales
+    assert len(params) == 1 and ast.unparse(params[0]) == "(ids,)", [ast.unparse(x) for x in params]
+    # (d) la guarda precede a la ejecucion
+    assert guarda.lineno < ejecuciones[0].lineno
+    # (b) TODO llamador de backend/app pasa (tabla, columna) como literales del conjunto: ninguna variable, atributo,
+    #     f-string, concatenacion ni parametro de entrada (fuente de identificador no autorizada)
+    #     Se resuelven los alias del modulo `app.patrimonio.vistas.comun` en cada fichero; una referencia a la funcion
+    #     que no sea una llamada directa (alias, getattr, paso como valor) tambien es fuente no autorizada.
+    llamadas = 0
+    for p in _productivos_py():
+        arbol = ast.parse(p.read_bytes().decode("utf-8"))
+        modulos, directas = set(), {"participaciones"} if _rel(p) == ruta else set()
+        for i in ast.walk(arbol):
+            if isinstance(i, ast.ImportFrom) and i.module == "app.patrimonio.vistas":
+                modulos |= {a.asname or a.name for a in i.names if a.name == "comun"}
+            elif isinstance(i, ast.ImportFrom) and i.module == "app.patrimonio.vistas.comun":
+                directas |= {a.asname or a.name for a in i.names if a.name in ("participaciones", "*")}
+            elif isinstance(i, ast.Import):
+                modulos |= {a.asname or a.name for a in i.names if a.name == "app.patrimonio.vistas.comun"}
+        assert "*" not in directas, (_rel(p), "import * de comun")
+        llamadas_fn = set()
+        for c in ast.walk(arbol):
+            if isinstance(c, ast.Call):
+                f = c.func
+                if (isinstance(f, ast.Attribute) and f.attr == "participaciones" and isinstance(f.value, ast.Name)
+                        and f.value.id in modulos) or (isinstance(f, ast.Name) and f.id in directas):
+                    llamadas_fn.add(id(f))
+                else:
+                    continue
+            else:
+                es_ref = (isinstance(c, ast.Attribute) and c.attr == "participaciones" and isinstance(c.value, ast.Name)
+                          and c.value.id in modulos) or (isinstance(c, ast.Name) and c.id in directas
+                                                         and isinstance(c.ctx, ast.Load))
+                assert not (es_ref and id(c) not in llamadas_fn),                     f"referencia indirecta a participaciones en {_rel(p)}:{c.lineno}: {ast.unparse(c)}"
+                continue
+            llamadas += 1
+            assert len(c.args) >= 3 and not c.keywords, (_rel(p), c.lineno, ast.unparse(c))
+            t, col = c.args[1], c.args[2]
+            assert isinstance(t, ast.Constant) and isinstance(col, ast.Constant),                 f"fuente de identificador no autorizada en {_rel(p)}:{c.lineno}: {ast.unparse(c)}"
+            assert (t.value, col.value) in PARES_PARTICIPACIONES, (_rel(p), c.lineno, t.value, col.value)
+    assert llamadas >= 1
 
 
 def test_i6_sin_literales_troceados():
@@ -1799,6 +1980,15 @@ IMPORTS_CAMINO[REG] = IMPORTS_CAMINO[REG] | {
     "TEXTO_OPCION_REEMBOLSO_SUB", "TEXTO_TE_DEBE", "importeReembolso", "totalDe")}
 IMPORTS_CAMINO[CLI] = IMPORTS_CAMINO[CLI] | {
     ("../domain/reembolso", "type PayloadGastoReembolsable"), ("../domain/reembolso", "type ResultadoGastoReembolsable"),
+}
+
+# F06 T3-F06 bloque 2 F06-01H, paso 10 (L-06-T3 condicion (1); STOP_F06-T3-2_GATE_B_INVENTARIOS, opcion A de
+# Moises del 2026-11-18): el cliente HTTP reexporta los TIPOS de la hipoteca (mobile/src/api/hipoteca.ts: L-HIP,
+# W-HIP-00, pago y revision). Solo `import type`; ninguno toca la categoria.
+IMPORTS_CAMINO[CLI] = IMPORTS_CAMINO[CLI] | {
+    ("./hipoteca", "type CuadroPrevio"), ("./hipoteca", "type Hipoteca"), ("./hipoteca", "type PayloadCuadroPrevio"),
+    ("./hipoteca", "type PayloadPagoCuota"), ("./hipoteca", "type PayloadRevisionTipo"),
+    ("./hipoteca", "type ResultadoHipoteca"),
 }
 
 # F06 T1-F06 UX-1 · MANT (alta aditiva, lista cerrada; H-B2-01; regla v2 de T1-F06, `5b54258a…`):
@@ -2356,8 +2546,190 @@ REGISTRO.update({
     ("backend/app/patrimonio/dto_b3.py", "CorregirClase"): ("R", "DTO C-MEJ-03", "declaracion de campo"),
 })
 MENCIONES_CLIENTE.update({
+    "mobile/src/api/rentas.ts": "tipos del wire de rentas (F06-04a M3): categoria_id de W1 (alta) y de L-REN-01 (regla); "
+                                "la valida el servidor (W1, RN-14)",
     "mobile/src/api/patrimonio_b3.ts": "tipos del wire de B3: categoria_id de C-MEJ-01, de L-GASTO-PROPIEDAD y de C-MEJ-03 "
                                        "(F06 B3, R; C-a en servidor)",
     "mobile/src/domain/gasto_propiedad.ts": "envio de C-MEJ-01 y C-MEJ-03 con la categoria elegida por el usuario "
                                             "(A_FRONTERA via OP-22 / C-MEJ-03; C-a en servidor)",
 })
+
+# ------------------------------------------------------------------ F06 T4 AJ-05 (adenda 03 F3, adaptacion declarada)
+REGISTRO.update({
+    ("backend/app/api/middleware_peticion.py", "<modulo>"): (
+        "R", "AJ-05 lista cerrada de rechazos tras COMMIT", "no consumidor: solo nombra el parametro {categoria_id} "
+        "en plantillas de ruta; no lee ni escribe categorias"),
+})
+
+# ------------------------------------------------------------------ F06 T4 integracion MANT 21 (adenda 01, adaptacion declarada)
+# D-C7-07, puntos de miles al teclear; presentacion pura, sin efecto en el camino categorial (origen: fc809be,
+# mant-n3-cliente). Una sola alta; la igualdad exacta del conjunto de imports de I13a se conserva.
+IMPORTS_CAMINO[REG] = IMPORTS_CAMINO[REG] | {("../domain/importe", "formatearImporteAlTeclear")}
+
+# ------------------------------------------------------------------ F06-04a M3 A11/A11b (v0.51.0; H-GM3-01)
+# Contrato M3 v0.4.1 §9.12, D-M3-08: el registro bloquea el ingreso de alquiler sin contrato (A11) y avisa de las rentas
+# asociadas (A11b) a partir de la categoria YA elegida. Seis altas exactas; ninguna resuelve ni propone categoria.
+IMPORTS_CAMINO[REG] = IMPORTS_CAMINO[REG] | {
+    ("../state/rentasApp", "rentasAsociadas"), ("../state/rentasApp", "useRentasDisponiblesOpcional"),
+    ("../domain/rentas", "bloqueoAlquilerSinContrato as alquilerSinContrato_"), ("../domain/rentas", "textoA11b"),
+    ("../domain/rentas", "TEXTO_A11"), ("../domain/rentas", "TEXTO_A11_FALTA"),
+}
+
+# ------------------------------------------------------------------ I3-REGLAS (F06 T5 E1, RN-03; aditiva)
+import test_230_f05_d052_no_invocacion_f06 as _t230  # noqa: E402  (fuente unica de la matriz nominal)
+
+_ESCRITORES_REGLAS = {q.split(".", 1)[1]: (f, q) for f, q in _t230.OBJETIVOS_REGLAS}
+_DEFINIDORES_REGLAS = {"backend/" + f for f, _ in _t230.OBJETIVOS_REGLAS}
+
+
+def _refs_escritores_no_autorizadas(rel: str, texto: str, app_dir: pathlib.Path = APP,
+                                    base: pathlib.Path = BACKEND) -> list[str]:
+    """Nombres de escritores de reglas referenciados en `texto` (fichero `rel`, relativo a la raiz) sin permiso."""
+    if rel in _DEFINIDORES_REGLAS:
+        return []
+    arbol = ast.parse(texto)
+    alias_mod = _t230._alias_de_modulos(arbol, app_dir, base)
+
+    def define(fichero_mod: str, nombre: str) -> bool:
+        ruta = base / fichero_mod
+        return ruta.is_file() and any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == nombre
+                                      for n in ast.parse(ruta.read_text(encoding="utf-8")).body)
+
+    vistos: set[str] = set()
+    for n in ast.walk(arbol):
+        nombre = None
+        if isinstance(n, ast.Attribute) and n.attr in _ESCRITORES_REGLAS:
+            if isinstance(n.value, ast.Name) and n.value.id in alias_mod and define(alias_mod[n.value.id], n.attr):
+                continue                                   # homonimo en un modulo de app (no es el escritor)
+            nombre = n.attr
+        elif isinstance(n, ast.Name) and n.id in _ESCRITORES_REGLAS:
+            nombre = n.id
+        elif isinstance(n, ast.alias) and (n.name.split(".")[-1] in _ESCRITORES_REGLAS
+                                           or (n.asname or "") in _ESCRITORES_REGLAS):
+            nombre = n.name.split(".")[-1]
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value in _ESCRITORES_REGLAS:
+            nombre = n.value
+        if nombre:
+            vistos.add(nombre)
+    modulo = rel[len("backend/"):] if rel.startswith("backend/") else rel
+    permitidos = _t230.MATRIZ_ESCRITORES_REGLAS.get(modulo, frozenset())
+    return sorted(x for x in vistos if _ESCRITORES_REGLAS[x][1] not in permitidos)
+
+
+def test_i3_reglas_matriz_nominal_en_todo_backend_app():
+    malos = {}
+    for p in sorted(APP.rglob("*.py")):
+        rel = _rel(p)
+        nombres = _refs_escritores_no_autorizadas(rel, p.read_text(encoding="utf-8"))
+        if nombres:
+            malos[rel] = nombres
+    assert malos == {}, f"referencias a escritores de reglas fuera de la matriz nominal (Cons. §7): {malos}"
+
+
+def test_i3_reglas_controles_positivo_y_negativo():
+    llamada = "def f(svc):\n    return svc.cerrar_vigencia()\n"
+    adaptador = "def f(svc):\n    cb = svc.corregir_excepcion\n    return cb\n"
+    dinamico = "def f(svc):\n    return getattr(svc, 'recalcular_futuras')()\n"
+    alias = "from app.services.reglas_service import ReglasService as RS\ncrear_regla = RS.crear_regla\n"
+    # positivo: el modulo autorizado puede usar lo suyo
+    assert _refs_escritores_no_autorizadas("backend/app/alquileres/terminacion.py", llamada) == []
+    # negativo: el mismo texto en otro modulo, o un uso no autorizado en un modulo de la matriz
+    assert _refs_escritores_no_autorizadas("backend/app/contratos/x.py", llamada) == ["cerrar_vigencia"]
+    assert _refs_escritores_no_autorizadas("backend/app/alquileres/alta.py", adaptador) == ["corregir_excepcion"]  # 04a: alta no corrige excepciones
+    assert _refs_escritores_no_autorizadas("backend/app/api/x.py", dinamico) == ["recalcular_futuras"]
+    assert _refs_escritores_no_autorizadas("backend/app/api/x.py", alias) == ["crear_regla"]
+    # homonimo de app.contratos.repositorio: no es referencia al escritor
+    homonimo = "from app.contratos import repositorio as repo\ndef f(s):\n    return repo.cerrar_vigencia(s, 't', [], None)\n"
+    assert _refs_escritores_no_autorizadas("backend/app/contratos/x.py", homonimo) == []
+
+
+# ------------------------------------------------------------------ F06-04a M2 (mandato 56f7f138…; RN-14, RN-03, RN-13)
+# Solo altas de funciones NUEVAS de M2 que mencionan categoria_id; ninguna entrada previa cambia.
+REGISTRO.update({
+    ("backend/app/categorias/servicio.py", "marcar_alquiler"): (
+        "CATALOGO", "F06-04a RN-14 (T5 op 13)", "comando del arbol bajo advisory (I8); unico escritor de `codigo`"),
+    ("backend/app/categorias/lecturas.py", "en_rama_alquiler"): (
+        "R", "F06-04a RN-14/RN-13 rama ALQUILER por codigo", "lectura de la ascendencia; no escribe"),
+    ("backend/app/categorias/lecturas.py", "categoria_admite_renta"): (
+        "R", "F06-04a W1 categoria de la renta", "lectura bajo el advisory: habilitada, con INGRESO y en la rama"),
+    # W1 (app.alquileres.alta; RN-02/RN-03/RN-14): la categoria de la renta entra en la version de la regla.
+    ("backend/app/alquileres/alta.py", "MarcaAlquiler"): (
+        "CATALOGO", "F06-04a W1 marca ALQUILER", "declaracion de campo: categoria confirmada por el usuario"),
+    ("backend/app/alquileres/alta.py", "DatosAltaRenta"): (
+        "A_MOTOR", "F06-04a W1", "declaracion de campo: categoria de la renta (None = la raiz ALQUILER)"),
+    ("backend/app/alquileres/alta.py", "contenido_canonico"): (
+        "R", "F06-04a W1 replay", "copia la categoria al contenido sellado de la intencion; no lee ni escribe"),
+    ("backend/app/alquileres/alta.py", "_alta"): (
+        "A_MOTOR", "F06-04a W1 (crear_regla con categoria_id)",
+        "valida la categoria en servidor bajo el advisory (lecturas) y la pasa a la version de la regla"),
+    ("backend/app/alquileres/rutas.py", "MarcaAlquilerDto"): (
+        "CATALOGO", "ruta W1 (no expuesta)", "DTO: categoria que el usuario confirma como de alquileres"),
+    ("backend/app/alquileres/rutas.py", "AltaRentaDto"): (
+        "A_MOTOR", "ruta W1 (no expuesta)", "DTO: categoria de la renta; la valida el servicio"),
+    ("backend/app/alquileres/rutas.py", "registrar.alta_renta"): (
+        "A_MOTOR", "ruta W1 (no expuesta)", "pasa la categoria del DTO al servicio W1"),
+    # W2/W3 (app.alquileres.cobro; RN-05b/RN-09/RN-17): la categoria del INGRESO es la de la version de la regla.
+    ("backend/app/alquileres/lecturas.py", "_regla"): (
+        "R", "F06-04a M3 L-REN-01 (lectura)", "lee la categoria de la version vigente de la regla de renta; no escribe"),
+    ("backend/app/alquileres/repositorio.py", "prevision_a_cobrar"): (
+        "R", "F06-04a W2/W3", "lee la categoria de la version de la regla de la prevision; no escribe"),
+    ("backend/app/alquileres/cobro.py", "componer_cobro"): (
+        "A_MOTOR", "F06-04a W2/W3 (OP-22 de renta)", "copia la categoria de la regla al efecto INGRESO; no la elige el DTO"),
+    ("backend/app/alquileres/cobro.py", "cobrar_renta"): (
+        "A_MOTOR", "F06-04a W2/W3 (OP-22 de renta)", "pasa la categoria leida de la regla a la composicion"),
+})
+
+# ------------------------------------------------------------------ F06 T6 UX agil S2 (adaptacion declarada, precedente adenda 01 MANT 21)
+# FORM-AGIL (F09 0.55 §12.107.1): presentacion pura, sin efecto en el camino categorial. Solo altas; la igualdad exacta
+# del conjunto de imports de I13a se conserva.
+IMPORTS_CAMINO[REG] = IMPORTS_CAMINO[REG] | {
+    ("../components/FormAgil", "BloqueNumerado"), ("../components/FormAgil", "LineaResumen"),
+    ("../components/FormAgil", "ResumenExpres"), ("../components/FormAgil", "RotuloSeRegistrara"),
+    ("../components/RevisarVivienda", "RevisarVivienda"), ("../components/RevisarVivienda", "huellaRevision"),
+    ("../components/RevisarVivienda", "TEXTO_REVISION_CAMBIADA"),
+}
+IMPORTS_CAMINO[SEL] = IMPORTS_CAMINO[SEL] | {("./Basicos", "BotonSecundario"), ("./PantallaSelector", "useCerrarTecladoAlAbrir")}
+
+# ------------------------------------------------------------------ F06 T6 S4–S7-A (ampliacion autorizada de I1, mandato 45edfc8d… §1)
+# Solo altas de funciones NUEVAS que consumen categoria_id; ninguna entrada previa cambia.
+REGISTRO.update({
+    # S4 · presupuesto «Si» por defecto (lectura): ruta aditiva GET /v1/registro/presupuesto-propuesto.
+    ("backend/app/api/app.py", "create_app.presupuesto_propuesto"): (
+        "PREFERENCIA", "F06 T6 S4 GET /v1/registro/presupuesto-propuesto",
+        "lectura: parametro de contexto de la propuesta por tipo; no escribe"),
+    # S4 · lee presupuestable_default de la categoria efectiva (owner por RLS + GUC).
+    ("backend/app/preferencias/presupuesto_defecto.py", "_categoria_default"): (
+        "PREFERENCIA", "F06 T6 S4 lectura de presupuestable_default",
+        "lectura: SELECT de una columna de la categoria; no escribe"),
+    # S4 · compone la precedencia preferencia > categoria > «Si» por defecto.
+    ("backend/app/preferencias/presupuesto_defecto.py", "presupuesto_propuesto"): (
+        "PREFERENCIA", "F06 T6 S4 presupuesto propuesto",
+        "lectura: reutiliza propuesta_registro y la categoria efectiva; no escribe"),
+    # S5 · «Ambos»: DTO de la ruta nueva POST /v1/preferencias/ambos (declaracion de campo).
+    ("backend/app/api/dto_t6.py", "ContenidoAmbos"): (
+        "R", "F06 T6 S5 DTO de «Ambos»", "declaracion de campo de preferencia; no lee ni escribe"),
+    # S5 · nivel de modulo: campo afectado por cada codigo de rechazo (constante, sin acceso a datos).
+    ("backend/app/preferencias/ambos.py", "<modulo>"): (
+        "PREFERENCIA", "F06 T6 S5 campos de los rechazos", "constante de presentacion del rechazo; no lee ni escribe"),
+    # S5 · coherencia del ambito declarado (TERCERO solo con tercero_id, CATEGORIA solo con categoria_id).
+    ("backend/app/preferencias/ambos.py", "_ambito_coherente"): (
+        "PREFERENCIA", "F06 T6 S5 ambito de la operacion", "validacion en memoria; no lee ni escribe"),
+    # S5 · traduce el contenido de la operacion a los valores del writer de siempre.
+    ("backend/app/preferencias/ambos.py", "_valores"): (
+        "PREFERENCIA", "F06 T6 S5 valores de la operacion", "copia en memoria; no lee ni escribe"),
+    # S5 · preflight: validaciones y empate del writer de siempre, sin escribir.
+    ("backend/app/preferencias/ambos.py", "preflight"): (
+        "PREFERENCIA", "F06 T6 S5 preflight de «Ambos»", "lectura bajo el advisory PREFERENCIAS; no escribe"),
+    # S5 · escritura atomica de las dos preferencias con servicio.alta/editar (unico escritor runtime de siempre).
+    ("backend/app/preferencias/ambos.py", "ambos"): (
+        "PREFERENCIA", "F06 T6 S5 POST /v1/preferencias/ambos",
+        "escritura: delega en servicio.alta/editar bajo el advisory, en una transaccion; todas o ninguna"),
+})
+
+
+# ------------------------------------------------------------------ I13a v0.54.0 (0912D: pila de apariencia integrada)
+IMPORTS_CAMINO[REG] = (IMPORTS_CAMINO[REG] - {("../theme/tokens", "importe"), ("../theme/tokens", "tipo")}) | {
+    ("../components/PanelDescartar", "PanelDescartar"), ("../components/PanelDescartar", "textoDescartar"),
+    ("../theme/tema", "useEscala"),
+}
+IMPORTS_CAMINO[SEL] = (IMPORTS_CAMINO[SEL] - {("../theme/tokens", "tipo")}) | {("../theme/tema", "useEscala")}

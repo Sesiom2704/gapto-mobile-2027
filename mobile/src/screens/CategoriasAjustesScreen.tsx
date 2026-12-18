@@ -14,6 +14,7 @@
 // Versión: 0.8.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.9.0 (F06 T1 UX-1 · M-03, Q-UX-06: publica la señal «hay cambios sin guardar» de su formulario (`usarCambiosSinGuardar`; prop opcional `onCambiosSinGuardar`); sin cambios de escritura; la pasa al alta de categoría).
 // Versión: 0.10.0 (F06 T2-F06 CAT-VIV N1 (L-04, lámina SET-CAT/REG-CAT v1.0) S01–S05; C-CAT-VIV-01; VP-1): fila «Asociada a vivienda» (casa rellena «Sí» / contorno «No», se toca entera) entre «Icono» y las magnitudes/acciones, con su nota; en categorías de INGRESO no hay fila y la nota explica por qué (Q-CV-11); en «Ambos» la nota aclara que los ingresos no cambian. VP-1: al tocarla solo cambian la fila y su nota (valor mostrado al momento), guarda con el `row_version` vigente y relee el árbol EN SILENCIO (sin «Cargando», sin desmontar el detalle ni volver arriba); si el guardado falla, la fila vuelve a su valor con un aviso. La marca es de esta categoría: no pasa a sus subcategorías.
+// Versión: 0.10.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -33,8 +34,8 @@ import { BotonSecundario, CargaArbol, IconoCategoriaVista, SelectorCategorias } 
 import { SelectorIconos } from '../components/SelectorIconos';
 import { Ambito, CategoriaNodo, ancestros, construirArbol, descendientes, hijosDe, mismoOrden, subcategoriasActivas } from '../domain/categoria';
 import { iconoDe } from '../theme/iconosCategoria';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { EditarOrdenScreen } from './EditarOrdenScreen';
 import { NuevaCategoriaScreen } from './NuevaCategoriaScreen';
 
@@ -87,6 +88,7 @@ export function CategoriasAjustesScreen(p: {
   /** UX-1 M-03: publica si su formulario tiene cambios sin guardar (Q-UX-06). */
   onCambiosSinGuardar?: (hay: boolean) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [carga, setCarga] = useState<CargaArbol>({ fase: 'CARGANDO' });
@@ -595,6 +597,7 @@ export function CategoriasAjustesScreen(p: {
 }
 
 function Fila(p: { testID: string; iconKey: string | null; titulo: string; subtitulo?: string; inactiva?: boolean; enfasis?: boolean; onPress: () => void; alternativa?: LadoSwipe }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const a11y = accesibilidadLados(undefined, p.alternativa);
   return (
@@ -620,6 +623,7 @@ function Fila(p: { testID: string; iconKey: string | null; titulo: string; subti
 }
 
 function FilaAccion(p: { testID: string; titulo: string; critica?: boolean; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable
@@ -644,6 +648,7 @@ export const NOTA_VIVIENDA_INGRESO =
   'Las categorías de ingreso no se asocian a una vivienda. Los ingresos de una vivienda (el alquiler) llegarán con los contratos de alquiler.';
 
 function FilaVivienda(p: { ambito: CategoriaNodo['ambito']; valor: boolean; guardando: boolean; onCambiar: (v: boolean) => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const nota = p.ambito === 'INGRESO' ? NOTA_VIVIENDA_INGRESO : p.valor ? (p.ambito === 'AMBOS' ? NOTA_VIVIENDA_SI_AMBOS : NOTA_VIVIENDA_SI) : NOTA_VIVIENDA_NO;
   return (
@@ -669,6 +674,7 @@ function FilaVivienda(p: { ambito: CategoriaNodo['ambito']; valor: boolean; guar
 }
 
 function FilaDato(p: { etiqueta: string; valor: string; testID: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} accessible accessibilityLabel={`${p.etiqueta}: ${p.valor}`} style={[s.filaDato, { borderBottomColor: c.separator }]}>

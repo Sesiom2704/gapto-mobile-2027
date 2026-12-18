@@ -11,6 +11,10 @@
 // Versión: 0.6.0 (F05-D052 paso 2 · C-03 C4, F05 §66.2/§66.A.8; D-F0507L-06): `entidadId` abre directamente el derecho elegido (si la contraparte tiene varios, el cobro se aplica solo a ese). En el derecho de un gasto reembolsable («Pendiente de cobro · …») el origen es «<quién> · Pendiente de cobro · <categoría> · te debe X» y la explicación «No es un ingreso: solo salda lo que te deben. Tu Resultado no cambia.». «Registrar cobro» sigue deshabilitado hasta elegir cuenta. Tras cualquier cobro, el título es «Saldado · no cuenta como ingreso» solo si extingue el saldo conocido; si no, «Cobro registrado · quedan X €» (nunca «Saldado» con saldo indeterminado).
 // Versión: 0.7.0 (F05-D056 paso 2, COLA-AR v1.0, F05 §70.A; STOP-PA-A6-R): el swipe «Cobrado» / «Pagado» con una sola cuenta elegible (F1) es una acción de la cola de la app (`useAccionFinanciera`): la intención sobrevive a salir de la pantalla y a cerrar la app, el aviso dice «Cobrando…» / «Pagando…» hasta el 2xx del servidor y solo entonces «Cobro registrado» o, si el servidor deja el saldo conocido a cero, «Saldado · no cuenta como ingreso». Nunca ✓ antes de la confirmación.
 // Versión: 0.8.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; regla ≤ hoy) y M-09: el botón atrás es «‹ Atrás» y ya no repite el nombre del título (conserva `pendiente-atras`).
+// Versión: 0.9.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
+// Versión: 0.10.0 (F06 T6 · 8b, W1′ de ADENDA_06; D-8b-02, «Me parece bien tu recomendación»): «Cancelar» en el cobro, el pago o el perdón de «Pendiente con…» pregunta con el panel de gasto e ingreso («¿Descartar este cobro/pago/perdón?», «Seguir aquí» / «Salir») solo si se ha cambiado algo; si no, sale sin preguntar.
+// Versión: 0.10.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.11.0 (F06-19 · 1217i A2): botón «Saldar varias deudas» OCULTO tras `SALDAR_EXPUESTO = false` (F-01); con el flag de prueba encendido solo se pinta si el GET de Saldar responde OK con elegibles (F-05: un 404 no pinta nada ni error). Con el flag apagado no hay llamadas a /saldar.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -18,14 +22,17 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi, CuentaElegible } from '../api/cliente';
+import type { ClienteSaldar } from '../api/saldar';
+import { botonSaldarVisible } from '../domain/saldar';
 import { FilaDeslizable, accesibilidadLados, propsScrollSwipe, propsZonaSwipe, type LadoSwipe } from '../components/AccionRapida';
 import { useAccionFinanciera } from '../components/ColaAccionRapida';
 import { textosCobroPago } from '../domain/textosCola';
 import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { CampoFecha } from '../components/CampoFecha';
 import { Aviso, CabeceraTarea, Campo, Inicial, s } from '../components/Reparto';
 import { ayer, ddmmaaaaAIso, diaMesIso, fechaCortaIso, isoADdmmaaaa, isoLocal } from '../domain/fechas';
-import { formatearEur, parsearImporte } from '../domain/importe';
+import { formatearEur, formatearImporteAlTeclear, parsearImporte } from '../domain/importe';
 import { esFechaIso } from '../domain/intencion';
 import {
   activasDe,
@@ -49,8 +56,8 @@ import {
   textoSaldo,
 } from '../domain/reparto';
 import { esDerechoReembolso, TEXTO_COBRO_NO_INGRESO, textoTrasCobro } from '../domain/reembolso';
-import { useTema } from '../theme/tema';
-import { espacio, importe, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; p: PendienteConPersona };
 type Accion = 'COBRO' | 'PAGO' | 'PERDON';
@@ -72,7 +79,12 @@ export function PendienteConScreen(p: {
   /** Vuelve atrás; `cambios`: se registró algo. */
   onCerrar: (cambios: boolean) => void;
   onVerHecho?: (hechoId: string) => void;
+  /** F06-19: cliente de Saldar y apertura de la pantalla; sin flag encendido no se usan. */
+  saldar?: ClienteSaldar;
+  onSaldar?: () => void;
+  saldarExpuesto?: boolean;
 }) {
+  const { tipo, importe } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoy = p.ahora();
@@ -106,6 +118,17 @@ export function PendienteConScreen(p: {
   useEffect(() => {
     void cargar();
   }, [p.terceroId]);
+  // F-01/F-04/F-05: con el flag apagado no se llama a /saldar; encendido, el boton solo existe si la lectura responde OK con elegibles.
+  const [hayElegibles, setHayElegibles] = useState(false);
+  useEffect(() => {
+    setHayElegibles(false);
+    if (!botonSaldarVisible(p.saldarExpuesto) || !p.saldar || !p.onSaldar) return;
+    let ok = true;
+    void p.saldar.leer(p.terceroId).then((r) => ok && setHayElegibles(r.tipo === 'OK' && r.datos.posiciones.length > 0), () => undefined);
+    return () => {
+      ok = false;
+    };
+  }, [p.terceroId, p.saldarExpuesto, p.saldar]);
   const cargarCuentas = async (a: Accion, f: string) => {
     setCuentas({ fase: 'CARGANDO' });
     // El cobro entra dinero (RECIBIR_INGRESO); el pago sale (PAGAR_GASTO). Ninguno es un ingreso ni un gasto nuevo.
@@ -138,6 +161,10 @@ export function PendienteConScreen(p: {
     setSel(null);
     setEnvio({ fase: 'EDITANDO' });
   };
+  // D-8b-02 (W1′ de ADENDA_06): «Cancelar» del cobro, el pago o el perdón pregunta con el panel de gasto e ingreso SOLO si
+  // el usuario ha cambiado algo respecto a lo que la pantalla propone al abrirse (importe, cuenta o fecha).
+  const salidaAccion = usarCambiosSinGuardar(accion !== null && envio.fase !== 'CONFIRMADO', { importeTexto, cuentaId, fecha, otraFecha }, undefined,
+    accion === 'PERDON' ? 'este perdón' : accion === 'PAGO' ? 'este pago' : 'este cobro');
 
   const enviar = async () => {
     if (enVuelo.current || !sel || !accion) return;
@@ -248,7 +275,8 @@ export function PendienteConScreen(p: {
     }
     return (
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <CabeceraTarea titulo={titulo} izquierda={<BotonTexto testID="accion-cancelar" titulo="Cancelar" onPress={() => (bloqueado ? undefined : cerrarAccion())} />} />
+        {salidaAccion.hojaDescartar}
+        <CabeceraTarea titulo={titulo} izquierda={<BotonTexto testID="accion-cancelar" titulo="Cancelar" onPress={() => (bloqueado ? undefined : salidaAccion.salir(cerrarAccion))} />} />
         <ScrollView testID={`accion-${accion.toLowerCase()}`} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.form, { paddingBottom: inset.bottom + espacio.xxl }]}>
           <Text testID="accion-origen" style={[tipo.subheadline, { color: c.textSecondary }]}>
             {esDerechoReembolso(sel)
@@ -259,7 +287,7 @@ export function PendienteConScreen(p: {
             <View style={[s.fila, { backgroundColor: c.surfacePrimary, borderColor: c.borderStandard, borderWidth: 1 }]}>
               <Text style={[importe.primary, { color: c.textSecondary }]}>€</Text>
               <TextInput testID="accion-importe" accessibilityLabel={`${titulo}, importe en euros`} value={importeTexto} editable={!bloqueado}
-                onChangeText={(t) => editar(() => setImporte(t))} keyboardType="decimal-pad" inputMode="decimal" placeholder="0,00"
+                onChangeText={(t) => editar(() => setImporte(formatearImporteAlTeclear(t, importeTexto)))} keyboardType="decimal-pad" inputMode="decimal" placeholder="0,00"
                 placeholderTextColor={c.textSecondary} style={[importe.primary, { flex: 1, minWidth: 0, color: c.textPrimary }]} />
             </View>
           </Campo>
@@ -399,6 +427,7 @@ export function PendienteConScreen(p: {
               <>
                 {lista('Te debe', activasDe(carga.p, 'DERECHO_COBRO'), 'pendiente-lista-te-debe')}
                 {lista('Le debes', activasDe(carga.p, 'OBLIGACION_PAGO'), 'pendiente-lista-le-debes')}
+                {botonSaldarVisible(p.saldarExpuesto) && hayElegibles ? <BotonTexto testID="pendiente-saldar" titulo="Saldar varias deudas" onPress={() => p.onSaldar?.()} /> : null}
                 <Text testID="pendiente-neto" style={[tipo.footnote, { color: c.textSecondary }]}>{textoNeto(carga.p)}</Text>
               </>
             )}

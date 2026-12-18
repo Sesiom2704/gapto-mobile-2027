@@ -6,6 +6,11 @@
 // Versión: 0.1.0 (F05-01 S6-WIRE+UI (este mandato))
 // Versión: 0.2.0 (F05-01 S7-MAG UI): `Hoja`, `Aviso` y `BotonCritico` se exportan para reutilizarlos en las hojas de magnitudes (HojasMagnitud.tsx); sin cambios de presentación.
 // Versión: 0.2.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
+// Versión: 0.3.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9, AJ-UX2-10): `BotonCritico` se mueve a `Basicos.tsx` y se reexporta desde aquí; sin cambio visual ni de comportamiento.
+// Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b; prueba 11 del iPhone del 27-11): `Hoja` admite `onCerrar` opcional: con él, la cabecera lleva «✕» (cerrar sin aplicar) y tocar fuera de la hoja también la cierra. Sin `onCerrar`, la hoja es la de siempre (sin ✕ y sin cierre al tocar fuera). No hay gesto de arrastrar: la hoja no usa librería de gestos.
+// Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «Cambiar ámbito» se cierra con «✕» y tocando fuera, sin cambiar.
+// Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: `Hoja` admite `etiquetaCerrar` opcional (por defecto «Cerrar sin aplicar», la de W1′) y, con `onCerrar`, `onAccessibilityEscape` en la vista modal con el mismo callback. Renombrar, Desactivar (las dos variantes) y Reactivar reciben `onCerrar` = `onCancelar` (el callback exacto de su «Cancelar»); se retiran «Cancelar» de esas hojas y de «Cambiar ámbito». Sin guardas nuevas ni retiradas.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -14,9 +19,9 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Ambito, CategoriaNodo } from '../domain/categoria';
-import { useTema } from '../theme/tema';
-import { espacio, radio, tipo } from '../theme/tokens';
-import { BotonPrimario, Segmentado, Velo } from './Basicos';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio } from '../theme/tokens';
+import { BotonCritico, BotonPrimario, Segmentado, Velo } from './Basicos';
 import { BotonSecundario } from './SelectorCategorias';
 
 export const MICROCOPY_RENOMBRAR =
@@ -33,20 +38,36 @@ export function enumerar(nombres: string[]): string {
   return `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`;
 }
 
-export function Hoja(p: { titulo: string; testID: string; children: React.ReactNode }) {
+export function Hoja(p: { titulo: string; testID: string; children: React.ReactNode; onCerrar?: () => void; etiquetaCerrar?: string }) {
+  const { tipo } = useEscala();
+  // N3 D3 (AJ-N3-03): etiqueta veraz del ✕ y del velo; por defecto la de W1′.
+  const etiqueta = p.etiquetaCerrar ?? 'Cerrar sin aplicar';
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   return (
     <View style={StyleSheet.absoluteFill}>
       <Velo />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.contenedor}>
+        {p.onCerrar ? (
+          <Pressable testID={`${p.testID}-fuera`} accessibilityRole="button" accessibilityLabel={etiqueta} onPress={p.onCerrar} style={StyleSheet.absoluteFill} />
+        ) : null}
         <View
           testID={p.testID}
           accessibilityViewIsModal
+          onAccessibilityEscape={p.onCerrar}
           style={[s.hoja, { backgroundColor: c.background, paddingBottom: inset.bottom + espacio.l }]}
         >
           <View style={[s.asa, { backgroundColor: c.borderStandard }]} />
-          <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary }]}>{p.titulo}</Text>
+          {p.onCerrar ? (
+            <View style={s.cabecera}>
+              <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary, flex: 1 }]}>{p.titulo}</Text>
+              <Pressable testID={`${p.testID}-cerrar`} accessibilityRole="button" accessibilityLabel={etiqueta} hitSlop={12} onPress={p.onCerrar}>
+                <Ionicons name="close" size={24} color={c.textSecondary} />
+              </Pressable>
+            </View>
+          ) : (
+            <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary }]}>{p.titulo}</Text>
+          )}
           {p.children}
         </View>
       </KeyboardAvoidingView>
@@ -55,30 +76,13 @@ export function Hoja(p: { titulo: string; testID: string; children: React.ReactN
 }
 
 export function Aviso(p: { texto: string; testID: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} accessibilityRole="alert" style={[s.aviso, { backgroundColor: c.partialSurface }]}>
       <Ionicons name="alert-circle-outline" size={18} color={c.warningText} />
       <Text style={[tipo.subheadline, { color: c.textPrimary, flexShrink: 1 }]}>{p.texto}</Text>
     </View>
-  );
-}
-
-/** Acción destructiva de la hoja (lámina S05): superficie crítica con texto sobre acento. */
-export function BotonCritico(p: { titulo: string; onPress: () => void; testID: string; deshabilitado?: boolean }) {
-  const { c } = useTema();
-  return (
-    <Pressable
-      testID={p.testID}
-      accessibilityRole="button"
-      accessibilityLabel={p.titulo}
-      accessibilityState={{ disabled: !!p.deshabilitado }}
-      disabled={p.deshabilitado}
-      onPress={p.onPress}
-      style={({ pressed }) => [s.critico, { backgroundColor: c.critical, opacity: p.deshabilitado ? 0.5 : pressed ? 0.85 : 1 }]}
-    >
-      <Text style={[tipo.bodyEmphasis, { color: c.onAccent }]}>{p.titulo}</Text>
-    </Pressable>
   );
 }
 
@@ -91,12 +95,13 @@ export function HojaRenombrar(p: {
   onGuardar: (nombre: string) => void;
   onCancelar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [nombre, setNombre] = useState(p.nodo.nombre);
   const limpio = nombre.trim();
   const sinCambio = limpio === p.nodo.nombre;
   return (
-    <Hoja titulo={`Renombrar ${p.nodo.nombre}`} testID="hoja-renombrar">
+    <Hoja titulo={`Renombrar ${p.nodo.nombre}`} testID="hoja-renombrar" onCerrar={p.onCancelar}>
       <TextInput
         testID="renombrar-nombre"
         accessibilityLabel="Nuevo nombre"
@@ -117,7 +122,6 @@ export function HojaRenombrar(p: {
         deshabilitado={limpio === '' || sinCambio || p.guardando}
         onPress={() => p.onGuardar(limpio)}
       />
-      <BotonSecundario testID="renombrar-cancelar" titulo="Cancelar" onPress={p.onCancelar} />
     </Hoja>
   );
 }
@@ -135,6 +139,7 @@ export function HojaAmbito(p: {
   onConfirmar: (ambito: Ambito) => void;
   onCancelar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [ambito, setAmbito] = useState<Ambito>(p.nodo.ambito);
   const efectos = p.uso.fase === 'OK' ? p.uso.efectos : null;
@@ -142,7 +147,7 @@ export function HojaAmbito(p: {
     ? [...new Set(['GASTO', 'INGRESO', ...Object.keys(efectos)])]
     : [];
   return (
-    <Hoja titulo={`Cambiar ámbito de ${p.nodo.nombre}`} testID="hoja-ambito">
+    <Hoja titulo={`Cambiar ámbito de ${p.nodo.nombre}`} testID="hoja-ambito" onCerrar={p.onCancelar}>
       <Text style={[tipo.footnote, { color: c.textSecondary }]}>Nuevo ámbito</Text>
       <Segmentado<Ambito>
         testIDBase="ambito-nuevo"
@@ -178,7 +183,6 @@ export function HojaAmbito(p: {
         deshabilitado={!efectos || ambito === p.nodo.ambito || p.guardando}
         onPress={() => p.onConfirmar(ambito)}
       />
-      <BotonSecundario testID="ambito-cancelar" titulo="Cancelar" onPress={p.onCancelar} />
     </Hoja>
   );
 }
@@ -192,11 +196,12 @@ export function HojaDesactivar(p: {
   onDesactivar: (modo: 'RAMA' | 'SOLO_SI_SIN_HIJOS_ACTIVOS') => void;
   onCancelar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const n = p.activas.length;
   if (n > 0) {
     return (
-      <Hoja titulo={`Desactivar ${p.nodo.nombre}`} testID="hoja-desactivar">
+      <Hoja titulo={`Desactivar ${p.nodo.nombre}`} testID="hoja-desactivar" onCerrar={p.onCancelar}>
         <Text testID="desactivar-subcategorias" style={[tipo.body, { color: c.textPrimary }]}>
           {`Tiene ${n} ${n === 1 ? 'subcategoría activa' : 'subcategorías activas'}: ${enumerar(p.activas.map((a) => a.nombre))}.`}
         </Text>
@@ -209,24 +214,23 @@ export function HojaDesactivar(p: {
           deshabilitado={p.guardando}
           onPress={() => p.onDesactivar('RAMA')}
         />
-        <BotonSecundario testID="desactivar-cancelar" titulo="Cancelar" onPress={p.onCancelar} />
       </Hoja>
     );
   }
   return (
-    <Hoja titulo={`Desactivar ${p.nodo.nombre}`} testID="hoja-desactivar">
+    <Hoja titulo={`Desactivar ${p.nodo.nombre}`} testID="hoja-desactivar" onCerrar={p.onCancelar}>
       <Text testID="desactivar-microcopy" style={[tipo.body, { color: c.textPrimary }]}>{MICROCOPY_DESACTIVAR}</Text>
       <BotonCritico testID="desactivar-confirmar" titulo="Desactivar" deshabilitado={p.guardando} onPress={() => p.onDesactivar('SOLO_SI_SIN_HIJOS_ACTIVOS')} />
-      <BotonSecundario testID="desactivar-cancelar" titulo="Cancelar" onPress={p.onCancelar} />
     </Hoja>
   );
 }
 
 // ------------------------------------------------------------------ Reactivar
 export function HojaReactivar(p: { nodo: CategoriaNodo; inactivas: number; guardando: boolean; onReactivar: () => void; onCancelar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
-    <Hoja titulo={`Reactivar ${p.nodo.nombre}`} testID="hoja-reactivar">
+    <Hoja titulo={`Reactivar ${p.nodo.nombre}`} testID="hoja-reactivar" onCerrar={p.onCancelar}>
       <Text style={[tipo.body, { color: c.textPrimary }]}>Volverá a poder elegirse.</Text>
       {p.inactivas > 0 ? (
         <Text testID="reactivar-sin-cascada" style={[tipo.footnote, { color: c.textSecondary }]}>
@@ -236,7 +240,6 @@ export function HojaReactivar(p: { nodo: CategoriaNodo; inactivas: number; guard
         </Text>
       ) : null}
       <BotonPrimario testID="reactivar-confirmar" titulo="Reactivar" cargando={p.guardando} deshabilitado={p.guardando} onPress={p.onReactivar} />
-      <BotonSecundario testID="reactivar-cancelar" titulo="Cancelar" onPress={p.onCancelar} />
     </Hoja>
   );
 }
@@ -244,9 +247,12 @@ export function HojaReactivar(p: { nodo: CategoriaNodo; inactivas: number; guard
 const s = StyleSheet.create({
   contenedor: { flex: 1, justifyContent: 'flex-end' },
   hoja: { borderTopLeftRadius: radio.l, borderTopRightRadius: radio.l, paddingHorizontal: espacio.l, paddingTop: espacio.s, gap: espacio.m },
+  cabecera: { flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   asa: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, marginBottom: espacio.xs },
   input: { borderWidth: 1, borderRadius: radio.m, paddingHorizontal: espacio.m, minHeight: 48 },
   aviso: { flexDirection: 'row', alignItems: 'flex-start', gap: espacio.s, borderRadius: radio.m, padding: espacio.m },
   filaUso: { flexDirection: 'row', alignItems: 'center', minHeight: 40, borderBottomWidth: StyleSheet.hairlineWidth },
-  critico: { minHeight: 52, borderRadius: radio.m, alignItems: 'center', justifyContent: 'center', paddingHorizontal: espacio.l },
 });
+
+// F06 T6 · S1: el botón crítico vive en Basicos.tsx; se reexporta para no cambiar los imports existentes.
+export { BotonCritico };

@@ -5,6 +5,9 @@
 // Descripción: Editor de titularidad de una propiedad (F06-01 B1; lámina F06-01 v0.9 A2 y v0.1 C2; C-PROP-01 §I.1 y C-PROP-03). Modos «Solo mía», «Compartida», «Es de otra persona» y «Aún no lo sé» (este último solo en el alta), ninguno marcado al empezar; filas «Tú» y cotitulares con su porcentaje escrito como texto exacto (4 decimales); total visible «Total 100 % ✓» o «Total 90 % · falta un 10 %» sin repartir el resto; fecha «Desde» obligatoria salvo en «Aún no lo sé». Los cotitulares se eligen en una hoja entre los terceros activos: solo PERSONA o EMPRESA (Q-10); los demás aparecen apagados con el motivo. El servidor revalida todo.
 // Versión: 0.1.0 (F06 Lote 12 · B1 Propiedad, N1)
 // Versión: 0.2.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; reglas de «Desde» sin cambios).
+// Versión: 0.3.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «Añadir persona» se cierra con «✕» y tocando fuera, sin añadir.
+// Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.4.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «Añadir persona» retira su «Cerrar» aparte (ya tenía ✕ y fuera desde W1′, con el mismo `onCerrar`).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -13,13 +16,12 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 
 import type { ClienteApi, Tercero } from '../api/cliente';
 import { estadoSuma, FormTitularidad, MODOS_TITULARIDAD, ModoTitularidad, ParteForm, partesParaModo, TEXTO_SUMA, TEXTO_TITULARIDAD_DIMENSION } from '../domain/propiedad';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { EstadoDato } from './Basicos';
 import { CampoFecha } from './CampoFecha';
 import { Campo, CampoTexto } from './Formulario';
 import { Hoja } from './HojasCategoria';
-import { BotonSecundario } from './SelectorCategorias';
 
 export function EditorTitularidad(p: {
   cliente: ClienteApi;
@@ -32,6 +34,7 @@ export function EditorTitularidad(p: {
   ayudaDesde?: string;
   testID?: string;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [hoja, setHoja] = useState(false);
   const f = p.form;
@@ -107,6 +110,7 @@ export function EditorTitularidad(p: {
 }
 
 function FilaParte(p: { parte: ParteForm; onPorcentaje: (t: string) => void; onQuitar?: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const id = p.parte.yo ? 'yo' : p.parte.terceroId;
   return (
@@ -134,6 +138,7 @@ function FilaParte(p: { parte: ParteForm; onPorcentaje: (t: string) => void; onQ
 
 /** Hoja de cotitulares: terceros activos; solo PERSONA o EMPRESA se pueden elegir (Q-10). */
 export function HojaCotitular(p: { cliente: ClienteApi; excluidos: string[]; onElegir: (t: Tercero) => void; onCerrar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [lista, setLista] = useState<Tercero[] | null | 'ERROR'>(null);
   const [filtro, setFiltro] = useState('');
@@ -148,7 +153,7 @@ export function HojaCotitular(p: { cliente: ClienteApi; excluidos: string[]; onE
   const q = filtro.trim().toLocaleLowerCase('es');
   const visibles = Array.isArray(lista) ? [...lista].filter((t) => !q || t.nombre.toLocaleLowerCase('es').includes(q)).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')) : [];
   return (
-    <Hoja titulo="Añadir persona" testID="hoja-cotitular">
+    <Hoja titulo="Añadir persona" testID="hoja-cotitular" onCerrar={p.onCerrar}>
       <CampoTexto testID="cotitular-filtro" etiqueta="Filtrar por nombre" marcador="Filtrar por nombre" valor={filtro} onCambiar={setFiltro} />
       {lista === null ? <EstadoDato estado="CARGANDO" /> : null}
       {lista === 'ERROR' ? (
@@ -182,7 +187,6 @@ export function HojaCotitular(p: { cliente: ClienteApi; excluidos: string[]; onE
           <Text testID="cotitular-vacio" style={[tipo.footnote, { color: c.textSecondary }]}>No hay terceros activos que coincidan. Créalos en Ajustes › Terceros.</Text>
         ) : null}
       </ScrollView>
-      <BotonSecundario testID="cotitular-cerrar" titulo="Cerrar" onPress={p.onCerrar} />
     </Hoja>
   );
 }

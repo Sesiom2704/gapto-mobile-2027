@@ -6,6 +6,7 @@
 // Versión: 0.1.0
 // Versión: 0.2.0 (F05-05 K3 §2.8; F05 §49.4 A12): el icono de «Mes» se alinea con HOME-01 v0.3 (calendario: `calendar-outline` / `calendar`) en lugar de `stats-chart`.
 // Versión: 0.3.0 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el destino activo (icono y texto) usa `accentText`; el subrayado de la pestaña conserva `accent`.
+// Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -13,8 +14,8 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTema } from '../theme/tema';
-import { espacio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, TACTIL_MIN } from '../theme/tokens';
 
 export type Destino = 'INICIO' | 'DIA' | 'MES' | 'PATRIMONIO' | 'MAS';
 
@@ -27,6 +28,7 @@ const DESTINOS: { id: Destino; etiqueta: string; icono: keyof typeof Ionicons.gl
 ];
 
 export function BarraInferior({ actual, onCambiar }: { actual: Destino; onCambiar: (d: Destino) => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   return (

@@ -15,6 +15,10 @@
 #   Grafo de locks: advisory -> filas del catalogo en orden de id. El registro
 #   (S1) solo toma FOR SHARE de la categoria y nunca espera el advisory, de
 #   modo que no hay ciclo. STOP si aparece otra topologia (F05-01-R11).
+#   EXCEPCION NOMINAL (F06-04a RN-13; adenda A2 r1 A2-02, …03q D2): el ingreso cobrado
+#   (api/ejecucion_registro.registrar_ingreso_cobrado) SI toma el advisory, en el orden OP22 por raiz ->
+#   CATEGORIAS -> INVERSIONES -> cuenta -> capacidad -> categoria FS, siempre ANTES de cualquier lock de
+#   filas de categoria. Solo ese escritor; los demas conservan F05-01-R11.
 #
 #   Los rechazos de dominio se devuelven como `Rechazo` ANTES de escribir.
 #   Los rechazos fisicos (UNIQUE literal, FK, triggers 0280/0285) se
@@ -77,7 +81,26 @@
 #   `asociada_vivienda` (0353). Solo cambia la marca: no toca hechos, efectos, atribuciones, vinculos,
 #   posiciones ni previsiones (marcar o desmarcar no reinterpreta; decision 2 de Moises 2026-11-13). La
 #   marca no se hereda: solo cambia el nodo indicado.
-# Version: 0.7.0
+#
+#   v0.8.0 (F06-04a M2 B1; RN-14 del paquete RN v1.1, T5 op 13, D-7q-25 a, D-7q-40 a, D-7q-24 a):
+#   - Escritor NOMINAL del codigo `ALQUILER`, `marcar_alquiler` (comando con advisory primero, I8): marca una
+#     categoria existente (NULL -> 'ALQUILER') o crea la raiz (componiendo `alta` y `marcar_vivienda`, que sigue
+#     siendo el UNICO escritor de la marca de vivienda) y la marca. Candidata: habilitada, ambito con INGRESO
+#     (INGRESO o AMBOS) y asociada a vivienda; como Q-CV-11 no admite la marca en INGRESO puro, la raiz creada es
+#     AMBOS (duda D-M2-B1-02 del handoff). Nunca sustituye un codigo previo (CODIGO_YA_ASIGNADO, G-13-e); marcar
+#     dos veces la misma es idempotente (O-13a); otra categoria con ALQUILER -> CODIGO_YA_ASIGNADO.
+#   - Protecciones a, b, f y g SOLO sobre la raiz con codigo 'ALQUILER' (D-7q-40 a): desactivarla (a), desactivar
+#     un ancestro que la contenga, en cualquier modo (b, 0 filas en el subarbol), cambiar su ambito a uno sin
+#     INGRESO (f) y retirar su marca de vivienda (g) -> CATEGORIA_FIJA_PROTEGIDA. Las subcategorias no se protegen.
+#   - 23505 de uq_categorias_financieras__owner_codigo -> CATEGORIA_EN_CONFLICTO (G-13-g), por identidad fisica.
+#   - `mover` devuelve un aviso cuando la categoria entra o sale de la rama ALQUILER (G-13-h; efecto solo
+#     prospectivo: no reclasifica la historia). Campo aditivo `aviso` del Resultado (None en el resto).
+#   Sin DDL ni REVOKE (D-7q-23). La rama se identifica por codigo (lecturas.en_rama_alquiler), nunca por nombre.
+# Version: 0.9.0 (F06-04a M2 B5; A2-02): solo cabecera, excepcion nominal de F05-01-R11 para el ingreso
+#   cobrado. Ningun comando cambia.
+# Version: 0.8.0
+#   0.8.1 F06-04a M2 B1-fix (decision 2026-12-03u): la raiz ALQUILER creada por marcar_alquiler lleva
+#         presupuestable_default = true; una categoria existente marcada conserva el suyo (es del usuario).
 # ============================================================
 
 from __future__ import annotations
@@ -112,6 +135,7 @@ MOTIVOS = {
     "ICONO": "F05-01 ICONO",
     "REORDENAR": "F05-01 REORDENAR",
     "VIVIENDA": "F06 T2 CAT-VIV ASOCIADA_VIVIENDA",
+    "ALQUILER": "F06-04a RN-14 CODIGO_ALQUILER",
 }
 
 # Codigos de capa F05 (no forman parte de la taxonomia F04).
@@ -125,6 +149,17 @@ ICONO_NO_VALIDO = "ICONO_CATEGORIA_NO_VALIDO"
 CONJUNTO_DESFASADO = "CONJUNTO_HERMANOS_DESFASADO"
 #: T2-F06 CAT-VIV (Q-CV-11): la marca «Asociada a vivienda» solo en categorias de ambito GASTO o AMBOS.
 AMBITO_NO_ADMITE_VIVIENDA = "CATEGORIA_AMBITO_NO_ADMITE_VIVIENDA"
+#: F06-04a M2 B1 (RN-14; T5 op 13 (d)): codigos de la raiz de renta (nombres propuestos por Code en T5).
+CODIGO_ALQUILER = lecturas.CODIGO_RAMA_ALQUILER
+FIJA_PROTEGIDA = "CATEGORIA_FIJA_PROTEGIDA"
+CODIGO_YA_ASIGNADO = "CODIGO_YA_ASIGNADO"
+EN_CONFLICTO = "CATEGORIA_EN_CONFLICTO"
+#: Candidata sin ambito con INGRESO, sin marca de vivienda o deshabilitada (propuesta de Code, M2 B1).
+ALQUILER_NO_ADMITIDA = "CATEGORIA_ALQUILER_NO_ADMITIDA"
+AVISO_ENTRA_EN_RAMA = ("Los ingresos que registres en esta categoría a partir de ahora contarán como renta de "
+                       "alquiler.")
+AVISO_SALE_DE_RAMA = ("Los ingresos que registres en esta categoría a partir de ahora dejarán de contar como renta "
+                      "de alquiler.")
 # Codigos F04 reutilizados (contrato cerrado).
 NO_ENCONTRADO = "AGREGADO_NO_ENCONTRADO"
 VERSION_DESFASADA = "VERSION_DESFASADA"
@@ -135,6 +170,7 @@ ENTRADA_INVALIDA = "ENTRADA_INVALIDA"
 _CONSTRAINTS = {
     "uq_categorias_financieras__owner_parent_nombre": NOMBRE_DUPLICADO,
     "pk_categorias_financieras": IDENTIDAD_REUTILIZADA,
+    "uq_categorias_financieras__owner_codigo": EN_CONFLICTO,  # F06-04a RN-14, G-13-g
     "fk_categorias_financieras__parent": PADRE_NO_VALIDO,
     "fk_categorias_financieras__parent_same_owner": PADRE_NO_VALIDO,
     "ck_categorias_financieras__parent_no_self": PADRE_NO_VALIDO,
@@ -181,6 +217,7 @@ class Resultado:
     categoria: dict[str, Any]
     idempotente: bool = False
     modificadas: tuple[uuid.UUID, ...] = field(default_factory=tuple)
+    aviso: str | None = None  # F06-04a G-13-h: solo `mover` al entrar o salir de la rama ALQUILER
 
 
 @dataclass(frozen=True)
@@ -267,6 +304,11 @@ def _resultado(sesion: SesionMotor, categoria_id, **kw) -> Resultado:
     return Resultado(categoria=repo.leer(sesion, categoria_id), **kw)
 
 
+def _es_raiz_alquiler(nodo: dict) -> bool:
+    """F06-04a RN-14 (D-7q-40 a): las protecciones a, b, f y g son SOLO de la raiz con codigo ALQUILER."""
+    return nodo["codigo"] == CODIGO_ALQUILER
+
+
 def tomar_advisory_del_catalogo(sesion: SesionMotor) -> None:
     """Advisory (CATEGORIAS, owner) para un comando compuesto de C06 (onboarding)."""
     repo.tomar_advisory(sesion)
@@ -343,11 +385,16 @@ def mover(sesion: SesionMotor, *, categoria_id, parent_id, row_version: int) -> 
         if _colision(sesion, parent_id, nodo["nombre"], categoria_id):
             return Rechazo(NOMBRE_DUPLICADO)
     antes = repo.snapshot(sesion, categoria_id)
+    en_rama_antes = lecturas.en_rama_alquiler(sesion, categoria_id)       # G-13-h, bajo el advisory
     rechazo = _escribir(sesion, lambda: repo.actualizar(sesion, categoria_id, {"parent_id": parent_id}))
     if rechazo is not None:
         return rechazo
     _auditar(sesion, categoria_id, "MOVER", antes)
-    return _resultado(sesion, categoria_id, modificadas=(categoria_id,))
+    en_rama_despues = lecturas.en_rama_alquiler(sesion, categoria_id)
+    aviso = None
+    if en_rama_despues != en_rama_antes:
+        aviso = AVISO_ENTRA_EN_RAMA if en_rama_despues else AVISO_SALE_DE_RAMA
+    return _resultado(sesion, categoria_id, modificadas=(categoria_id,), aviso=aviso)
 
 
 def ordenar(sesion: SesionMotor, *, categoria_id, orden: int, row_version: int) -> Resultado | Rechazo:
@@ -373,6 +420,8 @@ def cambiar_ambito(sesion: SesionMotor, *, categoria_id, ambito: str, confirmaci
         return nodo
     if ambito not in AMBITOS:
         return Rechazo(ENTRADA_INVALIDA)
+    if _es_raiz_alquiler(nodo) and ambito not in ("INGRESO", "AMBOS"):
+        return Rechazo(FIJA_PROTEGIDA)                                   # F06-04a RN-14, proteccion f
     # Recuento bajo el lock del nodo: un registro que ya tenia FOR SHARE ha
     # terminado; uno posterior esperara y revalidara el nuevo ambito (C04).
     vigente = lecturas.uso_por_naturaleza(sesion, categoria_id)["efectos_activos"]
@@ -395,9 +444,13 @@ def desactivar(sesion: SesionMotor, *, categoria_id, modo: str, row_version: int
         return nodo
     if modo not in ("RAMA", "SOLO_SI_SIN_HIJOS_ACTIVOS"):
         return Rechazo(ENTRADA_INVALIDA)
+    if _es_raiz_alquiler(nodo):
+        return Rechazo(FIJA_PROTEGIDA)                                   # F06-04a RN-14, proteccion a
     # AJ-S4-02: TODO el subarbol, atravesando nodos ya deshabilitados.
     descendientes = repo.subarbol(sesion, categoria_id)
     bloqueados = dict(repo.bloquear(sesion, descendientes))
+    if CODIGO_ALQUILER in repo.codigos(sesion, descendientes).values():
+        return Rechazo(FIJA_PROTEGIDA)                                   # F06-04a RN-14, proteccion b (0 filas)
     activos = [i for i in descendientes if bloqueados.get(i)]
     if modo == "SOLO_SI_SIN_HIJOS_ACTIVOS" and activos:
         return Rechazo(TIENE_HIJOS_ACTIVOS)
@@ -468,6 +521,8 @@ def marcar_vivienda(sesion: SesionMotor, *, categoria_id, asociada: bool, row_ve
         return nodo
     if asociada and nodo["ambito"] == "INGRESO":
         return Rechazo(AMBITO_NO_ADMITE_VIVIENDA)
+    if not asociada and _es_raiz_alquiler(nodo):
+        return Rechazo(FIJA_PROTEGIDA)                                   # F06-04a RN-14, proteccion g
     if bool(nodo["asociada_vivienda"]) == asociada:
         return Resultado(categoria=nodo, idempotente=True)
     antes = repo.snapshot(sesion, categoria_id)
@@ -475,6 +530,45 @@ def marcar_vivienda(sesion: SesionMotor, *, categoria_id, asociada: bool, row_ve
     if rechazo is not None:
         return rechazo
     _auditar(sesion, categoria_id, "VIVIENDA", antes)
+    return _resultado(sesion, categoria_id, modificadas=(categoria_id,))
+
+
+# F06-04a M2 B1 (RN-14; T5 op 13): escritor NOMINAL del codigo ALQUILER. Consumidor: W1 (app.alquileres.alta), en la
+# misma UdT del alta de la renta y con el advisory CATEGORIAS antes del lock del contrato (D-7q-24 a).
+#   `nombre` None  -> marca la categoria existente `categoria_id` (row_version del cliente, confirmada por el usuario).
+#   `nombre` texto -> crea la raiz `categoria_id` (AMBOS + marca de vivienda) y la marca.
+def marcar_alquiler(sesion: SesionMotor, *, categoria_id, nombre: str | None, row_version: int | None
+                    ) -> Resultado | Rechazo:
+    repo.tomar_advisory(sesion)
+    actual = repo.por_codigo(sesion, CODIGO_ALQUILER)
+    if actual is not None:
+        if actual["id"] == categoria_id:
+            return Resultado(categoria=actual, idempotente=True)         # O-13a: marcar dos veces es idempotente
+        return Rechazo(CODIGO_YA_ASIGNADO)                               # ya hay otra raiz ALQUILER
+    if nombre is not None:
+        creada = alta(sesion, categoria_id=categoria_id, nombre=nombre, parent_id=None, ambito="AMBOS",
+                      presupuestable_default=True)                  # decision 2026-12-03u (B1-fix)
+        if isinstance(creada, Rechazo):
+            return creada
+        marcada = marcar_vivienda(sesion, categoria_id=categoria_id, asociada=True,
+                                  row_version=creada.categoria["row_version"])
+        if isinstance(marcada, Rechazo):
+            return marcada
+        row_version = marcada.categoria["row_version"]
+    if row_version is None:
+        return Rechazo(ENTRADA_INVALIDA)
+    nodo = _nodo(sesion, categoria_id, row_version)
+    if isinstance(nodo, Rechazo):
+        return nodo
+    if nodo["codigo"] is not None:
+        return Rechazo(CODIGO_YA_ASIGNADO)                               # G-13-e: nunca se reasigna en silencio
+    if not nodo["enabled"] or nodo["ambito"] not in ("INGRESO", "AMBOS") or not nodo["asociada_vivienda"]:
+        return Rechazo(ALQUILER_NO_ADMITIDA)
+    antes = repo.snapshot(sesion, categoria_id)
+    rechazo = _escribir(sesion, lambda: repo.actualizar(sesion, categoria_id, {"codigo": CODIGO_ALQUILER}))
+    if rechazo is not None:
+        return rechazo
+    _auditar(sesion, categoria_id, "ALQUILER", antes)
     return _resultado(sesion, categoria_id, modificadas=(categoria_id,))
 
 

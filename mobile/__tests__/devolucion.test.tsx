@@ -12,6 +12,7 @@
 // Versión: 0.7.0 (MANT-M5-ARNESES, AJ-M5-CIERRE-06): importa `tiempos_rn` (30 s por test y 5 s de `waitFor`/`findBy`) contra la intermitencia en frío de las suites de pantalla; sin cambios de aserciones.
 // Versión: 0.8.0 (F05-07/GATE adenda 2, MANT-PRE-GATE arneses, HUECO-05): O-1 afirma también la señal de umbral vigente (lámina SWIPE-01 v0.2, estilo C): por debajo del umbral el círculo no crece y pasado el umbral crece (`circuloTotal`). Sustituye como discriminante a la franja que se intensificaba en M2-C (mutante MC03 de scripts/dev/mutantes_f05_06_m2c.py).
 // Versión: 0.8.1 (F05-07/GATE adenda 2, MANT-PRE-GATE arneses): tipo explícito del nodo en `circuloCrecido` (tsc --noEmit, TS7006); sin cambios de aserciones.
+// Versión: 0.9.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» de la devolución pregunta «¿Descartar cambios?» solo si hay datos; la atribución propuesta no cuenta como cambio.
 // ============================================================
 
 import './tiempos_rn';
@@ -39,6 +40,7 @@ import { ProveedorTema } from '../src/theme/tema';
 import { colores } from '../src/theme/tokens';
 
 import { clienteCategoriasStub } from './fixtures_categorias';
+import { salirConCambios, salirSinCambios } from './descartar_8b';
 
 jest.mock('expo-font', () => ({ ...jest.requireActual('expo-font'), isLoaded: () => true }));
 
@@ -519,4 +521,14 @@ describe('Actividad', () => {
     await waitFor(() => expect(x()).toBe(0));
     expect(c.registrarAbono).not.toHaveBeenCalled();
   });
+});
+
+// ------------------------------------------------------------------ 8b (cola del 27-11): «¿Descartar cambios?»
+test('8b: devolución: sin datos (con la atribución propuesta) cierra sin preguntar; con el importe escrito pregunta', async () => {
+  let onCerrar = await abrir(cliente());
+  await salirSinCambios('cancelar', onCerrar, false);
+  screen.unmount();
+  onCerrar = await abrir(cliente());
+  await act(async () => fireEvent.changeText(screen.getByTestId('campo-importe'), '10'));
+  await salirConCambios('cancelar', onCerrar, false, 'devolucion-origen');
 });

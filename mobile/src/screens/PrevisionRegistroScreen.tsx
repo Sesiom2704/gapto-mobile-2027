@@ -6,6 +6,10 @@
 // Versión: 0.1.0 (F05-06 M5 §B1)
 // Versión: 0.2.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; ≤ hoy; una fecha imposible (31/02) no se toma y sigue «Hoy», como cualquier texto que no es fecha; el servidor ya la rechaza, dt.date).
 // Versión: 0.3.0 (F06 T2-F06 CAT-VIV N1 (L-04, lámina SET-CAT/REG-CAT v1.0) R06; OBL-VIV-01.4): registrar el pago de una previsión de GASTO cuya categoría está «Asociada a vivienda» (según el árbol GET /v1/categorias) crea el gasto real y exige la propiedad igual que un registro directo, aunque la previsión fuera anterior a la marca: bloque «Propiedad» (BloquePropiedad: reparto por titularidad, clase y «¿Quién pagó?») con el texto de R06, «Pagado con» solo con cuentas solo tuyas y, sin propiedad, «Para revisar falta: la propiedad.». El envío lleva el bloque `propiedad` de VS-01 (atribución SIN_INDICAR, financiación NO_DETERMINADA). «Sin categoría» o una categoría sin marca: nada cambia.
+// Versión: 0.4.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
+// Versión: 0.5.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. Solo mientras se edita; las cuentas que la previsión propone sola no cuentan como cambio.
+// Versión: 0.6.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este registro?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
+// Versión: 0.6.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -30,9 +34,10 @@ import { BotonPrimario, BotonTexto, Chip, EstadoDato, Segmentado } from '../comp
 import { CampoFecha } from '../components/CampoFecha';
 import { CabeceraTarea, Campo, estilosFormulario } from '../components/Formulario';
 import { QuedaCubierta, usarIntencion } from '../components/Prevision';
+import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { ddmmaaaaAIso, diaMesIso, isoLocal } from '../domain/fechas';
 import { esFechaIso } from '../domain/intencion';
-import { formatearEur, parsearImporte } from '../domain/importe';
+import { formatearEur, formatearImporteAlTeclear, parsearImporte } from '../domain/importe';
 import {
   componerRegistro,
   faltaRegistro,
@@ -43,8 +48,8 @@ import {
   TEXTO_SIN_DOBLE,
   TEXTO_TRANSFERENCIA_NEUTRA,
 } from '../domain/prevision';
-import { useTema } from '../theme/tema';
-import { espacio, importe as estiloImporte, radio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio } from '../theme/tokens';
 
 type Cuenta = { cuenta_id: string; nombre: string; propuesta?: boolean };
 type Fase = 'EDITANDO' | 'REVISION' | 'ENVIANDO' | 'CONFIRMADO' | 'INDETERMINADO' | 'RECHAZADO';
@@ -64,6 +69,7 @@ export function PrevisionRegistroScreen(p: {
   propiedades?: ClientePropiedades;
   patrimonio?: ClientePatrimonioB3;
 }) {
+  const { tipo, importe: estiloImporte } = useEscala();
   const { c } = useTema();
   const propiedadesApi = useMemo(() => p.propiedades ?? crearClientePropiedades(configApi), [p.propiedades]);
   const patrimonioApi = useMemo(() => p.patrimonio ?? crearClientePatrimonioB3(configApi), [p.patrimonio]);
@@ -86,6 +92,7 @@ export function PrevisionRegistroScreen(p: {
   /** CAT-VIV: marca «Asociada a vivienda» de la categoría de la previsión y propiedad elegida. */
   const [marcaVivienda, setMarcaVivienda] = useState(false);
   const [selProp, setSelProp] = useState<SeleccionPropiedad | null>(null);
+  const salida = usarCambiosSinGuardar(fase === 'EDITANDO', { importeTexto, fechaOtra, fechaOtraTexto, presupuestable, conCategoria, marcar, selProp }, undefined, 'este registro');
   useEffect(() => {
     if (tipoReg !== 'GASTO' || !d.categoria || typeof p.cliente.arbolCategorias !== 'function') return;
     let vivo = true;
@@ -179,7 +186,7 @@ export function PrevisionRegistroScreen(p: {
     setFase('RECHAZADO');
   }, [d, form, intencion, p.cliente, conVivienda, selProp, faltasProp, importeTexto]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const cancelar = () => p.onCerrar(fase === 'CONFIRMADO');
+  const cancelar = () => salida.salir(() => p.onCerrar(fase === 'CONFIRMADO'));
 
   if (fase === 'CONFIRMADO') {
     return (
@@ -199,6 +206,7 @@ export function PrevisionRegistroScreen(p: {
   const revision = fase === 'REVISION' || fase === 'ENVIANDO' || fase === 'INDETERMINADO' || fase === 'RECHAZADO';
   return (
     <KeyboardAvoidingView style={[s.raiz, { backgroundColor: c.background }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {salida.hojaDescartar}
       <CabeceraTarea
         titulo={revision ? 'Revisar' : TITULO[tipoReg]}
         onCancelar={revision && fase !== 'ENVIANDO' && fase !== 'INDETERMINADO' ? () => setFase('EDITANDO') : cancelar}
@@ -216,7 +224,7 @@ export function PrevisionRegistroScreen(p: {
               </Text>
             </View>
             <Campo etiqueta="Importe real">
-              <TextInput testID="prevision-importe" accessibilityLabel="Importe real" value={importeTexto} onChangeText={setImporteTexto}
+              <TextInput testID="prevision-importe" accessibilityLabel="Importe real" value={importeTexto} onChangeText={(t) => setImporteTexto(formatearImporteAlTeclear(t, importeTexto))}
                 keyboardType="decimal-pad" style={[estiloImporte.secondary, s.input, { color: c.textPrimary, borderColor: c.borderStandard, backgroundColor: c.surfacePrimary }]} />
               {distinto ? <Text testID="prevision-distinto" style={[tipo.caption, { color: c.textSecondary }]}>Distinto de lo previsto</Text> : null}
             </Campo>
@@ -326,6 +334,7 @@ function ListaCuentas(p: {
   onReintentar: () => void;
   testIDBase: string;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   if (p.cuentas.fase === 'CARGANDO') return <EstadoDato estado="CARGANDO" />;
   if (p.cuentas.fase === 'ERROR') return <BotonTexto testID={`${p.testIDBase}-reintentar`} titulo="No se pudieron cargar las cuentas · Reintentar" onPress={p.onReintentar} />;
@@ -341,6 +350,7 @@ function ListaCuentas(p: {
 }
 
 function Revision({ d, form, cuenta, destino }: { d: DetallePrevision; form: FormularioDesdePrevision; cuenta: string; destino: string | null }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const importe = form.importe ?? '0.00';
   const quien = [d.tercero?.nombre, form.conCategoria ? d.categoria?.nombre : null].filter(Boolean).join(' · ') || d.concepto;
@@ -375,6 +385,7 @@ function Revision({ d, form, cuenta, destino }: { d: DetallePrevision; form: For
 }
 
 function FilaRev({ izq, der }: { izq: string; der: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={s.filaRev}>

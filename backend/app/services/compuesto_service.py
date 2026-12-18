@@ -72,11 +72,21 @@
 #   recurso (reentrante): quien espera este advisory no retiene nada, asi que
 #   no crea ciclos (NOTA_ORDEN_LOCKS_IL1B, evidencia F05-07/GATE D).
 # Version: 0.3.0 (F04-R3)
+#   v0.4.0 (F06-04a M2 B2, mandato 56f7f138…; RN-17 opcion A minima, A2-04): composicion NOMINAL de OP-22 para la
+#   renta, `registrar_hecho_compuesto_renta(contexto, datos, *, renta)`: misma composicion, mismos locks, mismo
+#   replay y mismos modelos publicos (DatosHechoCompuesto y ResultadoHechoCompuesto NO cambian); solo el paso OP-17
+#   usa `PrevisionesService.vincular_realidad_renta` con la identidad que declara el writer. La eleccion la hace la
+#   ENTRADA invocada (una funcion de vinculo pasada por la entrada), nunca una decision dentro de OP-22 del tipo «si
+#   la prevision es de renta». `registrar_hecho_compuesto` (generico) conserva su semantica: su OP-17 lleva la
+#   guarda GR y rechaza la prevision de renta. Unico consumidor admitido: app.alquileres.cobro (W2/W3), fijado por el
+#   BFS de la frontera de test_230 (RN-03).
+# Version: 0.4.0 (F06-04a M2 B2)
 # ============================================================
 
 from __future__ import annotations
 
 import dataclasses
+import functools
 import uuid
 from typing import Any
 
@@ -94,11 +104,48 @@ from app.services.efectos_service import EfectosService
 from app.services.hechos_service import HechosService
 from app.services.participantes_service import ParticipantesService
 from app.services.posiciones_service import PosicionesService
-from app.services.previsiones_service import PrevisionesService
+from app.services.previsiones_service import IdentidadRenta, PrevisionesService
 from app.services.suplementos_service import SuplementosService
 from app.services.tesoreria_service import TesoreriaService
 
 NATURALEZAS_PRESUPUESTABLES = ("GASTO", "INGRESO")
+
+
+def _datos_vinculo(p: Any, raiz: uuid.UUID) -> DatosVinculo:
+    return DatosVinculo(
+        vinculo_id=p.vinculo_id,
+        hecho_id=raiz,
+        importe_asignado=p.importe_asignado,
+        marcar_realizada=p.marcar_realizada,
+        equivalencia_declarada=p.equivalencia_declarada,
+    )
+
+
+def _vincular_generico(
+    servicio: PrevisionesService, contexto: ContextoOperacion, p: Any, raiz: uuid.UUID
+) -> int:
+    """OP-17 de OP-22 generico (V5): con la guarda GR de `vincular_realidad`."""
+    return servicio.vincular_realidad(
+        contexto,
+        prevision_id=p.prevision_id,
+        row_version_esperada=p.prevision_row_version_esperada,
+        datos=_datos_vinculo(p, raiz),
+        uuid_sucesor=p.uuid_sucesor,
+    ).row_version
+
+
+def _vincular_de_renta(
+    servicio: PrevisionesService, contexto: ContextoOperacion, p: Any, raiz: uuid.UUID, *, renta: IdentidadRenta
+) -> int:
+    """F06-04a RN-17: OP-17 de la composicion nominal de renta (solo desde `registrar_hecho_compuesto_renta`)."""
+    return servicio.vincular_realidad_renta(
+        contexto,
+        renta=renta,
+        prevision_id=p.prevision_id,
+        row_version_esperada=p.prevision_row_version_esperada,
+        datos=_datos_vinculo(p, raiz),
+        uuid_sucesor=p.uuid_sucesor,
+    ).row_version
 
 
 class HechosCompuestosService:
@@ -115,6 +162,23 @@ class HechosCompuestosService:
     # ==================================================================
     def registrar_hecho_compuesto(
         self, contexto: ContextoOperacion, datos: DatosHechoCompuesto
+    ) -> ResultadoHechoCompuesto:
+        return self._registrar(contexto, datos, _vincular_generico, "OP-22 registrar_hecho_compuesto")
+
+    def registrar_hecho_compuesto_renta(
+        self, contexto: ContextoOperacion, datos: DatosHechoCompuesto, *, renta: IdentidadRenta
+    ) -> ResultadoHechoCompuesto:
+        """F06-04a RN-17 (A2-04): OP-22 para W2/W3 (app.alquileres.cobro). Exige el bloque `prevision`."""
+        if datos.prevision is None:
+            raise ErrorMotor(
+                CodigoError.ENTRADA_INVALIDA,
+                "El cobro de una renta exige la previsión que cobra.",
+            )
+        return self._registrar(contexto, datos, functools.partial(_vincular_de_renta, renta=renta),
+                               "OP-22 registrar_hecho_compuesto_renta")
+
+    def _registrar(
+        self, contexto: ContextoOperacion, datos: DatosHechoCompuesto, paso_op17: Any, nombre: str
     ) -> ResultadoHechoCompuesto:
         self._validar_estructura(datos)
         raiz = datos.hecho_id
@@ -148,11 +212,11 @@ class HechosCompuestosService:
                 )
 
             adscrita = UnidadDeTrabajoAdscrita(sesion)
-            resultado = self._componer(contexto, adscrita, datos)
+            resultado = self._componer(contexto, adscrita, datos, paso_op17)
             return resultado
 
         ejecutado = self._unidad.ejecutar_con_traza(
-            contexto, operacion, nombre="OP-22 registrar_hecho_compuesto"
+            contexto, operacion, nombre=nombre
         )
         self.ultima_traza = ejecutado.traza
         return ejecutado.valor
@@ -165,6 +229,7 @@ class HechosCompuestosService:
         contexto: ContextoOperacion,
         adscrita: UnidadDeTrabajoAdscrita,
         datos: DatosHechoCompuesto,
+        paso_op17: Any,
     ) -> ResultadoHechoCompuesto:
         raiz = datos.hecho_id
         cuenta: dict[str, int] = {}
@@ -249,20 +314,8 @@ class HechosCompuestosService:
 
         prevision_version: int | None = None
         if datos.prevision is not None:
-            p = datos.prevision
-            prevision_version = PrevisionesService(adscrita).vincular_realidad(
-                contexto,
-                prevision_id=p.prevision_id,
-                row_version_esperada=p.prevision_row_version_esperada,
-                datos=DatosVinculo(
-                    vinculo_id=p.vinculo_id,
-                    hecho_id=raiz,
-                    importe_asignado=p.importe_asignado,
-                    marcar_realizada=p.marcar_realizada,
-                    equivalencia_declarada=p.equivalencia_declarada,
-                ),
-                uuid_sucesor=p.uuid_sucesor,
-            ).row_version
+            # F06-04a B2: el paso OP-17 lo fija la ENTRADA (generico o renta), no la prevision.
+            prevision_version = paso_op17(PrevisionesService(adscrita), contexto, datos.prevision, raiz)
 
         return ResultadoHechoCompuesto(
             hecho_id=raiz,

@@ -56,6 +56,47 @@
 # ROLE DRIFT, que es correcto y deliberado. En ese caso se usa --desde 0002
 # y el clean-room demuestra reproducibilidad DE LA BASE, no de la instancia.
 # Reproducir tambien la instancia exige un proyecto nuevo.
+# Versión: 0.24.0 -- RUN0357 [F06-53] (1217i; SIN commit, candidato). El runner YA declaraba 0354, 0355 y
+#                    0356 con contrato y huellas D-111; el FALLO de api0 (funciones 34/35, triggers 65/68)
+#                    fue por lanzar SIN --head: el contrato por defecto SIGUE en 0355 (decision de 0.23.0;
+#                    test_048/049/050 lo fijan), y 0356 exige --head 0356. Las huellas de 0354, 0355 y 0356
+#                    se RE-OBSERVARON en local (PostgreSQL 17.5, 0001..0356, cluster desechable) y
+#                    COINCIDEN con las declaradas; siguen provisionales hasta Neon. Se deja la estructura
+#                    para 0357 (rama ta-a1-04b @2b1e921): CONTRATO_0357_PROVISIONAL y
+#                    HUELLAS_D111_0357_PROVISIONAL, observadas en local, NO registradas en
+#                    CONTRATOS_POR_HEAD ni en HUELLAS_D111_POR_HEAD (se registran al integrar la 0357).
+#                    test_052 comprueba que el contrato cubre las migrations hasta el head declarado.
+# Versión: 0.23.0 -- F06 T4 P-RB206-1 (mandato 753bebb2… §2.6, enmienda 01 257be460…):
+#                    se DECLARA el head 0356 (G2 deduplicada con memo de transaccion):
+#                    CONTRATO_0356 = 0355 con funciones 35 y triggers no internos 68
+#                    (constraint triggers 44, sin cambios); tests de 0355 + test_051
+#                    exigidos; 0356 en HEADS_QUE_EXIGEN_REFERENCIA_D111; referencia
+#                    D-111 MEDIDA en el replay local 0001..0356 (PostgreSQL 17.5 UTC):
+#                    cambian h5, h6 y los recuentos; h1..h4, h7 y h8 identicas a 0355.
+#                    Provisional hasta el humo de Neon. El contrato por defecto (sin
+#                    --head) SIGUE en 0355: 0356 se certifica con --head 0356 y asi no
+#                    cambian los tests que fijan el defecto (test_048..050).
+# Versión: 0.22.0 -- F06 T3-F06 Bloque 3 F06-02/03 (mandato v1.2 §9, paso 2). Se
+#                    DECLARA la referencia D-111 de 0355 MEDIDA en el replay local
+#                    0001..0355 (PostgreSQL 17.5, UTC, commit 101e90e): solo cambia
+#                    h2 frente a 0354; h1, h3..h8 y recuentos iguales.
+# Versión: 0.21.0 -- F06 T3-F06 Bloque 3 F06-02/03 (mandato v1.2 §5 L-06-T3 y §9;
+#                    contrato v1.1 §IX). Se DECLARA el head 0355 (MIG-ALQ-ROLES):
+#                    CONTRATO_0355 = 0354 (la CHECK sustituida la cubre h2),
+#                    tests de 0354 + test_050 exigidos y 0355 en
+#                    HEADS_QUE_EXIGEN_REFERENCIA_D111. La referencia D-111 de 0355
+#                    queda PENDIENTE_REPLAY (None, fail-closed) hasta medirla en
+#                    el replay 0001..0355. Sin --head el contrato por defecto
+#                    pasa a 0355 (mismos valores que 0354).
+# Versión: 0.20.0 -- F06 T3-F06 bloque 2 F06-01H (mandato v1.1 §8.5; contrato v0.4
+#                    §10.1.8). Se DECLARA el head 0354 (MIG-HIP-GAR): seis
+#                    funciones y siete triggers (tres constraint triggers
+#                    diferidos). CONTRATO_0354 = 0353 con funciones 34,
+#                    triggers no internos 65 y constraint triggers 44; tests de
+#                    0353 + test_049 exigidos; referencia D-111 medida en
+#                    laboratorio local 17.5 UTC (provisional hasta el humo de
+#                    Neon). Cambian h2, h5, h6 y los recuentos; h1, h3, h4,
+#                    h7 y h8 identicas a 0353.
 # Versión: 0.19.0 -- F06 T2-F06 · CAT-VIV N1 (mandato v1.1 §2.1.8; L-03, reapertura
 #                    parcial de F03 por 0353). Se DECLARA el head 0353:
 #                    CONTRATO_0353 = 0352 (la columna NOT NULL DEFAULT false la
@@ -277,7 +318,7 @@ from pathlib import Path
 
 # Version del runner que se materializa en el manifest. Debe coincidir con la
 # primera linea "Versión:" de la cabecera; test_040 lo comprueba.
-VERSION_RUNNER = "0.19.0"
+VERSION_RUNNER = "0.24.0"
 
 try:
     import psycopg
@@ -372,6 +413,29 @@ CONTRATO_0352 = {**CONTRATO_0351}
 # h1; sin CHECK, indice, ACL, policy, trigger ni funcion.
 CONTRATO_0353 = {**CONTRATO_0352}
 
+# T3-F06 F06-01H / 0354 (MIG-HIP-GAR; contrato v0.4 §10.1.3): seis funciones de
+# trigger/validacion y siete triggers (tres constraint triggers diferidos). Sin
+# tablas, columnas, indices, FK, policies ni ACL nuevos.
+CONTRATO_0354 = {**CONTRATO_0353, "funciones": 34, "triggers_no_internos": 65, "constraint_triggers": 44}
+
+# T3-F06 F06-02/03 / 0355 (MIG-ALQ-ROLES; contrato v1.1 §IX): sustituye
+# ck_contrato_participantes__rol conservando el nombre (+ AGENCIA y
+# ADMINISTRADOR). Ningun campo del CONTRATO cambia: la definicion la cubre h2;
+# sin tablas, columnas, indices, FK, policies, ACL, funciones ni triggers.
+CONTRATO_0355 = {**CONTRATO_0354}
+
+# F06 T4 / 0356 (P-RB206-1, opcion M): una funcion de invalidacion del memo de G2 y
+# tres triggers ordinarios AFTER ROW; el despachador de G2 se reemplaza (h6). Sin
+# tablas, columnas, indices, FK, policies, ACL ni constraint triggers nuevos.
+CONTRATO_0356 = {**CONTRATO_0355, "funciones": 35, "triggers_no_internos": 68}
+
+# 0357 (ta-a1-04b @2b1e921, SHA 64eb14bd...2e78). PROVISIONAL: observado en local sobre 0001..0356 + 0357;
+# no declarado como head hasta integrar la rama y confirmar en Neon.
+CONTRATO_0357_PROVISIONAL = {**CONTRATO_0356, "tablas": 82, "force_rls": 77, "policies": 84,
+                             "foreign_keys": 181, "unique_constraints": 44, "exclude_constraints": 13,
+                             "funciones": 36, "triggers_no_internos": 70,
+                             "runtime_select": 82, "runtime_insert": 76}
+
 CONTRATOS_POR_HEAD = {
     "0300": CONTRATO_0300,
     "0310": CONTRATO_0310,
@@ -382,10 +446,13 @@ CONTRATOS_POR_HEAD = {
     "0351": CONTRATO_0351,
     "0352": CONTRATO_0352,
     "0353": CONTRATO_0353,
+    "0354": CONTRATO_0354,
+    "0355": CONTRATO_0355,
+    "0356": CONTRATO_0356,
 }
 
 # Head vigente de la cadena cuando no se declara --head.
-CONTRATO_POR_DEFECTO = CONTRATO_0353
+CONTRATO_POR_DEFECTO = CONTRATO_0355
 
 
 # ------------------------------------------------------------
@@ -423,11 +490,38 @@ TESTS_EXIGIDOS_POR_HEAD = {
              "test_046_f06_01_0351_base_patrimonial",
              "test_047_f06_01_0352_completitud_coste",
              "test_048_f06_cat_viv_0353"),
+    "0354": ("test_041_f03_04_0320_delete_correccion_agregada",
+             "test_042_f03_04_0330_geolocalizacion_y_presentacion",
+             "test_043_f03_05_0340_categoria_icon_key",
+             "test_045_f03_06_0350_tipo_hecho_condonacion",
+             "test_046_f06_01_0351_base_patrimonial",
+             "test_047_f06_01_0352_completitud_coste",
+             "test_048_f06_cat_viv_0353",
+             "test_049_f06_01h_0354_garantias"),
+    "0355": ("test_041_f03_04_0320_delete_correccion_agregada",
+             "test_042_f03_04_0330_geolocalizacion_y_presentacion",
+             "test_043_f03_05_0340_categoria_icon_key",
+             "test_045_f03_06_0350_tipo_hecho_condonacion",
+             "test_046_f06_01_0351_base_patrimonial",
+             "test_047_f06_01_0352_completitud_coste",
+             "test_048_f06_cat_viv_0353",
+             "test_049_f06_01h_0354_garantias",
+             "test_050_f06_02_03_0355_roles_participante"),
+    "0356": ("test_041_f03_04_0320_delete_correccion_agregada",
+             "test_042_f03_04_0330_geolocalizacion_y_presentacion",
+             "test_043_f03_05_0340_categoria_icon_key",
+             "test_045_f03_06_0350_tipo_hecho_condonacion",
+             "test_046_f06_01_0351_base_patrimonial",
+             "test_047_f06_01_0352_completitud_coste",
+             "test_048_f06_cat_viv_0353",
+             "test_049_f06_01h_0354_garantias",
+             "test_050_f06_02_03_0355_roles_participante",
+             "test_051_f06_t4_0356_g2_dedup"),
 }
 
 # Heads cuya certificacion exige comparar las ocho huellas D-111 contra una
 # REFERENCIA aprobada. Sin referencia declarada NO hay PASS: fail-closed.
-HEADS_QUE_EXIGEN_REFERENCIA_D111 = ("0330", "0340", "0350", "0351", "0352", "0353")
+HEADS_QUE_EXIGEN_REFERENCIA_D111 = ("0330", "0340", "0350", "0351", "0352", "0353", "0354", "0355", "0356")
 
 # Referencia aprobada de las ocho huellas D-111 por head (D-187 DEC-8).
 #
@@ -533,8 +627,70 @@ HUELLAS_D111_POR_HEAD = {
         "h8_vistas":      "bc29f409364899f99402b8ed06f77149",
         "recuentos":      "788/652/287/82/58/28/1024/3",
     },
+    # T3-F06 F06-01H / 0354. Medida en laboratorio local 17.5 UTC (cadena
+    # 0001..0354); provisional hasta el humo de Neon. Cambian h2 (tres
+    # constraint triggers en pg_constraint), h5 (siete triggers) y h6 (seis
+    # funciones); h1, h3, h4, h7 y h8 identicas a 0353.
+    "0354": {
+        "h1_columnas":    "5139e53d2f4a86e66ce588c7b782bc74",
+        "h2_constraints": "f73b39056ab6c1ccfb1dfce92a40062b",
+        "h3_indices":     "aceb34183f2156348a3c58ff033c1d53",
+        "h4_policies":    "e1b1dd81a40b8e10c7f1744b25611fb1",
+        "h5_triggers":    "ec83234794da88cc77d5f9846ef67ae6",
+        "h6_funciones":   "8501af31d791fe5cfe5e7fb8c349b407",
+        "h7_grants":      "933a65b3869cc2030163e60c34e9b163",
+        "h8_vistas":      "bc29f409364899f99402b8ed06f77149",
+        "recuentos":      "788/655/287/82/65/34/1024/3",
+    },
+    # T3-F06 F06-02/03 / 0355 (MIG-ALQ-ROLES). MEDIDA en el replay local
+    # 0001..0355 (laboratorio local PostgreSQL 17.5 UTC, commit 101e90e,
+    # evidencia_f06_t3_alq3/02_0355_20261120-0145/huellas_0355.json), no
+    # declarada a mano. Frente a 0354 solo cambia h2 (la CHECK sustituida);
+    # h1, h3..h8 y los recuentos son identicos. Provisional hasta el humo de
+    # Neon del paso 10.
+    "0355": {
+        "h1_columnas":    "5139e53d2f4a86e66ce588c7b782bc74",
+        "h2_constraints": "261c2039f18d373cdb501c39d5a2facb",
+        "h3_indices":     "aceb34183f2156348a3c58ff033c1d53",
+        "h4_policies":    "e1b1dd81a40b8e10c7f1744b25611fb1",
+        "h5_triggers":    "ec83234794da88cc77d5f9846ef67ae6",
+        "h6_funciones":   "8501af31d791fe5cfe5e7fb8c349b407",
+        "h7_grants":      "933a65b3869cc2030163e60c34e9b163",
+        "h8_vistas":      "bc29f409364899f99402b8ed06f77149",
+        "recuentos":      "788/655/287/82/65/34/1024/3",
+    },
+    # F06 T4 / 0356 (P-RB206-1). MEDIDA en el replay local 0001..0356 (laboratorio
+    # local PostgreSQL 17.5 UTC, evidencia_t4_g2/<ts>/02_migration/
+    # huellas_replay_0356_vs_0355.json), no declarada a mano. Frente a 0355 cambian
+    # h5 (tres triggers de invalidacion), h6 (funcion nueva y despachador
+    # reemplazado) y los recuentos; h1..h4, h7 y h8 identicas. Provisional hasta el
+    # humo de Neon.
+    "0356": {
+        "h1_columnas":    "5139e53d2f4a86e66ce588c7b782bc74",
+        "h2_constraints": "261c2039f18d373cdb501c39d5a2facb",
+        "h3_indices":     "aceb34183f2156348a3c58ff033c1d53",
+        "h4_policies":    "e1b1dd81a40b8e10c7f1744b25611fb1",
+        "h5_triggers":    "e3673ef5513224a43985a14d7e696d3b",
+        "h6_funciones":   "0226a362fbc13e5130346ec5b0cec19b",
+        "h7_grants":      "933a65b3869cc2030163e60c34e9b163",
+        "h8_vistas":      "bc29f409364899f99402b8ed06f77149",
+        "recuentos":      "788/655/287/82/68/35/1024/3",
+    },
 }
 
+
+# Huellas D-111 de 0357, observadas en local (PostgreSQL 17.5 UTC, 0001..0357). PROVISIONALES.
+HUELLAS_D111_0357_PROVISIONAL = {
+    "h1_columnas":    "bdf284af6f5931720ecbe97bd6d39016",
+    "h2_constraints": "e766df1d302aa528dc7f7360945e9d1a",
+    "h3_indices":     "ea5b2393cbc389ed0cf17c619d038811",
+    "h4_policies":    "d04f1af37a62b4ae05201b8249b76e74",
+    "h5_triggers":    "f7bb7df79b25bfe3e0a2e19a8ed96016",
+    "h6_funciones":   "62b250b56a32ea3ee0a7a2c6e4448ed7",
+    "h7_grants":      "c3bb0344eeb3feadfe7ab7d68d5b1e2e",
+    "h8_vistas":      "bc29f409364899f99402b8ed06f77149",
+    "recuentos":      "818/685/298/84/70/36/1047/3",
+}
 
 def tests_exigidos_de(head):
     """Modulos de test que el head declarado obliga a haber ejecutado."""

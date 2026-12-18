@@ -6,7 +6,16 @@
 // Versión: 0.1.0 (F05-D056 paso 2, COLA-AR v1.0)
 // Versión: 0.2.0 (pre-S2, AJ-F0507G8-02): el ejecutor da la IDENTIDAD de la cola, `<URL base>|<nombre del owner servido>` de `GET /v1/yo` (la misma lectura que antes hacía de comprobación de conexión; el servidor no expone otro identificador del owner), y el almacén guarda con la clave de esa identidad. Residuo documentado: dos owners con el mismo nombre en el mismo backend compartirían cola (la RLS sigue impidiendo escribir en el de otro).
 // Versión: 0.3.0 (pre-S2, AJ-F0507G8-13): `manejarEstadoApp` trata «inactive» de iOS como ausencia, igual que «background».
+// Versión: 0.5.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato): `ejecutorDe` envía `PAGO_CUOTA` a W-HIP-02 (`pagarCuotaHipoteca(financiación, número, payload)`, recurso «<financiación>/<número>») con los textos de rechazo de `hipoteca.ts`.
+// Versión: 0.6.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): `ejecutorDe` envía `COBRO_RENTA` a W2/W3 (`POST /v1/alquileres/cobro`, cliente de rentas asociado al de la app) con el payload congelado de la intención, y da `releerRenta` (L-REN-01 y el contrato) para la recuperación de §5.4. El aviso no cambia.
 // Versión: 0.4.0 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el ✓ del aviso flotante lleva un anillo de 2 px `onAccent` (opción C), igual que en AccionRapida.
+// Versión: 0.7.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): DES-M3-02. El aviso de `COBRO_RENTA` pasa a la píldora única P11 (`PildoraP11`, clara y con texto oscuro): «Cobrando… · Deshacer», «Comprobando el cobro…», «✓ … cobrada» tras el 2xx (DES-M3-03: con el mes) y «! …» si se rechaza (B10b y «No disponible»; tocarla la cierra). La pregunta «Enviar / Descartar» y NO_ENVIADA siguen en la caja. PAGO_CUOTA y el resto de rutas no cambian (deuda N3 fuera de M3).
+// Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D4: el aviso CONFIRMADA pasa a una píldora clara (`surfacePrimary` con texto `textPrimary` en los dos temas) con el ✓ dentro, sin caja ni «Cerrar»; tocarla llama al mismo `cola.cerrar(k)`, con la etiqueta accesible «<texto del aviso>. Cerrar aviso». El cierre automático a los 4000 ms, la máquina de estados, RECHAZADA (caja, `alert`, «Cerrar»), NO_ENVIADA, EN_PLAZO y las preguntas no cambian.
+// Versión: 0.8.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
+// Versión: 0.8.1 (F06 0912D · integ-tren-b, mandato 190381b7…; AJ-SET-APA-04 sobre código de M3): `tipo`/`importe` se leen con useEscala(), como en la migración mecánica de escala; sin cambio de tamaños ni de comportamiento.
+// Versión: 0.9.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra N3 D3–D5 (t6-n3-d3d5) con el historial ya integrado; sin otro cambio que la unión.
+// Versión: 0.9.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9): `ejecutorDe.releerLista` (LR-KS sin caché), `AccionFinanciera.origenLista`, `onGestoNoDisponible`; la cuota no anuncia «Deshacer» hasta que nace la intención.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -16,19 +25,24 @@ import { AccessibilityInfo, Animated, AppState, Pressable, StyleSheet, Text, Vie
 
 import type { ClienteApi, Respuesta } from '../api/cliente';
 import { configApi } from '../api/config';
+import { textoErrorHipoteca } from '../domain/hipoteca';
 import { motivoRechazoPosicion } from '../domain/reparto';
+import type { PayloadCobroRenta } from '../api/rentas';
+import { recursosRentas, releerRenta } from '../state/rentasApp';
 import {
   ColaAccionRapida,
   type AlmacenCola,
   type EjecutorCola,
   type IntencionCola,
+  type LecturaLista,
   type NuevaIntencion,
+  type OrigenLista,
   type RutaCola,
   type Temporizadores,
   type TextosCola,
 } from '../state/colaAccionRapida';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 // ---------------------------------------------------------------- cola de la app
 /** Ejecutor de la cola con el cliente de la app: una ruta por acción financiera. */
@@ -53,8 +67,40 @@ export function ejecutorDe(cliente: ClienteApi, base: string = configApi.baseUrl
           return cliente.registrarTransferencia(p);
         case 'NO_HUBO':
           return cliente.omitirPrevision(id, p);
+        case 'PAGO_CUOTA': {
+          // D-C7-10: W-HIP-02 con la misma intención en todo reenvío; el 2xx (también `idempotente: true`) confirma.
+          const [fid, num] = id.split('/');
+          const numero = Number(num);
+          if (!cliente.pagarCuotaHipoteca || !fid || !Number.isInteger(numero) || numero < 1) {
+            return { tipo: 'RECHAZADO', codigo: 'RUTA_DESCONOCIDA', mensaje: 'Esta acción no se puede enviar.' };
+          }
+          const r = await cliente.pagarCuotaHipoteca(fid, numero, p);
+          return r.tipo === 'RECHAZADO' ? { ...r, mensaje: textoErrorHipoteca(r.codigo) ?? r.mensaje } : r;
+        }
+        case 'COBRO_RENTA':
+          // F06-04a M3: W2/W3 con la intención y el payload congelados al deslizar; la misma en todo reenvío.
+          return recursosRentas(cliente).rentas.cobrar(i.payload as unknown as PayloadCobroRenta);
         default:
           return { tipo: 'RECHAZADO', codigo: 'RUTA_DESCONOCIDA', mensaje: 'Esta acción no se puede enviar.' };
+      }
+    },
+    releerRenta: (contratoId: string) => releerRenta(recursosRentas(cliente), contratoId),
+    // KO-SWIPE · LR-KS: relectura SIN caché de la MISMA lista de la que salió el gesto; todas las secciones aplanadas
+    // (el cliente exige exactamente una fila, §3.6 cond. 7). Cualquier fallo o forma inválida = FALLO (técnico).
+    releerLista: async (origen: OrigenLista): Promise<LecturaLista> => {
+      try {
+        if (origen === 'INICIO') {
+          const r = await cliente.inicioPrevisiones({ fresco: true });
+          const d = r.tipo === 'OK' ? r.datos : null;
+          if (!d || !Array.isArray(d.requiere_atencion?.primeras) || !Array.isArray(d.proximos)) return { tipo: 'FALLO' };
+          return { tipo: 'OK', filas: [...d.requiere_atencion.primeras, ...d.proximos] };
+        }
+        const r = await cliente.pendientesPrevisiones({ fresco: true });
+        const s = r.tipo === 'OK' ? r.datos?.secciones : null;
+        if (!s || !Array.isArray(s.vencidas) || !Array.isArray(s.con_pago_parcial) || !Array.isArray(s.sin_fecha)) return { tipo: 'FALLO' };
+        return { tipo: 'OK', filas: [...s.vencidas, ...s.con_pago_parcial, ...s.sin_fecha] };
+      } catch {
+        return { tipo: 'FALLO' };
       }
     },
     identidad: async () => {
@@ -121,6 +167,8 @@ export interface AccionFinanciera {
   recursoId: string | null;
   textos: TextosCola;
   componer: (intencionId: string) => Record<string, unknown> & { intencion_id: string };
+  /** KO-SWIPE: solo `PAGO_CUOTA`; lista de la que salió el gesto. */
+  origenLista?: OrigenLista;
 }
 
 let avisosGlobales = 0;
@@ -130,6 +178,8 @@ export function useAccionFinanciera(p: {
   nuevoId: () => string;
   /** Tras una confirmación: la pantalla vuelve a leer. */
   onHecha: () => void | Promise<void>;
+  /** KO-SWIPE: el gesto de una cuota no llegó a encolarse (LR-KS-E negativa o no comprobada). */
+  onGestoNoDisponible?: (clave: string, mensaje: string) => void;
 }) {
   const cola = colaDe(p.cliente);
   useIntenciones(cola);
@@ -137,12 +187,19 @@ export function useAccionFinanciera(p: {
   onHecha.current = p.onHecha;
   // Desmontar solo deja de escuchar: la intención sigue en la cola (A.4), sin cancelarse ni adelantarse.
   useEffect(() => cola.alConfirmarse(() => void onHecha.current()), [cola]);
+  const onNoDisponible = useRef(p.onGestoNoDisponible);
+  onNoDisponible.current = p.onGestoNoDisponible;
+  useEffect(() => cola.alGestoNoDisponible((c, m) => {
+    AccessibilityInfo.announceForAccessibility?.(m);
+    onNoDisponible.current?.(c, m);
+  }), [cola]);
 
   const lanzar = useCallback((a: AccionFinanciera): boolean => {
     if (cola.oculta(a.clave)) return false; // doble swipe: una sola intención
     const intencionId = p.nuevoId();
-    const ok = cola.lanzar({ clave: a.clave, ruta: a.ruta, recursoId: a.recursoId, textos: a.textos, payload: a.componer(intencionId) } as NuevaIntencion);
-    if (ok) AccessibilityInfo.announceForAccessibility?.(`${a.textos.enCurso}. Deshacer durante 5 segundos`);
+    const ok = cola.lanzar({ clave: a.clave, ruta: a.ruta, recursoId: a.recursoId, textos: a.textos, payload: a.componer(intencionId), origenLista: a.origenLista } as NuevaIntencion);
+    // KO-SWIPE: la cuota solo nace tras LR-KS-E; no se anuncia «Deshacer» antes de que exista la intención.
+    if (ok && a.ruta !== 'PAGO_CUOTA') AccessibilityInfo.announceForAccessibility?.(`${a.textos.enCurso}. Deshacer durante 5 segundos`);
     return ok;
   }, [cola, p.nuevoId]);
 
@@ -168,6 +225,7 @@ export function textoAviso(i: IntencionCola): string {
 export const CIERRE_CONFIRMADA_MS = 4000;
 
 export function AvisosCola(p: { cola: ColaAccionRapida; global?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const lista = useIntenciones(p.cola);
   useEffect(() => {
@@ -190,9 +248,29 @@ export function AvisosCola(p: { cola: ColaAccionRapida; global?: boolean }) {
     <View testID="avisos-rapida" pointerEvents="box-none" accessibilityLiveRegion="polite" style={s.avisos}>
       {lista.map((i) => {
         const k = i.clave;
+        // F06-04a M3 · DES-M3-02 (§9.12): el cobro de una renta usa la píldora única P11 (en plazo, comprobando, cobrada,
+        // rechazada y «No disponible»); la pregunta tras una ausencia y NO_ENVIADA siguen en la caja. Las demás rutas
+        // (también PAGO_CUOTA) no cambian.
+        if (usaPildoraP11(i)) return <PildoraP11 key={k} i={i} cola={p.cola} />;
         const confirmada = i.estado === 'CONFIRMADA';
         const final = confirmada || i.estado === 'RECHAZADA';
         const plazo = i.estado === 'EN_PLAZO' && !i.pregunta;
+        if (confirmada) {
+          // N3 D4 (P11 v1.0 B2–B3; N3-Q2 a y N3-Q4 a): SOLO CONFIRMADA es una píldora clara (surfacePrimary/textPrimary)
+          // con el ✓ dentro, sin caja ni «Cerrar»; tocarla cierra ESA intención con el mismo `cerrar(k)`, y el
+          // temporizador de CIERRE_CONFIRMADA_MS no cambia. La etiqueta accesible conserva el texto del aviso.
+          return (
+            <Pressable key={k} testID={`aviso-rapida-${k}`} accessibilityRole="button" accessibilityLabel={`${textoAviso(i)}. Cerrar aviso`}
+              onPress={() => p.cola.cerrar(k)} style={[s.pildora, { backgroundColor: c.surfacePrimary }]}>
+              <View style={s.fila}>
+                <View testID={`aviso-rapida-${k}-ok`} style={[s.ok, { backgroundColor: c.accent, borderWidth: 2, borderColor: c.onAccent }]}>
+                  <Ionicons name="checkmark" size={15} color={c.onAccent} />
+                </View>
+                <Text testID={`aviso-rapida-${k}-texto`} numberOfLines={3} style={[tipo.subheadline, { color: c.textPrimary, flexShrink: 1 }]}>{textoAviso(i)}</Text>
+              </View>
+            </Pressable>
+          );
+        }
         return (
           <View key={k} testID={`aviso-rapida-${k}`} accessibilityRole={i.estado === 'RECHAZADA' ? 'alert' : undefined}
             style={[final || i.pregunta || i.estado === 'NO_ENVIADA' ? s.caja : s.pildora, { backgroundColor: c.textPrimary }]}>
@@ -229,17 +307,63 @@ export function AvisosCola(p: { cola: ColaAccionRapida; global?: boolean }) {
   );
 }
 
+/** DES-M3-02: la píldora P11 solo para el cobro de una renta y fuera de la pregunta y de NO_ENVIADA. */
+export function usaPildoraP11(i: Pick<IntencionCola, 'ruta' | 'estado' | 'pregunta'>): boolean {
+  return i.ruta === 'COBRO_RENTA' && !i.pregunta && i.estado !== 'NO_ENVIADA';
+}
+
+/**
+ * Píldora única P11 v1.0 (B2–B3; REN B1, B1b y B10b): clara y con texto oscuro; primero «Cobrando… · Deshacer» con su
+ * anillo, «Comprobando el cobro…» mientras se reconcilia y, en la MISMA píldora, «✓ … cobrada» tras el 2xx o «! …»
+ * si se rechaza (tocarla la cierra). Sin caja ni «Cerrar».
+ */
+function PildoraP11(p: { i: IntencionCola; cola: ColaAccionRapida }) {
+  const { c } = useTema();
+  const { tipo } = useEscala();
+  const { i } = p;
+  const k = i.clave;
+  const confirmada = i.estado === 'CONFIRMADA';
+  const rechazada = i.estado === 'RECHAZADA';
+  const plazo = i.estado === 'EN_PLAZO';
+  const contenido = (
+    <>
+      {confirmada ? (
+        <View testID={`aviso-rapida-${k}-ok`} style={[s.ok, { backgroundColor: c.accent }]}>
+          <Ionicons name="checkmark" size={15} color={c.onAccent} />
+        </View>
+      ) : null}
+      {rechazada ? (
+        <View testID={`aviso-rapida-${k}-rechazo`} style={[s.ok, { backgroundColor: c.warning }]}>
+          <Text style={[tipo.subheadline, { color: c.onAccent, fontWeight: '700' }]}>!</Text>
+        </View>
+      ) : null}
+      <Text testID={`aviso-rapida-${k}-texto`} numberOfLines={3} style={[tipo.subheadline, { color: c.textPrimary, flexShrink: 1 }]}>{textoAviso(i)}</Text>
+      {plazo ? <Deshacer k={k} vence={i.vence} claro onPress={() => p.cola.deshacer(k)} /> : null}
+    </>
+  );
+  const estilo = [s.pildoraP11, { backgroundColor: c.surfacePrimary, borderColor: c.borderDefault }];
+  if (rechazada) {
+    return (
+      <Pressable testID={`aviso-rapida-${k}`} accessibilityRole="alert" accessibilityHint="Toca para cerrar" onPress={() => p.cola.cerrar(k)} style={estilo}>
+        {contenido}
+      </Pressable>
+    );
+  }
+  return <View testID={`aviso-rapida-${k}`} style={estilo}>{contenido}</View>;
+}
+
 /** «Deshacer» con el anillo que se vacía en el tiempo RESTANTE (sigue tras navegar o volver a la app). */
-function Deshacer(p: { k: string; vence: number; onPress: () => void }) {
+function Deshacer(p: { k: string; vence: number; onPress: () => void; claro?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const restante = Math.max(0, p.vence - Date.now());
   const segundos = Math.ceil(restante / 1000);
   return (
     <Pressable testID={`aviso-rapida-${p.k}-deshacer`} accessibilityRole="button" accessibilityLabel={`Deshacer, quedan ${segundos} segundos`}
       hitSlop={8} onPress={p.onPress} style={s.deshacer}>
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.deshacerFondo, { backgroundColor: c.background }]} />
-      <AnilloDeshacer restanteMs={restante} color={c.accentSurface} pista={c.textSecondary} />
-      <Text style={[tipo.subheadline, { color: c.background, fontWeight: '600' }]}>Deshacer</Text>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.deshacerFondo, { backgroundColor: p.claro ? c.accent : c.background }]} />
+      <AnilloDeshacer restanteMs={restante} color={p.claro ? c.accentText : c.accentSurface} pista={c.textSecondary} />
+      <Text style={[tipo.subheadline, { color: p.claro ? c.accentText : c.background, fontWeight: '600' }]}>Deshacer</Text>
     </Pressable>
   );
 }
@@ -271,6 +395,7 @@ function AnilloDeshacer(p: { restanteMs: number; color: string; pista: string })
 }
 
 function BotonAviso(p: { testID: string; titulo: string; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable testID={p.testID} accessibilityRole="button" accessibilityLabel={p.titulo} onPress={p.onPress} hitSlop={8} style={s.botonAviso}>
@@ -285,6 +410,7 @@ const ANILLO_GROSOR = 2.5;
 const s = StyleSheet.create({
   avisos: { position: 'absolute', left: espacio.l, right: espacio.l, bottom: espacio.l, gap: espacio.s, alignItems: 'center' },
   pildora: { borderRadius: radio.pill, paddingVertical: 7, paddingLeft: 12, paddingRight: 7, maxWidth: '100%', overflow: 'hidden', opacity: 0.94 },
+  pildoraP11: { flexDirection: 'row', alignItems: 'center', gap: espacio.s, borderRadius: radio.pill, borderWidth: StyleSheet.hairlineWidth, paddingVertical: 7, paddingLeft: 12, paddingRight: 7, maxWidth: '100%', overflow: 'hidden' },
   caja: { alignSelf: 'stretch', borderRadius: radio.l, paddingHorizontal: espacio.l, paddingVertical: espacio.s, gap: espacio.xs, opacity: 0.96 },
   fila: { flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   ok: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },

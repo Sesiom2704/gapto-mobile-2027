@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F05-01 S7-MAG UI, hito 2): `BloqueMagnitud` (M13), bloque global «Magnitud · afecta a todas sus categorías»: unidad, decimales y estado; nota de que unidad y decimales no se editan (R17); «Usada en» con la ruta de cada categoría, «esta categoría» marcada y su obligatoriedad en texto; «Aparece en N registros históricos.»; acciones Renombrar y Deshabilitar (crítica) o Rehabilitar, con la microcopy de renombrar. Estados de carga y error del catálogo distintos.
 // Versión: 0.3.0 (F05-01 S7-MAG UI correctivo AJ-S7MAGUI-02): la ficha pinta arriba el aviso de estado sin comprobar (con «Reintentar») cuando la recarga tras un comando falla.
 // Versión: 0.3.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
+// Versión: 0.3.2 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -16,8 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { MagnitudCategoria } from '../domain/categoria';
 import { MagnitudCatalogo, textoUnidadDecimales, usosDe } from '../domain/magnitud';
-import { useTema } from '../theme/tema';
-import { espacio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, TACTIL_MIN } from '../theme/tokens';
 import { BotonTexto, CabeceraNavegacion } from './Basicos';
 import { MICROCOPY_RENOMBRAR_MAGNITUD, Pildora } from './HojasMagnitud';
 
@@ -32,6 +33,7 @@ export function FichaMagnitud(p: {
   /** Bloque global de la magnitud (hito 2), debajo del bloque de la asociación. */
   children?: React.ReactNode;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const a = p.asociacion;
@@ -62,6 +64,7 @@ export function FichaMagnitud(p: {
 }
 
 export function Accion(p: { testID: string; titulo: string; critica?: boolean; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable
@@ -91,6 +94,7 @@ export function BloqueMagnitud(p: {
   onRehabilitar: () => void;
   onReintentar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const m = p.magnitud;
   return (
@@ -143,6 +147,7 @@ export function BloqueMagnitud(p: {
 }
 
 function Dato(p: { etiqueta: string; valor: string; testID: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} accessible accessibilityLabel={`${p.etiqueta}: ${p.valor}`} style={[estilosFicha.fila, { borderBottomColor: c.separator }]}>

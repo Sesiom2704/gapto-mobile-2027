@@ -7,6 +7,7 @@
 // Versión: 0.1.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.2.0 (F06 T1 UX-1 · M-03, Q-UX-06: publica la señal «hay cambios sin guardar» de su formulario (`usarCambiosSinGuardar`; prop opcional `onCambiosSinGuardar`); sin cambios de escritura).
 // Versión: 0.3.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): salir del formulario con cambios por «Cancelar» pregunta «¿Descartar cambios?» (Descartar / Seguir editando, `salir` de `usarCambiosSinGuardar`); sin cambios sale sin preguntar.
+// Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -21,8 +22,8 @@ import { IconoCategoriaVista, SelectorCategorias } from '../components/SelectorC
 import { SelectorIconos } from '../components/SelectorIconos';
 import { Ambito, Arbol, ancestros } from '../domain/categoria';
 import { iconoDe } from '../theme/iconosCategoria';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 type Envio =
   | { fase: 'EDITANDO' }
@@ -42,6 +43,7 @@ export function NuevaCategoriaScreen(p: {
   /** UX-1 M-03: publica si su formulario tiene cambios sin guardar (Q-UX-06). */
   onCambiosSinGuardar?: (hay: boolean) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [nombre, setNombre] = useState('');
@@ -234,6 +236,7 @@ export function NuevaCategoriaScreen(p: {
 }
 
 function Campo({ etiqueta, error, children }: { etiqueta: string; error?: string; children: React.ReactNode }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={{ gap: espacio.s }}>
@@ -245,6 +248,7 @@ function Campo({ etiqueta, error, children }: { etiqueta: string; error?: string
 }
 
 function FilaElegir(p: { testID: string; texto: string; icono?: React.ReactNode; deshabilitada?: boolean; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable

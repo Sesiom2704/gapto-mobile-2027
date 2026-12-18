@@ -7,15 +7,25 @@
 // Versión: 0.2.0 (F05-06 M5-B; F04-D065, F05-D047; contrato M5-B §5): «Dar por cubierta» en una PARCIAL (hoja con Esperado / Registrado / Queda sin cubrir ±X €, motivo con sugerencias y confirmación explícita) y «Más» › «Reabrir» en REALIZADA, REALIZADA_SIN_REALIDAD_ACTIVA y OMITIDA (motivo obligatorio; envía la versión del sucesor cuando la lectura lo trae). Sin swipe. PREVISION_SIN_REALIDAD_ACTIVA y TRAMO_RODANTE_REQUIERE_REVISION se explican en la hoja con el texto del servidor (el primero informa de «No hubo este mes» sin ejecutarlo) y se relee el detalle; 409 de estado o versión y el reintento incierto acaban en el estado actual, como «No hubo». Un reintento tras un fallo de conexión usa la MISMA identidad.
 // Versión: 0.3.0 (F05-06 M1, ajuste de M5-B para las pruebas del iPhone): tras «No hubo este mes», «Dar por cubierta» o «Reabrir» el detalle NO se cierra: relee y enseña el estado nuevo con su confirmación, de modo que «Más › Reabrir» es alcanzable (las terminales no están en ninguna lista, DEU-M5-PREV-REVISION). «Atrás» cierra con cambios y las listas vuelven a leer.
 // Versión: 0.3.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
+// Versión: 0.4.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): una previsión marcada `codigo = PREVISION_DE_RENTA` con su `contrato_id`, con las rentas disponibles (sonda §9.7 y recursos asociados), se abre en el detalle de la renta (B7, `RentasFlujo`): ninguna acción genérica sobre una renta. Con el flag apagado, nada cambia.
+// Versión: 0.4.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): el importe del vínculo escala con `escalarTexto`.
+// Versión: 0.5.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
+// Versión: 0.4.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.6.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
+// Versión: 0.7.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §4 C1-C2/C1-C3, §13, §14, §18, §19, §20, §21; mandato C1 v1.1): SOLO la rama de cuota (`clasificarDetalle` de domain/cuota_detalle: la renta se excluye ANTES, haya o no B7; las ramas de renta y ordinaria no cambian). En una cuota: un único botón «Registrar pago» (activo con `pagar_cuota.disponible` y `PAGO_CUOTA_EXPUESTO`; atenuado con el motivo del servidor; sin exposición, sin botón), nunca «Ya lo registré», «No hubo este mes», «Dar por cubierta» ni «Más»; terminal sin CTA y con «Esta previsión ya no está pendiente: aquí solo se consulta.»; «Pagada, sin pago registrado» en la REALIZADA sin realidad activa; TEXTO_NO_MUEVE oculto solo en la cuota cubierta con realidad activa. Al pulsar: relee el detalle y L-HIP (`cuota_ref.propiedad_id`), reevalúa y abre `PagarCuotaScreen` (sin cambios) dentro de una sesión de pago (`envolverPago`); si no, «No se puede abrir el pago de esta cuota ahora.» (+ «Ábrela desde la hipoteca.» con evidencia positiva). Al volver se relee el detalle y se marcan cambios (Inicio y Pendientes releen); «Cuota N pagada.» solo con la correlación de §18.1/§21.2 y consumo único. Prop opcional `autenticacion` (época de la credencial, App). Ninguna escritura desde el detalle.
+// Versión: 0.8.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9, §1.6 G-ID-PAGO): ante una identidad distinta o vacía el aviso es el motivo de IDENTIDAD_NO_ACREDITADA (sin la alternativa «ábrela desde la hipoteca»).
 // ============================================================
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import type { CandidatoPrevision, CandidatosPrevision, ClienteApi, DetallePrevision } from '../api/cliente';
+import type { CandidatoPrevision, CandidatosPrevision, ClienteApi, DetallePrevision, Respuesta } from '../api/cliente';
+import type { CuotaHipoteca, Hipoteca } from '../api/hipoteca';
 import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
 import { estilosFormulario } from '../components/Formulario';
 import { Ionicons } from '@expo/vector-icons';
+import { rentasAsociadas, useRentasDisponiblesOpcional } from '../state/rentasApp';
+import { RentasFlujo } from './RentasScreens';
 
 import {
   AccionPrevision,
@@ -27,7 +37,12 @@ import {
   QuedaCubierta,
   usarIntencion,
 } from '../components/Prevision';
-import { diaMesIso } from '../domain/fechas';
+import {
+  abrirSesion, type Apertura, cerrarSesion, clasificarDetalle, consumirExito, type ContextoVigencia, ctaCuota, cuotaTerminal, envolverPago, estadoCuota,
+  evaluarApertura, muestraNoMueveCuota, type SesionPagoCuota, sesionVigente, TEXTO_CUOTA_TERMINAL, TEXTO_NO_SE_PUEDE_ABRIR, textoAvisoApertura,
+} from '../domain/cuota_detalle';
+import { diaMesIso, isoLocal } from '../domain/fechas';
+import { PAGO_CUOTA_EXPUESTO, TEXTO_RECARGADA } from '../domain/hipoteca';
 import { formatearEur } from '../domain/importe';
 import {
   coberturaTexto,
@@ -43,9 +58,16 @@ import {
   TEXTO_SOLO_ENLAZA,
   textoSeVinculara,
 } from '../domain/prevision';
-import { useTema } from '../theme/tema';
-import { espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
+import { PagarCuotaScreen } from './PagarCuotaScreen';
 import { PrevisionRegistroScreen } from './PrevisionRegistroScreen';
+
+/** UXF C1: pago de la cuota abierto desde el detalle, dentro de su sesión (§13). */
+type PagoCuota = { sesion: SesionPagoCuota; cliente: ClienteApi; hipoteca: Hipoteca; cuota: CuotaHipoteca };
+/** Sin proveedor de credencial (pantalla suelta en pruebas): autenticación constante. En la app la da `AppConCredencial`. */
+const AUTENTICACION_FIJA = () => 'SIN_PROVEEDOR_DE_CREDENCIAL';
+let sesionesAbiertas = 0;
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'OK'; d: DetallePrevision } | { fase: 'ERROR' };
 type Aviso = { estado: string; derivado: string | null; incierto: boolean; mensaje: string } | null;
@@ -64,7 +86,10 @@ export function PrevisionDetalleScreen(p: {
   abrirRegistro?: { importe: string | null } | null;
   etiquetaAtras?: string;
   onCerrar: (cambios: boolean) => void;
+  /** UXF C1 §19.1 punto 2: época de la autenticación vigente (null sin credencial). Un cambio invalida la sesión de pago. */
+  autenticacion?: () => string | null;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });
   const [vista, setVista] = useState<'DETALLE' | 'REGISTRO' | 'YA'>(p.abrirRegistro ? 'REGISTRO' : 'DETALLE');
@@ -78,6 +103,19 @@ export function PrevisionDetalleScreen(p: {
   const [mas, setMas] = useState(false);
   const intencionTransicion = usarIntencion(p.nuevoId);
   const [fueIncierto, setFueIncierto] = useState(false);
+  // UXF C1: pago de la cuota (sesión, aviso de apertura y éxito propio de la sesión).
+  const [pago, setPago] = useState<PagoCuota | null>(null);
+  const [avisoCuota, setAvisoCuota] = useState<string | null>(null);
+  const [exitoCuota, setExitoCuota] = useState<string | null>(null);
+  const [abriendo, setAbriendo] = useState(false);
+  /** Previsión del detalle visible; null en cuanto el detalle se desmonta (cerrar). */
+  const visible = useRef<string | null>(p.previsionId);
+  visible.current = p.previsionId;
+  const sesionActual = useRef<SesionPagoCuota | null>(null);
+  useEffect(() => () => {
+    visible.current = null;
+    cerrarSesion(sesionActual.current);
+  }, []);
 
   const cargar = useCallback(async () => {
     setCarga({ fase: 'CARGANDO' });
@@ -90,6 +128,13 @@ export function PrevisionDetalleScreen(p: {
   }, [cargar]);
 
   const cerrar = () => p.onCerrar(cambios);
+  // F06-04a M3: la renta se gestiona en sus pantallas (B7), nunca con las acciones genéricas.
+  const rec = rentasAsociadas(p.cliente);
+  const conRentas = useRentasDisponiblesOpcional(rec?.rentas) && rec !== null;
+  if (conRentas && rec && carga.fase === 'OK' && carga.d.codigo === 'PREVISION_DE_RENTA' && carga.d.contrato_id) {
+    return <RentasFlujo cliente={p.cliente} rentas={rec.rentas} contratos={rec.contratos} contratoId={carga.d.contrato_id} inicial={{ t: 'B7', previsionId: carga.d.id }}
+      nuevoId={p.nuevoId} ahora={p.ahora} etiquetaOrigen={p.etiquetaAtras ?? 'Inicio'} onSalir={(c2) => p.onCerrar(c2 || cambios)} />;
+  }
 
   if (carga.fase !== 'OK') {
     return (
@@ -106,6 +151,104 @@ export function PrevisionDetalleScreen(p: {
     );
   }
   const d = carga.d;
+
+  // ---------------------------------------------------------------- UXF C1 · rama de cuota (solo navega; el escritor es W-HIP-02)
+  const autenticacionActual = p.autenticacion ?? AUTENTICACION_FIJA;
+  const contexto = (): ContextoVigencia => ({ visible: visible.current, autenticacion: autenticacionActual() });
+  /** Owner servido (`GET /v1/yo`, como la identidad de COLA-AR); null si no se puede leer. */
+  const leerOwner = async (): Promise<string | null> => {
+    if (!p.cliente.yo) return null;
+    try {
+      const r = await p.cliente.yo();
+      return r.tipo === 'OK' ? (r.datos.nombre ?? '') : null;
+    } catch {
+      return null;
+    }
+  };
+  const leerHipoteca = async (propiedadId: string): Promise<Hipoteca | null> => {
+    if (!p.cliente.hipotecaDePropiedad) return null;
+    const r = await p.cliente.hipotecaDePropiedad(propiedadId);
+    return r.tipo === 'OK' ? r.datos.hipoteca : null;
+  };
+  /** Relectura del detalle al volver del pago; solo se pinta si el detalle sigue visible. */
+  const releer = async (id: string): Promise<Respuesta<DetallePrevision>> => {
+    const r = await p.cliente.detallePrevision(id);
+    if (r.tipo === 'OK' && visible.current === id) setCarga({ fase: 'OK', d: r.datos });
+    return r;
+  };
+  const publicarExito = (texto: string) => {
+    setExitoCuota(texto);
+    AccessibilityInfo.announceForAccessibility(texto);
+  };
+
+  /** «Registrar pago» de la cuota: RELEE detalle y L-HIP, reevalúa y solo entonces navega (§14.2, §18.2, §21.3 E). Cero escrituras. */
+  const abrirPagoCuota = async (pulsado: DetallePrevision) => {
+    const ref0 = pulsado.cuota_ref;
+    if (abriendo || !ref0) return;
+    const id = p.previsionId;
+    const auth0 = autenticacionActual();
+    setAbriendo(true);
+    setAvisoCuota(null);
+    setExitoCuota(null);
+    const ownerLeido = leerOwner();
+    let resultado: Apertura = { tipo: 'NO', alternativa: false };
+    let rd: Respuesta<DetallePrevision> | null = null;
+    for (let vuelta = 0; vuelta < 2; vuelta++) {
+      // Versión distinta: se releen LAS DOS (detalle y L-HIP), una vez.
+      const lecturas = await Promise.all([p.cliente.detallePrevision(id), leerHipoteca(ref0.propiedad_id)]);
+      rd = lecturas[0];
+      const h = lecturas[1];
+      if (visible.current !== id || autenticacionActual() !== auth0) return setAbriendo(false);
+      if (rd.tipo !== 'OK') {
+        resultado = { tipo: 'NO', alternativa: false };
+        break;
+      }
+      setCarga({ fase: 'OK', d: rd.datos });
+      resultado = evaluarApertura(id, ref0, rd.datos, h, PAGO_CUOTA_EXPUESTO, !!p.cliente.pagarCuotaHipoteca);
+      if (resultado.tipo !== 'VERSION') break;
+    }
+    const owner = await ownerLeido;
+    setAbriendo(false);
+    if (visible.current !== id || autenticacionActual() !== auth0) return;
+    if (resultado.tipo !== 'ABRIR') {
+      // G-ID-PAGO (S-08): ante una identidad distinta se muestra el motivo de IDENTIDAD_NO_ACREDITADA, sin sustitución silenciosa.
+      return setAvisoCuota(resultado.tipo === 'NO' && resultado.motivo === 'IDENTIDAD_NO_ACREDITADA'
+        ? TEXTO_NO_SE_PUEDE_ABRIR : textoAvisoApertura(resultado.alternativa));
+    }
+    cerrarSesion(sesionActual.current);
+    const s = abrirSesion(`sesion-${++sesionesAbiertas}`, id, resultado.ref, owner, auth0);
+    sesionActual.current = s;
+    setPago({ sesion: s, cliente: envolverPago(s, p.cliente), hipoteca: resultado.hipoteca, cuota: resultado.cuota });
+  };
+
+  /** «Cancelar» o `onRecargar` de `PagarCuotaScreen`: la sesión se cierra, se vuelve al detalle y se relee. */
+  const volverDelPago = (s: SesionPagoCuota, recargada: boolean) => {
+    cerrarSesion(s);
+    setPago((x) => (x && x.sesion === s ? null : x));
+    if (s.enviadas.length > 0) setCambios(true);
+    if (recargada) setAvisoCuota(TEXTO_RECARGADA);
+    void releer(s.prevision_id);
+  };
+
+  /** `onPagada` cerrada sobre SU sesión (§13 punto 4, §18.1, §21.2): éxito propio solo con todas las condiciones y una vez. */
+  const alPagar = async (s: SesionPagoCuota) => {
+    const ok = s.oks.length > 0 ? s.oks[s.oks.length - 1] : null;
+    setPago((x) => (x && x.sesion === s ? null : x));
+    setCambios(true);
+    const r = await releer(s.prevision_id);
+    if (r.tipo !== 'OK') return;
+    if (!sesionVigente(s, contexto())) return;
+    const owner = await leerOwner();
+    consumirExito(s, ok, r.datos, contexto(), owner, publicarExito);
+  };
+
+  if (pago) {
+    const sesion = pago.sesion;
+    return (
+      <PagarCuotaScreen cliente={pago.cliente} hipoteca={pago.hipoteca} cuota={pago.cuota} hoyIso={isoLocal(p.ahora())} nuevoId={p.nuevoId}
+        onCancelar={() => volverDelPago(sesion, false)} onPagada={() => void alPagar(sesion)} onRecargar={() => volverDelPago(sesion, true)} />
+    );
+  }
 
   if (vista === 'REGISTRO') {
     return (
@@ -208,10 +351,13 @@ export function PrevisionDetalleScreen(p: {
   const terminal = d.estado !== 'ABIERTA' || d.estado_derivado !== null;
   const cuenta = d.tipo === 'INGRESO' ? d.cuenta_entrada : d.cuenta_salida;
   const fecha = d.fecha_hasta ?? d.fecha_desde;
+  // UXF C1 §21.5: la renta se excluye antes; solo una cuota toma la rama de cuota (con o sin `cuota_ref`).
+  const deCuota = clasificarDetalle(d) === 'CUOTA';
+  const ctaPago = deCuota ? ctaCuota(d, PAGO_CUOTA_EXPUESTO) : null;
   return (
     <View testID="prevision-detalle" style={[s.raiz, { backgroundColor: c.background }]}>
       <CabeceraNavegacion titulo="Previsión" atras={{ etiqueta: p.etiquetaAtras ?? 'Inicio', onPress: cerrar }} testIDAtras="prevision-detalle-atras"
-        derecha={ofreceMas(d) ? (
+        derecha={ofreceMas(d) && !deCuota ? (
           <Pressable testID="prevision-mas" accessibilityRole="button" accessibilityLabel="Más" hitSlop={8} onPress={() => setMas(true)} style={s.mas}>
             <Ionicons name="ellipsis-horizontal" size={22} color={c.accentText} />
           </Pressable>
@@ -221,9 +367,10 @@ export function PrevisionDetalleScreen(p: {
           <View style={s.titulo}>
             <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary, flexShrink: 1 }]}>{d.concepto}</Text>
             <View style={[s.etiqueta, { backgroundColor: c.unknownSurface }]}>
-              <Text testID="prevision-estado" style={[tipo.caption, { color: c.textPrimary }]}>{terminal ? estadoLegible(d.estado, d.estado_derivado) : 'Previsto'}</Text>
+              <Text testID="prevision-estado" style={[tipo.caption, { color: c.textPrimary }]}>{deCuota ? estadoCuota(d) : terminal ? estadoLegible(d.estado, d.estado_derivado) : 'Previsto'}</Text>
             </View>
           </View>
+          {deCuota && cuotaTerminal(d) ? <Text testID="detalle-cuota-terminal" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_CUOTA_TERMINAL}</Text> : null}
           <Text style={[tipo.subheadline, { color: c.textSecondary }]}>
             {[d.tercero?.nombre, fecha ? (d.vencida ? `venció el ${diaMesIso(fecha)}` : `vence el ${diaMesIso(fecha)}`) : null].filter(Boolean).join(' · ')}
           </Text>
@@ -240,24 +387,37 @@ export function PrevisionDetalleScreen(p: {
           <Fila etiqueta="Origen" valor={ORIGEN[d.origen] ?? d.origen} />
         </View>
         {hecho ? <Text testID="detalle-hecho" accessibilityRole="alert" style={[tipo.subheadline, { color: c.textPrimary }]}>{hecho}</Text> : null}
-        <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_NO_MUEVE}</Text>
-        {d.importe_esperado === null && !terminal ? (
-          <Text testID="detalle-sin-esperado" style={[tipo.footnote, { color: c.textSecondary }]}>Sin importe esperado no hay confirmación rápida: indica el importe real en el formulario.</Text>
-        ) : null}
-        {d.con_realidad && !terminal && d.queda !== null ? <Text testID="detalle-cubrir-resto" style={[tipo.footnote, { color: c.textPrimary }]}>{TEXTO_CUBRIR_RESTO}</Text> : null}
-        {d.con_realidad && !terminal && d.desviacion !== null ? (
-          <Text testID="detalle-sigue-pendiente" style={[tipo.footnote, { color: c.textSecondary }]}>Dijiste que aún falta una parte, así que sigue pendiente hasta que registres o enlaces lo que falte.</Text>
-        ) : null}
-        <AccionPrevision testID="prevision-accion-registrar" primaria titulo={d.tipo === 'INGRESO' ? 'Registrar cobro' : d.tipo === 'TRANSFERENCIA' ? 'Registrar transferencia' : 'Registrar pago'}
-          disponible={d.acciones.registrar.disponible} motivo={d.acciones.registrar.motivo} onPress={() => setVista('REGISTRO')} />
-        <AccionPrevision testID="prevision-accion-ya" titulo="Ya lo registré" disponible={d.acciones.ya_lo_registre.disponible}
-          motivo={d.acciones.ya_lo_registre.motivo} onPress={() => setVista('YA')} />
-        <AccionPrevision testID="prevision-accion-omitir" titulo="No hubo este mes" disponible={d.acciones.omitir.disponible}
-          motivo={d.acciones.omitir.motivo} onPress={() => setOmitir({ motivo: '', enviando: false, error: null })} />
-        {ofreceDarPorCubierta(d) ? (
-          <AccionPrevision testID="prevision-accion-dar-por-cubierta" titulo="Dar por cubierta" disponible={d.acciones.dar_por_cubierta.disponible}
-            motivo={d.acciones.dar_por_cubierta.motivo} onPress={() => setTransicion({ tipo: 'CUBIERTA', motivo: '', enviando: false, error: null })} />
-        ) : null}
+        {deCuota && exitoCuota ? <Text testID="detalle-cuota-pagada" accessibilityRole="alert" style={[tipo.subheadline, { color: c.textPrimary }]}>{exitoCuota}</Text> : null}
+        {!deCuota || muestraNoMueveCuota(d) ? <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_NO_MUEVE}</Text> : null}
+        {deCuota ? (
+          <>
+            {ctaPago ? (
+              <AccionPrevision testID="prevision-accion-pagar-cuota" primaria titulo="Registrar pago" disponible={ctaPago.disponible && !abriendo} motivo={ctaPago.motivo}
+                onPress={() => void abrirPagoCuota(d)} />
+            ) : null}
+            {avisoCuota ? <Text testID="detalle-cuota-aviso" accessibilityRole="alert" style={[tipo.footnote, { color: c.textPrimary }]}>{avisoCuota}</Text> : null}
+          </>
+        ) : (
+          <>
+            {d.importe_esperado === null && !terminal ? (
+              <Text testID="detalle-sin-esperado" style={[tipo.footnote, { color: c.textSecondary }]}>Sin importe esperado no hay confirmación rápida: indica el importe real en el formulario.</Text>
+            ) : null}
+            {d.con_realidad && !terminal && d.queda !== null ? <Text testID="detalle-cubrir-resto" style={[tipo.footnote, { color: c.textPrimary }]}>{TEXTO_CUBRIR_RESTO}</Text> : null}
+            {d.con_realidad && !terminal && d.desviacion !== null ? (
+              <Text testID="detalle-sigue-pendiente" style={[tipo.footnote, { color: c.textSecondary }]}>Dijiste que aún falta una parte, así que sigue pendiente hasta que registres o enlaces lo que falte.</Text>
+            ) : null}
+            <AccionPrevision testID="prevision-accion-registrar" primaria titulo={d.tipo === 'INGRESO' ? 'Registrar cobro' : d.tipo === 'TRANSFERENCIA' ? 'Registrar transferencia' : 'Registrar pago'}
+              disponible={d.acciones.registrar.disponible} motivo={d.acciones.registrar.motivo} onPress={() => setVista('REGISTRO')} />
+            <AccionPrevision testID="prevision-accion-ya" titulo="Ya lo registré" disponible={d.acciones.ya_lo_registre.disponible}
+              motivo={d.acciones.ya_lo_registre.motivo} onPress={() => setVista('YA')} />
+            <AccionPrevision testID="prevision-accion-omitir" titulo="No hubo este mes" disponible={d.acciones.omitir.disponible}
+              motivo={d.acciones.omitir.motivo} onPress={() => setOmitir({ motivo: '', enviando: false, error: null })} />
+            {ofreceDarPorCubierta(d) ? (
+              <AccionPrevision testID="prevision-accion-dar-por-cubierta" titulo="Dar por cubierta" disponible={d.acciones.dar_por_cubierta.disponible}
+                motivo={d.acciones.dar_por_cubierta.motivo} onPress={() => setTransicion({ tipo: 'CUBIERTA', motivo: '', enviando: false, error: null })} />
+            ) : null}
+          </>
+        )}
       </ScrollView>
       {mas ? (
         <HojaMas reabrir={d.acciones.reabrir} onCerrar={() => setMas(false)}
@@ -284,6 +444,7 @@ export function PrevisionDetalleScreen(p: {
 }
 
 function Fila({ etiqueta, valor, testID }: { etiqueta: string; valor: string; testID?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={s.fila}>
@@ -295,6 +456,7 @@ function Fila({ etiqueta, valor, testID }: { etiqueta: string; valor: string; te
 
 // ------------------------------------------------------------------ «Ya lo registré» (B2)
 function YaLoRegistre(p: { cliente: ClienteApi; nuevoId: () => string; detalle: DetallePrevision; onVolver: (enlazado: boolean) => void }) {
+  const { tipo, escalarTexto, importe: estiloImporte } = useEscala();
   const { c } = useTema();
   const d = p.detalle;
   const [ampliado, setAmpliado] = useState(false);
@@ -358,7 +520,7 @@ function YaLoRegistre(p: { cliente: ClienteApi; nuevoId: () => string; detalle: 
                     <Text style={[tipo.body, { color: c.textPrimary, fontWeight: '600' }]}>{[x.tercero, x.categoria].filter(Boolean).join(' · ') || x.concepto || 'Registro'}</Text>
                     <Text style={[tipo.caption, { color: c.textSecondary }]}>{[diaMesIso(x.fecha_hecho), x.cuenta, `libre ${formatearEur(x.porcion_disponible).replace(' €', '')}`].filter(Boolean).join(' · ')}</Text>
                   </View>
-                  <Text style={[estiloImporte.secondary, { color: c.textPrimary, fontSize: 17 }]}>{`${d.tipo === 'INGRESO' ? '+' : d.tipo === 'TRANSFERENCIA' ? '' : '−'}${formatearEur(x.importe_total)}`}</Text>
+                  <Text style={[estiloImporte.secondary, { color: c.textPrimary, fontSize: escalarTexto(17) }]}>{`${d.tipo === 'INGRESO' ? '+' : d.tipo === 'TRANSFERENCIA' ? '' : '−'}${formatearEur(x.importe_total)}`}</Text>
                 </Pressable>
               );
             })}

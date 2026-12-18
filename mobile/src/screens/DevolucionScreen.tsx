@@ -8,6 +8,10 @@
 // Versión: 0.3.0 (F05-D052 paso 2 · C-03, §66.A.9): el rechazo GASTO_CON_DERECHO_DE_COBRO al guardar se explica con el mismo motivo que la lectura.
 // Versión: 0.3.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.4.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; regla ≤ hoy).
+// Versión: 0.5.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
+// Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. Solo en el formulario (A1). La atribución inicial que propone el servidor no cuenta como cambio.
+// Versión: 0.7.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta devolución?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
+// Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -17,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ClienteApi, ContextoDevolucion, CuentaElegible, PayloadDevolucion, ResultadoDevolucion } from '../api/cliente';
 import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
 import { CampoFecha } from '../components/CampoFecha';
+import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { TEXTO_FORMULARIO_SE_CONSERVA } from '../domain/capacidades';
 import {
   atribucionInicial,
@@ -36,11 +41,11 @@ import {
   tituloOrigen,
 } from '../domain/devolucion';
 import { ayer, ddmmaaaaAIso, diaMesAnioIso, diaMesIso, fechaCortaIso, isoADdmmaaaa, isoLocal, mesAnioIso } from '../domain/fechas';
-import { formatearEur, parsearImporte } from '../domain/importe';
+import { formatearEur, formatearImporteAlTeclear, parsearImporte } from '../domain/importe';
 import { esFechaIso } from '../domain/intencion';
 import { notaCanonica } from '../domain/registro';
-import { useTema } from '../theme/tema';
-import { espacio, importe, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { TEXTO_FECHA_FUTURA } from './RegistroGastoScreen';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; ctx: ContextoDevolucion };
@@ -63,6 +68,7 @@ export function DevolucionScreen(p: {
   /** registrado: hubo escritura; ver: id del hecho que abrir en la Actividad (ida y vuelta). */
   onCerrar: (registrado: boolean, ver?: string) => void;
 }) {
+  const { tipo, importe } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoy = p.ahora();
@@ -81,6 +87,7 @@ export function DevolucionScreen(p: {
   const enVuelo = useRef(false);
   const sellada = useRef<PayloadDevolucion | null>(null);
   const primeraCarga = useRef(true);
+  const salida = usarCambiosSinGuardar(estado.fase === 'EDITANDO' || estado.fase === 'RECHAZADO', { importeTexto, fecha, otraFecha, abono, cuentaOtra, nota }, undefined, 'esta devolución');
 
   const cargarContexto = async () => {
     setCarga({ fase: 'CARGANDO' });
@@ -272,7 +279,8 @@ export function DevolucionScreen(p: {
   // ---------------------------------------------------------------- A1 formulario
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      {cabecera(TITULO_DEVOLUCION, <BotonTexto testID="cancelar" titulo="Cancelar" onPress={() => p.onCerrar(false)} />)}
+      {salida.hojaDescartar}
+      {cabecera(TITULO_DEVOLUCION, <BotonTexto testID="cancelar" titulo="Cancelar" onPress={() => salida.salir(() => p.onCerrar(false))} />)}
       <ScrollView testID="devolucion-form" keyboardShouldPersistTaps="handled" contentContainerStyle={[s.form, { paddingBottom: inset.bottom + espacio.xxl }]}>
         {carga.fase === 'CARGANDO' ? <EstadoDato estado="CARGANDO" /> : null}
         {carga.fase === 'ERROR' ? (
@@ -310,7 +318,7 @@ export function DevolucionScreen(p: {
                   <View style={[s.importeCaja, { backgroundColor: c.surfacePrimary, borderColor: supera ? c.critical : c.borderStandard }]}>
                     <Text style={[importe.primary, { color: c.textSecondary }]}>€</Text>
                     <TextInput testID="campo-importe" accessibilityLabel="Importe devuelto en euros" value={importeTexto}
-                      onChangeText={(t) => editar(() => setImporte(t))} editable={!bloqueado} keyboardType="decimal-pad" inputMode="decimal"
+                      onChangeText={(t) => editar(() => setImporte(formatearImporteAlTeclear(t, importeTexto)))} editable={!bloqueado} keyboardType="decimal-pad" inputMode="decimal"
                       placeholder="0,00" placeholderTextColor={c.textSecondary}
                       style={[importe.hero, { flex: 1, minWidth: 0, color: c.textPrimary, paddingVertical: espacio.s }]} />
                   </View>
@@ -407,6 +415,7 @@ export function DevolucionScreen(p: {
 }
 
 function Campo({ etiqueta, children }: { etiqueta: string; children: React.ReactNode }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={{ gap: espacio.s }}>
@@ -417,6 +426,7 @@ function Campo({ etiqueta, children }: { etiqueta: string; children: React.React
 }
 
 function FilaRevision(p: { testID: string; titulo: string; detalle: string; valor: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} style={[s.kv, { paddingVertical: espacio.xs }]}>

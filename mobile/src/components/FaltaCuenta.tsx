@@ -5,6 +5,7 @@
 // Descripción: Aviso B2 «¿Falta una cuenta? N sin configurar ›» al final de «Pagado con», «Cobrado en», «Desde» y «A» (F05-06 M4 §3; lámina CAP B2; D-CAP-06). Solo aparece si N > 0; N lo da el servidor (GET /v1/cuentas/sin-configurar, cuentas activas sin ninguna capacidad del registro). Abre la lista A1 encima del formulario (que sigue montado y conserva lo escrito); al volver, el formulario recarga sus cuentas y el número.
 // Versión: 0.1.0 (F05-06 M4 F2)
 // Versión: 0.1.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
+// Versión: 0.1.2 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -13,8 +14,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ClienteApi } from '../api/cliente';
 import { textoFaltaCuenta } from '../domain/capacidades';
 import { CuentasCapacidadesScreen } from '../screens/CuentasCapacidadesScreen';
-import { useTema } from '../theme/tema';
-import { TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { TACTIL_MIN } from '../theme/tokens';
 
 /** Número de cuentas sin configurar (0 si no se puede leer: el aviso no aparece). */
 export function useSinConfigurar(cliente: ClienteApi): { n: number; recargar: () => void } {
@@ -29,6 +30,7 @@ export function useSinConfigurar(cliente: ClienteApi): { n: number; recargar: ()
 }
 
 export function AvisoFaltaCuenta(p: { n: number; onPress: () => void; testID: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const texto = textoFaltaCuenta(p.n);
   if (!texto) return null;

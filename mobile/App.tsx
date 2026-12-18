@@ -20,18 +20,36 @@
 // v0.16.0 (F06 Lote 12 · B1 Propiedad, N1; láminas F06-01 v0.9 A1–A3, D1–D3 y v0.1 C1–C2, D3–D4): «Patrimonio» deja de ser territorio pendiente: monta Patrimonio › Propiedades (PropiedadesScreen) de forma PERSISTENTE desde la primera visita, como Más (conserva el nivel al cambiar de pestaña); sus tareas (alta, nuevo reparto, valoración, edición) son inmersivas y ocultan la barra inferior. El cliente de propiedades (`api/propiedades`) va aparte de `ClienteApi` y llega por prop opcional (por defecto, el de `configApi`). «Mes» sigue pendiente.
 // v0.17.0 (F06 T1 UX-1 · M-03 y M-09): la barra inferior pasa por `accionBarra`: «Más» estando en «Más» vuelve al menú, o pregunta «¿Descartar cambios?» (Descartar / Seguir editando) si un formulario de la pila de «Más» publica cambios sin guardar (Q-UX-06); cambiar de pestaña conserva la pila. El registro recibe `onPendienteCon`: «Pendiente con X» se abre ENCIMA del formulario, que sigue montado.
 // v0.18.0 (F06 LOTE30 punto 1 b, observación de Moisés en ENV-DEV e1d2386; N3 de cliente): Patrimonio › Propiedades avisa con `onCambios` cuando guarda hechos (compra, gasto de la compra, obras y gastos) y la raíz sube `refresco`: Día a día (Actividad, montada de forma persistente) e Inicio vuelven a leer y la reforma aparece sin cambiar de periodo. Nada más cambia.
-// Versión: 0.18.0
+// v0.19.0 (F06 T4 · token BETA_LOCAL, mandato 4f0e40af… §2.1–§2.3; dictamen AJ-TOK-01/02/06): la app por defecto lee primero la credencial del llavero (`proveedorCredencial.iniciar()`) y solo monta `Raiz` con la credencial CONECTADA; en cualquier otro estado muestra «Conectar con tu PC». Un 401 en uso o «Desconectar este iPhone» (Ajustes, `onDesconectar`, opcional en `Raiz`) vuelven a esa pantalla; el cliente y la cola de la app no cambian (misma instancia al reconectar: lo pendiente se conserva con su intención). `Raiz` y su uso en las pruebas no cambian.
+// v0.20.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): la app asocia a su cliente los de rentas y contratos (`asociarRentas`), que usan la cola (`COBRO_RENTA`) y las pantallas; lo que se ve de rentas depende de la sonda de §9.7. «Pendientes» recibe `onPendienteCon` para «Le debes a … ›» (B3c). `Raiz` no cambia para las pruebas existentes (sin recursos asociados, sin rentas).
+// v0.21.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): capa de rentas de la raíz (`RentasFlujo`): la abre el gesto de una fila de renta de Inicio cuando no cobra directamente (B3b/B5) y «Completar la renta» de A11 en el registro de ingresos (A1). «Crear el contrato» de A11 cierra el registro y lleva a Patrimonio. Sin rentas asociadas o con el flag apagado nada de esto aparece.
+// Versión: 0.21.0
+// Versión: 0.19.0
+// v0.20.0 (F06 T6 · Apariencia, lámina SET-APA v0.2; rama t6-apariencia, sin integrar): Ajustes › Apariencia y personalización (menú y subpantallas Tema, Acento y Tamaño de texto) en la pila de Más; el proveedor de tema aplica las preferencias guardadas en el dispositivo.
+// Versión: 0.20.0
+// Versión: 0.22.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
+// Versión: 0.23.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §19.1 punto 2, §20.1 R34-u; mandato C1 v1.1): `AppConCredencial` da a `Raiz` la época de la autenticación (`autenticacion()`: contador de cambios de estado del proveedor de la credencial, null fuera de CONECTADA) y `Raiz` la pasa al detalle de la previsión, cuya sesión de pago de una cuota se invalida si cambia. `Raiz` sin la prop (pruebas existentes) no cambia. Nada más cambia.
+// Versión: 0.23.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13p-4): Patrimonio › Propiedades recibe `onIrActividad` («Ver en Actividad» de la compra confirmada o indeterminada): cambia a Día a día. Nada más cambia.
+// Versión: 0.24.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.23.0 de B7 (UXF C1 · P11) y la 0.23.0 de B6 (S-AUD-1 fase 2, decisión 13p-4); sin otro cambio que la unión.
+// Versión: 0.25.0 (F06 C1-A1 bloque B · F06-18; decisión 17i, base apilada sobre KO-SWIPE): ruta del detalle canónico desde el cuadro de la hipoteca: `onAbrirCuota` abre PrevisionDetalleScreen (etiqueta de retorno «Hipoteca») y al cerrarlo sube `retornoCuota`, que hace releer la hipoteca (G-ID-RETORNO).
+// Versión: 0.26.0 (F06-19 · 1217i A2; integración INTEG: sobre 0.25.0 de C1-A1): A2 «Saldar» oculto: `SaldarScreen` solo se monta con `rutaSaldarMontable()` (`SALDAR_EXPUESTO = false`); `abrirSaldar` ignora la apertura con el flag apagado (F-02/F-03). Sin llamadas a /saldar.
 // ============================================================
 
 import * as Crypto from 'expo-crypto';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Keyboard, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ClienteApi, crearCliente } from './src/api/cliente';
 import { ClientePropiedades, crearClientePropiedades } from './src/api/propiedades';
-import { configApi } from './src/api/config';
+import { crearClienteContratos } from './src/api/contratos';
+import { crearClienteRentas } from './src/api/rentas';
+import { asociarRentas, rentasAsociadas } from './src/state/rentasApp';
+import { RentasFlujo, type DestinoRenta } from './src/screens/RentasScreens';
+import { configApi, proveedorCredencial } from './src/api/config';
+import type { ProveedorCredencial } from './src/api/credencial';
+import { ConectarScreen } from './src/screens/ConectarScreen';
 import { g1Abrir, g1Fetch, g1Suscribir, g1Traza } from './src/dev/g1';
 import { BarraInferior, Destino } from './src/components/BarraInferior';
 import { accionBarra, HojaDescartarCambios } from './src/components/CambiosSinGuardar';
@@ -47,12 +65,16 @@ import { TercerosAjustesScreen } from './src/screens/TercerosAjustesScreen';
 import { PreferenciasAjustesScreen } from './src/screens/PreferenciasAjustesScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { AjustesScreen, MasScreen } from './src/screens/MasScreen';
+import { AparienciaOpcionScreen, AparienciaScreen } from './src/screens/AparienciaScreen';
 import { ActividadScreen } from './src/screens/ActividadScreen';
 import { CorregirHechoScreen } from './src/screens/CorregirHechoScreen';
 import { CorregirRepartoScreen } from './src/screens/CorregirRepartoScreen';
 import { DevolucionScreen } from './src/screens/DevolucionScreen';
 import { GastoCompartidoScreen } from './src/screens/GastoCompartidoScreen';
 import { PendienteConScreen } from './src/screens/PendienteConScreen';
+import { crearClienteSaldar } from './src/api/saldar';
+import { rutaSaldarMontable } from './src/domain/saldar';
+import { SaldarScreen } from './src/screens/SaldarScreen';
 import { PendientesScreen } from './src/screens/PendientesScreen';
 import { PropiedadesScreen } from './src/screens/PropiedadesScreen';
 import { PrevisionDetalleScreen } from './src/screens/PrevisionDetalleScreen';
@@ -63,7 +85,7 @@ import { ProveedorTema, useTema } from './src/theme/tema';
 
 const TITULOS: Record<Exclude<Destino, 'INICIO' | 'MAS' | 'DIA' | 'PATRIMONIO'>, string> = { MES: 'Mes' };
 
-type PantallaMas = 'MAS' | 'AJUSTES' | 'CATEGORIAS' | 'PREFERENCIAS' | 'TERCEROS' | 'CONTEXTOS' | 'PLANTILLAS' | 'CUENTAS' | 'REGISTROS_TERCERO';
+type PantallaMas = 'MAS' | 'AJUSTES' | 'CATEGORIAS' | 'PREFERENCIAS' | 'TERCEROS' | 'CONTEXTOS' | 'PLANTILLAS' | 'CUENTAS' | 'REGISTROS_TERCERO' | 'APARIENCIA' | 'APARIENCIA_TEMA' | 'APARIENCIA_ACENTO' | 'APARIENCIA_TAMANO';
 
 /** Tarea inmersiva de registro (F05-04): tipo, plantilla del acceso y lo conservado de otro tipo. */
 type TareaRegistro = {
@@ -73,7 +95,15 @@ type TareaRegistro = {
   clave: number;
 };
 
-export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () => Date; propiedades?: ClientePropiedades }) {
+export function Raiz(p: {
+  cliente: ClienteApi;
+  nuevoId: () => string;
+  ahora: () => Date;
+  propiedades?: ClientePropiedades;
+  onDesconectar?: () => void;
+  /** UXF C1 §19.1 punto 2: época de la autenticación vigente (la da `AppConCredencial`). */
+  autenticacion?: () => string | null;
+}) {
   const { c, esquema } = useTema();
   /** B1: cliente de propiedades (por prop en tests; por defecto, el de `configApi`). */
   const propiedades = useMemo(() => p.propiedades ?? crearClientePropiedades(configApi, g1Fetch(fetch)), [p.propiedades]);
@@ -112,6 +142,10 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
   const [compartido, setCompartido] = useState<{ base: BaseCompartido; inicial: { repartir: boolean; otraPersona: boolean }; clave: number } | null>(null);
   const [pendienteDe, setPendienteDe] = useState<{ terceroId: string; nombre: string; entidadId?: string; clave: number } | null>(null);
   const [corregirDe, setCorregirDe] = useState<{ hechoId: string; clave: number } | null>(null);
+  // F06-19 (1217i A2): A2 «Saldar» OCULTO. Sin `SALDAR_EXPUESTO` no hay boton, no se monta la ruta y no se crea la intencion de abrirla (F-02/F-03).
+  const clienteSaldar = useMemo(() => crearClienteSaldar(configApi, g1Fetch(fetch)), []);
+  const [saldarDe, setSaldarDe] = useState<{ terceroId: string; nombre: string; clave: number } | null>(null);
+  const abrirSaldar = useCallback((t: { terceroId: string; nombre: string }) => { if (rutaSaldarMontable()) setSaldarDe({ ...t, clave: Date.now() }); }, []);
   const abrirPendiente = useCallback((t: { terceroId: string; nombre: string; entidadId?: string }) => setPendienteDe({ ...t, clave: Date.now() }), []);
   const abrirCorregir = useCallback((hechoId: string) => setCorregirDe({ hechoId, clave: Date.now() }), []);
   /** F05-06 M1: «Corregir» un registro (OP-21P / OP-21T). */
@@ -120,6 +154,11 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
   /** F05-06 M5: lista «Pendientes» y detalle de una previsión (con su registro, «Ya lo registré» y omitir). */
   const [pendientes, setPendientes] = useState(false);
   const [prevision, setPrevision] = useState<{ id: string; abrirRegistro: { importe: string | null } | null; desde: string; clave: number } | null>(null);
+  /** F06-04a M3 (D-M3-08): pantallas de rentas abiertas desde Inicio (gesto) o desde A11 (registro de ingresos). */
+  const [rentaApp, setRentaApp] = useState<{ contratoId: string; inicial: DestinoRenta; clave: number } | null>(null);
+  const abrirRenta = useCallback((contratoId: string, inicial: DestinoRenta) => setRentaApp({ contratoId, inicial, clave: Date.now() }), []);
+  const recRentas = rentasAsociadas(p.cliente);
+  const [retornoCuota, setRetornoCuota] = useState(0);
   const abrirPrevision = useCallback((id: string, desde: string, abrirRegistro: { importe: string | null } | null = null) =>
     setPrevision({ id, abrirRegistro, desde, clave: Date.now() }), []);
 
@@ -155,6 +194,7 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
             onPendientes={() => setPendientes(true)}
             onPrevision={(f) => abrirPrevision(f.id, 'Inicio')}
             onFormularioCompleto={(f, importe) => abrirPrevision(f.id, 'Inicio', { importe })}
+            onRenta={recRentas ? abrirRenta : undefined}
           />
         </View>
         {/* Día a día: Actividad v0 montada de forma persistente (conserva periodo, filtros y scroll). */}
@@ -169,7 +209,8 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
         {patrimonioVisto ? (
           <View style={[s.raiz, destino !== 'PATRIMONIO' && s.oculto]}>
             <PropiedadesScreen cliente={p.cliente} propiedades={propiedades} nuevoId={p.nuevoId} ahora={p.ahora} onInmersiva={setInmersivaPat}
-              onCambios={() => setRefresco((n) => n + 1)} />
+              onCambios={() => setRefresco((n) => n + 1)} onIrActividad={() => setDestino('DIA')}
+              onAbrirCuota={(id) => abrirPrevision(id, 'Hipoteca')} retornoCuota={retornoCuota} />
           </View>
         ) : null}
         {/* Más: pila propia montada (conserva el nivel al cambiar de pestaña). */}
@@ -184,7 +225,15 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
               onContextos={() => setPantallaMas('CONTEXTOS')}
               onPlantillas={() => setPantallaMas('PLANTILLAS')}
               onCuentas={() => setPantallaMas('CUENTAS')}
+              onApariencia={() => setPantallaMas('APARIENCIA')}
+              onDesconectar={p.onDesconectar}
             />
+          ) : null}
+          {pantallaMas === 'APARIENCIA' ? (
+            <AparienciaScreen onAtras={() => setPantallaMas('AJUSTES')} onAbrir={(que) => setPantallaMas(`APARIENCIA_${que}`)} />
+          ) : null}
+          {pantallaMas === 'APARIENCIA_TEMA' || pantallaMas === 'APARIENCIA_ACENTO' || pantallaMas === 'APARIENCIA_TAMANO' ? (
+            <AparienciaOpcionScreen que={pantallaMas === 'APARIENCIA_TEMA' ? 'TEMA' : pantallaMas === 'APARIENCIA_ACENTO' ? 'ACENTO' : 'TAMANO'} onAtras={() => setPantallaMas('APARIENCIA')} />
           ) : null}
           {pantallaMas === 'CATEGORIAS' ? (
             <CategoriasAjustesScreen
@@ -271,6 +320,8 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
               traza={trazaG1}
               onGastoCompartido={(base, inicial) => setCompartido({ base, inicial, clave: Date.now() })}
               onPendienteCon={abrirPendiente}
+              onCrearContrato={() => { setTarea(null); setDestino('PATRIMONIO'); }}
+              onCompletarRenta={(contratoId) => { setTarea(null); abrirRenta(contratoId, { t: 'A1' }); }}
             />
           </View>
         ) : null}
@@ -371,6 +422,8 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
               terceroId={pendienteDe.terceroId}
               nombre={pendienteDe.nombre}
               entidadId={pendienteDe.entidadId ?? null}
+              saldar={clienteSaldar}
+              onSaldar={() => abrirSaldar({ terceroId: pendienteDe.terceroId, nombre: pendienteDe.nombre })}
               onCerrar={(cambios) => {
                 setPendienteDe(null);
                 if (cambios) setRefresco((n) => n + 1);
@@ -379,6 +432,23 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
                 setPendienteDe(null);
                 setDestino('DIA');
                 setAbrirEnDia({ id, clave: Date.now() });
+              }}
+            />
+          </View>
+        ) : null}
+        {saldarDe && rutaSaldarMontable() ? (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
+            <SaldarScreen
+              key={saldarDe.clave}
+              cliente={p.cliente}
+              saldar={clienteSaldar}
+              nuevoId={p.nuevoId}
+              ahora={p.ahora}
+              terceroId={saldarDe.terceroId}
+              nombre={saldarDe.nombre}
+              onCerrar={(cambios) => {
+                setSaldarDe(null);
+                if (cambios) setRefresco((n) => n + 1);
               }}
             />
           </View>
@@ -394,6 +464,7 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
               onDetalle={(f) => abrirPrevision(f.id, 'Pendientes')}
               onFormularioCompleto={(f, importe) => abrirPrevision(f.id, 'Pendientes', { importe })}
               onCambios={() => setRefresco((n) => n + 1)}
+              onPendienteCon={(t) => { setPendientes(false); abrirPendiente(t); }}
             />
           </View>
         ) : null}
@@ -407,11 +478,21 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
               previsionId={prevision.id}
               abrirRegistro={prevision.abrirRegistro}
               etiquetaAtras={prevision.desde}
+              autenticacion={p.autenticacion}
               onCerrar={(cambios) => {
+                const desdeHipoteca = prevision.desde === 'Hipoteca';
                 setPrevision(null);
                 if (cambios) setRefresco((n) => n + 1);
+                if (desdeHipoteca) setRetornoCuota((n) => n + 1);
               }}
             />
+          </View>
+        ) : null}
+        {rentaApp && recRentas ? (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
+            <RentasFlujo key={rentaApp.clave} cliente={p.cliente} rentas={recRentas.rentas} contratos={recRentas.contratos} contratoId={rentaApp.contratoId}
+              inicial={rentaApp.inicial} nuevoId={p.nuevoId} ahora={p.ahora} etiquetaOrigen="Inicio" onPendienteCon={abrirPendiente}
+              onSalir={(cambios) => { setRentaApp(null); if (cambios) setRefresco((n) => n + 1); }} />
           </View>
         ) : null}
         {hojaTipos ? (
@@ -437,7 +518,7 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
         {/* COLA-AR: aviso global de las acciones rápidas financieras, encima de todo (§70.A.4). */}
         <AvisosCola cola={colaDe(p.cliente)} global />
       </View>
-      {tarea === null && devolucionDe === null && pendienteDe === null && corregirDe === null && corregirHecho === null && !pendientes && prevision === null && !hojaTipos && !(destino === 'MAS' && inmersivaMas) && !(destino === 'DIA' && inmersivaDia) && !(destino === 'PATRIMONIO' && inmersivaPat) ? <BarraInferior actual={destino} onCambiar={pulsarBarra} /> : null}
+      {tarea === null && devolucionDe === null && pendienteDe === null && corregirDe === null && corregirHecho === null && !pendientes && prevision === null && rentaApp === null && !hojaTipos && !(destino === 'MAS' && inmersivaMas) && !(destino === 'DIA' && inmersivaDia) && !(destino === 'PATRIMONIO' && inmersivaPat) ? <BarraInferior actual={destino} onCambiar={pulsarBarra} /> : null}
     </View>
   );
 }
@@ -446,14 +527,61 @@ export function Raiz(p: { cliente: ClienteApi; nuevoId: () => string; ahora: () 
 const nuevoIdSeguro = () => Crypto.randomUUID();
 const ahoraDispositivo = () => new Date();
 
+/** Estado de la credencial como estado de React (token BETA_LOCAL). */
+export function useEstadoCredencial(proveedor: ProveedorCredencial) {
+  return useSyncExternalStore(
+    (f) => proveedor.suscribir(f),
+    () => proveedor.estado(),
+  );
+}
+
+/** Puerta de la credencial: «Conectar con tu PC» hasta CONECTADA; después, la app. */
+export function AppConCredencial(p: {
+  proveedor: ProveedorCredencial;
+  cliente: ClienteApi;
+  nuevoId: () => string;
+  ahora: () => Date;
+  /** Solo pruebas: contenido en lugar de `Raiz` con la credencial CONECTADA. */
+  contenido?: (onDesconectar: () => void) => React.ReactNode;
+}) {
+  const estado = useEstadoCredencial(p.proveedor);
+  /** UXF C1: cada cambio de estado de la credencial es una autenticación nueva (la sesión de pago de una cuota no la cruza). */
+  const epoca = useRef(0);
+  useEffect(() => p.proveedor.suscribir(() => {
+    epoca.current += 1;
+  }), [p.proveedor]);
+  const autenticacion = useCallback(() => (p.proveedor.estado().tipo === 'CONECTADA' ? `CONECTADA#${epoca.current}` : null), [p.proveedor]);
+  useEffect(() => {
+    void p.proveedor.iniciar();
+  }, [p.proveedor]);
+  const desconectar = useCallback(() => void p.proveedor.desconectar(), [p.proveedor]);
+  if (estado.tipo !== 'CONECTADA') {
+    return (
+      <ConectarScreen
+        estado={estado}
+        onConectar={(codigo) => void p.proveedor.conectar(codigo)}
+        onReintentar={() => void p.proveedor.reintentar()}
+        onDesconectar={desconectar}
+      />
+    );
+  }
+  if (p.contenido) return <>{p.contenido(desconectar)}</>;
+  return <Raiz cliente={p.cliente} nuevoId={p.nuevoId} ahora={p.ahora} onDesconectar={desconectar} autenticacion={autenticacion} />;
+}
+
 export default function App() {
-  const cliente = useMemo(() => crearCliente(configApi, g1Fetch(fetch)), []);
+  const cliente = useMemo(() => {
+    const cl = crearCliente(configApi, g1Fetch(fetch));
+    // F06-04a M3: rentas y contratos del mismo servidor; lo visible depende de la sonda (§9.7).
+    asociarRentas(cl, { rentas: crearClienteRentas(configApi, g1Fetch(fetch)), contratos: crearClienteContratos(configApi, g1Fetch(fetch)) });
+    return cl;
+  }, []);
   // G1 v2: teclado y AppState como hitos del ensayo abierto; fuera de `__DEV__` no se suscribe a nada.
   useEffect(() => g1Suscribir({ Keyboard, AppState }), []);
   return (
     <SafeAreaProvider>
       <ProveedorTema>
-        <Raiz cliente={cliente} nuevoId={nuevoIdSeguro} ahora={ahoraDispositivo} />
+        <AppConCredencial proveedor={proveedorCredencial} cliente={cliente} nuevoId={nuevoIdSeguro} ahora={ahoraDispositivo} />
       </ProveedorTema>
     </SafeAreaProvider>
   );

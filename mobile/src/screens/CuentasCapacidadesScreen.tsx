@@ -4,17 +4,22 @@
 // Ruta: mobile/src/screens/CuentasCapacidadesScreen.tsx
 // Descripción: Ajustes › Preferencias financieras › Cuentas: lo que puede hacer cada cuenta en el registro (F05-06 M4 §3; F09 §12.105 CAP, lámina CAP v0.1; entrada provisional, destino final PAT-07-D › Más, §12.72). A1 lista con «Sin configurar» arriba y «Tus cuentas», con el resumen de cada una. A2 detalle: cuatro interruptores con su efecto, «Otras» (Compras con tarjeta, Domiciliar recibos) en solo lectura e «Historial de cambios ›». B1: cuenta sin configurar, todo apagado, «Gapto no lo deduce del tipo de cuenta», sin ninguna sugerencia. A3/A4: un cambio = una hoja de confirmación con «Lo ya registrado no cambia»; en A4 se listan antes de confirmar las plantillas y preferencias que quedarán «No disponible» (las da el servidor; no se reasignan). Sin cambios en bloque. Conflicto de versión (VERSION_DESFASADA): aviso sin pisar y recarga del estado. Cuenta cerrada o desactivada: interruptores en solo lectura (PD-2). B4 historial desde la auditoría, sin presentarlo como versionado temporal completo. El interruptor no cambia hasta que el servidor confirma. Sin alta, cierre ni edición de datos generales de cuentas (P-CAP-05).
 // Versión: 0.1.0 (F05-06 M4 F2)
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.2.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: la hoja de activar o desactivar capacidad recibe `onCerrar` = `setHoja(null)` (el callback exacto de su «Cancelar», que se retira; también con `ocupado`, como en B).
+// Versión: 0.3.0 (F06 0912N · UX-4 Cuentas, rama ta-cuentas-o1o3; CONTRATO_F06-UX4_CUENTAS_v0.8): prop opcional `altaCuentas`; SOLO con ella aparecen «+ Nueva cuenta» en la lista (NuevaCuentaScreen, O1) y «Editar» en el detalle de una cuenta activa (EditarCuentaScreen, O3: nombre y banco). App no la pasa (mandato 0912N «Exponer nada»): sin ella la pantalla no cambia. Sin «Cerrar cuenta», «Ajustar saldo» ni «Deshacer ajuste».
+// Versión: 0.4.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-18, dictamen 33; CONTRATO_F06-UX4_CUENTAS_v0.8 l. 123): N3, solo texto: con `altaCuentas` el detalle de una cuenta sin configurar muestra `TEXTO_NO_DEDUCE_ALTA_NUEVA` (fiel al alta que propone por tipo y a las cuentas existentes); sin ella, `TEXTO_NO_DEDUCE` como antes. `sin_configurar` y las capacidades no cambian.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { ClienteContratos } from '../api/contratos';
+import type { ClienteCuentas, FichaCuenta } from '../api/cuentas';
 import type { CapacidadNodo, ClienteApi, CuentaCapacidades, EntradaHistorialCapacidad, ImpactoCapacidad, Respuesta } from '../api/cliente';
-import { BotonPrimario, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
 import { AvisoCaja, Caja, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { BotonCritico, Hoja } from '../components/HojasCategoria';
-import { BotonSecundario } from '../components/SelectorCategorias';
 import {
   agruparCuentas,
   avisoSinConfigurar,
@@ -27,6 +32,7 @@ import {
   TEXTO_HISTORIAL_VACIO,
   TEXTO_INDETERMINADO_CUENTA,
   TEXTO_NO_DEDUCE,
+  TEXTO_NO_DEDUCE_ALTA_NUEVA,
   TEXTO_NO_EDITABLE_ESTADO,
   TEXTO_PIE_HISTORIAL,
   TEXTO_QUEDARAN,
@@ -36,8 +42,10 @@ import {
   TEXTO_YA_REGISTRADO,
   textosHoja,
 } from '../domain/capacidades';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
+import { EditarCuentaScreen } from './EditarCuentaScreen';
+import { NuevaCuentaScreen } from './NuevaCuentaScreen';
 
 type Carga<T> = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; datos: T };
 type Vista = { v: 'LISTA' } | { v: 'DETALLE'; id: string } | { v: 'HISTORIAL'; id: string };
@@ -49,7 +57,10 @@ export function CuentasCapacidadesScreen(p: {
   /** Etiqueta de «‹ Atrás» de la lista (Ajustes o el formulario de registro que la abrió, B2). */
   etiquetaAtras: string;
   onInmersiva?: (x: boolean) => void;
+  /** F06 0912N: alta y edición de cuentas (O1/O3). NO expuesto: App no lo pasa. */
+  altaCuentas?: { cuentas: ClienteCuentas; contratos: ClienteContratos; nuevoId: () => string; ahora: () => Date };
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [lista, setLista] = useState<Carga<CuentaCapacidades[]>>({ fase: 'CARGANDO' });
@@ -59,6 +70,7 @@ export function CuentasCapacidadesScreen(p: {
   const [hoja, setHoja] = useState<HojaCambio | null>(null);
   const [aviso, setAviso] = useState<AvisoCaja>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [formCuenta, setFormCuenta] = useState<{ v: 'NUEVA' } | { v: 'EDITAR'; ficha: FichaCuenta } | null>(null);
 
   const cargarLista = useCallback(async (silencioso = false) => {
     if (!silencioso) setLista({ fase: 'CARGANDO' });
@@ -133,6 +145,27 @@ export function CuentasCapacidadesScreen(p: {
     setOcupado(false);
     void cargarLista(true);
   };
+
+  // ---------------------------------------------------------------- F06 0912N · alta y edición (solo con `altaCuentas`)
+  const abrirEdicion = async (id: string) => {
+    if (!p.altaCuentas) return;
+    const r = await p.altaCuentas.cuentas.fichaCuenta(id);
+    if (r.tipo === 'OK') setFormCuenta({ v: 'EDITAR', ficha: r.datos });
+    else setAviso(avisoRechazo(r));
+  };
+  if (p.altaCuentas && formCuenta?.v === 'NUEVA') {
+    return (
+      <NuevaCuentaScreen cuentas={p.altaCuentas.cuentas} cliente={p.cliente} contratos={p.altaCuentas.contratos} nuevoId={p.altaCuentas.nuevoId}
+        ahora={p.altaCuentas.ahora} onCerrar={(x) => { setFormCuenta(null); if (x) void cargarLista(true); }} />
+    );
+  }
+  if (p.altaCuentas && formCuenta?.v === 'EDITAR') {
+    return (
+      <EditarCuentaScreen ficha={formCuenta.ficha} cuentas={p.altaCuentas.cuentas} cliente={p.cliente} contratos={p.altaCuentas.contratos}
+        nuevoId={p.altaCuentas.nuevoId}
+        onCerrar={(x) => { setFormCuenta(null); if (x) { void cargarDetalle(x.cuenta_id, true); void cargarLista(true); } }} />
+    );
+  }
 
   // ---------------------------------------------------------------- B4 historial
   if (vista.v === 'HISTORIAL') {
@@ -223,7 +256,7 @@ export function CuentasCapacidadesScreen(p: {
               <View style={{ gap: espacio.s }}>
                 <RotuloGrupo texto="Qué puede hacer" />
                 <Tarjeta testID="cap-registro">{x.capacidades.map((k, i) => filaCapacidad(k, i, x.capacidades.length, false))}</Tarjeta>
-                {x.sin_configurar ? <Text testID="cap-no-deduce" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_NO_DEDUCE}</Text> : null}
+                {x.sin_configurar ? <Text testID="cap-no-deduce" style={[tipo.footnote, { color: c.textSecondary }]}>{p.altaCuentas ? TEXTO_NO_DEDUCE_ALTA_NUEVA : TEXTO_NO_DEDUCE}</Text> : null}
               </View>
               <View style={{ gap: espacio.s }}>
                 <RotuloGrupo texto="Otras" />
@@ -232,12 +265,13 @@ export function CuentasCapacidadesScreen(p: {
               <Tarjeta>
                 <FilaLista testID="cap-abrir-historial" titulo="Historial de cambios" ultima onPress={() => void abrirHistorial(x.cuenta_id)} />
               </Tarjeta>
+              {p.altaCuentas && editable ? <BotonTexto titulo="Editar" testID="cap-editar-cuenta" onPress={() => void abrirEdicion(x.cuenta_id)} /> : null}
             </>
           ) : null}
         </ScrollView>
 
         {hoja && x && textos ? (
-          <Hoja titulo={textos.titulo} testID={hoja.permitir ? 'cap-hoja-activar' : 'cap-hoja-desactivar'}>
+          <Hoja titulo={textos.titulo} testID={hoja.permitir ? 'cap-hoja-activar' : 'cap-hoja-desactivar'} onCerrar={() => setHoja(null)}>
             <Text testID="cap-hoja-consecuencia" style={[tipo.body, { color: c.textPrimary }]}>{`${textos.consecuencia} ${TEXTO_YA_REGISTRADO}`}</Text>
             {!hoja.permitir && hoja.impacto?.fase === 'CARGANDO' ? <EstadoDato testID="cap-impacto-cargando" estado="CARGANDO" /> : null}
             {!hoja.permitir && hoja.impacto?.fase === 'ERROR' ? (
@@ -259,7 +293,6 @@ export function CuentasCapacidadesScreen(p: {
             ) : (
               <BotonCritico testID="cap-hoja-confirmar" titulo={textos.boton} deshabilitado={ocupado || !impactoListo} onPress={() => void confirmar(x, hoja)} />
             )}
-            <BotonSecundario testID="cap-hoja-cancelar" titulo="Cancelar" onPress={() => setHoja(null)} />
           </Hoja>
         ) : null}
       </View>
@@ -285,6 +318,7 @@ export function CuentasCapacidadesScreen(p: {
     <View testID="pantalla-cuentas" style={{ flex: 1, backgroundColor: c.background }}>
       <CabeceraNavegacion titulo="Cuentas" atras={{ etiqueta: p.etiquetaAtras, onPress: p.onAtras }} testIDAtras="cap-atras" />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
+        {p.altaCuentas ? <BotonTexto titulo="+ Nueva cuenta" testID="cap-nueva-cuenta" onPress={() => setFormCuenta({ v: 'NUEVA' })} /> : null}
         {lista.fase === 'CARGANDO' ? <EstadoDato testID="cap-cargando" estado="CARGANDO" /> : null}
         {lista.fase === 'ERROR' ? (
           <Pressable testID="cap-error" accessibilityRole="button" onPress={() => void cargarLista()} style={{ minHeight: TACTIL_MIN }}>

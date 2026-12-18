@@ -65,6 +65,19 @@
 #   PRIMER recurso de su transaccion, antes de INVERSIONES, de la cuenta y de
 #   leer la identidad (OP-22 lo vuelve a pedir, reentrante). La transferencia
 #   no compone OP-22 y no cambia.
+# Version: 0.6.0 (F06 T3-F06 · F04-R-HIP, subhito F05; literal F05 v1.2; D-08 de la adenda v1.3):
+#   S10 (defensa): ingreso cobrado con bloque `prevision` de una cuota -> PREVISION_DE_CUOTA antes
+#   del advisory por raiz y de validar_tipo_prevision.
+# Version: 0.7.0 (F06-04a M2 B5, mandato 56f7f138…; paquete RN v1.1 RN-13 (D-7q-09 a), T5 op 3 A7; adenda A2 r1
+#   A2-02, …03q D2): guarda A7 en el ingreso cobrado. EXCEPCION NOMINAL a F05-01-R11 SOLO para este escritor
+#   y SOLO en este orden: 1 advisory OP22 por raiz -> 2 advisory CATEGORIAS por owner -> 3 INVERSIONES (si hay
+#   contexto) -> 4 cuenta FNKU -> 5 capacidad FS -> 6 categoria FS -> resto del protocolo. CATEGORIAS va antes
+#   de cualquier lock de filas de categoria. Con la intencion NUEVA, tras la guarda C-a (categoria FS) y en el
+#   mismo bloque «no materializada»: si la categoria esta en la rama ALQUILER (codigo del ancestro, a cualquier
+#   profundidad, leido bajo el advisory: lecturas.en_rama_alquiler) -> INGRESO_ALQUILER_SIN_CONTRATO (422, sin
+#   escritura). La renta solo entra por app.alquileres.cobro (W2/W3). El replay de una intencion ya
+#   materializada no se revalida (identidad antes). Los demas escritores conservan F05-01-R11; la ruta V3
+#   (corregir-categoria) no cambia (RN-13b por inalcanzabilidad, A2-01).
 # ============================================================
 
 from __future__ import annotations
@@ -79,6 +92,9 @@ from app.api.dto_registro import IntencionIngresoCobrado, IntencionTransferencia
 from app.api.elegibilidad_categoria import validar_seleccion_categoria
 from app.api.traductor_registro import componer_ingreso, componer_transferencia, vinculo_compuesto
 from app.api.traductor_gasto_pagado import leer_actor_self
+from app.api import guarda_financiacion as gf
+from app.categorias import lecturas as lect_cat
+from app.categorias import servicio as serv_cat
 from app.comun.elegibilidad_cuentas import CAPACIDAD_POR_OPERACION, MONEDA, SIN_CAPACIDAD, motivo_cuenta
 from app.comun.fecha_funcional import CODIGO_FECHA_FUTURA, Reloj, es_futura, reloj_sistema
 from app.core.contexto import ContextoOperacion
@@ -207,6 +223,10 @@ def validar_tipo_prevision(sesion: SesionMotor, bloque, tipo: str) -> str | None
     return CODIGO_PREVISION_TIPO_DISTINTO if actual is not None and actual != tipo else None
 
 
+#: F06-04a RN-13 (T5 op 3 (d), propuesta de Code): ingreso de la rama ALQUILER fuera del circuito de renta.
+CODIGO_INGRESO_ALQUILER_SIN_CONTRATO = "INGRESO_ALQUILER_SIN_CONTRATO"
+
+
 def _op22(sesion: SesionMotor) -> HechosCompuestosService:
     return HechosCompuestosService(UnidadDeTrabajoAdscrita(sesion), impacto_ancla=impacto_correccion_ancla)
 
@@ -216,8 +236,13 @@ def registrar_ingreso_cobrado(unidad: UnidadDeTrabajo, contexto: ContextoOperaci
                               intencion: IntencionIngresoCobrado,
                               reloj: Reloj = reloj_sistema) -> Registrado | RechazoRegistro:
     def operacion(sesion: SesionMotor) -> Registrado | RechazoRegistro:
+        # F04-R-HIP S10 (defensa): prevision de una cuota, antes de cualquier lock y del tipo.
+        rechazo = gf.rechazo_bloque_prevision(sesion, intencion.prevision)
+        if rechazo is not None:
+            return RechazoRegistro(rechazo)
         # F04-R3 il1b: advisory por raiz, primer recurso de la transaccion.
         repo_comp.tomar_advisory_raiz(sesion, intencion.intencion_id)
+        serv_cat.tomar_advisory_del_catalogo(sesion)                 # F06-04a RN-13 (A2-02): 2.o recurso
         if intencion.contexto_id is not None:
             tomar_inversiones(sesion)
         bloquear_cuentas(sesion, intencion.cuenta_id)
@@ -236,6 +261,9 @@ def registrar_ingreso_cobrado(unidad: UnidadDeTrabajo, contexto: ContextoOperaci
             )
             if rechazo is not None:
                 return RechazoRegistro(rechazo)
+            if intencion.categoria_id is not None and lect_cat.en_rama_alquiler(
+                    sesion, intencion.categoria_id):                    # F06-04a RN-13 / A7 (T5 op 3)
+                return RechazoRegistro(CODIGO_INGRESO_ALQUILER_SIN_CONTRATO)
         datos = componer_ingreso(intencion, actor)
         r = _op22(sesion).registrar_hecho_compuesto(contexto, datos)
         return Registrado(hecho_id=r.hecho_id, idempotente=r.idempotente,

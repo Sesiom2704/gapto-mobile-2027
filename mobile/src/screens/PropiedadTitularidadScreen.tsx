@@ -4,6 +4,9 @@
 // Ruta: mobile/src/screens/PropiedadTitularidadScreen.tsx
 // Descripción: Titularidad de una propiedad (F06-01 B1 · C-PROP-03 y L-PROP; lámina F06-01 v0.1 C1–C2). C1: reparto vigente hoy con su fecha «Desde», cambio programado aparte y la acción «Cambiar el reparto desde una fecha». «Corregir un error en este reparto» (C3) NO se implementa: su contrato sigue abierto (D-PROP-06). C2: nuevo reparto desde una fecha ≥ hoy (no se vuelve a «Aún no lo sé»), resumen «Reparto actual termina el <día anterior>» y «Lo registrado antes no cambia» (M-2: no reatribuye). Envía `titularidad_vista` = el conjunto COMPLETO de partes vigentes que se vio (PR1-04); si cambió entretanto, el servidor responde VERSION_DESFASADA y se pide recargar (D4), sin mezclar cambios.
 // Versión: 0.1.0 (F06 Lote 12 · B1 Propiedad, N1)
+// Versión: 0.2.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. En «Nuevo reparto».
+// Versión: 0.3.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este reparto?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
+// Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useRef, useState } from 'react';
@@ -15,6 +18,7 @@ import { ClientePropiedades, titularidadVista, VistaPropiedad } from '../api/pro
 import { BotonPrimario, CabeceraNavegacion } from '../components/Basicos';
 import { AvisoCaja, CabeceraTarea, Caja, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { EditorTitularidad } from '../components/Titularidad';
+import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { ddmmaaaaAIso, diaMesAnioIso } from '../domain/fechas';
 import {
   diaAnteriorIso,
@@ -27,14 +31,15 @@ import {
   textoTitularidad,
   titularidadWire,
 } from '../domain/propiedad';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 import { ConflictoPropiedad } from './PropiedadEditarScreen';
 
 export const TEXTO_TITULARIDAD_PAGOS = 'La titularidad no cambia quién pagó cada gasto: eso lo dice cada registro.';
 
 /** C1 · Titularidad vigente y anteriores (solo la vigente y la programada: el historial completo no lo devuelve L-PROP). */
 export function PropiedadTitularidadScreen(p: { vista: VistaPropiedad; onAtras: () => void; onCambiar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const t = p.vista.titularidad;
@@ -86,6 +91,7 @@ export function CambioTitularidadScreen(p: {
   onCerrar: (actualizada: VistaPropiedad | null) => void;
   onRecargar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const claves = useRef(0);
@@ -94,6 +100,7 @@ export function CambioTitularidadScreen(p: {
   const [aviso, setAviso] = useState<AvisoCaja>(null);
   const [conflicto, setConflicto] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  const salida = usarCambiosSinGuardar(!conflicto, f, undefined, 'este reparto');
   const id = useRef(p.nuevoId());
   const hoy = p.vista.fecha_consulta;
   const desde = f.desde.trim() ? ddmmaaaaAIso(f.desde) : null;
@@ -125,7 +132,8 @@ export function CambioTitularidadScreen(p: {
 
   return (
     <View testID="prop-tit-nuevo" style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
-      <CabeceraTarea titulo="Nuevo reparto" testIDCancelar="prop-tit-nuevo-cancelar" onCancelar={() => p.onCerrar(null)} />
+      {salida.hojaDescartar}
+      <CabeceraTarea titulo="Nuevo reparto" testIDCancelar="prop-tit-nuevo-cancelar" onCancelar={() => salida.salir(() => p.onCerrar(null))} />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
         {aviso ? <Caja testID="prop-tit-aviso" aviso={aviso} /> : null}
         <EditorTitularidad cliente={p.cliente} form={f} onCambiar={setF} nuevaClave={nuevaClave} modos={['SOLO_MIA', 'COMPARTIDA', 'DE_OTROS']} ayudaDesde={`No antes de hoy (${diaMesAnioIso(hoy)})`} />

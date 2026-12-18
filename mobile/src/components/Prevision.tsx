@@ -9,6 +9,10 @@
 // Versión: 0.3.0 (F05-06 M5 SWIPE2; lámina SWIPE-01 v0.2): la fila recibe los dos lados (`derecha` / `izquierda`) y va en tarjeta; las acciones accesibles «derecha» / «izquierda» llevan la etiqueta de cada lado. «Próximos» sigue siendo una lista de solo lectura, sin tarjeta ni gesto.
 // Versión: 0.5.0 (F05-06 M5-B; F04-D065, F05-D047; contrato M5-B §5): HojaDarPorCubierta (Esperado / Registrado / Queda sin cubrir ±X €, motivo con sugerencias y texto, confirmación explícita), HojaMas («Reabrir», atenuada con su motivo) y HojaReabrir (motivo obligatorio; avisa de que se retira el sucesor sin realidad). Ninguna tiene swipe. AvisoEstadoActual ya no dice que deshacer una omisión no exista: remite a «Reabrir» en «Más».
 // Versión: 0.5.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
+// Versión: 0.6.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
+// Versión: 0.7.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): el importe de la fila escala con `escalarTexto` (tamaño y altura de línea).
+// Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.8.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (F2): `HojaBase` lleva ✕ en la cabecera (`${testID}-cerrar`, «Cerrar», el literal de su velo) con el MISMO `onCerrar` que el velo (que conserva `${testID}-velo`), `accessibilityViewIsModal` y `onAccessibilityEscape`; se retiran los «Cancelar» de Omitir, Dar por cubierta, Más y Reabrir. `AvisoEstadoActual` conserva «Entendido» (el ✕ usa su mismo `onEntendido`). N3 D5: `QuedaCubierta` usa la variante `segmento` de `Chip` (nulo inicial, `radiogroup` y callbacks sin cambios).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -17,7 +21,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { AccionPrevision as AccionPrevisionWire, DetallePrevision, FilaPrevision } from '../api/cliente';
-import { formatearEur } from '../domain/importe';
+import { formatearEur, formatearImporteAlTeclear } from '../domain/importe';
 import {
   consecuencia,
   estadoLegible,
@@ -32,8 +36,8 @@ import {
   TEXTO_NO_SABEMOS,
   TEXTO_REABRIR,
 } from '../domain/prevision';
-import { useTema } from '../theme/tema';
-import { espacio, importe as estiloImporte, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { accesibilidadLados, FilaDeslizable, type LadoSwipe } from './AccionRapida';
 import { BotonPrimario, BotonTexto, Chip, Velo } from './Basicos';
 
@@ -49,6 +53,7 @@ export function FilaPrevisionVista(p: {
   usarQueda?: boolean;
   ultima?: boolean;
 }) {
+  const { tipo, escalarTexto, importe: estiloImporte } = useEscala();
   const { c } = useTema();
   const f = p.fila;
   const a11y = accesibilidadLados(p.principal, p.alternativa, p.principal || p.alternativa ? [{ name: 'activate' }] : []);
@@ -71,7 +76,7 @@ export function FilaPrevisionVista(p: {
         <Text testID={`${p.testID}-concepto`} numberOfLines={1} style={[tipo.body, { color: c.textPrimary, fontWeight: '600' }]}>{f.concepto}</Text>
         <Text testID={`${p.testID}-linea`} style={[tipo.caption, { color: f.vencida ? c.warningText : c.textSecondary }]}>{lineaFila(f, p.enProximos)}</Text>
       </View>
-      <Text testID={`${p.testID}-importe`} style={[estiloImporte.secondary, s.importeFila, { color: c.textPrimary, fontVariant: ['tabular-nums'] }]}>
+      <Text testID={`${p.testID}-importe`} style={[estiloImporte.secondary, s.importeFila, { fontSize: escalarTexto(17), lineHeight: escalarTexto(22), color: c.textPrimary, fontVariant: ['tabular-nums'] }]}>
         {importeFila(f, p.usarQueda)}
       </Text>
     </Pressable>
@@ -86,6 +91,7 @@ export function FilaPrevisionVista(p: {
 
 /** Campana de Inicio junto al perfil (HOME-01 I01/I05). Sin pendientes no se pinta. */
 export function CampanaPendientes(p: { contador: string | null; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   if (p.contador === null) return null;
   const error = p.contador === '!';
@@ -114,12 +120,20 @@ function HojaBase(p: { testID: string; children: React.ReactNode; onCerrar: () =
       <Pressable testID={`${p.testID}-velo`} accessibilityLabel="Cerrar" onPress={p.onCerrar} style={StyleSheet.absoluteFill}>
         <Velo />
       </Pressable>
-      <View testID={p.testID} style={[s.hoja, { backgroundColor: c.surfacePrimary, paddingBottom: inset.bottom + espacio.l }]}>{p.children}</View>
+      <View testID={p.testID} accessibilityViewIsModal onAccessibilityEscape={p.onCerrar} style={[s.hoja, { backgroundColor: c.surfacePrimary, paddingBottom: inset.bottom + espacio.l }]}>
+        <View style={s.cerrarFila}>
+          <Pressable testID={`${p.testID}-cerrar`} accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={12} onPress={p.onCerrar}>
+            <Ionicons name="close" size={24} color={c.textSecondary} />
+          </Pressable>
+        </View>
+        {p.children}
+      </View>
     </View>
   );
 }
 
 function Dato({ etiqueta, valor, testID }: { etiqueta: string; valor: string; testID?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={s.dato}>
@@ -143,6 +157,7 @@ export function HojaSwipe(p: {
   onFormularioCompleto: () => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const f = p.fila;
   const verbo = f.tipo === 'INGRESO' ? 'cobraste' : 'pagaste';
@@ -158,7 +173,7 @@ export function HojaSwipe(p: {
           testID="swipe-importe"
           accessibilityLabel="Importe real"
           value={p.importeTexto}
-          onChangeText={p.onImporte}
+          onChangeText={(t) => p.onImporte(formatearImporteAlTeclear(t, p.importeTexto))}
           keyboardType="decimal-pad"
           style={[tipo.body, s.input, { color: c.textPrimary, borderColor: c.borderStandard, backgroundColor: c.surfacePrimary }]}
         />
@@ -182,6 +197,7 @@ export function HojaOmitir(p: {
   onConfirmar: () => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const tipoTexto = p.fila.tipo === 'INGRESO' ? 'ingreso' : p.fila.tipo === 'TRANSFERENCIA' ? 'movimiento' : 'gasto';
   return (
@@ -202,7 +218,6 @@ export function HojaOmitir(p: {
       />
       {p.error ? <Text testID="omitir-error" accessibilityRole="alert" style={[tipo.footnote, { color: c.criticalText }]}>{p.error}</Text> : null}
       <BotonPrimario testID="omitir-confirmar" titulo="No hubo este mes" onPress={p.onConfirmar} cargando={p.enviando} />
-      <BotonTexto testID="omitir-cancelar" titulo="Cancelar" onPress={p.onCerrar} />
     </HojaBase>
   );
 }
@@ -217,6 +232,7 @@ export function AvisoEstadoActual(p: {
   mensaje: string;
   onEntendido: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <HojaBase testID="aviso-estado-actual" onCerrar={p.onEntendido}>
@@ -231,6 +247,7 @@ export function AvisoEstadoActual(p: {
 
 /** Motivo obligatorio con sugerencias rápidas: tocar una la copia al texto, que sigue siendo editable. */
 function MotivoConSugerencias(p: { testIDBase: string; sugerencias: readonly string[]; motivo: string; onMotivo: (t: string) => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={{ gap: espacio.s }}>
@@ -264,6 +281,7 @@ export function HojaDarPorCubierta(p: {
   onConfirmar: () => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const d = p.detalle;
   return (
@@ -276,19 +294,18 @@ export function HojaDarPorCubierta(p: {
       <MotivoConSugerencias testIDBase="dar" sugerencias={MOTIVOS_DAR_POR_CUBIERTA} motivo={p.motivo} onMotivo={p.onMotivo} />
       {p.error ? <Text testID="dar-error" accessibilityRole="alert" style={[tipo.footnote, { color: c.criticalText }]}>{p.error}</Text> : null}
       <BotonPrimario testID="dar-confirmar" titulo="Dar por cubierta" onPress={p.onConfirmar} cargando={p.enviando} deshabilitado={!p.motivo.trim()} />
-      <BotonTexto testID="dar-cancelar" titulo="Cancelar" onPress={p.onCerrar} />
     </HojaBase>
   );
 }
 
 /** M5-B · «Más» del detalle de una terminal: «Reabrir» (atenuada con su motivo si no se puede). */
 export function HojaMas(p: { reabrir: AccionPrevisionWire; onReabrir: () => void; onCerrar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <HojaBase testID="hoja-mas" onCerrar={p.onCerrar}>
       <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary }]}>Más</Text>
       <AccionPrevision testID="mas-reabrir" titulo="Reabrir" disponible={p.reabrir.disponible} motivo={p.reabrir.motivo} onPress={p.onReabrir} />
-      <BotonTexto testID="mas-cancelar" titulo="Cancelar" onPress={p.onCerrar} />
     </HojaBase>
   );
 }
@@ -303,6 +320,7 @@ export function HojaReabrir(p: {
   onConfirmar: () => void;
   onCerrar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const d = p.detalle;
   return (
@@ -316,13 +334,13 @@ export function HojaReabrir(p: {
       <MotivoConSugerencias testIDBase="reabrir" sugerencias={MOTIVOS_REABRIR} motivo={p.motivo} onMotivo={p.onMotivo} />
       {p.error ? <Text testID="reabrir-error" accessibilityRole="alert" style={[tipo.footnote, { color: c.criticalText }]}>{p.error}</Text> : null}
       <BotonPrimario testID="reabrir-confirmar" titulo="Reabrir" onPress={p.onConfirmar} cargando={p.enviando} deshabilitado={!p.motivo.trim()} />
-      <BotonTexto testID="reabrir-cancelar" titulo="Cancelar" onPress={p.onCerrar} />
     </HojaBase>
   );
 }
 
 /** «¿Queda cubierta la previsión?»: dos opciones, NINGUNA marcada al entrar (P-PREV-02). */
 export function QuedaCubierta(p: { valor: boolean | null; onCambiar: (v: boolean) => void; testIDBase?: string }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const base = p.testIDBase ?? 'cubierta';
   return (
@@ -331,8 +349,8 @@ export function QuedaCubierta(p: { valor: boolean | null; onCambiar: (v: boolean
         ¿Queda cubierta la previsión?{p.valor === null ? <Text style={{ fontWeight: '400' }}> elige una</Text> : null}
       </Text>
       <View style={s.chips}>
-        <Chip testID={`${base}-si`} etiqueta="Sí, queda cubierta" seleccionado={p.valor === true} onPress={() => p.onCambiar(true)} />
-        <Chip testID={`${base}-no`} etiqueta="No, falta una parte" seleccionado={p.valor === false} onPress={() => p.onCambiar(false)} />
+        <Chip variante="segmento" testID={`${base}-si`} etiqueta="Sí, queda cubierta" seleccionado={p.valor === true} onPress={() => p.onCambiar(true)} />
+        <Chip variante="segmento" testID={`${base}-no`} etiqueta="No, falta una parte" seleccionado={p.valor === false} onPress={() => p.onCambiar(false)} />
       </View>
     </View>
   );
@@ -340,6 +358,7 @@ export function QuedaCubierta(p: { valor: boolean | null; onCambiar: (v: boolean
 
 /** Acción del detalle con su motivo atenuado si no está disponible. */
 export function AccionPrevision(p: { testID: string; titulo: string; disponible: boolean; motivo: string | null; onPress: () => void; primaria?: boolean }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View style={{ gap: espacio.xs }}>
@@ -379,6 +398,7 @@ const s = StyleSheet.create({
   importeFila: { fontSize: 17, lineHeight: 22 },
   campana: { minWidth: TACTIL_MIN, minHeight: TACTIL_MIN, alignItems: 'center', justifyContent: 'center' },
   contador: { position: 'absolute', top: 4, right: 2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  cerrarFila: { flexDirection: 'row', justifyContent: 'flex-end' },
   hoja: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: radio.xl, borderTopRightRadius: radio.xl, padding: espacio.l, gap: espacio.m },
   dato: { flexDirection: 'row', justifyContent: 'space-between', gap: espacio.m },
   input: { borderWidth: 1, borderRadius: radio.s, paddingHorizontal: espacio.m, minHeight: TACTIL_MIN + 4 },

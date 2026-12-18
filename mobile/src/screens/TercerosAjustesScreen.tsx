@@ -11,6 +11,11 @@
 // Versión: 0.5.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.6.0 (F06 T1 UX-1 · M-03, Q-UX-06: publica la señal «hay cambios sin guardar» de su formulario (`usarCambiosSinGuardar`; prop opcional `onCambiosSinGuardar`); sin cambios de escritura).
 // Versión: 0.7.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): salir del formulario con cambios por «Cancelar» pregunta «¿Descartar cambios?» (Descartar / Seguir editando, `salir` de `usarCambiosSinGuardar`); sin cambios sale sin preguntar.
+// Versión: 0.8.0 (F06 T6 · Retoques 2 R7, «Mejoras» punto 7): las filas de «Categorías habituales» y de «Según tu historial» usan la fila de lista de las demás fichas (`ef.filaTarjeta`: altura, márgenes) y la acción («Quitar», «Guardar») alineada a la derecha (`ef.accionFila`); sin cambios de lectura ni de escritura.
+// Versión: 0.8.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.9.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «¿Quitar…?» recibe `onCerrar` = `setQuitar(null)` (el callback exacto de su «Cancelar», que se retira); cerrar no quita.
+// Versión: 0.8.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.10.0] (F06 T6 · S7-A N2; DP-09, DT-04): casilla «Es banco o entidad financiera» en el alta y la edición; al guardar añade el rol ENTIDAD_FINANCIERA (`anadirRoles`, solo añade: el contrato C-TER-01 no admite quitar roles). Si el rol no se escribe, se avisa.
+// Versión: 0.10.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -25,14 +30,16 @@ import { BotonPrimario, CabeceraNavegacion, Chip, EstadoDato, Segmentado } from 
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, Tarjeta } from '../components/Formulario';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { BotonCritico, Hoja } from '../components/HojasCategoria';
+import { configApi } from '../api/config';
+import { type ClienteContratos, crearClienteContratos } from '../api/contratos';
 import { TEXTO_DUPLICADO, TEXTO_INACTIVO } from '../components/SelectorTercero';
 import { BotonSecundario, CargaArbol, SelectorCategorias } from '../components/SelectorCategorias';
 import { construirArbol } from '../domain/categoria';
 import { diaMesIso, isoLocal } from '../domain/fechas';
 import { detalleTercero, filtrar, NATURALEZAS } from '../domain/maestros';
 import { hayPendiente, PendienteConPersona, textoSaldo } from '../domain/reparto';
-import { useTema } from '../theme/tema';
-import { espacio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, TACTIL_MIN } from '../theme/tokens';
 
 export const TEXTO_S02 = 'Los gastos ya registrados no cambian: el tercero se muestra con su nombre actual.';
 /** DERIVADO. */
@@ -50,12 +57,20 @@ type Vista = { v: 'LISTA' } | { v: 'NUEVO' } | { v: 'EDITAR'; id: string };
 interface Form {
   nombre: string;
   naturaleza: NaturalezaTercero | null;
+  /** F06 T6 · S7-A: marcar como banco o entidad financiera al guardar (solo añade: el rol no se quita). */
+  banco?: boolean;
 }
 
 export const TEXTO_HABITUALES = (t: string) => `Las categorías habituales se sugieren primero al registrar con ${t}. Nunca se eligen solas.`;
 export const TEXTO_QUITAR = (t: string) => `Dejará de sugerirse como guardada. Puede seguir apareciendo si la usas a menudo con ${t}. Tus registros no cambian.`;
 
+/** F06 T6 · S7-A: ayuda de la casilla de banco (el rol solo se añade; la ruta de roles no admite quitarlo). */
+export const TEXTO_BANCO_AYUDA = 'Aparecerá al elegir el banco de una hipoteca. Una vez marcado no se puede desmarcar.';
+export const TEXTO_BANCO_NO_MARCADO = 'Se ha guardado, pero no se ha podido marcar como banco. Vuelve a intentarlo.';
+
 export function TercerosAjustesScreen(p: {
+  /** F06 T6 · S7-A: cliente de roles de tercero (por defecto, el de `configApi`). */
+  contratos?: ClienteContratos;
   cliente: ClienteApi;
   nuevoId: () => string;
   onAtras: () => void;
@@ -70,6 +85,7 @@ export function TercerosAjustesScreen(p: {
   /** F05-06 M3: «Pendiente con <persona>» (E5). */
   onPendienteCon?: (t: { terceroId: string; nombre: string }) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });
@@ -220,6 +236,16 @@ export function TercerosAjustesScreen(p: {
     const r = actual
       ? await p.cliente.editarTercero(actual.id, { row_version: actual.row_version, nombre, naturaleza: form.naturaleza })
       : await p.cliente.altaTercero({ id: idAlta!, nombre, naturaleza: form.naturaleza });
+    // F06 T6 · S7-A (DP-09): «Es banco o entidad financiera» añade el rol ENTIDAD_FINANCIERA con la ruta de roles de siempre.
+    if (r.tipo === 'OK' && form.banco) {
+      const api = p.contratos ?? crearClienteContratos(configApi);
+      const m = await api.anadirRoles(r.datos.tercero.id, { intencion_id: p.nuevoId(), row_version_esperada: r.datos.tercero.row_version, anadir: ['ENTIDAD_FINANCIERA'] });
+      if (m.tipo !== 'OK') {
+        await cargar(true);
+        setOcupado(false);
+        return setAviso({ tipo: 'AVISO', texto: TEXTO_BANCO_NO_MARCADO });
+      }
+    }
     await tratar(r, actual, null);
     setOcupado(false);
   };
@@ -261,6 +287,8 @@ export function TercerosAjustesScreen(p: {
               ))}
             </View>
           </Campo>
+          <Chip testID="ajter-banco" etiqueta="Es banco o entidad financiera" seleccionado={!!form.banco} onPress={() => setForm({ ...form, banco: !form.banco })} />
+          <Text testID="ajter-banco-ayuda" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_BANCO_AYUDA}</Text>
           {actual ? <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_S02}</Text> : null}
           {candidatos ? (
             <View testID="ajter-duplicado" style={{ gap: espacio.s }}>
@@ -328,19 +356,21 @@ export function TercerosAjustesScreen(p: {
                   {afinidades.d.guardadas.length > 0 ? (
                     <Tarjeta>
                       {afinidades.d.guardadas.map((g, i) => (
-                        <View key={g.id} testID={`habitual-${g.categoria_id}`} style={[ef.chips, { alignItems: 'center', justifyContent: 'space-between', paddingVertical: espacio.s,
+                        <View key={g.id} testID={`habitual-${g.categoria_id}`} style={[ef.filaTarjeta, {
                           borderBottomWidth: i === afinidades.d.guardadas.length - 1 ? 0 : 1, borderBottomColor: c.separator }]}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={[tipo.body, { color: g.disponible ? c.textPrimary : c.textSecondary }]}>{g.nombre}</Text>
-                            <Text style={[tipo.caption, { color: c.textSecondary }]}>{g.ruta}</Text>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text numberOfLines={1} style={[tipo.body, { color: g.disponible ? c.textPrimary : c.textSecondary }]}>{g.nombre}</Text>
+                            <Text numberOfLines={1} style={[tipo.caption, { color: c.textSecondary }]}>{g.ruta}</Text>
                           </View>
                           {g.disponible ? (
                             <Pressable testID={`habitual-quitar-${g.categoria_id}`} accessibilityRole="button" accessibilityLabel={`Quitar ${g.nombre}`}
-                              onPress={() => setQuitar({ id: g.id, nombre: g.nombre })} style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
+                              onPress={() => setQuitar({ id: g.id, nombre: g.nombre })} style={ef.accionFila}>
                               <Text style={[tipo.subheadline, { color: c.criticalText }]}>Quitar</Text>
                             </Pressable>
                           ) : (
-                            <Text testID={`habitual-no-disponible-${g.categoria_id}`} style={[tipo.caption, { color: c.warningText }]}>No disponible</Text>
+                            <View style={ef.accionFila}>
+                              <Text testID={`habitual-no-disponible-${g.categoria_id}`} style={[tipo.caption, { color: c.warningText }]}>No disponible</Text>
+                            </View>
                           )}
                         </View>
                       ))}
@@ -352,20 +382,23 @@ export function TercerosAjustesScreen(p: {
                   {afinidades.d.segun_historial.length > 0 ? (
                     <View testID="ajter-historial" style={{ gap: espacio.xs }}>
                       <Text style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Según tu historial</Text>
-                      {afinidades.d.segun_historial.map((h) => (
-                        <View key={h.categoria_id} testID={`historial-${h.categoria_id}`} style={[ef.chips, { alignItems: 'center', justifyContent: 'space-between' }]}>
-                          <View style={{ flex: 1 }}>
+                      <Tarjeta>
+                      {afinidades.d.segun_historial.map((h, i) => (
+                        <View key={h.categoria_id} testID={`historial-${h.categoria_id}`} style={[ef.filaTarjeta, {
+                          borderBottomWidth: i === afinidades.d.segun_historial.length - 1 ? 0 : 1, borderBottomColor: c.separator }]}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
                             <Text style={[tipo.body, { color: c.textPrimary }]}>{h.nombre}</Text>
                             <Text style={[tipo.caption, { color: c.textSecondary }]}>
                               {`${h.usos} de tus ${afinidades.d.total_registros} ${afinidades.d.tipo === 'INGRESO' ? 'ingresos' : 'gastos'} en ${actual.nombre}`}
                             </Text>
                           </View>
                           <Pressable testID={`historial-guardar-${h.categoria_id}`} accessibilityRole="button" accessibilityLabel={`Guardar ${h.nombre}`}
-                            onPress={() => void guardarAfinidad(h.categoria_id)} style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
+                            onPress={() => void guardarAfinidad(h.categoria_id)} style={ef.accionFila}>
                             <Text style={[tipo.subheadline, { color: c.accentText }]}>Guardar</Text>
                           </Pressable>
                         </View>
                       ))}
+                      </Tarjeta>
                     </View>
                   ) : null}
                   <Text style={[tipo.caption, { color: c.textSecondary }]}>{TEXTO_HABITUALES(actual.nombre)}</Text>
@@ -375,11 +408,10 @@ export function TercerosAjustesScreen(p: {
           ) : null}
         </ScrollView>
         {quitar && actual ? (
-          <Hoja titulo={`¿Quitar ${quitar.nombre} de ${actual.nombre}?`} testID="ajter-quitar">
+          <Hoja titulo={`¿Quitar ${quitar.nombre} de ${actual.nombre}?`} testID="ajter-quitar" onCerrar={() => setQuitar(null)}>
             <Text style={[tipo.subheadline, { color: c.textPrimary }]}>{TEXTO_QUITAR(actual.nombre)}</Text>
             <BotonCritico testID="ajter-quitar-confirmar" titulo="Quitar"
               onPress={() => { const id = quitar.id; setQuitar(null); void escribirAfinidad(() => p.cliente.retirarAfinidad(id)); }} />
-            <BotonSecundario testID="ajter-quitar-cancelar" titulo="Cancelar" onPress={() => setQuitar(null)} />
           </Hoja>
         ) : null}
         {anadir && actual ? (

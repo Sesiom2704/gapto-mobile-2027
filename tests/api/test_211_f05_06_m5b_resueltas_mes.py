@@ -17,6 +17,11 @@
 #   El reloj del cliente fija hoy_owner; la auditoria lleva la hora real del
 #   servidor, asi que los limites de mes se calculan desde ella.
 # Version: 0.1.0 (F05-06 M5-B v1.1)
+# Version: 0.1.1 (F06 T4 · MANT DEU-T211-DIA1, mandato e9ee169c… bloque B; solo test): el fixture `_vencida` creaba el
+#   dia 1 de mes una prevision con fecha objetivo = hoy, que por contrato (lecturas: vencida = objetivo < hoy) no es
+#   «Vencida»: fallaban los 4 casos que la buscan en «Vencidas». Ahora usa siempre la vispera, aunque caiga en el mes
+#   anterior (la fecha de «Resueltas este mes» es la de la transicion, no la objetivo). Discriminante determinista de
+#   frontera de mes (dia 1, 1 de enero, ultimo dia de 28 y de 31, y mitad) con el reloj del cliente fijado.
 # ============================================================
 
 from __future__ import annotations
@@ -76,9 +81,9 @@ def _reabrir(cli, owner, pid):
 
 
 def _vencida(owner, concepto, hoy, **kw):
-    """ABIERTA y vencida dentro del mes de hoy (o el 1, si hoy es dia 1)."""
-    dia = max(hoy.replace(day=1), hoy - dt.timedelta(days=1))
-    return m.prevision(owner, concepto, desde=str(dia), **kw)
+    """ABIERTA y vencida: fecha objetivo = la vispera de hoy, aunque caiga en el mes anterior (el dia 1). Vencida es
+    objetivo < hoy_owner; con objetivo = hoy no lo seria (DEU-T211-DIA1)."""
+    return m.prevision(owner, concepto, desde=str(hoy - dt.timedelta(days=1)), **kw)
 
 
 def test_omitida_aparece_con_la_fecha_de_su_transicion(t):
@@ -179,3 +184,18 @@ def test_orden_mas_reciente_primero_y_detalle_con_reabrir(t):
     m.omitir(cli, owner, segunda, motivo="no hubo")
     assert _ids(cli) == [str(segunda), str(primera)]  # la ultima resuelta, arriba
     assert m.detalle(cli, segunda)["acciones"]["reabrir"]["disponible"] is True
+
+
+# ------------------------------------------------------------------ DEU-T211-DIA1: frontera de mes, sin reloj real
+@pytest.mark.parametrize("hoy", [dt.date(2027, 3, 1), dt.date(2028, 1, 1), dt.date(2027, 2, 28), dt.date(2027, 3, 31),
+                                 dt.date(2027, 3, 15)],
+                         ids=["dia_1", "dia_1_de_enero", "ultimo_dia_febrero", "ultimo_dia_31", "mitad"])
+def test_frontera_de_mes_el_fixture_crea_una_vencida(hoy):
+    """Discriminante determinista de DEU-T211-DIA1: con el reloj del cliente fijado (no el real), la prevision que crea
+    `_vencida` para `hoy` es una «Vencida» segun el contrato de la lectura (fecha objetivo < hoy_owner), tambien el
+    dia 1 y el ultimo dia del mes. Rojo con el fixture anterior el dia 1 (creaba la prevision con fecha = hoy)."""
+    owner, _actor, _, _cta, _ahorro = m.entorno()
+    cli = h.cliente(owner, reloj=m.x.reloj(_iso(hoy)))
+    iber = m.x.tercero(cli, "Iberdrola")
+    pid = _vencida(owner, "Electricidad", hoy, tercero=iber)
+    assert str(pid) in [f["id"] for f in m.pendientes(cli)["secciones"]["vencidas"]]

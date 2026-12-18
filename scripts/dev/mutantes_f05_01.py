@@ -154,6 +154,13 @@
 #   considera tambien las desconocidas) actualizados. Mismas mutaciones y
 #   mismos discriminantes; censo sin cambios (125).
 # Version: 0.14.0
+# Version: 0.15.0 (F06 T3 · MANT N1 arneses, AJ-03 del 19-11; enmienda 01): base limpia por mutante (cada llamada a correr clona la plantilla de GAPTO_TEST_DATABASE_URL y la elimina al terminar) y clasificacion de la muerte, con scripts/dev/base_limpia_mutante.py; sin cambios en mutaciones, discriminantes ni restauracion.
+# Version: 0.16.0 (F06 T3 · MANT N1 arneses, reanclaje AJ-T3C-03; AJ-05 del 19-11): I16 reanclado al texto vigente
+#   de COLUMNAS_EDITABLES (5a37a59, CAT-VIV, anadio asociada_vivienda): misma mutacion (sin icon_key) y mismos discriminantes
+#   (test_154, test_159).
+# Version: 0.17.0 (F06 T3 · cadena de noche 21->22-11, T-C MANT N1 RK-ARN-02; dictamen del 21-11 §3 y AJ-03): S18
+#   reanclado a la indentacion real de la linea (16 espacios): misma mutacion (solo se audita el nodo raiz de la
+#   RAMA) y mismo discriminante (test_155); ahora produce codigo sintacticamente valido.
 # ============================================================
 
 from __future__ import annotations
@@ -164,6 +171,7 @@ import os
 import pathlib
 import subprocess
 import sys
+import base_limpia_mutante  # MANT N1 arneses, AJ-03 del 19-11
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 JOURNAL = RAIZ / ".mutantes_f05_01.journal.json"
@@ -307,7 +315,9 @@ MUTANTES = [
     ("S15", "traduccion por texto libre del error", [(SERV, "        return _funcion_trigger(diag.context)\n", "        return diag.message_primary if _funcion_trigger(diag.context) else None\n")], [T155]),
     ("S16", "DESACTIVAR auditado con otro motivo valido", [(SERV, 'operacion = "DESACTIVAR_RAMA" if modo == "RAMA" else "DESACTIVAR"', 'operacion = "DESACTIVAR_RAMA" if modo == "RAMA" else "REACTIVAR"')], [T155]),
     ("S17", "DESACTIVAR_RAMA auditado como DESACTIVAR", [(SERV, 'operacion = "DESACTIVAR_RAMA" if modo == "RAMA" else "DESACTIVAR"', 'operacion = "DESACTIVAR"')], [T155]),
-    ("S18", "RAMA sin auditar descendientes", [(SERV, "        _auditar(sesion, cid, operacion, antes)\n", "        if cid == categoria_id:\n            _auditar(sesion, cid, operacion, antes)\n")], [T155]),
+    # RK-ARN-02 (0.17.0): texto viejo con la indentacion REAL (16 espacios); antes casaba como sufijo de la linea y
+    # dejaba el cuerpo del if menos indentado que el if (IndentationError: muerte por preparacion, no funcional).
+    ("S18", "RAMA sin auditar descendientes", [(SERV, "                _auditar(sesion, cid, operacion, antes)\n", "                if cid == categoria_id:\n                    _auditar(sesion, cid, operacion, antes)\n")], [T155]),
     ("S19", "request_id distinto por nodo en RAMA",
      [(SERV, "        _auditar(sesion, cid, operacion, antes)\n", "        sesion.uno(\"SELECT set_config('gapto.request_id', gen_random_uuid()::text, true)\")\n        _auditar(sesion, cid, operacion, antes)\n")], [T155]),
     ("S20", "accion fisica incorrecta", [(SERV, "auditoria.ACCION_CREAR if operacion == \"ALTA\" else auditoria.ACCION_ACTUALIZAR", "auditoria.ACCION_CREAR if operacion == \"ALTA\" else \"ANULAR\"")], [T155]),
@@ -412,7 +422,7 @@ MUTANTES = [
     ("I15", "cambiar_icono reactiva la categoria",
      [(SERV, '{"icon_key": icon_key}))', '{"icon_key": icon_key, "enabled": True}))')], [T159]),
     ("I16", "icon_key fuera de COLUMNAS_EDITABLES",
-     [(REPO, '"ambito", "icon_key"})', '"ambito"})')], [T154, T159]),
+     [(REPO, '"ambito", "icon_key", "asociada_vivienda"})', '"ambito", "asociada_vivienda"})')], [T154, T159]),
     ("I17", "ICONO_CATEGORIA_NO_VALIDO como 409",
      [(ERRH, '"ICONO_CATEGORIA_NO_VALIDO": (422,', '"ICONO_CATEGORIA_NO_VALIDO": (409,')], [T159]),
     ("I18", "comparacion con la clave persistida antes del row_version",
@@ -578,6 +588,7 @@ def sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
+@base_limpia_mutante.por_llamada
 def correr(tests: list[str]) -> int:
     cmd = [sys.executable, "-m", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider", "--rootdir=tests/api"]
     return subprocess.run(cmd, cwd=RAIZ, capture_output=True).returncode

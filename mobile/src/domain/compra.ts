@@ -5,6 +5,11 @@
 // Descripción: Lógica pura de B2 · Compra (F06-01 B2; R1 v0.9.5 Parte II; lámina F06-01 v0.9 B1–B4, B6 y D1). Borrador de la compra (precio, fecha de escritura, valor de referencia, pagos propios sin hipoteca y gastos de la compra), validaciones de cada paso, resumen (coste = precio + gastos; lo que sale de tus cuentas aparte; gasto del mes 0), propuesta de atribución en la FECHA DE ESCRITURA para todas las raíces (AJ-TR1-10: «Según la titularidad de <propiedad> en la escritura (<fecha>)» y aviso para los gastos anteriores; nunca se marca sola ni se rellena con YO 100), payload de C-COMPRA-01 y C-COMPRA-03, textos de rechazo (ATRIBUCION_PROPUESTA_DESFASADA) y derivación de Día a día para los hechos patrimoniales (HF-14: la fuente es el `tipo` del hecho; «Coste de la compra · no es gasto del mes», importe con signo de cuenta). Consumidores de 0352 (declarar el coste completo): constante de código `CONSUMIDORES_0352_HABILITADOS`, true desde A3-0352 (0352 certificada por D-210; L-05); con false la interfaz no ofrece declarar nada.
 // Versión: 0.1.0 (F06 T1-F06 B2 N1)
 // Versión: 0.2.0 (F06 T2-F06 A3-0352 (L-05)): `CONSUMIDORES_0352_HABILITADOS = true`; R15-a en el cliente (contrato A3-0352 v1.1 §6): `puedeDeclararCompleto` (UX-1, solo con la fecha de adquisición conocida), `TEXTO_NOTA_SIN_FECHA` (UX-2), `MOTIVOS_COSTE_ADQUISICION` y `textoEstadoCoste` con SIN_FECHA_DE_ADQUISICION y LECTURA_NO_ESTABLE (UX-3) y `TEXTOS_ERROR` con COMPLETITUD_SIN_FECHA_DE_ADQUISICION, mismo texto que el servidor (UX-4).
+// Versión: 0.3.0 (F06 T3-F06 bloque 2 F06-01H, paso 10): `TEXTO_SIN_HIPOTECA` deja de decir que la hipoteca no se registra (ya se registra dentro de la compra, bloque «Hipoteca» de CompraScreen). Nada más cambia: la lógica de la hipoteca vive en domain/hipoteca.ts.
+// Versión: 0.4.0 (F06 T3-F06 · MANT N1 R-B2-06 (AJ-01), firma b88a3662…): `enviarCompraComprobando` (ante un INDETERMINADO reenvía la MISMA petición, replay idempotente sin duplicar, y devuelve el resultado real), `TEXTO_COMPROBANDO_COMPRA`, `TEXTO_COMPRA_SIN_CONFIRMAR` y `COMPROBACIONES_COMPRA`. La compra con hipoteca larga puede tardar más que el timeout general por la validación G2 de 0354 al COMMIT (≈ 35 ms por cuota; STOP_MANT_RB206_B).
+// Versión: 0.5.0 (F06 T6 · S3 compra; F09 0.55 §12.107.2, DP-14, DT-02, DT-03, AJ-UX2-07): SOLO funciones de presentación nuevas (`faltasPagos` y el wire no cambian): `faltasDeUnPago` (lo que falta a un pago para confirmarlo en su línea, con las mismas reglas por pago de `faltasPagos`), `totalesPagos` («Pagado desde tus cuentas», «· de la hipoteca», «· resto, sin hipoteca» y «Falta por cuadrar», no persistidos), `importePorcentaje` (préstamo = round_half_up(precio_céntimos × pct / 100) en céntimos enteros, pct de hasta 2 decimales) y `prestamoSuperaPrecio` (ayuda de pantalla, no invariante).
+// Versión: 0.6.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12, decisión 13p-4; E-2c y AJ-C25-13): `TEXTO_COMPRA_CONFIRMADA_SIN_RESPUESTA` (el servidor acredita que la compra consta registrada; no se invita a repetirla) y `enviarCompraComprobando` deja de reenviar cuando el INDETERMINADO trae `estado: 'CONFIRMADA'` (no hay nada que comprobar). Sin estado, el comportamiento no cambia. `TEXTO_INDETERMINADO_COMPRA` (gasto posterior, STOP-B6-S1) no cambia.
+// Versión: 0.7.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13q-2, STOP-B6-S1): 13p-4 se extiende al gasto posterior (C-COMPRA-03): `TEXTO_GASTO_CONFIRMADO_SIN_RESPUESTA` y `TEXTO_GASTO_SIN_CONFIRMAR`, textos propios de gasto, sin «compra» y sin invitar a repetir. `TEXTO_INDETERMINADO_COMPRA` se conserva (respaldo de `textoErrorCompra`), pero ya no se muestra ante un INDETERMINADO del gasto.
 // ============================================================
 
 import type {
@@ -30,12 +35,50 @@ export const ROLES: RolPago[] = ['ARRAS', 'FIRMA', 'OTRO'];
 
 export const TEXTO_VALOR_REFERENCIA = 'El valor de referencia se guarda como dato fiscal. No cambia el precio ni se usa para calcular nada aquí.';
 export const TEXTO_GASTOS = 'Pon lo que pagaste de verdad (modelo 600, factura de notaría…). Cada pago se guarda como un registro propio y suma al coste de la vivienda.';
-export const TEXTO_SIN_HIPOTECA = 'La hipoteca todavía no se registra aquí: la compra se guarda con lo que pagaste de tus cuentas.';
+export const TEXTO_SIN_HIPOTECA = 'Sin hipoteca, la compra se guarda con lo que pagaste de tus cuentas. Si hay hipoteca, añádela aquí.';
 export const TEXTO_NADIE_MARCADO = 'Ninguna opción viene marcada. La titularidad solo propone; decides tú. Si la titularidad cambia más adelante, este reparto no cambia.';
 export const TEXTO_SIN_TITULARIDAD = 'No hay titularidad registrada en la fecha de la escritura: elige otro reparto o «No lo sé».';
 export const TEXTO_DESFASADA = 'La titularidad ha cambiado: revisa el reparto.';
 export const TEXTO_NO_GASTO_MES = 'Coste de la compra · no es gasto del mes';
 export const TEXTO_INDETERMINADO_COMPRA = 'No se ha podido confirmar la compra. Revisa la propiedad antes de repetirla.';
+/** R-B2-06 (AJ-01): mientras se comprueba, tras un timeout, si la compra se guardó (replay idempotente). */
+export const TEXTO_COMPROBANDO_COMPRA = 'Comprobando si la compra se ha guardado…';
+/** R-B2-06 (AJ-01): la comprobación tampoco ha podido confirmar; nunca se dice que ha fallado ni se invita a repetirla. */
+export const TEXTO_COMPRA_SIN_CONFIRMAR =
+  'Todavía no podemos confirmar si la compra se ha guardado. No la repitas: abre la propiedad dentro de unos minutos para comprobarlo.';
+/** STOP-17 / 13p-4 (E-2c, AJ-C25-13): el servidor acredita que la compra consta registrada pero no pudo reconstruir la respuesta. */
+export const TEXTO_COMPRA_CONFIRMADA_SIN_RESPUESTA =
+  'La compra consta registrada, pero no se ha podido reconstruir la respuesta. No la repitas: la verás en Actividad.';
+/** 13q-2 (STOP-B6-S1): el servidor acredita que el gasto consta registrado pero no pudo reconstruir la respuesta. */
+export const TEXTO_GASTO_CONFIRMADO_SIN_RESPUESTA =
+  'El gasto consta registrado, pero no se ha podido reconstruir la respuesta. No lo repitas: lo verás en Actividad.';
+/** 13q-2 (STOP-B6-S1): sin confirmación acreditada; nunca dice que ha fallado ni invita a repetirlo. */
+export const TEXTO_GASTO_SIN_CONFIRMAR =
+  'Todavía no podemos confirmar si el gasto se ha guardado. No lo repitas: compruébalo en Actividad dentro de unos minutos.';
+/** R-B2-06 (AJ-01): reenvíos de comprobación tras un INDETERMINADO (timeout o red). */
+export const COMPROBACIONES_COMPRA = 2;
+
+/**
+ * R-B2-06 (AJ-01): envía la compra y, si la respuesta es INDETERMINADO (timeout, red o 5xx), NO la da por fallida: reenvía la
+ * MISMA petición (`enviar` cierra sobre el mismo cuerpo, con la misma `intencion_id`) hasta `n` veces. El servidor resuelve el
+ * reenvío como replay idempotente (`idempotente: true`, sin escribir) si la compra ya se guardó, o la guarda si no llegó; nunca
+ * duplica (identidad de C-COMPRA-01). Devuelve la primera respuesta definitiva (OK o RECHAZADO) o el último INDETERMINADO.
+ */
+export async function enviarCompraComprobando<R extends { tipo: string }>(
+  enviar: () => Promise<R>,
+  alComprobar?: () => void,
+  n: number = COMPROBACIONES_COMPRA,
+): Promise<{ respuesta: R; comprobaciones: number }> {
+  let respuesta = await enviar();
+  let comprobaciones = 0;
+  while (respuesta.tipo === 'INDETERMINADO' && comprobaciones < n) {
+    if ((respuesta as { estado?: string }).estado === 'CONFIRMADA') break;   // 13p-4: el servidor ya acredita el registro
+    comprobaciones += 1;
+    alComprobar?.();
+    respuesta = await enviar();
+  }
+  return { respuesta, comprobaciones };
+}
 /** UX-2 (A3-0352): sin fecha de adquisición no se ofrece declarar el coste completo. */
 export const TEXTO_NOTA_SIN_FECHA = 'Para marcar que no faltan gastos, añade antes la fecha de adquisición en la ficha de la propiedad.';
 /** UX-4 (A3-0352): mismo texto que `RECHAZOS` del servidor (backend/app/patrimonio/rutas.py). */
@@ -249,3 +292,55 @@ export function filasDiaADia(b: BorradorCompra, propiedad: string, nombreCuenta:
 }
 
 export const formatearTotal = (cent: string) => formatearEur(cent);
+
+// ------------------------------------------------------------------ F06 T6 · S3: presentación de «¿Cómo se pagó?» (no se persiste)
+
+/** Lo que falta a UN pago para confirmarlo en su línea: las mismas reglas por pago de `faltasPagos`, sin la suma total. */
+export function faltasDeUnPago(b: BorradorCompra, pago: PagoBorrador): string[] {
+  return faltasPagos({ ...b, pagos: [pago] }).filter((x) => x !== 'los pagos tienen que sumar el precio');
+}
+
+/** Totales de presentación (DT-02): no se persisten ni crean atribuciones; «de la hipoteca» es el préstamo indicado. */
+export function totalesPagos(b: BorradorCompra, prestamo: string | null): {
+  precio: string; pagado: string; hipoteca: string | null; resto: string | null; falta: string;
+} {
+  const precio = Number.isNaN(D(b.precio)) ? 0 : D(b.precio);
+  const pagado = b.pagos.reduce((s, x) => s + (Number.isNaN(D(x.importe)) ? 0 : D(x.importe)), 0);
+  const hip = prestamo === null ? null : Number.isNaN(D(prestamo)) ? 0 : D(prestamo);
+  return {
+    precio: texto2(precio),
+    pagado: texto2(pagado),
+    hipoteca: hip === null ? null : texto2(hip),
+    resto: hip === null ? null : texto2(Math.max(0, pagado - hip)),
+    falta: texto2(precio - pagado),
+  };
+}
+
+const PCT = /^\d{1,3}(?:[.,]\d{1,2})?$/;
+
+/**
+ * Préstamo por porcentaje del precio (AJ-UX2-07): round_half_up(precio_céntimos × pct / 100) en céntimos ENTEROS (BigInt),
+ * pct con hasta 2 decimales. Devuelve el importe canónico «160000.00» o null si el precio o el porcentaje no valen.
+ * Solo viaja el importe; el porcentaje no se guarda.
+ */
+export function importePorcentaje(precio: string, pct: string): string | null {
+  const p = parsearImporte(precio);
+  const q = pct.trim();
+  if (!p.ok || !PCT.test(q)) return null;
+  const [ent, dec = ''] = q.replace(',', '.').split('.');
+  const pctCent = BigInt(ent) * 100n + BigInt((dec + '00').slice(0, 2));
+  if (pctCent <= 0n || pctCent > 10000n) return null;
+  const [pe, pd = ''] = p.valor.split('.');
+  const precioCent = BigInt(pe) * 100n + BigInt((pd + '00').slice(0, 2));
+  // round_half_up de precioCent × pctCent / 10000 (todo positivo): floor((2·n + d) / (2·d)).
+  const cent = (2n * precioCent * pctCent + 10000n) / 20000n;
+  const s = cent.toString().padStart(3, '0');
+  return `${s.slice(0, -2)}.${s.slice(-2)}`;
+}
+
+/** DT-03: ayuda de pantalla «préstamo ≤ precio». No es invariante del sistema: el servidor no lo garantiza. */
+export function prestamoSuperaPrecio(precio: string, prestamo: string): boolean {
+  const a = D(precio);
+  const h = D(prestamo);
+  return !Number.isNaN(a) && !Number.isNaN(h) && h > a;
+}

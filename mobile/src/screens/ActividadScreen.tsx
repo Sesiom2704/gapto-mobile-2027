@@ -24,6 +24,20 @@
 // Versión: 0.16.0 (F06 T1-F06 B3 · fila patrimonial de Actividad, R1 v0.8 §II.5 y lámina L-6; autorizada en lista cerrada por la decisión de Moisés afaac92d…, solo presentación): la fila de un hecho ADQUISICION_PATRIMONIAL o MEJORA_PATRIMONIAL lleva el icono de propiedad (`iconoPatrimonial`, por el tipo del HECHO, HF-14). Nada más cambia.
 // Versión: 0.17.0 (F06 T2-F06 PAG, §1.5 del mandato; lista cerrada de F05 autorizada por el párrafo 3 del literal de PAG (decisión 3 del lote 35, bfbba1e6…); Q-VP-03): la fila de una reforma pinta, bajo la secundaria, las líneas de `lineasReforma` («Salió de tu cuenta: −N €» si difiere de tu parte y la posición en su sentido). Nada más cambia.
 // Versión: 0.18.0 (F06 T2-F06 CAT-VIV N1 (L-04, lámina SET-CAT/REG-CAT v1.0) R07; OBL-VIV-01.6, D-CV-01): el detalle de un gasto con `aviso_vivienda_sin_propiedad` muestra el aviso «Categoría asociada a vivienda, sin propiedad» con su explicación, SIN acción (no ofrece asociar una propiedad). Nada más cambia.
+// Versión: 0.19.0 (F06 T3-F06 bloque 2 F06-01H; literal F05 Q3-Hd v1.1): HD-C4: el detalle rápido dice «Recibido en» para el rol `PRESTAMO_RECIBIDO`.
+// Versión: 0.20.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-09 / OBS-03): la «Nota» del detalle presenta el concepto del desembolso como «Préstamo recibido» (`conceptoPresentado`).
+// Versión: 0.21.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): B2/B3 «Parte de ‹persona›» (D-M3-08). Si el detalle de un cobro trae `actores` (L-ACT, solo en cobros de renta y con el flag), muestra «Tu parte» y «Parte de ‹cotitular›» y, con las obligaciones activas del reparto del hecho, «Le debes a ‹persona› ‹saldo› ›», que abre «Pendiente con». Solo lectura y navegación; sin `actores` el detalle no cambia.
+// Versión: 0.22.0 (F06-04a M3 · rebase sobre integ-m2-h4-pc (reanudacion 0808, mandato 7fea013a…; decision 08a, N3)): B3: «Parte de ‹persona›» con el mismo espacio que las demás líneas del detalle (tras «Nota»).
+// Versión: 0.21.0 (F06 T6 · Retoques 2 R8, «Mejoras» punto 8): el valor de cada magnitud del detalle se presenta con `textoValorMagnitud` («12.000000 €» → «12,00 €»); solo presentación.
+// Versión: 0.22.0 (F06 T6 · tandas 2-3, DAY-MES v0.2 + BUS-PER v0.4): el desplegable de periodo («Este mes», «Mes anterior», «Otro mes», «Entre fechas») pasa a la fila común `BuscadorPeriodo`: buscador (abre la búsqueda de siempre, en todo el historial, con «Cancelar») y «Filtros» a la derecha; chips «Este mes» (por defecto), «Mes anterior», «Mes ▾» (SEL-MES por fecha del registro, SIN recuentos: no hay lectura que los dé sin backend nuevo; meses hasta el actual) y «Fechas ▾» (desde/hasta con calendario); resumen «<periodo> · N registros». Se conservan las cuatro opciones; lista, filas, filtros, búsqueda y «Cancelar» no cambian.
+// Versión: 0.22.1 (F06 T6/T4 · inserción en la cola larga, punto 7a; acta del iPhone del 2026-11-26, punto 19): la fila de periodo (vía `BuscadorPeriodo`) y la fila de filtro «Tipo» de la hoja de filtros van en `FilaChips`: una sola línea siempre, sin salto ni scroll horizontal.
+// Versión: 0.23.0 (F06 T6 · cola del 27-11, 8b; pruebas 9 y 11 del iPhone del 27-11): «Filtros» pasa a un icono dentro del buscador (con el número de filtros), así que el buscador y la fila de periodo miden lo mismo que en Pendientes; la hoja «Filtros» se cierra SIN aplicar con «✕» o tocando fuera: el borrador se descarta y los filtros quedan como estaban al abrirla.
+// Versión: 0.24.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): las listas del filtro (tipo, categoría, cuenta…) se cierran con «✕» y tocando fuera, sin aplicar.
+// Versión: 0.25.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
+// Versión: 0.24.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.25.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «Detalle», «Categoría corregida» y «Anulado» reciben `onCerrar` = `setHoja(null)` (el callback exacto de su «Cerrar», que se retira), con la etiqueta veraz «Cerrar» (lectura o resultado ya aplicado; AJ-N3-03). `hoja-lista-filtro` retira su «Cerrar» aparte (ya tenía ✕ y fuera). «Filtros» no cambia.
+// Versión: 0.26.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
+// Versión: 0.27.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra N3 D3–D5 (t6-n3-d3d5) con el historial ya integrado; sin otro cambio que la unión.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -37,7 +51,8 @@ import { HojaAnularDuplicado, HojaCorregirCategoria, HojaMasHecho } from '../com
 import { usarIntencion } from '../components/Prevision';
 import { accesibilidadLados, FilaDeslizable, propsScrollSwipe, propsZonaSwipe, type LadoSwipe } from '../components/AccionRapida';
 import { useAccionFinanciera } from '../components/ColaAccionRapida';
-import { BotonPrimario, BotonTexto, Chip } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, Chip, FilaChips } from '../components/Basicos';
+import { BuscadorPeriodo, HojaFechas, SelectorMes, type SeleccionPeriodo } from '../components/BuscadorPeriodo';
 import { CampoFecha } from '../components/CampoFecha';
 import { Hoja } from '../components/HojasCategoria';
 import { BotonSecundario, CargaArbol, IconoCategoriaVista, SelectorCategorias } from '../components/SelectorCategorias';
@@ -62,7 +77,7 @@ import {
   tituloTransferencia,
 } from '../domain/actividad';
 import { textosAbono, textosRepetir } from '../domain/textosCola';
-import { nombreTipoFila, tituloFilaDia } from '../domain/titulos_dia';
+import { conceptoPresentado, nombreTipoFila, tituloFilaDia } from '../domain/titulos_dia';
 
 /** Sin `nuevoId` la pantalla no ofrece acciones rápidas: nunca se compone una intención sin identidad. */
 const sinIdentidad = (): string => {
@@ -72,22 +87,24 @@ import { construirArbol, elegible, motivoNoSeleccionable, visibleEnRegistro } fr
 import { nombreCorto, ofreceRegistrarAbono, ofreceRegistrarDevolucion, TEXTO_NETO, textoDevolucionDe } from '../domain/devolucion';
 import { ayer, ddmmaaaaAIso, diaMesAnioIso, diaMesIso, isoLocal, mesAnioIso, mesDesplazadoIso } from '../domain/fechas';
 import { formatearEur } from '../domain/importe';
+import { textoValorMagnitud } from '../domain/magnitud';
+import { claveMes, textoTramo } from '../domain/periodo_comun';
 import { iconoPatrimonial } from '../domain/compra';
 import { esFechaIso } from '../domain/intencion';
 import { categoriaLista, componerAnulacion, componerCorreccionCategoria, TEXTO_ANULADO, TEXTO_CATEGORIA_CORREGIDA } from '../domain/edicion';
 import { componerRepetir, repetibleHoy, type CapacidadesRepetir } from '../domain/repetir';
 import type { RepartoDeHecho } from '../domain/reparto';
+import { partesCobroRenta } from '../domain/rentas';
 import { filtrar } from '../domain/maestros';
 import { TEXTO_AVISO_VIVIENDA, TEXTO_AVISO_VIVIENDA_DETALLE } from '../domain/propiedad_registro';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; filas: FilaActividad[]; siguiente: string | null; total: number };
 type HojaAbierta =
   | null
-  | { h: 'PERIODO' }
-  | { h: 'OTRO_MES'; mes: string }
-  | { h: 'ENTRE_FECHAS'; desde: string; hasta: string }
+  | { h: 'SEL_MES' }
+  | { h: 'FECHAS' }
   | { h: 'FILTROS' }
   | { h: 'F_CATEGORIA' }
   | { h: 'F_LISTA'; campo: 'cuenta' | 'tercero' | 'contexto' }
@@ -107,6 +124,36 @@ export const TEXTO_EDICION = 'Para cambiar este registro hará falta la edición
 export const TEXTO_ENTRE_CUENTAS_DETALLE = 'No es un gasto ni un ingreso: tu dinero cambia de cuenta.';
 export const TEXTO_MES_NATURAL = 'El mes es el natural mientras F08 no defina el mes financiero (día de inicio en Ajustes).';
 const PAUSA_MS = 300;
+
+/** Tandas 2-3 (DAY-MES + BUS-PER): selección común del periodo de Día a día. «Otro mes» del mes en curso o del anterior se
+ *  pinta en su atajo («Este mes», «Mes anterior»); el resto, como «Oct 2026 ✕». */
+export function seleccionDe(per: Periodo, hoyIso: string): SeleccionPeriodo {
+  if (per.tipo === 'OTRO_MES') {
+    if (per.mes.slice(0, 7) === hoyIso.slice(0, 7)) return { tipo: 'ATAJO', clave: 'ESTE_MES' };
+    if (per.mes.slice(0, 7) === mesDesplazadoIso(hoyIso, -1).slice(0, 7)) return { tipo: 'ATAJO', clave: 'MES_ANTERIOR' };
+    return { tipo: 'MES', anio: Number(per.mes.slice(0, 4)), mes: Number(per.mes.slice(5, 7)) };
+  }
+  if (per.tipo === 'ENTRE_FECHAS') return { tipo: 'FECHAS', desde: per.desde, hasta: per.hasta };
+  return { tipo: 'ATAJO', clave: per.tipo };
+}
+
+/** Mes elegido en SEL-MES → periodo de Día a día (el mes en curso y el anterior, a sus atajos). */
+export function periodoDeMes(anio: number, mes: number, hoyIso: string): Periodo {
+  const iso = `${claveMes(anio, mes)}-01`;
+  if (iso.slice(0, 7) === hoyIso.slice(0, 7)) return { tipo: 'ESTE_MES' };
+  if (iso.slice(0, 7) === mesDesplazadoIso(hoyIso, -1).slice(0, 7)) return { tipo: 'MES_ANTERIOR' };
+  return { tipo: 'OTRO_MES', mes: iso };
+}
+
+/** Línea 3 de BUS-PER: «Noviembre 2026», «3–17 oct 2026» o «Todo el historial». */
+export function resumenPeriodo(per: Periodo, hoyIso: string): string {
+  const mayus = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+  if (per.tipo === 'ESTE_MES') return mayus(mesAnioIso(hoyIso));
+  if (per.tipo === 'MES_ANTERIOR') return mayus(mesAnioIso(mesDesplazadoIso(hoyIso, -1)));
+  if (per.tipo === 'OTRO_MES') return mayus(mesAnioIso(per.mes));
+  if (per.tipo === 'ENTRE_FECHAS') return textoTramo(per.desde, per.hasta);
+  return 'Todo el historial';
+}
 
 export function ActividadScreen(p: {
   cliente: ClienteApi;
@@ -129,6 +176,7 @@ export function ActividadScreen(p: {
   /** F05-06 M1: «Corregir» desde «Más» del detalle (tarea inmersiva fuera de la pantalla). */
   onCorregirHecho?: (hechoId: string, titulo: string) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const hoy = useMemo(() => p.ahora(), [p.ahora]);
@@ -136,6 +184,11 @@ export function ActividadScreen(p: {
   const ayerIso = isoLocal(ayer(hoy));
   const inicialFiltros: Filtros = p.tercero ? { ...SIN_FILTROS, tercero: { id: p.tercero.id, nombre: p.tercero.nombre } } : SIN_FILTROS;
   const inicialPeriodo: Periodo = p.tercero ? { tipo: 'TODO' } : { tipo: 'ESTE_MES' };
+  // El primer atajo es el periodo inicial: la ✕ del mes o de las fechas vuelve a él.
+  const atajosActividad = [
+    ...(p.tercero ? [{ clave: 'TODO', etiqueta: 'Todo' }] : []),
+    { clave: 'ESTE_MES', etiqueta: 'Este mes' }, { clave: 'MES_ANTERIOR', etiqueta: 'Mes anterior' },
+  ];
   const [periodo, setPeriodo] = useState<Periodo>(inicialPeriodo);
   const [filtros, setFiltros] = useState<Filtros>(inicialFiltros);
   const [buscando, setBuscando] = useState(false);
@@ -148,6 +201,8 @@ export function ActividadScreen(p: {
   const [arbol, setArbol] = useState<CargaArbol>({ fase: 'CARGANDO' });
   const [opciones, setOpciones] = useState<{ cuenta: Opcion[]; tercero: Opcion[]; contexto: Opcion[] } | null>(null);
   const [reparto, setReparto] = useState<RepartoDeHecho | null>(null);
+  /** F06-04a M3 (D-M3-08) · B2/B3: deudas del cobro de una renta (solo lectura: «Le debes a … ›» → «Pendiente con»). */
+  const [deudasRenta, setDeudasRenta] = useState<{ hechoId: string; filas: NonNullable<RepartoDeHecho['posiciones_vinculadas']> } | null>(null);
   const [detalle, setDetalle] = useState<{ fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; d: DetalleActividad }>({ fase: 'CARGANDO' });
   const [cargandoMas, setCargandoMas] = useState(false);
   const peticion = useRef(0);
@@ -263,6 +318,11 @@ export function ActividadScreen(p: {
     setFiltros(borrador);
     setHoja(null);
   };
+  // 8b (prueba 11): salir sin aplicar. El borrador se descarta; `filtros` sigue como al abrir la hoja.
+  const cancelarFiltros = () => {
+    setBorrador(filtros);
+    setHoja(null);
+  };
   // C4: «Limpiar» deja la Actividad normal (Día a día sin filtros); si no, quita los filtros.
   const limpiar = () => (p.tercero?.onLimpiar ? p.tercero.onLimpiar() : setFiltros(p.tercero ? inicialFiltros : SIN_FILTROS));
 
@@ -271,8 +331,14 @@ export function ActividadScreen(p: {
     setHoja({ h: 'DETALLE', id });
     setDetalle({ fase: 'CARGANDO' });
     setReparto(null);
+    setDeudasRenta(null);
     const r = await p.cliente.detalleActividad(id);
     setDetalle(r.tipo === 'OK' ? { fase: 'OK', d: r.datos } : { fase: 'ERROR' });
+    // F06-04a M3 · B3: un cobro de renta (L-ACT presente solo con el flag) lee sus obligaciones con el reparto del hecho.
+    if (r.tipo === 'OK' && actoresDe(r.datos) && p.onPendienteCon) {
+      const rep = await p.cliente.repartoDeHecho(id).catch(() => null);
+      if (rep && rep.tipo === 'OK') setDeudasRenta({ hechoId: id, filas: (rep.datos.posiciones_vinculadas ?? []).filter((x) => x.estado === 'ACTIVA' && x.tipo === 'OBLIGACION_PAGO') });
+    }
     if (r.tipo === 'OK' && p.onCorregirReparto && ofreceRegistrarDevolucion(r.datos)) {
       const rep = await p.cliente.repartoDeHecho(id);
       if (rep.tipo === 'OK') setReparto(rep.datos);
@@ -454,24 +520,17 @@ export function ActividadScreen(p: {
             <BotonTexto testID="actividad-cancelar-busqueda" titulo="Cancelar" onPress={cancelarBusqueda} />
           </View>
         ) : (
-          <View style={s.filaCabecera}>
-            <Pressable testID="actividad-periodo" accessibilityRole="button" accessibilityLabel={`Periodo: ${textoPeriodo(periodo, hoyIso)}`}
-              onPress={() => setHoja({ h: 'PERIODO' })} style={s.boton}>
-              <Text style={[tipo.subheadline, { color: c.textPrimary, fontWeight: '600' }]}>{`${textoPeriodo(periodo, hoyIso)} ▾`}</Text>
-            </Pressable>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: espacio.m }}>
-              {p.tercero ? null : (
-                <Pressable testID="actividad-buscar" accessibilityRole="button" accessibilityLabel="Buscar" hitSlop={8} onPress={abrirBusqueda}>
-                  <Ionicons name="search" size={22} color={c.textPrimary} />
-                </Pressable>
-              )}
-              <Pressable testID="actividad-filtros" accessibilityRole="button" onPress={() => void abrirFiltros()} hitSlop={8}>
-                <Text style={[tipo.subheadline, { color: nGrupos > 0 ? c.accentText : c.textPrimary, fontWeight: nGrupos > 0 ? '600' : '400' }]}>
-                  {nGrupos + (p.tercero ? 1 : 0) > 0 ? `Filtros · ${nGrupos + (p.tercero ? 1 : 0)}` : 'Filtros'}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
+          // Tandas 2-3 (DAY-MES v0.2 + BUS-PER v0.4): el desplegable de periodo pasa a la fila común: buscador (abre la
+          // búsqueda de siempre, en todo el historial) y «Filtros» a la derecha; «Este mes», «Mes anterior», «Mes ▾» (SEL-MES,
+          // por fecha del registro; sin recuentos: no hay lectura que los dé) y «Fechas ▾»; resumen «<periodo> · N registros».
+          <BuscadorPeriodo testID="actividad-bp" onAbrirBusqueda={p.tercero ? undefined : abrirBusqueda} conBuscador={!p.tercero}
+            filtros={{ testID: 'actividad-filtros', activo: nGrupos > 0, onPress: () => void abrirFiltros(),
+              etiqueta: nGrupos + (p.tercero ? 1 : 0) > 0 ? `Filtros · ${nGrupos + (p.tercero ? 1 : 0)}` : 'Filtros', numero: nGrupos + (p.tercero ? 1 : 0) }}
+            atajos={atajosActividad} seleccion={seleccionDe(periodo, hoyIso)}
+            onAtajo={(k) => setPeriodo({ tipo: k as 'ESTE_MES' | 'MES_ANTERIOR' | 'TODO' })}
+            onAbrirMes={() => setHoja({ h: 'SEL_MES' })} onAbrirFechas={() => setHoja({ h: 'FECHAS' })}
+            onQuitar={() => setPeriodo(inicialPeriodo)}
+            resumen={carga.fase === 'OK' ? `${resumenPeriodo(periodo, hoyIso)} · ${carga.total} ${carga.total === 1 ? 'registro' : 'registros'}` : resumenPeriodo(periodo, hoyIso)} />
         )}
         {etiquetas.length > 0 && !buscando ? (
           <View testID="actividad-linea-filtros" style={s.lineaFiltros}>
@@ -550,72 +609,30 @@ export function ActividadScreen(p: {
         ) : null}
       </ScrollView>
 
-      {hoja?.h === 'PERIODO' ? (
-        <Hoja titulo="Periodo" testID="hoja-periodo">
-          {([
-            { k: 'ESTE_MES', t: 'Este mes', d: mesAnioIso(hoyIso), on: () => setPeriodo({ tipo: 'ESTE_MES' }) },
-            { k: 'MES_ANTERIOR', t: 'Mes anterior', d: mesAnioIso(mesDesplazadoIso(hoyIso, -1)), on: () => setPeriodo({ tipo: 'MES_ANTERIOR' }) },
-            ...(p.tercero ? [{ k: 'TODO', t: 'Todo el historial', d: '', on: () => setPeriodo({ tipo: 'TODO' }) }] : []),
-          ] as const).map((o) => (
-            <Opcion key={o.k} testID={`periodo-${o.k}`} titulo={o.t} detalle={o.d} radio seleccionada={periodo.tipo === o.k}
-              onPress={() => { o.on(); setHoja(null); }} />
-          ))}
-          <Opcion testID="periodo-OTRO_MES" titulo="Otro mes" radio seleccionada={periodo.tipo === 'OTRO_MES'} chevron
-            onPress={() => setHoja({ h: 'OTRO_MES', mes: periodo.tipo === 'OTRO_MES' ? periodo.mes : mesDesplazadoIso(hoyIso, -1) })} />
-          <Opcion testID="periodo-ENTRE_FECHAS" titulo="Entre fechas" radio seleccionada={periodo.tipo === 'ENTRE_FECHAS'} chevron
-            onPress={() => setHoja({ h: 'ENTRE_FECHAS', desde: '', hasta: '' })} />
-          <Text style={[tipo.caption, { color: c.textSecondary }]}>{TEXTO_MES_NATURAL}</Text>
-          <BotonSecundario testID="periodo-cerrar" titulo="Cerrar" onPress={() => setHoja(null)} />
-        </Hoja>
+      {hoja?.h === 'SEL_MES' ? (
+        // DAY-MES D2: SEL-MES por fecha del registro. Sin recuentos (la app lee un periodo cada vez y no hay lectura de
+        // recuentos por mes): todos los meses hasta el actual se pueden elegir; los futuros, atenuados.
+        <SelectorMes testID="actividad-sel-mes" hoyIso={hoyIso} recuentos={null}
+          nota={`Por fecha del registro. ${TEXTO_MES_NATURAL}`}
+          seleccion={(() => { const sel = seleccionDe(periodo, hoyIso); return sel.tipo === 'MES' ? sel : null; })()}
+          onElegir={(anio, mes) => { setPeriodo(periodoDeMes(anio, mes, hoyIso)); setHoja(null); }} onCerrar={() => setHoja(null)} />
       ) : null}
 
-      {hoja?.h === 'OTRO_MES' ? (
-        <Hoja titulo="Otro mes" testID="hoja-otro-mes">
-          <View style={s.filaCabecera}>
-            <BotonTexto testID="otro-mes-anterior" titulo="‹" onPress={() => setHoja({ h: 'OTRO_MES', mes: mesDesplazadoIso(hoja.mes, -1) })} />
-            <Text testID="otro-mes-valor" style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{mesAnioIso(hoja.mes)}</Text>
-            <BotonTexto testID="otro-mes-siguiente" titulo="›"
-              onPress={() => { if (hoja.mes.slice(0, 7) < hoyIso.slice(0, 7)) setHoja({ h: 'OTRO_MES', mes: mesDesplazadoIso(hoja.mes, 1) }); }} />
-          </View>
-          <BotonPrimario testID="otro-mes-usar" titulo="Ver este mes" onPress={() => { setPeriodo({ tipo: 'OTRO_MES', mes: hoja.mes }); setHoja(null); }} />
-          <BotonSecundario testID="otro-mes-cancelar" titulo="Cancelar" onPress={() => setHoja({ h: 'PERIODO' })} />
-        </Hoja>
-      ) : null}
-
-      {hoja?.h === 'ENTRE_FECHAS' ? (
-        <Hoja titulo="Entre fechas" testID="hoja-entre-fechas">
-          <CampoFecha testID="entre-desde" etiqueta="Desde, día barra mes barra año" marcador="Desde dd/mm/aaaa" fondo="secundario"
-            texto={hoja.desde} onTexto={(t) => setHoja({ ...hoja, desde: t })} />
-          <CampoFecha testID="entre-hasta" etiqueta="Hasta, día barra mes barra año" marcador="Hasta dd/mm/aaaa" fondo="secundario"
-            texto={hoja.hasta} onTexto={(t) => setHoja({ ...hoja, hasta: t })} />
-          {(() => {
-            const d = ddmmaaaaAIso(hoja.desde);
-            const h = ddmmaaaaAIso(hoja.hasta);
-            // M-07: solo fechas que existen (31/02 no); el servidor ya las rechaza (GET /v1/actividad: desde/hasta dt.date).
-            const ok = !!d && !!h && esFechaIso(d) && esFechaIso(h) && d <= h;
-            return (
-              <>
-                {hoja.desde.length >= 10 && hoja.hasta.length >= 10 && !ok ? (
-                  <Text testID="entre-error" style={[tipo.footnote, { color: c.criticalText }]}>Revisa las fechas: «desde» no puede ser posterior a «hasta».</Text>
-                ) : null}
-                <BotonPrimario testID="entre-usar" titulo="Ver estas fechas" deshabilitado={!ok}
-                  onPress={() => { if (ok) { setPeriodo({ tipo: 'ENTRE_FECHAS', desde: d!, hasta: h! }); setHoja(null); } }} />
-              </>
-            );
-          })()}
-          <BotonSecundario testID="entre-cancelar" titulo="Cancelar" onPress={() => setHoja({ h: 'PERIODO' })} />
-        </Hoja>
+      {hoja?.h === 'FECHAS' ? (
+        <HojaFechas testID="actividad-fechas" hoyIso={hoyIso} inicial={periodo.tipo === 'ENTRE_FECHAS' ? periodo : null}
+          onAplicar={(desde, hasta) => { setPeriodo({ tipo: 'ENTRE_FECHAS', desde, hasta }); setHoja(null); }} onCerrar={() => setHoja(null)} />
       ) : null}
 
       {hoja?.h === 'FILTROS' ? (
-        <Hoja titulo="Filtros" testID="hoja-filtros">
+        <Hoja titulo="Filtros" testID="hoja-filtros" onCerrar={cancelarFiltros}>
           <Text style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Tipo</Text>
-          <View style={s.chips}>
-            {(['GASTO', 'INGRESO', 'TRANSFERENCIA'] as TipoActividad[]).map((t) => (
-              <Chip key={t} testID={`filtro-tipo-${t}`} etiqueta={NOMBRE_FILTRO_TIPO[t]} seleccionado={borrador.tipos.includes(t)}
+          <FilaChips testID="filtro-tipo-fila"
+            etiquetas={TIPOS_FILTRO.map((t) => (borrador.tipos.includes(t) ? `✓ ${NOMBRE_FILTRO_TIPO[t]}` : NOMBRE_FILTRO_TIPO[t]))}>
+            {(relleno) => TIPOS_FILTRO.map((t) => (
+              <Chip key={t} relleno={relleno} testID={`filtro-tipo-${t}`} etiqueta={NOMBRE_FILTRO_TIPO[t]} seleccionado={borrador.tipos.includes(t)}
                 onPress={() => setBorrador({ ...borrador, tipos: borrador.tipos.includes(t) ? borrador.tipos.filter((x) => x !== t) : [...borrador.tipos, t] })} />
             ))}
-          </View>
+          </FilaChips>
           <CampoFiltro testID="filtro-categoria" etiqueta="Categoría" valor={borrador.categoria ? `${borrador.categoria.nombre} (con subcategorías)` : 'Todas'}
             onPress={() => void abrirCategoria()} />
           <CampoFiltro testID="filtro-cuenta" etiqueta="Cuenta" valor={borrador.cuenta?.nombre ?? 'Todas'} onPress={() => setHoja({ h: 'F_LISTA', campo: 'cuenta' })} />
@@ -662,7 +679,7 @@ export function ActividadScreen(p: {
       ) : null}
 
       {hoja?.h === 'DETALLE' ? (
-        <Hoja titulo={detalle.fase === 'OK' ? tituloTransferencia(detalle.d) ?? tituloFilaDia(detalle.d) : 'Detalle'} testID="hoja-detalle">
+        <Hoja titulo={detalle.fase === 'OK' ? tituloTransferencia(detalle.d) ?? tituloFilaDia(detalle.d) : 'Detalle'} testID="hoja-detalle" onCerrar={() => setHoja(null)} etiquetaCerrar="Cerrar">
           <ScrollView style={{ maxHeight: 420 }} testID="detalle-scroll">
             {detalle.fase === 'CARGANDO' ? <View style={[s.barra, { backgroundColor: c.surfaceSecondary }]} /> : null}
             {detalle.fase === 'ERROR' ? (
@@ -672,6 +689,16 @@ export function ActividadScreen(p: {
               </View>
             ) : null}
             {detalle.fase === 'OK' ? <DetalleVista d={detalle.d} onAbrir={(id) => void abrirDetalle(id)} /> : null}
+            {detalle.fase === 'OK' && actoresDe(detalle.d) ? (
+              <View testID="detalle-partes-renta" style={s.partesRenta}>
+                {partesCobroRenta(detalle.d.importe_total ?? null, detalle.d.tu_parte ?? null, actoresDe(detalle.d)).slice(1).map((x, i) => (
+                  <View key={i} testID={`detalle-parte-renta-${i}`} style={s.kv}>
+                    <Text style={[tipo.subheadline, { color: c.textSecondary }]}>{x.etiqueta}</Text>
+                    <Text style={[tipo.subheadline, { color: c.textPrimary, fontWeight: '600' }]}>{formatearEur(x.importe)}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
           </ScrollView>
           {detalle.fase === 'OK' && ofreceRegistrarDevolucion(detalle.d) && p.onRegistrarDevolucion ? (
             <BotonSecundario testID="detalle-registrar-devolucion" titulo="Registrar devolución"
@@ -690,6 +717,12 @@ export function ActividadScreen(p: {
                   onPress={() => { setHoja(null); p.onPendienteCon!({ terceroId: x.contraparte_tercero_id, nombre: x.contraparte_nombre, entidadId: x.entidad_id }); }} />
               ))
             : null}
+          {detalle.fase === 'OK' && deudasRenta && deudasRenta.hechoId === detalle.d.id && p.onPendienteCon
+            ? deudasRenta.filas.map((x) => (
+                <BotonSecundario key={x.entidad_id} testID={`detalle-debes-${x.contraparte_tercero_id}`} titulo={`Le debes a ${x.contraparte_nombre} ${x.saldo === null ? '(sin determinar)' : formatearEur(x.saldo)} ›`}
+                  onPress={() => { setHoja(null); p.onPendienteCon!({ entidadId: x.entidad_id, terceroId: x.contraparte_tercero_id, nombre: x.contraparte_nombre }); }} />
+              ))
+            : null}
           {detalle.fase === 'OK' && reparto && reparto.hecho_id === detalle.d.id && reparto.corregible && p.onCorregirReparto ? (
             <BotonSecundario testID="detalle-corregir-reparto" titulo="Corregir reparto"
               onPress={() => { const id = detalle.d.id; setHoja(null); p.onCorregirReparto!(id); }} />
@@ -705,7 +738,6 @@ export function ActividadScreen(p: {
           ) : (
             <Text style={[tipo.caption, { color: c.textSecondary }]}>{TEXTO_EDICION}</Text>
           )}
-          <BotonSecundario testID="detalle-cerrar" titulo="Cerrar" onPress={() => setHoja(null)} />
         </Hoja>
       ) : null}
 
@@ -739,10 +771,9 @@ export function ActividadScreen(p: {
         />
       ) : null}
       {hoja?.h === 'CATEGORIA_OK' ? (
-        <Hoja titulo={hoja.titulo} testID="hoja-categoria-ok">
+        <Hoja titulo={hoja.titulo} testID="hoja-categoria-ok" onCerrar={() => setHoja(null)} etiquetaCerrar="Cerrar">
           <Text testID="categoria-ok-texto" style={[tipo.body, { color: c.textPrimary }]}>{TEXTO_CATEGORIA_CORREGIDA}</Text>
           <BotonSecundario testID="categoria-ok-ver" titulo="Ver registro" onPress={() => void abrirDetalle(hoja.id)} />
-          <BotonSecundario testID="categoria-ok-cerrar" titulo="Cerrar" onPress={() => setHoja(null)} />
         </Hoja>
       ) : null}
       {hoja?.h === 'ANULAR' ? (
@@ -751,9 +782,8 @@ export function ActividadScreen(p: {
           enviando={anular.enviando} error={anular.error} onConfirmar={() => void confirmarAnular(hoja)} onCerrar={() => void abrirDetalle(hoja.id)} />
       ) : null}
       {hoja?.h === 'ANULADO' ? (
-        <Hoja titulo={hoja.titulo} testID="hoja-anulado">
+        <Hoja titulo={hoja.titulo} testID="hoja-anulado" onCerrar={() => setHoja(null)} etiquetaCerrar="Cerrar">
           <Text testID="anulado-texto" style={[tipo.body, { color: c.textPrimary }]}>{TEXTO_ANULADO}</Text>
-          <BotonSecundario testID="anulado-cerrar" titulo="Cerrar" onPress={() => setHoja(null)} />
         </Hoja>
       ) : null}
 
@@ -771,6 +801,7 @@ export { TOPE_SWIPE, UMBRAL_SWIPE } from '../components/AccionRapida';
 export const TEXTO_FRANJA_COBRADO = 'Recibido';
 
 function FilaVista(p: { f: FilaActividad; conFecha: boolean; onPress: () => void; principal?: LadoSwipe; alternativa?: LadoSwipe }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const f = p.f;
   const titulo = tituloTransferencia(f) ?? tituloFilaDia(f);
@@ -830,6 +861,7 @@ function IconoFila({ f, testID }: { f: FilaActividad; testID: string }) {
 }
 
 function DetalleVista({ d, onAbrir }: { d: DetalleActividad; onAbrir: (id: string) => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const kv: [string, string][] = [];
   const nombreTipo = d.devolucion_de ? 'Devolución' : nombreTipoFila(d);
@@ -847,14 +879,14 @@ function DetalleVista({ d, onAbrir }: { d: DetalleActividad; onAbrir: (id: strin
   } else {
     kv.push(['Total del hecho', `${d.tipo === 'INGRESO' ? '+' : ''}${formatearEur(d.importe_total ?? '0')}`]);
     kv.push(['Tu parte', textoTuParte(d)]);
-    kv.push([d.tipo === 'INGRESO' || (d.tipo !== 'GASTO' && d.cuentas[0]?.rol === 'COBRO') ? 'Cobrado en' : 'Pagado con', d.cuentas[0]?.nombre ?? '—']);
+    kv.push([d.cuentas[0]?.rol === 'PRESTAMO_RECIBIDO' ? 'Recibido en' : d.tipo === 'INGRESO' || (d.tipo !== 'GASTO' && d.cuentas[0]?.rol === 'COBRO') ? 'Cobrado en' : 'Pagado con', d.cuentas[0]?.nombre ?? '—']);
     kv.push(['Categoría', d.varias ? 'Varias' : d.categoria ? `${d.categoria.ruta}${d.categoria.enabled ? '' : ' (desactivada)'}` : 'Sin categoría']);
     if (d.tercero) kv.push([d.tipo === 'INGRESO' ? 'De' : 'Tercero', `${d.tercero.nombre}${d.tercero.enabled ? '' : ' (desactivado)'}`]);
     if (d.contexto) kv.push(['Contexto', `${d.contexto.nombre}${d.contexto.enabled ? '' : ' (desactivado)'}`]);
-    for (const m of d.magnitudes) kv.push([m.nombre, `${m.valor}${m.unidad ? ` ${m.unidad}` : ''}`]);
+    for (const m of d.magnitudes) kv.push([m.nombre, textoValorMagnitud(m.valor, m.unidad)]);
     kv.push(['Presupuesto', d.presupuestable ? 'Sí' : 'No']);
   }
-  kv.push(['Nota', (d.nota ?? '').trim() || '—']);
+  kv.push(['Nota', (conceptoPresentado(d.nota, d.cuentas[0]?.rol ?? null) ?? '').trim() || '—']); // D-C7-09
   const origen = d.devolucion_de;
   const devs = d.devoluciones;
   return (
@@ -905,6 +937,7 @@ function DetalleVista({ d, onAbrir }: { d: DetalleActividad; onAbrir: (id: strin
 }
 
 function Opcion(p: { testID: string; titulo: string; detalle?: string; radio?: boolean; seleccionada?: boolean; chevron?: boolean; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable testID={p.testID} accessibilityRole="radio" accessibilityState={{ checked: !!p.seleccionada }} onPress={p.onPress}
@@ -918,6 +951,7 @@ function Opcion(p: { testID: string; titulo: string; detalle?: string; radio?: b
 }
 
 function CampoFiltro(p: { testID: string; etiqueta: string; valor: string; onPress: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <Pressable testID={p.testID} accessibilityRole="button" accessibilityLabel={`${p.etiqueta}: ${p.valor}`} onPress={p.onPress}
@@ -930,11 +964,12 @@ function CampoFiltro(p: { testID: string; etiqueta: string; valor: string; onPre
 }
 
 function HojaLista(p: { titulo: string; todas: string; opciones: Opcion[] | null; seleccionada: string | null; onElegir: (o: Opcion | null) => void; onCerrar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const [f, setF] = useState('');
   const lista = p.opciones ? filtrar(p.opciones, f) : [];
   return (
-    <Hoja titulo={p.titulo} testID="hoja-lista-filtro">
+    <Hoja titulo={p.titulo} testID="hoja-lista-filtro" onCerrar={p.onCerrar}>
       <TextInput testID="lista-filtro" accessibilityLabel="Filtrar por nombre" value={f} onChangeText={setF} placeholder="Filtrar por nombre"
         placeholderTextColor={c.textSecondary} style={[tipo.body, s.campo, { color: c.textPrimary, backgroundColor: c.surfaceSecondary }]} />
       <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
@@ -945,10 +980,14 @@ function HojaLista(p: { titulo: string; todas: string; opciones: Opcion[] | null
             onPress={() => p.onElegir({ id: o.id, nombre: o.nombre })} />
         ))}
       </ScrollView>
-      <BotonSecundario testID="lista-cerrar" titulo="Cerrar" onPress={p.onCerrar} />
     </Hoja>
   );
 }
+
+/** F06-04a M3 · L-ACT: actores del cobro de una renta (ausente en el resto de hechos y con el flag apagado). */
+const actoresDe = (d: DetalleActividad) => (d.actores && d.actores.length > 0 ? d.actores : undefined);
+
+const TIPOS_FILTRO: TipoActividad[] = ['GASTO', 'INGRESO', 'TRANSFERENCIA'];
 
 const s = StyleSheet.create({
   avisoVivienda: { borderRadius: radio.m, padding: espacio.m, gap: espacio.xs },
@@ -965,8 +1004,9 @@ const s = StyleSheet.create({
   tarjeta: { borderRadius: radio.m, overflow: 'hidden' },
   fila: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, paddingHorizontal: espacio.m, paddingVertical: espacio.s, minHeight: TACTIL_MIN + 12 },
   icono: { width: 32, height: 32, borderRadius: radio.s, alignItems: 'center', justifyContent: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.s },
   opcion: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, minHeight: TACTIL_MIN + 4, borderBottomWidth: StyleSheet.hairlineWidth },
   kv: { flexDirection: 'row', justifyContent: 'space-between', gap: espacio.m },
+  // 08a (1): mismo espacio que entre las lineas del detalle (gap espacio.s de DetalleVista), tambien tras «Nota».
+  partesRenta: { gap: espacio.s, marginTop: espacio.s },
 });
 

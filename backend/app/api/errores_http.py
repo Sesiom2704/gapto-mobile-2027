@@ -209,6 +209,35 @@
 #   PAGO_DESDE_CUENTA_COMPARTIDA y ENTRADA_INVALIDA (422). CATEGORIA_AMBITO_NO_ADMITE_VIVIENDA
 #   (422) en _RECHAZOS_CATEGORIA. Ningun codigo existente cambia de status.
 # Version: 0.32.0
+#   0.33.0 (F06 T3-F06 · F04-R-HIP; literales F04 v1.1 A9 y F05 v1.2; D-08 de la adenda v1.3 del mandato):
+#   _MAPA: ANULACION_FINANCIACION_SIN_REVERSION (409, motor A9). Codigos aditivos de la frontera F05 (409), en
+#   _RECHAZOS_INTEGRACION y _RECHAZOS_PREVISION: HECHO_DE_FINANCIACION (superficies sobre hechos, salvo el
+#   reparto, que usa REPARTO_NO_CORREGIBLE con motivo HECHO_DE_FINANCIACION) y PREVISION_DE_CUOTA (S7 y S10).
+#   MOTIVOS_EDICION anade HECHO_DE_FINANCIACION. Ningun codigo existente cambia de significado ni de status.
+# Version: 0.33.0
+# Version: 0.34.0 (F06 T3-F06 bloque 2 F06-01H, paso 5; firma 53972c8c): CUENTA_SIN_CAPACIDAD conoce la operacion
+#   DESEMBOLSO_FINANCIACION («recibir dinero»; nunca «ingreso»). Ningun codigo existente cambia.
+# Version: 0.35.0 (F06 T4 · AJ-05 ampliado + R-C7-07, mandato b4ff6b70…; diseno v0.2 §5.2): dos desenlaces nuevos,
+#   ambos 503 y reintentables con la MISMA intencion: TIEMPO_AGOTADO (no guardado: solo si ninguna unidad de la
+#   peticion confirmo ni quedo indeterminada) y RESULTADO_NO_CONFIRMADO (puede haberse guardado; no afirma que la
+#   escritura fallara). Ningun codigo existente cambia de significado ni de status.
+# Version: 0.40.0 (F06-04a M2 B6; RN-16a/RN-16b): COBRO_DE_RENTA_NO_ANULABLE y COBRO_DE_RENTA_NO_DEVOLVIBLE,
+#   409 en _MAPA. Ningun codigo existente cambia de significado ni de status.
+# Version: 0.39.0 (F06-04a M2 B5; RN-13, T5 op 3 (d)): INGRESO_ALQUILER_SIN_CONTRATO 422 en _RECHAZOS_INTEGRACION.
+# Version: 0.38.0 (F06-04a M2 B3; contrato F06-04 E2 §4 R-11): IMPORTE_SUPERA_PENDIENTE 422 en _MAPA (cobro de
+#   renta por encima de lo pendiente). Ningun codigo existente cambia de significado ni de status.
+# Version: 0.37.0 (F06-04a M2 B2; contrato F06-04 E2 §5 GR): PREVISION_DE_RENTA 409 en _MAPA y en los rechazos de
+#   prevision (rutas vincular, omitir, dar-por-realizada, reabrir y bloque `prevision` de los registros).
+# Version: 0.36.0 (F06-04a M2 B1; RN-14, T5 op 13 (d)): rechazos de categoria del escritor nominal del codigo ALQUILER
+#   y de las protecciones de su raiz: CATEGORIA_FIJA_PROTEGIDA (422), CODIGO_YA_ASIGNADO (409), CATEGORIA_EN_CONFLICTO
+#   (409) y CATEGORIA_ALQUILER_NO_ADMITIDA (422, propuesta de Code). Ningun codigo existente cambia.
+# Version: 0.41.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12; decision 13p-4; enmienda B2 v1.2 E-2c,
+#   AJ-D21-06): `con_estado_operacion` SOLO para los 5xx de motor de C-COMPRA-01 y C-COMPRA-03 (marcados por
+#   `patrimonio/compra.py` y `patrimonio/rutas.py` en `contexto_extra`): anade `estado_operacion` (CONFIRMADA,
+#   NO_CONFIRMADA o INDETERMINADA; solo lo que el servidor acredita) y, para los codigos internos, el mensaje del
+#   estado: CONFIRMADA (replay con la identidad ya acreditada) dice que la compra o el gasto constan registrados y que
+#   no se repitan; INDETERMINADA no afirma ni niega el registro; NO_CONFIRMADA conserva el mensaje. Status, codigo y
+#   reintentable no cambian. `traducir_error_motor` y los demas 500 no cambian.
 # ============================================================
 
 from __future__ import annotations
@@ -241,6 +270,13 @@ _MAPA: dict[CodigoError, tuple[int, str, bool]] = {
     CodigoError.HECHO_CON_REALIDAD_ASOCIADA: (
         409,
         "No se puede anular: tiene una devolución u otra operación registrada. No se ha cambiado nada.",
+        False,
+    ),
+    # F04-R-HIP A9 (motor; la frontera F05 responde antes HECHO_DE_FINANCIACION).
+    CodigoError.ANULACION_FINANCIACION_SIN_REVERSION: (
+        409,
+        "Es el pago de una cuota o el dinero recibido de una financiación: no se puede anular. "
+        "No se ha cambiado nada.",
         False,
     ),
     CodigoError.YA_CONCILIADO: (409, "Esta devolución ya tiene su abono registrado. No se ha guardado nada.", False),
@@ -288,6 +324,15 @@ _MAPA: dict[CodigoError, tuple[int, str, bool]] = {
     # F05-06 M5 (confirmacion de previsiones; lamina PREV v0.2).
     CodigoError.ESTADO_PREVISION_INCOMPATIBLE: (
         409, "Esta previsión ya no está pendiente. No se ha guardado nada.", False),
+    # F06-04a M2 B2 (GR, RN-17).
+    CodigoError.IMPORTE_SUPERA_PENDIENTE: (422, "Ese importe supera lo que falta por cobrar de esta renta. "
+                                                "No se ha guardado nada.", False),
+    # F06-04a M2 B6 (RN-16a V15 / RN-16b V18).
+    CodigoError.COBRO_DE_RENTA_NO_ANULABLE: (409, "Este cobro es la renta de un contrato: no se anula por "
+                                                  "duplicado. No se ha guardado nada.", False),
+    CodigoError.COBRO_DE_RENTA_NO_DEVOLVIBLE: (409, "Este cobro es la renta de un contrato: todavía no se "
+                                                    "puede devolver. No se ha guardado nada.", False),
+    CodigoError.PREVISION_DE_RENTA: (409, "Esta previsión es la renta de un contrato: se cobra o se perdona desde el contrato, no desde aquí. No se ha guardado nada.", False),
     CodigoError.PREVISION_YA_MATERIALIZADA_POR_ESTA_REALIDAD: (
         409, "Ese registro ya está enlazado a esta previsión. No se ha guardado nada.", False),
     # F05-06 M5-B (F04-D065).
@@ -318,11 +363,63 @@ def traducir_error_motor(codigo: CodigoError) -> tuple[int, dict]:
     return status, {"codigo": codigo.value, "mensaje": mensaje, "reintentable": reintentable}
 
 
+# ------------------------------------------------------------------ estado de la operacion (solo compra)
+# STOP-17 / AJ-C33-12 / 13p-4. La clave viaja en ErrorMotor.contexto_extra: la ponen SOLO `patrimonio/compra.py`
+# (CONFIRMADA o NO_CONFIRMADA, que acredita) y `patrimonio/rutas.py` (operacion y, por defecto, INDETERMINADA).
+ESTADO_OPERACION = "estado_operacion"
+OPERACION_COMPRA = "operacion_compra"
+CONFIRMADA, NO_CONFIRMADA, INDETERMINADA = "CONFIRMADA", "NO_CONFIRMADA", "INDETERMINADA"
+ESTADOS_OPERACION = (CONFIRMADA, NO_CONFIRMADA, INDETERMINADA)
+C_COMPRA_01, C_COMPRA_03 = "C-COMPRA-01", "C-COMPRA-03"
+#: E-2c (AJ-D21-06) mas 13p-4 («consta registrada; no se ha podido reconstruir la respuesta; no la repitas»).
+MENSAJE_CONFIRMADA: dict[str, str] = {
+    C_COMPRA_01: "La compra está registrada, pero ahora no se puede calcular tu parte de la salida de dinero. "
+                 "No se ha podido reconstruir la respuesta: no la repitas.",
+    C_COMPRA_03: "El gasto de la compra está registrado, pero ahora no se puede calcular tu parte de la salida de "
+                 "dinero. No se ha podido reconstruir la respuesta: no lo repitas.",
+}
+#: INDETERMINADA: ni afirma ni niega el registro (AJ-05 §5.2), sin invitar a repetir (reintentable sigue false).
+MENSAJE_INDETERMINADA = "Error interno. No se ha podido confirmar si se ha registrado: no lo repitas."
+
+
+def con_estado_operacion(status: int, cuerpo: dict, estado: str, operacion: str | None) -> tuple[int, dict]:
+    """5xx de C-COMPRA-01 / C-COMPRA-03: anade `estado_operacion`; status, codigo y reintentable no cambian.
+    Los 4xx no se tocan. El mensaje solo cambia para los codigos internos (_INTERNOS)."""
+    if status < 500 or estado not in ESTADOS_OPERACION:
+        return status, cuerpo
+    cuerpo = {**cuerpo, ESTADO_OPERACION: estado}
+    if cuerpo.get("codigo") in {c.value for c in _INTERNOS}:
+        if estado == CONFIRMADA:
+            cuerpo["mensaje"] = MENSAJE_CONFIRMADA.get(operacion, MENSAJE_INDETERMINADA)
+        elif estado == INDETERMINADA:
+            cuerpo["mensaje"] = MENSAJE_INDETERMINADA
+    return status, cuerpo
+
+
 def backend_no_disponible() -> tuple[int, dict]:
     """Fallo tecnico fuera del motor (p. ej. al abrir conexion). Indeterminado."""
     return 503, {
         "codigo": "BACKEND_NO_DISPONIBLE",
         "mensaje": "No se ha podido confirmar el registro. Puedes reintentar: no se duplicará.",
+        "reintentable": True,
+    }
+
+
+def tiempo_agotado() -> tuple[int, dict]:
+    """AJ-05 §5.2 «No guardado»: el plazo se agoto y la peticion no tiene ninguna escritura confirmada ni posible."""
+    return 503, {
+        "codigo": "TIEMPO_AGOTADO",
+        "mensaje": "El servidor ha tardado demasiado y no ha guardado nada. Puedes reintentar.",
+        "reintentable": True,
+    }
+
+
+def resultado_no_confirmado() -> tuple[int, dict]:
+    """AJ-05 §5.2 «Indeterminado»: puede haberse guardado. No afirma que la escritura fallara; la misma intencion
+    lo resuelve (replay)."""
+    return 503, {
+        "codigo": "RESULTADO_NO_CONFIRMADO",
+        "mensaje": "No se ha podido confirmar el resultado. Puedes reintentar: no se duplicará.",
         "reintentable": True,
     }
 
@@ -336,6 +433,8 @@ def interno() -> tuple[int, dict]:
 
 
 _RECHAZOS_INTEGRACION: dict[str, tuple[int, str]] = {
+    "INGRESO_ALQUILER_SIN_CONTRATO": (
+        422, "Falta el contrato: los cobros de alquiler se registran desde el contrato. No se ha guardado nada."),
     "TERCERO_NO_DISPONIBLE": (
         409, "Ese tercero ya no está disponible. Elige otro o quítalo: no se ha guardado nada."),
     "CONTEXTO_NO_DISPONIBLE": (
@@ -431,6 +530,9 @@ _RECHAZOS_INTEGRACION: dict[str, tuple[int, str]] = {
     "PAGO_DESDE_CUENTA_COMPARTIDA": (
         422, "Si pagaste desde una cuenta compartida, regístralo desde la ficha de la propiedad."),
     "ENTRADA_INVALIDA": (422, "Revisa la propiedad, quién pagó y el reparto. No se ha guardado nada."),
+    # T3-F06 F04-R-HIP, subhito F05 (D-08): frontera sobre hechos y previsiones de financiacion.
+    "HECHO_DE_FINANCIACION": (409, "Es el pago de una cuota o el dinero recibido de una financiación (hipoteca o préstamo): no se cambia desde aquí. No se ha guardado nada."),
+    "PREVISION_DE_CUOTA": (409, "Esta previsión es una cuota de una financiación (hipoteca o préstamo): se paga desde la financiación, no desde aquí. No se ha guardado nada."),
 }
 
 #: F05-D052: validaciones del DTO con codigo estable (422) y su texto propio.
@@ -473,6 +575,11 @@ _RECHAZOS_PREVISION: dict[str, tuple[int, str]] = {
              "desde aquí. No se ha cambiado nada."),
     "MOTIVO_AUSENTE": (422, "Escribe el motivo. No se ha guardado nada."),
     "ENTRADA_INVALIDA": (409, "La serie de esta previsión ha cambiado: vuelve a abrirla. No se ha cambiado nada."),
+    # T3-F06 F04-R-HIP, subhito F05 (D-08): S7 y S10.
+    "HECHO_DE_FINANCIACION": (409, "Es el pago de una cuota o el dinero recibido de una financiación (hipoteca o préstamo): no se cambia desde aquí. No se ha guardado nada."),
+    "PREVISION_DE_CUOTA": (409, "Esta previsión es una cuota de una financiación (hipoteca o préstamo): se paga desde la financiación, no desde aquí. No se ha guardado nada."),
+    # F06-04a M2 B2 (GR, RN-17).
+    "PREVISION_DE_RENTA": (409, "Esta previsión es la renta de un contrato: se cobra o se perdona desde el contrato, no desde aquí. No se ha guardado nada."),
 }
 _PORCION_NO_DETERMINABLE = ("El importe de ese registro no se puede comparar con lo ya enlazado: "
                             "no se puede enlazar así. No se ha guardado nada.")
@@ -498,6 +605,7 @@ _SIN_CAPACIDAD: dict[str, tuple[str, str]] = {
     "TRANSFERENCIA_ORIGEN": ("enviar a otras cuentas tuyas", "La transferencia"),
     "TRANSFERENCIA_DESTINO": ("recibir de otras cuentas tuyas", "La transferencia"),
     "ABONO_DEVOLUCION": ("recibir dinero", "El abono"),
+    "DESEMBOLSO_FINANCIACION": ("recibir dinero", "La compra"),
 }
 #: ABONO_DEVOLUCION: lo que la cuenta ya no puede hacer, segun la capacidad del detalle (M2-D; nunca «ingreso»).
 _SIN_CAPACIDAD_ABONO: dict[str, str] = {"RECIBIR_INGRESO": "recibir dinero"}
@@ -567,6 +675,14 @@ _RECHAZOS_CATEGORIA: dict[str, tuple[int, str]] = {
     "ICONO_CATEGORIA_NO_VALIDO": (422, "Ese icono no está disponible. Elige otro o «Sin icono»."),
     "CONJUNTO_HERMANOS_DESFASADO": (409, "Las categorías de este nivel han cambiado. Vuelve a cargarlas."),
     "ONBOARDING_NO_APLICABLE": (409, "Ya tienes categorías: las sugeridas solo se ofrecen si aún no tienes ninguna."),
+    # F06-04a M2 B1 (RN-14; T5 op 13 (d)): raiz de renta.
+    "CATEGORIA_FIJA_PROTEGIDA": (422, "Esta es la categoría de los alquileres: no se puede desactivar, sacar de los "
+                                      "ingresos ni desmarcar de vivienda."),
+    "CODIGO_YA_ASIGNADO": (409, "Esa categoría ya tiene otro uso fijo, o ya hay otra categoría de alquileres. No se ha "
+                                "cambiado nada."),
+    "CATEGORIA_EN_CONFLICTO": (409, "Otra operación ha marcado a la vez la categoría de alquileres. Vuelve a intentarlo."),
+    "CATEGORIA_ALQUILER_NO_ADMITIDA": (422, "Para los alquileres hace falta una categoría activa de ingresos y "
+                                            "asociada a vivienda."),
 }
 
 
@@ -777,6 +893,7 @@ MOTIVOS_EDICION: dict[str, str] = {
     "MOVIMIENTO_REAL_NO_ANULABLE": "Solo se anula si confirmas que está repetido y el cargo no ocurrió dos veces. No se ha cambiado nada.",
     "ACONTECIMIENTO_POSTERIOR": "Corregir es solo para datos que nunca fueron ciertos. Si algo cambió después, regístralo con su operación. No se ha cambiado nada.",
     "FECHA_ANTERIOR_INICIO": "Un movimiento es anterior al inicio de la cuenta en la app: su saldo inicial ya lo incluye. No se ha cambiado nada.",
+    "HECHO_DE_FINANCIACION": "Es el pago de una cuota o el dinero recibido de una financiación (hipoteca o préstamo): no se corrige ni se anula desde aquí.",
 }
 
 

@@ -7,6 +7,8 @@
 // Versión: 0.2.0 (F05-06 M2-D §2; decisión R-M2A-02 opción b): la propuesta es la cuenta ORIGINAL demostrable de la compra solo cuando `cuenta_compra` no es null (el servidor la admite sin capacidad); «Otra cuenta» lista las que pueden recibir dinero (operación INGRESO = RECIBIR_INGRESO, nunca «ingreso» en el texto) y una recarga de la lista no quita la original. CUENTA_SIN_CAPACIDAD sigue mostrando el mensaje del servidor, que nombra la capacidad del detalle.
 // Versión: 0.2.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.3.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; regla ≤ hoy).
+// Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.4.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: la hoja se cierra con ✕, tocando fuera y con el escape, con el callback EXACTO del «Cancelar» retirado: en `ENVIANDO` no cierra; si no, `onCerrar(false)` (sin propagar el evento).
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -15,13 +17,12 @@ import { Text, TextInput, View } from 'react-native';
 import type { ClienteApi, CuentaElegible, PayloadAbono } from '../api/cliente';
 import { BotonPrimario, BotonTexto, Chip, EstadoDato } from './Basicos';
 import { CampoFecha } from './CampoFecha';
-import { BotonSecundario } from './SelectorCategorias';
 import { Hoja } from './HojasCategoria';
 import { ayer, ddmmaaaaAIso, fechaCortaIso, isoADdmmaaaa, isoLocal } from '../domain/fechas';
 import { formatearEur } from '../domain/importe';
 import { esFechaIso } from '../domain/intencion';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
 type Lista = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; lista: CuentaElegible[] };
 type Estado =
@@ -40,6 +41,7 @@ export function AbonoHoja(p: {
   devolucion: { id: string; titulo: string; importe: string; origenId: string };
   onCerrar: (registrado: boolean) => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const hoyIso = isoLocal(p.ahora());
   const ayerIso = isoLocal(ayer(p.ahora()));
@@ -113,7 +115,7 @@ export function AbonoHoja(p: {
 
   const elegibles = cuentas.fase === 'OK' ? cuentas.lista.filter((x) => otra || completo || x.cuenta_id !== propuesta?.cuenta_id) : [];
   return (
-    <Hoja titulo="¿Llegó el abono?" testID="hoja-abono">
+    <Hoja titulo="¿Llegó el abono?" testID="hoja-abono" onCerrar={() => (estado.fase === 'ENVIANDO' ? undefined : p.onCerrar(false))}>
       <Text testID="abono-devolucion" style={[tipo.subheadline, { color: c.textSecondary }]}>{`Devolución de ${p.devolucion.titulo} · ${formatearEur(p.devolucion.importe)}`}</Text>
       <Text style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Cuenta</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espacio.s }}>
@@ -168,7 +170,6 @@ export function AbonoHoja(p: {
         <BotonPrimario testID="abono-confirmar" titulo={estado.fase === 'ENVIANDO' ? 'Guardando…' : `Confirmar abono de ${formatearEur(p.devolucion.importe)}`}
           cargando={estado.fase === 'ENVIANDO'} deshabilitado={!listo} onPress={confirmar} />
       )}
-      <BotonSecundario testID="abono-cancelar" titulo="Cancelar" onPress={() => (estado.fase === 'ENVIANDO' ? undefined : p.onCerrar(false))} />
     </Hoja>
   );
 }

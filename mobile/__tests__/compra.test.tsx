@@ -16,6 +16,11 @@
 // Versión: 0.1.0 (F06 T1-F06 B2 N1)
 // Versión: 0.2.0 (F06 T2-F06 A3-0352 (L-05)): O10.29 cliente pasa a O10.29-H cliente (chip visible con fecha, payload con la declaración solo si
 //   se marca, estado «Completo» en el resumen) y se añaden O-A3-UX (UX-1..UX-4) y O-A3-TXT del cliente. Nada más cambia.
+// Versión: 0.3.0 (F06 T3-F06 bloque 2 F06-01H; N-32, firma 0f3e5633…, L-06-T3): la comprobación «sin B2b/B2c» (`/Con hipoteca/` nulo) ya no
+// Versión: 0.4.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» de la compra y del gasto de la compra pregunta «¿Descartar cambios?» solo si hay datos.
+//   describe lo cierto; ahora comprueba que el paso de pagos OFRECE añadir la hipoteca («+ Añadir la hipoteca de esta compra») y que el bloque
+//   no viene puesto por defecto. Ficha en ADAPTACIONES_L06_T3 (N-32). Nada más cambia.
+// Versión: 0.4.1 (F06 TU-F06 B6 · 0912N paso 1 · enmienda B2 v1.2 E-3): el fixture de la respuesta de compra lleva `liquidez_atribuible_causa: null` (el backend la emite siempre); aserciones sin cambios.
 // ============================================================
 
 import './tiempos_rn';
@@ -34,6 +39,7 @@ import {
 import { CompraScreen, GastoCompraScreen } from '../src/screens/CompraScreen';
 import { PropiedadFichaScreen } from '../src/screens/PropiedadFichaScreen';
 import { ProveedorTema } from '../src/theme/tema';
+import { salirConCambios, salirSinCambios } from './descartar_8b';
 
 const YO = 'f0000000-0000-4000-8000-0000000000ff';
 const ANA = 'a0000000-0000-4000-8000-0000000000a1';
@@ -156,10 +162,10 @@ function patrimonio(partes: ParteEnFecha[] = PARTES) {
       enviados.push(p);
       if (siguiente) { const r = siguiente; siguiente = null; return r; }
       return ok({ propiedad: vista({ row_version: 2 }), idempotente: false, compra: { hechos: [], coste_adquisicion: null, sale_de_tus_cuentas: '-1.00',
-        liquidez_atribuible: '-1.00', gasto_del_mes: '0.00', atribucion: null } });
+        liquidez_atribuible: '-1.00', liquidez_atribuible_causa: null, gasto_del_mes: '0.00', atribucion: null } });
     }),
     gastoCompraPosterior: jest.fn(async (_id, p) => { enviados.push(p); return ok({ propiedad: vista({ row_version: 3 }), idempotente: false,
-      compra: { hechos: [], coste_adquisicion: null, sale_de_tus_cuentas: '-1.00', liquidez_atribuible: '-1.00', gasto_del_mes: '0.00', atribucion: null } }); }),
+      compra: { hechos: [], coste_adquisicion: null, sale_de_tus_cuentas: '-1.00', liquidez_atribuible: '-1.00', liquidez_atribuible_causa: null, gasto_del_mes: '0.00', atribucion: null } }); }),
     leerCoste: jest.fn(async () => ok({ coste: coste({}) })),
     titularidadEnFecha: jest.fn(async (_id, fecha) => ok({ fecha, partes: fecha >= '2026-03-20' ? partes : [] })),
   };
@@ -182,7 +188,9 @@ async function rellenarHastaB3b() {
   await escribir('compra-escritura', '20/03/2026');
   await pulsar('compra-continuar');
   expect(screen.getByTestId('compra-paso-pagos')).toBeTruthy();
-  expect(screen.queryByText(/Con hipoteca/)).toBeNull();                           // sin B2b/B2c
+  // N-32 (L-06-T3): hoy existe el bloque «Hipoteca» (F06-01H): se OFRECE añadirlo, pero no viene puesto por defecto
+  expect(screen.getByTestId('compra-hip-anadir')).toBeTruthy();
+  expect(screen.queryByTestId('compra-hip')).toBeNull();
   expect(screen.getByTestId('compra-sin-hipoteca')).toBeTruthy();
   await waitFor(() => screen.getByTestId(`compra-pago-0-cuenta-${C1}`));
   await pulsar(`compra-pago-0-cuenta-${C1}`);
@@ -379,4 +387,30 @@ test('UX-3 (O-A3-UX): la ficha muestra «Parcial · falta la fecha de adquisici�
     </SafeAreaProvider>,
   );
   expect(screen.getByTestId('prop-coste-detalle').props.children).toBe('Parcial · falta la fecha de adquisición');
+});
+
+// ------------------------------------------------------------------ 8b (cola del 27-11): «¿Descartar cambios?»
+test('8b: la compra sin datos se cierra sin preguntar; con el precio escrito pregunta («Seguir editando» / «Descartar»)', async () => {
+  const onCerrar = montarCompra(patrimonio());
+  await salirSinCambios('compra-cancelar', onCerrar, null);
+});
+
+test('8b: compra con datos: «Cancelar» pregunta antes de salir', async () => {
+  const onCerrar = montarCompra(patrimonio());
+  await escribir('compra-precio', '1000,00');
+  await salirConCambios('compra-cancelar', onCerrar, null, 'compra-paso-precio');
+});
+
+test('8b: el gasto de la compra pregunta solo si hay datos', async () => {
+  const pat = patrimonio();
+  const onCerrar = jest.fn();
+  render(
+    <SafeAreaProvider initialMetrics={METRICAS}>
+      <ProveedorTema forzar="light">
+        <GastoCompraScreen cliente={cliente()} patrimonio={pat.api} vista={vista()} nuevoId={nuevoId} ahora={AHORA} onCerrar={onCerrar} onRecargar={jest.fn()} />
+      </ProveedorTema>
+    </SafeAreaProvider>,
+  );
+  await escribir('compra03-importe', '400');
+  await salirConCambios('compra03-cancelar', onCerrar, null, 'compra03');
 });

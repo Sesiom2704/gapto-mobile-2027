@@ -277,6 +277,63 @@
 #   L-MOV-CUENTA sin punteo). Ninguna ruta existente cambia.
 # Version: 0.36.0 (F06 T2-F06 · CAT-VIV N1, L-04; C-CAT-VIV-01): POST /v1/categorias/{categoria_id}/vivienda
 #   (marcar_vivienda). Ninguna ruta existente cambia.
+# Version: 0.37.0 (F06 T3-F06 · F04-R-HIP, subhito F05 S7): «No hubo este mes» devuelve el RechazoRegistro de
+#   la frontera (PREVISION_DE_CUOTA) con rechazo_prevision; candidatos admite CandidatosCuota (codigo de la cuota,
+#   firma del STOP n.º 2). Ningun contrato existente cambia.
+# Version: 0.38.0 (F06 T3-F06 bloque 2 F06-01H, paso 4; contrato v0.4 §3.1, §3.3, §7.1): dos rutas de la hipoteca
+#   registradas con UNA llamada a app.hipotecas.rutas.registrar: POST /v1/hipotecas/cuadro (W-HIP-00, sin
+#   escritura) y GET /v1/propiedades/{propiedad_id}/hipoteca (L-HIP). Ninguna ruta existente cambia.
+# Version: 0.39.0 (F06 T3-F06 Bloque 3 F06-02/03, pasos 3 y 4 del servidor): rutas de contratos de alquiler, clausula,
+#   servicios y terceros SIN RENTA registradas con UNA llamada a app.contratos.rutas.registrar, DESPUES de
+#   GET /v1/terceros/candidatos (la ruta nueva GET /v1/terceros/{tercero_id} no puede preceder a `/candidatos`).
+#   Ninguna ruta existente cambia.
+# Version: 0.40.0 (F06 T4 · AJ-05 ampliado + R-C7-07, mandato b4ff6b70…; diseno v0.2 con AJ-R2-01..08):
+#   - `MiddlewarePeticion` (ASGI): estado de peticion, deadline unico por clase, RECIBIDA/TERMINADA y red de
+#     seguridad acotada; `create_app(registro=...)` lo recibe inyectado; `create_app_desde_entorno` exige
+#     GAPTO_LOG_DIR y comprueba la escritura (fail-closed).
+#   - Manejador unico de `PlazoAgotado` (fuera de ErrorMotor): TIEMPO_AGOTADO solo con persistencia NINGUNA; si no,
+#     RESULTADO_NO_CONFIRMADO. Los de ErrorMotor (5xx), OperationalError y Exception devuelven RESULTADO_NO_CONFIRMADO
+#     cuando la peticion tiene un COMMIT confirmado o indeterminado; los rechazos 4xx no cambian.
+#   - Proveedor por defecto: `connect_timeout = min(5, restante)`. CORS: X-Gapto-Intento-Id y X-Gapto-Intencion-Id.
+#   - `_escritura_edicion`: la segunda lectura (`estado`) se declara solo_lectura. Nada mas cambia en esa ruta.
+# Version: 0.41.0 (F06 T4 · MANT rol runtime, R-RB3-01; mandato 5a4e2388…, decision 77fa78d9…): `create_app` hace una
+#   comprobacion POSITIVA del rol en el arranque, en una transaccion de solo lectura de la propia UnidadDeTrabajo (unico
+#   cambio de rol del backend, guarda de test_212): current_user = rol runtime configurado, sin rolsuper ni
+#   rolbypassrls. Si no se cumple (o el rol falta), no arranca: `RolRuntimeInseguro`, sin DSN ni token en el mensaje.
+# Version: 0.42.0 (F06-04a M2 B1, mandato 56f7f138…; RN-14 G-13-h): el resultado de los comandos de categorias lleva
+#   `aviso` (None salvo `mover` al entrar o salir de la rama ALQUILER). Ninguna ruta existente cambia.
+#   Parametro nuevo `rentas_04a` (False por defecto): SOLO con True se registran las rutas de app.alquileres
+#   (W1 y siguientes de F06-04a), para los tests locales de M2. `create_app_desde_entorno` no lo pasa: ENV-DEV y
+#   el movil no tienen esas rutas (mandato M2 §4: ninguna ruta nueva se expone; R19/R21 y #126 vigentes).
+# Version: 0.43.0 (F06-04a M3, mandato 0e9c3045…, contrato v0.4 §4 X-01 y §9.7): FLAG DE EXPOSICION por entorno.
+#   `create_app_desde_entorno` pasa `rentas_04a=True` SOLO con GAPTO_RENTAS_04A=1 exacto (laboratorio con datos
+#   sinteticos; nunca V3, staging, produccion ni main). Con el flag: rutas de app.alquileres (W1-W6 y lecturas M3),
+#   L2 (`duracion`, `fin_actual` en L-CON-02), L-REN-02 (`codigo` PREVISION_DE_RENTA + `contrato_id` en las filas de
+#   previsiones de renta y acciones genericas no disponibles en su detalle) y L-ACT (`actores` en el detalle del hecho
+#   de un cobro de renta). Con el flag apagado (por defecto) NADA de eso existe: ni rutas ni claves (la frontera es el
+#   servidor). Las respuestas con ampliacion se validan con su modelo v1 y se amplian despues (v1 intacta).
+# Version: 0.41.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.44.0] (F06 T6 · S4 N1, presupuesto «Si» por defecto; dictamen 1 Q1/A2, DF-04/06/12, F09 0.55 §12.107.3):
+#   ruta NUEVA y aditiva `GET /v1/registro/presupuesto-propuesto` (mismos parametros que `/v1/registro/propuesta`):
+#   {valor, origen EXPLICITO|PREFERENCIA|CATEGORIA|POR_DEFECTO} con la precedencia de
+#   `app.preferencias.presupuesto_defecto`. Las rutas de propuesta de hoy, el registro y el sellado no cambian.
+# Version: 0.42.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.44.0] (F06 T6 · S5 N1, «Ambos» al recordar; dictamen 1 Q2/A3, DF-10/13): ruta NUEVA
+#   `POST /v1/preferencias/ambos` (app.preferencias.ambos): preflight de todas las operaciones y escritura atomica de
+#   las dos preferencias; un fallo tras el preflight revierte la transaccion entera. Las rutas de una preferencia no cambian.
+# Version: 0.43.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.44.0] (F06 T6 · S7-A N2, bancos; DP-09, DT-04): `GET /v1/terceros` acepta `rol=ENTIDAD_FINANCIERA` (aditivo,
+#   opcional): solo los terceros con ese rol (`lecturas.bancos`). Sin el parametro, la ruta no cambia.
+# Version: 0.44.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+# Version: 0.45.0 (F06 0912N · UX-4 Cuentas O1/O3, rama ta-cuentas-o1o3): parametro nuevo `cuentas_ux4` (False por
+#   defecto): SOLO con True se registran las rutas de app.cuentas (O1 alta, O3 edicion, opciones del alta).
+#   `create_app_desde_entorno` NUNCA lo pasa (mandato 0912N «Exponer nada»). Ninguna ruta existente cambia.
+# Version: 0.46.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12, decision 13p-4): el manejador de ErrorMotor
+#   aplica `errores_http.con_estado_operacion` SOLO si el error lleva `estado_operacion` en `contexto_extra` (lo
+#   ponen C-COMPRA-01 y C-COMPRA-03); con persistencia confirmada o indeterminada, RESULTADO_NO_CONFIRMADO con
+#   INDETERMINADA. Sin esa marca, el tratamiento de todos los demas errores no cambia.
+# Version: 0.45.0-A2 [numeración de la rama ta-a2-saldar] (F06 0912L tanda A · A2, Saldar; contrato §A2, R-A2-09): parámetro nuevo `saldar_a2` (False por defecto): SOLO con True se registran
+#   `GET/POST /v1/terceros/{tercero_id}/saldar` (app.saldar.rutas). create_app_desde_entorno no lo pasa nunca: exposición bloqueada hasta el registro de #132.
+# Version: 0.47.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.46.0 del ensayo (cuentas_ux4 + B6 f2) y la 0.45.0-A2 (saldar_a2); sin otro cambio que la union.
+# Version: 0.45.0 (F06 0912L tanda A · A3, contrato §A3): UNA llamada a app.patrimonio.vistas.rutas.registrar (L-PAT-A, F, B, C, E, resumen, L-FIN-LIST/ID, W-E11 y W-E13) con el flag rentas_04a; ninguna ruta existente cambia.
+# Version: 0.48.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.47.0 del ensayo (cuentas_ux4 + B6 f2 + saldar_a2) con la 0.45.0 de A3 (vistas patrimoniales); sin otro cambio que la union.
 # ============================================================
 
 from __future__ import annotations
@@ -301,6 +358,7 @@ from app.api import lecturas_vs01 as lect
 from app.api.configuracion import (
     AVISO_IDENTIDAD,
     ConfiguracionApi,
+    RolRuntimeInseguro,
     cargar_desde_entorno,
     verificar_base_permitida,
 )
@@ -449,6 +507,7 @@ from app.api.dto_edicion import (
 )
 from app.actividad import edicion as lect_edi
 from app.api.dto_prevision import (
+    CandidatosCuota,
     CandidatosPrevision,
     DetallePrevision,
     InicioPrevisiones,
@@ -473,6 +532,9 @@ from app.inicio import lecturas as lect_ini
 from app.contextos import lecturas as lect_ctx
 from app.plantillas import lecturas as lect_plt
 from app.plantillas import propuesta as prop_plt
+from app.preferencias import presupuesto_defecto as pres_def
+from app.api.dto_t6 import PeticionAmbos, PresupuestoPropuesto, ResultadoAmbos
+from app.preferencias import ambos as pref_ambos
 from app.plantillas import servicio as serv_plt
 from app.contextos import servicio as serv_ctx
 from app.propiedades import lecturas as lect_prop
@@ -480,6 +542,9 @@ from app.propiedades import servicio as serv_prop
 from app.patrimonio import rutas as rutas_patrimonio
 from app.patrimonio import rutas_b3 as rutas_patrimonio_b3
 from app.patrimonio import rutas_pag as rutas_patrimonio_pag
+from app.hipotecas import rutas as rutas_hipotecas
+from app.patrimonio.vistas import rutas as rutas_vistas_pat
+from app.contratos import rutas as rutas_contratos
 from app.terceros import lecturas as lect_ter
 from app.terceros import servicio as serv_ter
 from app.comun import elegibilidad_cuentas as eleg
@@ -490,9 +555,12 @@ from app.magnitudes import servicio as serv_mag
 from app.preferencias import lecturas as lect_pref
 from app.preferencias import servicio as serv_pref
 from app.senales import lecturas as senales
+from app.core import peticion as pet
 from app.core.contexto import ContextoOperacion
 from app.core.errores import CodigoError, ErrorMotor
 from app.core.unidad_trabajo import UnidadDeTrabajo
+from app.api import registro_peticiones as regp
+from app.api.middleware_peticion import MiddlewarePeticion
 
 _LOG = logging.getLogger("gapto.api.f05_00_b")
 import decimal
@@ -512,10 +580,31 @@ class _NoAutorizado(Exception):
 def _proveedor_por_defecto(dsn: str) -> Callable[[], object]:
     @contextmanager
     def _abrir() -> Iterator[psycopg.Connection]:
-        with psycopg.connect(dsn, connect_timeout=5) as conexion:
+        # AJ-05 (diseno §3): dentro de una peticion, connect_timeout = min(5, restante); fuera, 5 como antes.
+        estado = pet.actual()
+        with psycopg.connect(dsn, connect_timeout=estado.connect_timeout_s() if estado else 5) as conexion:
             yield conexion
 
     return _abrir
+
+
+def _verificar_rol_runtime(unidad: UnidadDeTrabajo, cfg: ConfiguracionApi) -> None:
+    """R-RB3-01: el motor nunca opera con el usuario del DSN ni con un rol privilegiado. Comprobacion POSITIVA en una
+    transaccion de solo lectura de la propia unidad (su cambio de rol local y la GUC de tenant del owner configurado)."""
+    esperado = cfg.rol_runtime
+    if not esperado or not esperado.strip():
+        raise RolRuntimeInseguro("Rol runtime ausente: el adaptador no arranca sin un rol runtime explicito.")
+    ctx = ContextoOperacion.de_usuario(cfg.owner_user_id, request_id=uuid.uuid4())
+    fila = unidad.ejecutar(ctx, lambda s: s.uno(
+        "SELECT current_user::text, r.rolsuper, r.rolbypassrls FROM pg_roles r WHERE r.rolname = current_user"),
+        nombre="arranque: verificacion del rol runtime", solo_lectura=True)
+    actual, superusuario, bypassrls = fila if fila is not None else (None, None, None)
+    if actual != esperado:
+        raise RolRuntimeInseguro(f"El rol efectivo ({actual}) no es el rol runtime configurado ({esperado}).")
+    if superusuario is not False:
+        raise RolRuntimeInseguro(f"El rol runtime ({actual}) es superusuario: el adaptador no arranca.")
+    if bypassrls is not False:
+        raise RolRuntimeInseguro(f"El rol runtime ({actual}) tiene BYPASSRLS: el adaptador no arranca.")
 
 
 def create_app(
@@ -524,6 +613,10 @@ def create_app(
     proveedor_conexion: Callable[[], object] | None = None,
     origenes_cors: tuple[str, ...] = (),
     reloj: Reloj = reloj_sistema,
+    registro: regp.RegistroPeticiones | None = None,
+    rentas_04a: bool = False,
+    cuentas_ux4: bool = False,
+    saldar_a2: bool = False,
 ) -> FastAPI:
     cfg = cfg or cargar_desde_entorno()
     proveedor = proveedor_conexion or _proveedor_por_defecto(cfg.dsn)
@@ -534,6 +627,7 @@ def create_app(
     verificar_base_permitida(nombre, cfg)
 
     unidad = UnidadDeTrabajo(proveedor, rol_runtime=cfg.rol_runtime)
+    _verificar_rol_runtime(unidad, cfg)
     app = FastAPI(
         title="GaptoMobile 2027 — API de integracion F05-00-B",
         description=f"Pendiente de consolidacion F10. {AVISO_IDENTIDAD}.",
@@ -544,8 +638,30 @@ def create_app(
             CORSMiddleware,
             allow_origins=list(origenes_cors),
             allow_methods=["GET", "POST"],
-            allow_headers=["Authorization", "Content-Type"],
+            allow_headers=["Authorization", "Content-Type", "X-Gapto-Intento-Id", "X-Gapto-Intencion-Id"],
         )
+    # AJ-05: el ultimo middleware anadido es el mas externo: el estado de la peticion existe antes que CORS.
+    app.add_middleware(MiddlewarePeticion, registro=registro)
+
+    def _persistencia(request: Request) -> pet.Persistencia:
+        estado = request.scope.get("gapto_peticion")
+        return estado.persistencia() if estado is not None else pet.Persistencia.NINGUNA
+
+    def _no_confirmado_si_persistio(request: Request, status: int, cuerpo: dict) -> JSONResponse:
+        # AJ-05 §5.2: un error tecnico (5xx) con un COMMIT confirmado o indeterminado en la peticion nunca dice
+        # «no guardado» ni «error interno»: es RESULTADO_NO_CONFIRMADO. Un rechazo funcional 4xx no se toca.
+        if status >= 500 and _persistencia(request) is not pet.Persistencia.NINGUNA:
+            status, cuerpo = eh.resultado_no_confirmado()
+        return JSONResponse(cuerpo, status_code=status)
+
+    @app.exception_handler(pet.PlazoAgotado)
+    def _h_plazo(request: Request, exc: pet.PlazoAgotado) -> JSONResponse:
+        _LOG.warning("plazo agotado: %s", exc.motivo)
+        if _persistencia(request) is pet.Persistencia.NINGUNA:
+            status, cuerpo = eh.tiempo_agotado()
+        else:
+            status, cuerpo = eh.resultado_no_confirmado()
+        return JSONResponse(cuerpo, status_code=status)
 
     def contexto() -> ContextoOperacion:
         # El owner NO procede de la peticion: es configuracion del servidor.
@@ -563,16 +679,26 @@ def create_app(
         return JSONResponse(cuerpo, status_code=status)
 
     @app.exception_handler(ErrorMotor)
-    def _h_motor(_: Request, exc: ErrorMotor) -> JSONResponse:
+    def _h_motor(request: Request, exc: ErrorMotor) -> JSONResponse:
         _LOG.warning("error de motor", extra=exc.diagnostico_interno())
         status, cuerpo = eh.traducir_error_motor(exc.codigo)
-        return JSONResponse(cuerpo, status_code=status)
+        estado = (exc.contexto_extra or {}).get(eh.ESTADO_OPERACION)
+        if estado is not None and status >= 500:
+            # STOP-17 / 13p-4: solo C-COMPRA-01/03 marcan el estado. Con un COMMIT confirmado o indeterminado en la
+            # peticion (AJ-05 §5.2) el desenlace es RESULTADO_NO_CONFIRMADO y el estado, INDETERMINADA.
+            if _persistencia(request) is not pet.Persistencia.NINGUNA:
+                status, cuerpo = eh.resultado_no_confirmado()
+                estado = eh.INDETERMINADA
+            status, cuerpo = eh.con_estado_operacion(status, cuerpo, estado,
+                                                     exc.contexto_extra.get(eh.OPERACION_COMPRA))
+            return JSONResponse(cuerpo, status_code=status)
+        return _no_confirmado_si_persistio(request, status, cuerpo)
 
     @app.exception_handler(psycopg.OperationalError)
-    def _h_bd(_: Request, exc: psycopg.OperationalError) -> JSONResponse:
+    def _h_bd(request: Request, exc: psycopg.OperationalError) -> JSONResponse:
         _LOG.warning("BD no disponible: %s", type(exc).__name__)
         status, cuerpo = eh.backend_no_disponible()
-        return JSONResponse(cuerpo, status_code=status)
+        return _no_confirmado_si_persistio(request, status, cuerpo)
 
     @app.exception_handler(RequestValidationError)
     def _h_validacion(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -592,10 +718,10 @@ def create_app(
         )
 
     @app.exception_handler(Exception)
-    def _h_interno(_: Request, exc: Exception) -> JSONResponse:
+    def _h_interno(request: Request, exc: Exception) -> JSONResponse:
         _LOG.error("error no clasificado: %s", type(exc).__name__)
         status, cuerpo = eh.interno()
-        return JSONResponse(cuerpo, status_code=status)
+        return _no_confirmado_si_persistio(request, status, cuerpo)
 
     @app.get("/v1/salud", dependencies=[Depends(autorizar)])
     def salud() -> dict:
@@ -651,6 +777,7 @@ def create_app(
             "categoria": {k: v for k, v in salida.categoria.items() if k in campos},
             "idempotente": salida.idempotente,
             "modificadas": list(salida.modificadas),
+            "aviso": salida.aviso,
         }
 
     _R = {"response_model": ResultadoComandoCategoria, "dependencies": [Depends(autorizar)]}
@@ -849,6 +976,34 @@ def create_app(
             tercero_id=c.tercero_id, entidad_id=c.entidad_id, cuenta_default_id=c.cuenta_default_id,
             presupuestable_default=c.presupuestable_default, prioridad=c.prioridad, reloj=reloj))
 
+    @app.post("/v1/preferencias/ambos", response_model=ResultadoAmbos, dependencies=[Depends(autorizar)])
+    def preferencias_ambos(c: PeticionAmbos):
+        # F06 T6 · S5: dos preferencias independientes (tercero y categoria) en UNA transaccion; todas o ninguna.
+        operaciones = [{"ambito": o.ambito, "accion": o.accion, "id": o.id, "row_version": o.row_version,
+                        "contenido": o.contenido.model_dump()} for o in c.operaciones]
+
+        def _rechazo(codigo: str, conflictos: list[dict]) -> JSONResponse:
+            status, cuerpo = eh.rechazo_preferencia(codigo, None)
+            cuerpo["detalle"] = {"conflictos": [{k: (str(v) if isinstance(v, uuid.UUID) else v) for k, v in x.items()}
+                                                for x in conflictos]}
+            return JSONResponse(cuerpo, status_code=status)
+
+        try:
+            salida = unidad.ejecutar(contexto(), lambda s: pref_ambos.ambos(s, operaciones=operaciones, reloj=reloj),
+                                     nombre="F06 T6 S5 ambos")
+        except ErrorMotor as exc:
+            fallo = exc.__cause__
+            if not isinstance(fallo, pref_ambos.FalloAmbos):
+                raise
+            # La transaccion se revirtio entera: ninguna de las dos preferencias se ha guardado.
+            return _rechazo(fallo.rechazo.codigo, [{"ambito": fallo.ambito, "codigo": fallo.rechazo.codigo, "campos": []}])
+        if isinstance(salida, serv_pref.Rechazo):
+            return _rechazo(salida.codigo, (salida.detalle or {}).get("conflictos", []))
+        campos = PreferenciaNodo.model_fields
+        return {"resultados": [{"ambito": r["ambito"], "idempotente": r["idempotente"],
+                                "preferencia": {k: v for k, v in r["preferencia"].items() if k in campos}}
+                               for r in salida["resultados"]]}
+
     @app.post("/v1/preferencias/{preferencia_id}/editar", **_RP)
     def editar_preferencia(preferencia_id: uuid.UUID, c: EditarPreferencia):
         return _comando_preferencia("editar", lambda s: serv_pref.editar(
@@ -945,7 +1100,11 @@ def create_app(
     _RC = {"response_model": ResultadoComandoContexto, "dependencies": [Depends(autorizar)]}
 
     @app.get("/v1/terceros", response_model=ListaTerceros, dependencies=[Depends(autorizar)])
-    def terceros(q: str | None = Query(None, max_length=160), incluir_inactivos: bool = Query(False)) -> dict:
+    def terceros(q: str | None = Query(None, max_length=160), incluir_inactivos: bool = Query(False),
+                 rol: Literal["ENTIDAD_FINANCIERA"] | None = Query(None)) -> dict:
+        if rol is not None:
+            # F06 T6 · S7-A: solo los terceros marcados como banco o entidad financiera (selector de Banco).
+            return {"terceros": unidad.ejecutar(contexto(), lect_ter.bancos, nombre="F06 T6 S7-A bancos")}
         if q is None:
             return {"terceros": unidad.ejecutar(contexto(), lect_ter.listar, nombre="F05-04 terceros")}
         return {"terceros": unidad.ejecutar(contexto(), lambda s: lect_ter.buscar(s, q, incluir_inactivos),
@@ -1085,6 +1244,33 @@ def create_app(
                                   autorizar=autorizar, reloj=reloj)
     # ------------------------------------------------------------ T2-F06 PAG lecturas (modulo patrimonio)
     rutas_patrimonio_pag.registrar(app, unidad=unidad, contexto=contexto, autorizar=autorizar)
+    # ------------------------------------------------------------ T3-F06 F06-01H hipoteca (modulo hipotecas)
+    rutas_hipotecas.registrar(app, unidad=unidad, contexto=contexto, autorizar=autorizar, reloj=reloj)
+    # ------------------------------------------------------------ F06-M2 Saldar (EXPOSICION BLOQUEADA, R-A2-09)
+    if saldar_a2:
+        from app.saldar import rutas as rutas_saldar
+        rutas_saldar.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
+                               autorizar=autorizar, reloj=reloj)
+    # ------------------------------------------------------------ 0912L tanda A · A3 F06-06 vistas patrimoniales y «Mis deudas»
+    rutas_vistas_pat.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
+                               autorizar=autorizar, reloj=reloj, rentas_04a=rentas_04a)
+    # ------------------------------------------------------------ T3-F06 Bloque 3 F06-02/03 contratos (modulo contratos)
+    rutas_contratos.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
+                              autorizar=autorizar, reloj=reloj, l2=rentas_04a)
+
+    # ------------------------------------------------------------ F06-04a M2 rentas (NO expuestas: solo rentas_04a)
+    if rentas_04a:
+        from app.alquileres import rutas as rutas_alquileres
+
+        rutas_alquileres.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, autorizar=autorizar,
+                                   reloj=reloj)
+
+    # ------------------------------------------------------------ F06 0912N UX-4 cuentas (NO expuestas: cuentas_ux4)
+    if cuentas_ux4:
+        from app.cuentas import rutas as rutas_cuentas
+
+        rutas_cuentas.registrar(app, unidad=unidad, owner=lambda: cfg.owner_user_id, contexto=contexto,
+                                autorizar=autorizar, reloj=reloj)
 
     # ------------------------------------------------------------ F05-03 J2 §1.6 plantillas y acciones
     def _comando_plantilla(nombre_op: str, operacion, clave: str) -> dict | JSONResponse:
@@ -1162,6 +1348,24 @@ def create_app(
             s, tipo=tipo, fecha=fecha, plantilla_id=plantilla_id, categoria_id=categoria_id,
             sin_categoria=sin_categoria, tercero_id=tercero_id, sin_tercero=sin_tercero),
             nombre="F05-03 propuesta_registro")
+        if isinstance(salida, str):
+            status, cuerpo = eh.rechazo_integracion(salida)
+            mensaje = MENSAJE_PROPUESTA_NO_ELEGIBLE if tipo == "GASTO" else MENSAJE_PROPUESTA_NO_ELEGIBLE_INGRESO
+            return JSONResponse({**cuerpo, "mensaje": mensaje}, status_code=status)
+        return salida
+
+    @app.get("/v1/registro/presupuesto-propuesto", response_model=PresupuestoPropuesto, dependencies=[Depends(autorizar)])
+    def presupuesto_propuesto(
+        tipo: Literal["GASTO", "INGRESO"] = Query(...), fecha: dt.date = Query(...),
+        plantilla_id: uuid.UUID | None = Query(None), categoria_id: uuid.UUID | None = Query(None),
+        sin_categoria: bool = Query(False), tercero_id: uuid.UUID | None = Query(None),
+        sin_tercero: bool = Query(False),
+    ):
+        # F06 T6 · S4: lectura aditiva; la precedencia vive en app.preferencias.presupuesto_defecto.
+        salida = unidad.ejecutar(contexto(), lambda s: pres_def.presupuesto_propuesto(
+            s, tipo=tipo, fecha=fecha, plantilla_id=plantilla_id, categoria_id=categoria_id,
+            sin_categoria=sin_categoria, tercero_id=tercero_id, sin_tercero=sin_tercero),
+            nombre="F06 T6 S4 presupuesto_propuesto")
         if isinstance(salida, str):
             status, cuerpo = eh.rechazo_integracion(salida)
             mensaje = MENSAJE_PROPUESTA_NO_ELEGIBLE if tipo == "GASTO" else MENSAJE_PROPUESTA_NO_ELEGIBLE_INGRESO
@@ -1433,7 +1637,8 @@ def create_app(
             status, cuerpo = eh.rechazo_integracion(salida.codigo, salida.detalle)
             return JSONResponse(cuerpo, status_code=status)
         estado = unidad.ejecutar(contexto(), lambda s: s.uno(
-            "SELECT estado FROM gapto.hechos_financieros WHERE id = %s", (hecho_id,)), nombre="F05-06 M1 estado")
+            "SELECT estado FROM gapto.hechos_financieros WHERE id = %s", (hecho_id,)), nombre="F05-06 M1 estado",
+            solo_lectura=True)   # AJ-05 (AJ-R2-01): READ ONLY; un fallo aqui es RESULTADO_NO_CONFIRMADO + replay
         return {"intencion_id": intencion.intencion_id, "hecho_id": hecho_id, "row_version": salida.hecho_row_version,
                 "estado": estado[0] if estado else "ACTIVO", "idempotente": salida.idempotente}
 
@@ -1481,25 +1686,66 @@ def create_app(
         return {"estado": d["estado"], "estado_derivado": d["estado_derivado"], "row_version": d["row_version"],
                 "con_realidad": d["con_realidad"], "cubierto": d["cubierto"]}
 
+    # ------------------------------------------------------------ F06-04a M3 L-REN-02 (solo con el flag)
+    def _filas_de(valor) -> list[dict]:
+        if isinstance(valor, dict):
+            propias = [valor] if "id" in valor and "row_version" in valor else []
+            return propias + [f for v in valor.values() for f in _filas_de(v)]
+        if isinstance(valor, list):
+            return [f for v in valor for f in _filas_de(v)]
+        return []
+
+    def _con_marcas(operacion):
+        """(salida, marcas de renta) en la MISMA transaccion; sin el flag, sin marcas ni consulta adicional."""
+        def op(s):
+            salida = operacion(s)
+            if not rentas_04a or salida is None:
+                return salida, {}
+            from app.alquileres import lecturas as lect_ren
+
+            return salida, lect_ren.marcar_rentas(s, _filas_de(salida))
+        return op
+
+    def _ampliar_rentas(modelo, cuerpo: dict, marcas: dict, *, detalle: bool = False):
+        """Valida con el modelo v1 (forma intacta) y DESPUES anade `codigo` y `contrato_id` a las filas de renta; en el
+        detalle, todas las acciones genericas quedan no disponibles con su codigo (como la cuota)."""
+        if not marcas:
+            return cuerpo
+        from app.alquileres import lecturas as lect_ren
+
+        datos = modelo.model_validate(cuerpo).model_dump(mode="json", by_alias=True)
+        ids = {str(k): (None if v is None else str(v)) for k, v in marcas.items()}
+        for f in _filas_de(datos):
+            if isinstance(f.get("id"), str) and f["id"] in ids:
+                f["codigo"] = lect_ren.CODIGO_PREVISION_DE_RENTA
+                f["contrato_id"] = ids[f["id"]]
+                if detalle and isinstance(f.get("acciones"), dict):
+                    f["acciones"] = {k: {"disponible": False, "motivo": lect_ren.MOTIVO_PREVISION_DE_RENTA,
+                                         "codigo": lect_ren.CODIGO_PREVISION_DE_RENTA} for k in f["acciones"]}
+        return JSONResponse(datos)
+
     @app.get("/v1/inicio/previsiones", response_model=InicioPrevisiones, dependencies=[Depends(autorizar)])
     def inicio_previsiones():
-        salida = unidad.ejecutar(contexto(), lambda s: lect_prev.inicio(s, hoy_owner(s, reloj)),
-                                 nombre="F05-06 M5 inicio_previsiones")
-        return {**salida, "aviso": _AVISO_F05}
+        salida, marcas = unidad.ejecutar(contexto(), _con_marcas(lambda s: lect_prev.inicio(s, hoy_owner(s, reloj))),
+                                         nombre="F05-06 M5 inicio_previsiones")
+        return _ampliar_rentas(InicioPrevisiones, {**salida, "aviso": _AVISO_F05}, marcas)
 
     @app.get("/v1/previsiones/pendientes", response_model=PendientesPrevisiones, dependencies=[Depends(autorizar)])
     def pendientes_previsiones():
-        salida = unidad.ejecutar(contexto(), lambda s: lect_prev.pendientes(s, hoy_owner(s, reloj)),
-                                 nombre="F05-06 M5 pendientes")
-        return {**salida, "aviso": _AVISO_F05}
+        salida, marcas = unidad.ejecutar(contexto(), _con_marcas(lambda s: lect_prev.pendientes(s, hoy_owner(s, reloj))),
+                                         nombre="F05-06 M5 pendientes")
+        return _ampliar_rentas(PendientesPrevisiones, {**salida, "aviso": _AVISO_F05}, marcas)
 
     @app.get("/v1/previsiones/{prevision_id}", response_model=DetallePrevision, dependencies=[Depends(autorizar)])
     def detalle_prevision(prevision_id: uuid.UUID):
-        salida = unidad.ejecutar(contexto(), lambda s: lect_prev.detalle(s, prevision_id, hoy_owner(s, reloj)),
-                                 nombre="F05-06 M5 detalle_prevision")
-        return _no_encontrada() if salida is None else {**salida, "aviso": _AVISO_F05}
+        salida, marcas = unidad.ejecutar(
+            contexto(), _con_marcas(lambda s: lect_prev.detalle(s, prevision_id, hoy_owner(s, reloj))),
+            nombre="F05-06 M5 detalle_prevision")
+        if salida is None:
+            return _no_encontrada()
+        return _ampliar_rentas(DetallePrevision, {**salida, "aviso": _AVISO_F05}, marcas, detalle=True)
 
-    @app.get("/v1/previsiones/{prevision_id}/candidatos", response_model=CandidatosPrevision,
+    @app.get("/v1/previsiones/{prevision_id}/candidatos", response_model=CandidatosPrevision | CandidatosCuota,
              dependencies=[Depends(autorizar)])
     def candidatos_prevision(prevision_id: uuid.UUID, ampliado: bool = Query(False)):
         salida = unidad.ejecutar(contexto(), lambda s: lect_prev.candidatos(s, prevision_id, ampliado=ampliado),
@@ -1536,6 +1782,9 @@ def create_app(
             if respuesta is None:
                 raise
             return respuesta
+        if isinstance(salida, RechazoRegistro):  # F04-R-HIP S7 (PREVISION_DE_CUOTA)
+            status, cuerpo = eh.rechazo_prevision(salida.codigo, salida.detalle)
+            return JSONResponse(cuerpo, status_code=status)
         return {"intencion_id": intencion.intencion_id, "prevision_id": prevision_id, "estado": salida.estado,
                 "row_version": salida.row_version, "aviso": _AVISO_F05}
 
@@ -1652,11 +1901,24 @@ def create_app(
 
     @app.get("/v1/actividad/{hecho_id}", response_model=DetalleActividad, dependencies=[Depends(autorizar)])
     def detalle_actividad(hecho_id: uuid.UUID):
-        salida = unidad.ejecutar(contexto(), lambda s: lect_act.detalle(s, hecho_id), nombre="F05-05 actividad_detalle")
+        def op(s):
+            d = lect_act.detalle(s, hecho_id)
+            if d is None or not rentas_04a:
+                return d, None
+            from app.alquileres import lecturas as lect_ren
+
+            return d, lect_ren.actores_de_hecho(s, hecho_id)        # L-ACT (M3): solo el cobro de renta visible
+
+        salida, actores = unidad.ejecutar(contexto(), op, nombre="F05-05 actividad_detalle")
         if salida is None:
             status, cuerpo = eh.rechazo_lectura("HECHO_NO_ENCONTRADO")
             return JSONResponse(cuerpo, status_code=status)
-        return salida
+        if actores is None:
+            return salida
+        from app.alquileres import lecturas as lect_ren
+
+        datos = DetalleActividad.model_validate(salida).model_dump(mode="json", by_alias=True)
+        return JSONResponse({**datos, "actores": lect_ren.json_texto(actores)})
 
     # ------------------------------------------------------------ F05-05 K2 §1.6 Inicio (D13)
     @app.get("/v1/yo", response_model=Yo, dependencies=[Depends(autorizar)])
@@ -1675,4 +1937,7 @@ def create_app_desde_entorno() -> FastAPI:
     import os
 
     origenes = tuple(o for o in os.environ.get("GAPTO_DEV_CORS_ORIGINS", "").split(",") if o)
-    return create_app(origenes_cors=origenes)
+    # F06-04a M3 X-01 (§4, §9.7): flag de exposicion de rentas por entorno, APAGADO por defecto; solo el valor exacto "1".
+    rentas = os.environ.get("GAPTO_RENTAS_04A") == "1"
+    # AJ-05 (AJ-R2-07): fail-closed al arrancar: sin GAPTO_LOG_DIR escribible fuera del repo, no arranca.
+    return create_app(origenes_cors=origenes, registro=regp.desde_entorno(), rentas_04a=rentas)

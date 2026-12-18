@@ -8,6 +8,13 @@
 // Versión: 0.3.0 (F06 T1-F06 B3 N1): SOLO aditivo: tarea inmersiva «Obras y gastos» (GastosPropiedadScreen de B3, con su cliente `patrimonioB3` por prop opcional; por defecto el de `configApi`). Al cerrar con cambios se relee el coste. Nada más cambia en B1 ni B2.
 // Versión: 0.5.0 (F06 T2-F06 · B1-R (L-01/L-01b)): SOLO aditivo: tarea inmersiva «Corregir desde cuándo» (PropiedadInicioScreen, C-PROP-03bis) desde la ficha; al cerrar con cambios, la ficha muestra la vista del servidor. El alta recibe `ahora` para la cota «Desde» ≤ hoy (L-01b).
 // Versión: 0.4.0 (F06 LOTE30 punto 1, observaciones de Moisés en ENV-DEV e1d2386; N3 de cliente): a) tras el alta la ficha no leía L-COSTE (el coste quedaba sin cargar, o era el de la propiedad abierta antes) y «Registrar la compra» no aparecía; ahora el alta relee el coste de la propiedad creada y A3 abre la compra de B2 directamente. b) Día a día (Actividad) e Inicio solo releían tras un registro de la hoja: la compra, el gasto de la compra y las obras y gastos guardados aquí no se veían hasta cambiar de periodo; ahora se avisa con `onCambios` (la raíz sube `refresco`). Nada más cambia.
+// Versión: 0.6.0 (F06 T3-F06 bloque 2 F06-01H, paso 10): SOLO aditivo: la ficha lee también L-HIP (`cliente.hipotecaDePropiedad`, opcional; sin ella o sin hipoteca no hay fila) junto con el coste, y la fila «Hipoteca» abre el cuadro (HipotecaCuadroScreen) como tarea inmersiva. La propuesta del reparto de los intereses de una cuota se lee con `titularidadEnFecha` de la propiedad en el vencimiento (provisional: L-HIP no expone la titularidad del préstamo; el servidor rechaza una propuesta distinta con ATRIBUCION_PROPUESTA_DESFASADA). Al cerrar con cambios se releen la ficha, el coste y Día a día. Nada más cambia.
+// Versión: 0.7.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente): SOLO aditivo: tarea inmersiva «Contratos» (ContratosFlujo de F06-02/03: lista, detalle, asistente de 5 pasos sin renta, servicios y ficha de tercero) desde la fila «Contratos» de la ficha, con su cliente `contratos` por prop opcional (por defecto, el de `configApi`). Nada más cambia.
+// Versión: 0.8.0 (F06 T6 · Retoques 2 R14, «Mejoras» punto 14): las propiedades elegibles del asistente de contratos llevan su `tipo_propiedad` (ya presente en la fila de la lista), para deshabilitar «Habitación» fuera de una vivienda. Sin lectura nueva.
+// Versión: 0.8.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.9.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13p-4): SOLO aditivo: prop opcional `onIrActividad`; «Ver en Actividad» de la compra (C-COMPRA-01 confirmada o indeterminada) cierra la tarea, avisa de cambios y lleva a Día a día. Nada más cambia.
+// Versión: 0.9.1 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13q-2): «Ver en Actividad» también desde el gasto de la compra (C-COMPRA-03). Nada más cambia.
+// Versión: 0.9.2 (F06 C1-A1 bloque B · F06-18; decisión 17i, base apilada sobre KO-SWIPE): SOLO aditivo: props opcionales `onAbrirCuota` y `retornoCuota`, pasadas a HipotecaCuadroScreen. Nada más cambia.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +23,8 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi } from '../api/cliente';
+import { ClienteContratos, crearClienteContratos } from '../api/contratos';
+import type { Hipoteca } from '../api/hipoteca';
 import { configApi } from '../api/config';
 import { ClientePatrimonio, Coste, crearClientePatrimonio } from '../api/patrimonio';
 import { ClientePatrimonioB3, crearClientePatrimonioB3 } from '../api/patrimonio_b3';
@@ -24,10 +33,12 @@ import { EstadoDato } from '../components/Basicos';
 import { estilosFormulario as ef, FilaLista, Tarjeta } from '../components/Formulario';
 import { formatearEur } from '../domain/importe';
 import { etiquetaTipo, MODOS_TITULARIDAD } from '../domain/propiedad';
-import { useTema } from '../theme/tema';
-import { espacio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, TACTIL_MIN } from '../theme/tokens';
 import { CompraScreen, GastoCompraScreen } from './CompraScreen';
 import { GastosPropiedadScreen } from './GastoPropiedadScreen';
+import { HipotecaCuadroScreen } from './HipotecaCuadroScreen';
+import { ContratosFlujo } from './ContratosScreen';
 import { PropiedadAltaScreen } from './PropiedadAltaScreen';
 import { PropiedadEditarScreen } from './PropiedadEditarScreen';
 import { PropiedadFichaScreen } from './PropiedadFichaScreen';
@@ -38,7 +49,7 @@ import { HistoricoValoracionesScreen, ValoracionFormScreen } from './PropiedadVa
 type Lista = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; filas: FilaPropiedad[] };
 type Ficha = { fase: 'CARGANDO'; id: string } | { fase: 'ERROR'; id: string } | { fase: 'OK'; vista: VistaPropiedad };
 type Nivel = 'LISTA' | 'FICHA' | 'TITULARIDAD' | 'HISTORICO';
-type Tarea = { t: 'ALTA' } | { t: 'EDITAR' } | { t: 'REPARTO' } | { t: 'VALOR' } | { t: 'COMPRA' } | { t: 'GASTO_COMPRA' } | { t: 'GASTOS' } | { t: 'INICIO' };
+type Tarea = { t: 'ALTA' } | { t: 'EDITAR' } | { t: 'REPARTO' } | { t: 'VALOR' } | { t: 'COMPRA' } | { t: 'GASTO_COMPRA' } | { t: 'GASTOS' } | { t: 'INICIO' } | { t: 'HIPOTECA' } | { t: 'CONTRATOS' };
 
 /** Detalle de la fila de la lista: «Vivienda · Compartida · 245.000,00 €». */
 export function detalleFila(f: FilaPropiedad): string {
@@ -52,13 +63,22 @@ export function PropiedadesScreen(p: {
   nuevoId: () => string;
   ahora: () => Date;
   onInmersiva: (x: boolean) => void;
+  /** C1-A1 B: abre el detalle canónico de la cuota desde el cuadro de la hipoteca (ruta del App). */
+  onAbrirCuota?: (previsionId: string) => void;
+  /** C1-A1 B: contador de retorno del detalle de la cuota. */
+  retornoCuota?: number;
   /** B2: cliente de compra y coste (por prop en tests; por defecto, el de `configApi`). */
   patrimonio?: ClientePatrimonio;
   /** B3: cliente de obras y gastos (por prop en tests; por defecto, el de `configApi`). */
   patrimonioB3?: ClientePatrimonioB3;
+  /** F06-02/03: cliente de contratos, servicios y terceros (por prop en tests; por defecto, el de `configApi`). */
+  contratos?: ClienteContratos;
   /** Se guardó un hecho desde Patrimonio (compra, gasto de la compra, obras y gastos): Día a día e Inicio vuelven a leer. */
   onCambios?: () => void;
+  /** 13p-4: «Ver en Actividad» desde la compra confirmada o indeterminada. */
+  onIrActividad?: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [lista, setLista] = useState<Lista>({ fase: 'CARGANDO' });
@@ -67,14 +87,27 @@ export function PropiedadesScreen(p: {
   const [tarea, setTarea] = useState<Tarea | null>(null);
   const patrimonio = useMemo(() => p.patrimonio ?? crearClientePatrimonio(configApi), [p.patrimonio]);
   const patrimonioB3 = useMemo(() => p.patrimonioB3 ?? crearClientePatrimonioB3(configApi), [p.patrimonioB3]);
+  const contratos = useMemo(() => p.contratos ?? crearClienteContratos(configApi), [p.contratos]);
   const [coste, setCoste] = useState<Coste | null | undefined>(undefined);
+  /** F06-01H: L-HIP de la propiedad abierta (null: sin hipoteca, sin lectura o sin la llamada opcional). */
+  const [hipoteca, setHipoteca] = useState<Hipoteca | null>(null);
+  const cargarHipoteca = useCallback(
+    async (id: string) => {
+      setHipoteca(null);
+      if (!p.cliente.hipotecaDePropiedad) return;
+      const r = await p.cliente.hipotecaDePropiedad(id);
+      setHipoteca(r.tipo === 'OK' ? r.datos.hipoteca : null);
+    },
+    [p.cliente],
+  );
   const cargarCoste = useCallback(
     async (id: string) => {
       setCoste(undefined);
+      void cargarHipoteca(id);
       const r = await patrimonio.leerCoste(id);
       setCoste(r.tipo === 'OK' ? r.datos.coste : null);
     },
-    [patrimonio],
+    [patrimonio, cargarHipoteca],
   );
 
   const cargarLista = useCallback(
@@ -159,15 +192,29 @@ export function PropiedadesScreen(p: {
         <ValoracionFormScreen propiedades={p.propiedades} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} onCerrar={cerrarTarea} onRecargar={recargar} />
       );
     if (tarea.t === 'COMPRA')
-      tareaVista = <CompraScreen cliente={p.cliente} patrimonio={patrimonio} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} onCerrar={cerrarTarea} onRecargar={recargar} />;
+      tareaVista = <CompraScreen cliente={p.cliente} patrimonio={patrimonio} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} onCerrar={cerrarTarea} onRecargar={recargar}
+        onIrActividad={p.onIrActividad ? () => { recargar(); p.onCambios?.(); p.onIrActividad?.(); } : undefined} />;
     if (tarea.t === 'GASTO_COMPRA')
-      tareaVista = <GastoCompraScreen cliente={p.cliente} patrimonio={patrimonio} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} onCerrar={cerrarTarea} onRecargar={recargar} />;
+      tareaVista = <GastoCompraScreen cliente={p.cliente} patrimonio={patrimonio} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} onCerrar={cerrarTarea} onRecargar={recargar}
+        onIrActividad={p.onIrActividad ? () => { recargar(); p.onCambios?.(); p.onIrActividad?.(); } : undefined} />;
     if (tarea.t === 'INICIO')
       tareaVista = <PropiedadInicioScreen propiedades={p.propiedades} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} onCerrar={cerrarTarea} />;
     if (tarea.t === 'GASTOS')
       tareaVista = (
         <GastosPropiedadScreen cliente={p.cliente} patrimonio={patrimonioB3} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora}
           onCerrar={(cambio) => { setTarea(null); if (cambio) { void cargarCoste(vista.id); p.onCambios?.(); } }} />
+      );
+    if (tarea.t === 'CONTRATOS')
+      tareaVista = (
+        <ContratosFlujo cliente={p.cliente} contratos={contratos} propiedad={vista}
+          propiedades={lista.fase === 'OK' ? lista.filas.map((f) => ({ id: f.id, nombre: f.nombre, enabled: f.enabled, tipo_propiedad: f.tipo_propiedad })) : undefined} nuevoId={p.nuevoId} ahora={p.ahora} etiquetaAtras={vista.nombre} onSalir={() => setTarea(null)} />
+      );
+    if (tarea.t === 'HIPOTECA')
+      tareaVista = (
+        <HipotecaCuadroScreen cliente={p.cliente} propiedadId={vista.id} ahora={p.ahora} nuevoId={p.nuevoId}
+          leerPropuesta={async (fecha) => { const r = await patrimonio.titularidadEnFecha(vista.id, fecha); return r.tipo === 'OK' ? r.datos.partes : null; }}
+          onAbrirCuota={p.onAbrirCuota} retorno={p.retornoCuota}
+          onCerrar={(cambio) => { setTarea(null); if (cambio) { void cargarFicha(vista.id); p.onCambios?.(); } }} />
       );
   }
   if (tareaVista) return <View style={{ flex: 1 }}>{tareaVista}</View>;
@@ -201,6 +248,9 @@ export function PropiedadesScreen(p: {
         onGastoCompra={() => setTarea({ t: 'GASTO_COMPRA' })}
         onGastos={() => setTarea({ t: 'GASTOS' })}
         onCorregirInicio={() => setTarea({ t: 'INICIO' })}
+        hipoteca={hipoteca}
+        onHipoteca={() => setTarea({ t: 'HIPOTECA' })}
+        onContratos={() => setTarea({ t: 'CONTRATOS' })}
       />
     );
   if (vista && nivel === 'TITULARIDAD') return <PropiedadTitularidadScreen vista={vista} onAtras={() => setNivel('FICHA')} onCambiar={() => setTarea({ t: 'REPARTO' })} />;

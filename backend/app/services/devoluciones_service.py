@@ -32,6 +32,12 @@
 #   previsión sigue siendo cierto despues de la devolucion. Este servicio NO
 #   lee para escribir ni modifica `prevision_hechos`; solo informa de cuantos
 #   vinculos tiene el original.
+# Version: 0.6.0
+#   0.6.0 (F06-04a M2 B6, mandato 56f7f138…; paquete RN v1.1 RN-16b; contrato F06-04 E2 §5 GR V18): un cobro de
+#   renta (cadena D1, `previsiones_service.es_cobro_de_renta`) no se devuelve -> 409
+#   COBRO_DE_RENTA_NO_DEVOLVIBLE, 0 escrituras (deuda DT-REN-V18). Se evalua bajo el FNKU del original, justo
+#   despues de la pertenencia (lock concedido = visible para el owner) y antes de estado, moneda, capacidad y
+#   cualquier efecto. OP-17 toma el mismo FNKU antes de vincular: exclusion compatible.
 # Version: 0.5.0
 #   0.5.0 (F06-01 B0, F06-D002; AJ-B0-03): el INSERT de efectos declara
 #   `causa_valor_activo=None`: las naturalezas devolubles nunca son
@@ -86,6 +92,7 @@ from app.repositories import efectos_repository as repo_efectos
 from app.repositories import hechos_repository as repo_hechos
 from app.repositories import relaciones_repository as repo_rel
 from app.repositories import tesoreria_repository as repo_tes
+from app.services.previsiones_service import es_cobro_de_renta
 
 _MONEDA_VALIDA = re.compile(r"^[A-Z]{3}$")
 TIPO_HECHO_POR_NATURALEZA = {
@@ -188,6 +195,9 @@ class DevolucionesService:
                     CodigoError.AGREGADO_NO_ENCONTRADO,
                     "El hecho original no existe o no es accesible.",
                 )
+            if es_cobro_de_renta(sesion, datos.hecho_original_id):           # F06-04a RN-16b (V18)
+                raise ErrorMotor(CodigoError.COBRO_DE_RENTA_NO_DEVOLVIBLE,
+                                 "Un cobro de renta no se devuelve todavia (DT-REN-V18).")
             estado_original = repo_hechos.leer_estado(sesion, datos.hecho_original_id)
             assert estado_original is not None
             if estado_original[1] != "ACTIVO":

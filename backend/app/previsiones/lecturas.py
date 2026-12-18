@@ -63,6 +63,25 @@
 #        dice en `resuelta_por`.
 #   No calcula nada financiero nuevo ni suma a ningun total: «Por pagar», «Por
 #   cobrar» y `n` de pendientes no la incluyen. Orden: mas recientes primero.
+# Version: 0.4.0 (F06 T3-F06 · F04-R-HIP, subhito F05; literal F05 v1.2 S7/S10;
+#   D-08 de la adenda v1.3 del mandato): `es_prevision_de_cuota` (predicado
+#   unico de la guarda «prevision de cuota», SELECT sin lock sobre
+#   financiacion_cuotas.prevision_id). El detalle de la prevision de una cuota
+#   dice, en CUALQUIER estado y antes de las ramas de estado, moneda y tipo, que
+#   registrar, ya_lo_registre, swipe, omitir, dar_por_cubierta y reabrir no estan
+#   disponibles, con codigo PREVISION_DE_CUOTA y su texto. Candidatos: la de una
+#   cuota no propone ninguno, y un hecho de financiacion (vinculo FINANCIACION
+#   de nivel efecto) no es candidato de ninguna prevision.
+# Version: 0.5.0 (F06 T3-F06 bloque 2 F06-01H; literal F05 Q3-Hd v1.1): Q3-S2: marca aditiva codigo PREVISION_DE_CUOTA en las filas de lista (_marcar_cuotas, una consulta por lista, sin lock).
+# Version: 0.6.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato): las filas de cuota de Inicio y
+#   Pendientes (no las resueltas) ganan el bloque `cuota` (hipotecas.swipe_cuota.anadir_bloques, lectura en
+#   lote, sin lock, solo sobre las filas que se publican), despues de la marca. Las filas ordinarias, el orden y
+#   los recuentos no cambian.
+# Version: 0.7.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §4 C1-S2, §14.4, §18.2, §19.1; mandato C1 v1.1):
+#   `detalle` clasifica con UNA sentencia (hipotecas.boton_cuota.instantanea). La prevision de una cuota toma de
+#   esa misma instantanea la fila (estado, realidad, cobertura), el derivado, los vinculos activos, `cuota_ref` y
+#   la accion de navegacion `pagar_cuota`; sus seis acciones genericas no cambian. La ordinaria sigue el camino de
+#   siempre, byte a byte (sin `cuota_ref` ni `pagar_cuota`).
 # ============================================================
 
 from __future__ import annotations
@@ -165,7 +184,30 @@ def _abiertas(sesion: SesionMotor, hoy: dt.date) -> list[dict[str, Any]]:
     nodos = catalogo(sesion)
     with sesion.conexion.cursor() as cur:
         cur.execute(_COLUMNAS + "WHERE p.estado = 'ABIERTA' AND th.codigo = ANY(%s)", (list(TIPOS_CONFIRMABLES),))
-        return [_fila(f, nodos, hoy) for f in cur.fetchall()]
+        return _marcar_cuotas(sesion, [_fila(f, nodos, hoy) for f in cur.fetchall()])
+
+
+def _con_bloques(sesion: SesionMotor, publicadas: list[dict[str, Any]], hoy: dt.date) -> None:
+    """D-C7-10: bloque `cuota` del gesto «Pagado» en las filas de cuota QUE SE PUBLICAN (una lectura en lote; el resto
+    de abiertas no se calcula). Import tardio: hipotecas -> api -> previsiones."""
+    from app.hipotecas import swipe_cuota
+    swipe_cuota.anadir_bloques(sesion, publicadas, hoy)
+
+
+def _marcar_cuotas(sesion: SesionMotor, filas: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """F06-01H (literal F05 Q3-Hd, Q3-S2): marca aditiva `codigo` = PREVISION_DE_CUOTA en las filas que son la
+    prevision de una cuota (mismo predicado que es_prevision_de_cuota). Una consulta por lista, sin lock; no
+    cambia orden, filtros ni recuentos, y las demas filas no llevan la clave."""
+    if not filas:
+        return filas
+    with sesion.conexion.cursor() as cur:
+        cur.execute("SELECT DISTINCT prevision_id FROM gapto.financiacion_cuotas WHERE prevision_id = ANY(%s)",
+                    ([f["id"] for f in filas],))
+        cuotas = {r[0] for r in cur.fetchall()}
+    for f in filas:
+        if f["id"] in cuotas:
+            f["codigo"] = CODIGO_PREVISION_DE_CUOTA
+    return filas
 
 
 def _clave(fila: dict[str, Any]) -> tuple:
@@ -185,6 +227,7 @@ def inicio(sesion: SesionMotor, hoy: dt.date) -> dict[str, Any]:
     atencion = _requiere_atencion(filas)
     proximos = sorted((f for f in filas if not f["con_realidad"] and f["_ref"] is not None and f["_ref"] >= hoy),
                       key=_clave)
+    _con_bloques(sesion, atencion[:MAX_REQUIERE_ATENCION_INICIO] + proximos[:MAX_PROXIMOS], hoy)
     return {
         "hoy": hoy,
         "requiere_atencion": {"n": len(atencion),
@@ -208,6 +251,7 @@ def pendientes(sesion: SesionMotor, hoy: dt.date) -> dict[str, Any]:
     sumar, «Resueltas este mes» (v0.3.0)."""
     filas = _abiertas(sesion, hoy)
     atencion = _requiere_atencion(filas)
+    _con_bloques(sesion, atencion + [f for f in filas if f["_ref"] is None], hoy)
     return {
         "hoy": hoy,
         "n": len(atencion),
@@ -245,8 +289,9 @@ def resueltas_mes(sesion: SesionMotor, hoy: dt.date) -> dict[str, Any]:
                               "FROM gapto.previsiones p ", 1)
             + "WHERE p.estado = ANY(%s) AND th.codigo = ANY(%s)", (list(ESTADOS_RESUELTAS), list(TIPOS_CONFIRMABLES)))
         filas = []
-        for f in cur.fetchall():
-            fila = _fila(f[:-1], nodos, hoy)
+        crudas = cur.fetchall()
+        compuestas = _marcar_cuotas(sesion, [_fila(f[:-1], nodos, hoy) for f in crudas])
+        for f, fila in zip(crudas, compuestas):
             instante = f[-1]
             if instante is not None:
                 fecha, origen = instante.astimezone(zona).date(), FECHAS_RESOLUCION[0]
@@ -265,6 +310,13 @@ def resueltas_mes(sesion: SesionMotor, hoy: dt.date) -> dict[str, Any]:
 # ------------------------------------------------------------------ detalle
 def _accion(disponible: bool, motivo: str | None = None) -> dict[str, Any]:
     return {"disponible": disponible, "motivo": None if disponible else motivo}
+
+
+#: F04-R-HIP S7/S10 (D-08): codigo y texto de la prevision de una cuota.
+CODIGO_PREVISION_DE_CUOTA = "PREVISION_DE_CUOTA"
+MOTIVO_PREVISION_DE_CUOTA = ("Esta previsión es una cuota de una financiación (hipoteca o préstamo): "
+                             "se paga desde la financiación, no desde aquí.")
+_ACCIONES = ("registrar", "ya_lo_registre", "omitir", "swipe", "dar_por_cubierta", "reabrir")
 
 
 MOTIVO_SIN_REALIDAD = ("Solo se puede dar por cubierta cuando ya hay algo registrado y enlazado. "
@@ -294,8 +346,12 @@ def _acciones_m5b(fila: dict[str, Any], estado_derivado: str | None) -> dict[str
     return {"dar_por_cubierta": dar, "reabrir": reabrir}
 
 
-def acciones(fila: dict[str, Any], estado_derivado: str | None) -> dict[str, dict[str, Any]]:
-    """Acciones de la prevision con su motivo en lenguaje llano."""
+def acciones(fila: dict[str, Any], estado_derivado: str | None, *, de_cuota: bool = False) -> dict[str, dict[str, Any]]:
+    """Acciones de la prevision con su motivo en lenguaje llano. La de una
+    cuota (F04-R-HIP S7/S10) no ofrece ninguna, en cualquier estado."""
+    if de_cuota:
+        return {k: {**_accion(False, MOTIVO_PREVISION_DE_CUOTA), "codigo": CODIGO_PREVISION_DE_CUOTA}
+                for k in _ACCIONES}
     return {**_acciones_m5(fila, estado_derivado), **_acciones_m5b(fila, estado_derivado)}
 
 
@@ -326,7 +382,14 @@ def _acciones_m5(fila: dict[str, Any], estado_derivado: str | None) -> dict[str,
 
 def detalle(sesion: SesionMotor, prevision_id: uuid.UUID, hoy: dt.date) -> dict[str, Any] | None:
     """Detalle por id en CUALQUIER estado (AJ de Q6); None si no es visible."""
+    from app.hipotecas import boton_cuota
+
     nodos = catalogo(sesion)
+    foto = boton_cuota.instantanea(sesion, _COLUMNAS, prevision_id)  # UNA sentencia (C1 §14.4, §19.1)
+    if foto is None:
+        return None
+    if boton_cuota.es_cuota(foto):
+        return _detalle_cuota(sesion, prevision_id, foto, nodos, hoy)
     f = sesion.uno(_COLUMNAS + "WHERE p.id = %s", (prevision_id,))
     if f is None:
         return None
@@ -339,6 +402,26 @@ def detalle(sesion: SesionMotor, prevision_id: uuid.UUID, hoy: dt.date) -> dict[
             "WHERE pv.prevision_id = %s AND h.estado = 'ACTIVO' ORDER BY h.fecha_hecho, pv.id", (prevision_id,))
         vinculos = [{"vinculo_id": v[0], "hecho_id": v[1], "importe_asignado": _texto(v[2]), "fecha_hecho": v[3],
                      "concepto": v[4], "importe_total": _texto(v[5])} for v in cur.fetchall()]
+    return _cola_detalle(sesion, prevision_id, fila, derivado, vinculos,
+                         acciones(fila, derivado, de_cuota=False))
+
+
+def _detalle_cuota(sesion: SesionMotor, prevision_id: uuid.UUID, foto: tuple, nodos: dict,
+                   hoy: dt.date) -> dict[str, Any]:
+    """C1: estado, realidad, derivado, vinculos activos, `cuota_ref` y `pagar_cuota` de la MISMA instantanea."""
+    from app.hipotecas import boton_cuota
+
+    fila = _fila(foto[:boton_cuota.N_BASE], nodos, hoy)
+    derivado = _derivado(fila)
+    ref, pagar = boton_cuota.evaluar(foto, fila["estado"], hoy)
+    salida = _cola_detalle(sesion, prevision_id, fila, derivado, boton_cuota.vinculos(foto, _texto),
+                           {**acciones(fila, derivado, de_cuota=True), "pagar_cuota": pagar})
+    salida["cuota_ref"] = ref
+    return salida
+
+
+def _cola_detalle(sesion: SesionMotor, prevision_id: uuid.UUID, fila: dict[str, Any], derivado: str | None,
+                  vinculos: list[dict[str, Any]], acciones_: dict[str, dict[str, Any]]) -> dict[str, Any]:
     pendiente = None if fila["_esperado"] is None else fila["_esperado"] - fila["_cubierto"]
     extra = sesion.uno("SELECT p.recalculo_automatico, p.fecha_objetivo_regla, v.regla_id FROM gapto.previsiones p "
                        "LEFT JOIN gapto.regla_versiones v ON v.id = p.regla_version_id WHERE p.id = %s", (prevision_id,))
@@ -352,7 +435,8 @@ def detalle(sesion: SesionMotor, prevision_id: uuid.UUID, hoy: dt.date) -> dict[
         if s is not None:
             sucesor = {"id": s[0], "row_version": s[1]}
     return {**_publica(fila), "estado_derivado": derivado, "vinculos": vinculos,
-            "acciones": acciones(fila, derivado), "pendiente": _texto_con_signo(pendiente),
+            "acciones": acciones_,
+            "pendiente": _texto_con_signo(pendiente),
             "recalculable": bool(recalculable), "sucesor": sucesor}
 
 
@@ -380,6 +464,9 @@ _CANDIDATOS = (
     "AND h.fecha_hecho BETWEEN %(desde)s AND %(hasta)s "
     "AND NOT EXISTS (SELECT 1 FROM gapto.prevision_hechos pv WHERE pv.hecho_id = h.id "
     "                AND pv.prevision_id = %(prevision)s) "
+    # F04-R-HIP S7: un hecho de financiacion (vinculo FINANCIACION de nivel efecto) no es candidato.
+    "AND NOT EXISTS (SELECT 1 FROM gapto.hecho_entidades fv JOIN gapto.entidades fn ON fn.id = fv.entidad_id "
+    "                WHERE fv.hecho_id = h.id AND fv.efecto_id IS NOT NULL AND fn.tipo_entidad = 'FINANCIACION') "
     "AND ({coincide})"
 )
 _POR_TERCERO = "EXISTS (SELECT 1 FROM gapto.hecho_terceros ht WHERE ht.hecho_id = h.id AND ht.tercero_id = %(tercero)s)"
@@ -407,6 +494,8 @@ def candidatos(sesion: SesionMotor, prevision_id: uuid.UUID, *, ampliado: bool =
     dias = VENTANA_CANDIDATOS_AMPLIADA_DIAS if ampliado else VENTANA_CANDIDATOS_DIAS
     salida = {"prevision_id": prevision_id, "ampliado": ampliado, "ventana_dias": dias, "mensaje": None,
               "candidatos": []}
+    if es_prevision_de_cuota(sesion, prevision_id):  # F04-R-HIP S7
+        return {**salida, "mensaje": MOTIVO_PREVISION_DE_CUOTA, "codigo": CODIGO_PREVISION_DE_CUOTA}
     if tercero is None and categoria is None:
         return {**salida, "mensaje": MENSAJE_SIN_CRITERIO}
     desde = desde or hasta
@@ -454,6 +543,14 @@ def tipo_de_prevision(sesion: SesionMotor, prevision_id: uuid.UUID) -> str | Non
     f = sesion.uno("SELECT th.codigo FROM gapto.previsiones p JOIN gapto.tipos_hecho th ON th.id = p.tipo_hecho_id "
                    "WHERE p.id = %s", (prevision_id,))
     return None if f is None else f[0]
+
+
+def es_prevision_de_cuota(sesion: SesionMotor, prevision_id: uuid.UUID) -> bool:
+    """F04-R-HIP S7/S10: la prevision es la de una cuota de financiacion. SELECT
+    sin lock: ningun codigo de runtime escribe financiacion_cuotas.prevision_id."""
+    f = sesion.uno("SELECT EXISTS (SELECT 1 FROM gapto.financiacion_cuotas WHERE prevision_id = %s)",
+                   (prevision_id,))
+    return bool(f and f[0])
 
 
 def tipo_de_hecho(sesion: SesionMotor, hecho_id: uuid.UUID) -> str | None:

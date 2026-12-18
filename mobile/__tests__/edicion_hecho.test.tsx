@@ -5,6 +5,7 @@
 // Descripción: «Corregir» y «Anular por duplicado» (F05-06 M1; lámina EDIT-HECHO v0.1; CONTRATO_M1 v0.1 §2; F05 §61.2). Dominio puro (cambios antes → después, lo que falta, payloads con SOLO lo que cambia y `error_de_registro` explícito, declaración sin defecto) y pantallas en claro y oscuro: «Más» del detalle con la elegibilidad del servidor (atenuada con su motivo y sin envío), anular con declaración y motivo obligatorios («Otro…» con texto), ANULADO tras confirmar y la lista releída, misma identidad tras un fallo de conexión; corregir con el formulario precargado, «Editado» con el valor anterior, revisión del impacto, motivo obligatorio, conflicto de versión sin pisar (B3) y registro no corregible explicado. Sin swipe.
 // Versión: 0.1.0 (F05-06 M1)
 // Versión: 0.2.0 (F05-06 M1 v1.1; Q9 opción (a)): «Corregir categoría» de V3: payload de la lista blanca, «Más» solo con la acción del servidor (corregir y anular de V3 siguen atenuados), hoja con lo que no cambia, selector, motivo obligatorio, «Categoría corregida» y lista releída, misma intención tras un fallo de conexión y rechazo explicado. El texto de ORIGEN_IMPORTADO es el del servidor v1.1.
+// Versión: 0.2.1 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (N3-Q7 a; contrato v0.4 §5): migración del `testID` del «Cancelar»/«Cerrar» retirado al ✕ de la hoja, con la MISMA expectativa sobre el efecto.
 // ============================================================
 
 import './tiempos_rn';
@@ -396,7 +397,7 @@ describe('Corregir categoría de V3', () => {
   test('«Cancelar» vuelve al detalle sin enviar', async () => {
     const corregir = jest.fn();
     await abrirCategoria(clienteV3({ corregirCategoria: corregir as any }));
-    await act(async () => fireEvent.press(screen.getByTestId('categoria-cancelar')));
+    await act(async () => fireEvent.press(screen.getByTestId('hoja-corregir-categoria-cerrar')));
     expect(await screen.findByTestId('detalle-mas')).toBeTruthy();
     expect(corregir).not.toHaveBeenCalled();
   });

@@ -5,6 +5,7 @@
 // Descripción: Alta rápida de una magnitud con su asociación a la categoría en un solo paso (F09 §12.97.10; lámina SET-MAG v0.1 M07–M08; F05-D020 D-MAG-01/05/09). Tarea inmersiva «Cancelar · Nueva magnitud»: nombre, unidad, decimales 0..6 (segmentado SIN preselección), nota de que unidad y decimales no se podrán cambiar, «En <categoría>: Obligatoria / Opcional» sin preselección y «Crear y añadir a <categoría>» desactivada hasta completar, con el texto «Para crear falta: …». La validación es la del servidor (1..80 y 1..20 visibles tras NFKC/recorte/colapso). Colisión de nombre (M08): aviso junto al nombre con la existente y «Usar “<nombre>” en <categoría>» o, si está deshabilitada, «Rehabilitar “<nombre>” y usarla»; sin `detalle` (colisión física residual) mensaje genérico y «Recargar catálogo». Nunca se crea una segunda ni se rehabilita sin acción explícita. Identidad: el formulario guarda un `magnitud_id` que se REUTILIZA en el reintento (red o indeterminado) y solo se renueva cuando el usuario modifica algún dato. Solo presentación: el controlador envía y trata los rechazos.
 // Versión: 0.1.0 (F05-01 S7-MAG UI, hito 2)
 // Versión: 0.1.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
+// Versión: 0.1.2 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -13,8 +14,8 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FormNuevaMagnitud, MagnitudCatalogo, subtituloCatalogo, validarNuevaMagnitud, visible } from '../domain/magnitud';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonPrimario, BotonTexto, Segmentado } from './Basicos';
 import { AYUDA_OBLIGATORIEDAD } from './HojasMagnitud';
 import { BotonSecundario } from './SelectorCategorias';
@@ -46,6 +47,7 @@ export function NuevaMagnitud(p: {
   onEditar: () => void;
   onCancelar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [form, setForm] = useState<FormNuevaMagnitud>({ nombre: '', unidad: '', decimales: null, obligatoria: null });

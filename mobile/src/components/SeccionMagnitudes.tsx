@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F05-01 S7-MAG UI, hito 1)
 // Versión: 0.2.0 (F05-01 S7-MAG UI correctivo AJ-S7MAGUI-02): el aviso se extrae a `AvisoMagnitudes` (también lo pinta la ficha) y, si es de estado sin comprobar, ofrece «Reintentar», que relanza solo las lecturas.
 // Versión: 0.2.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
+// Versión: 0.2.2 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -14,8 +15,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { MagnitudCategoria } from '../domain/categoria';
 import { obligatoriasDeshabilitadas, resumenMagnitudes, textoNoUsable, textoUnidadDecimales } from '../domain/magnitud';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonTexto } from './Basicos';
 import { Pildora } from './HojasMagnitud';
 
@@ -30,6 +31,7 @@ export type FaseCatalogo = 'CARGANDO' | 'OK' | 'ERROR';
 
 /** Aviso de la sección o de la ficha (M16 y estado sin comprobar). Tratamiento neutro: no es un error del usuario. */
 export function AvisoMagnitudes(p: { aviso: { titulo: string; texto: string; reintentar?: boolean }; onReintentar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID="magnitudes-aviso" accessibilityRole="alert" style={[s.aviso, { backgroundColor: c.unknownSurface }]}>
@@ -57,6 +59,7 @@ export function SeccionMagnitudes(p: {
   onEditarOrden?: () => void;
   onReintentar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const r = resumenMagnitudes(p.magnitudes);
   const bloqueantes = obligatoriasDeshabilitadas(p.magnitudes);

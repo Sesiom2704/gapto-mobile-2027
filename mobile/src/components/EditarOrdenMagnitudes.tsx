@@ -4,6 +4,7 @@
 // Ruta: mobile/src/components/EditarOrdenMagnitudes.tsx
 // Descripción: Editar el orden de las magnitudes de una categoría (F09 §12.97.10; lámina SET-MAG v0.1 M10; D-UI-01: sin arrastre, subir / bajar). Tarea inmersiva «Cancelar · Orden de magnitudes» con la microcopy «Es el orden en que se piden al registrar en <categoría>. Se guarda de una vez.». Lista el conjunto COMPLETO de asociaciones con su obligatoriedad en texto; los extremos deshabilitan su flecha. Solo presentación: «Guardar orden» entrega el orden propuesto y es el controlador quien decide la ÚNICA llamada a POST …/magnitudes/reordenar (o ninguna si no hay cambios).
 // Versión: 0.1.0 (F05-01 S7-MAG UI, hito 2)
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -12,8 +13,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MagnitudCategoria, moverHermano } from '../domain/categoria';
-import { useTema } from '../theme/tema';
-import { espacio, radio, TACTIL_MIN, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonPrimario, BotonTexto } from './Basicos';
 
 export const AYUDA_ORDEN = (cat: string) => `Es el orden en que se piden al registrar en ${cat}. Se guarda de una vez.`;
@@ -25,6 +26,7 @@ export function EditarOrdenMagnitudes(p: {
   onGuardar: (orden: MagnitudCategoria[]) => void;
   onCancelar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [orden, setOrden] = useState<MagnitudCategoria[]>(p.asociaciones);

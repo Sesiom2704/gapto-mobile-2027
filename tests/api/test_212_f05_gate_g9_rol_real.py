@@ -34,10 +34,33 @@
 #   /v1/propiedades/{propiedad_id}/gastos/..., y CONSULTA gana los parametros obligatorios de dos lecturas
 #   (propuesta-gasto: fecha; impacto-correccion: clase_nueva). El oraculo, las rutas recorridas (todas, desde la
 #   propia app) y las demas sustituciones no cambian.
+# Version: 0.4.0 (F06 T3-F06 bloque 2 F06-01H, paso 6; L-06-T3 del mandato v1.1 §5.1, test_212 en la lista inicial):
+#   para admitir la ruta nueva POST /v1/hipotecas/{financiacion_id}/cuotas/{numero}/pago, el owner B tiene una
+#   financiacion HIPOTECA real (fixture sintetico bajo gapto_owner, sin cuadro: fuera del ambito de 0354) que
+#   sustituye a {financiacion_id}, y {numero} = 1. El oraculo y las rutas recorridas no cambian.
+# Version: 0.5.0 (F06 T3-F06 bloque 3 F06-02/03, paso 8; L-06-T3 del mandato v1.2 §5, test_212 FUERA de la lista
+#   inicial, motivo en el handoff: el gate local del paso 8 dio rojo en este test por las rutas nuevas autorizadas de
+#   contratos, servicios y clasificaciones): el owner B tiene tambien un contrato real (con persona, version de clausula
+#   y servicio asociado) y una clasificacion de tercero real, que sustituyen a {contrato_id}, {persona_id},
+#   {version_id}, {servicio_id} y {clasificacion_id}; CONSULTA gana `tipo` en la lectura de la propuesta de contrato
+#   (L-CON-03, parametro obligatorio). El oraculo, las rutas recorridas (todas, desde la propia app) y las demas
+#   sustituciones no cambian.
+# Version: 0.6.0 (F06 T4 · AJ-05, adenda 03 3dc097a4… F4, adaptacion declarada): AJ-05 reescribe la unidad de
+#   trabajo (v0.2.0) y su unico `SET LOCAL ROLE` pasa de la linea 231 a la 299. Solo cambia la linea esperada; la
+#   exigencia de un cambio de rol UNICO e IDENTICO y el oraculo de SECURITY DEFINER no cambian.
+# Version: 0.7.0 (F06 dictamen 22 · A3, mandato ad71a87e…, AJ-D22-03; solo pruebas): el oraculo de cambio de rol deja
+#   de ser POSICIONAL (0912L A3 desplaza la linea 299 -> 310 al anadir `foto` a la UdT) y pasa a ESTRUCTURAL por AST:
+#   comentarios y docstrings no cuentan; en backend/app hay UNA sola cadena ejecutable que cambia de rol, el f-string
+#   `SET LOCAL ROLE {self._rol_runtime}` de UnidadDeTrabajo._fijar_contexto (LOCAL); ese metodo solo se invoca dentro
+#   de `with conexion.transaction()` (ambito transaccional); el rol es `ROL_RUNTIME_POR_DEFECTO == "gapto_runtime"` con
+#   la comprobacion positiva del arranque (`_verificar_rol_runtime` en create_app); ninguna otra elevacion (RESET ROLE,
+#   SET SESSION AUTHORIZATION, set_config('role'…)) ni SECURITY DEFINER en cadenas ejecutables. El oraculo de la base
+#   (unico SECURITY DEFINER del schema: fn_registrar_auditoria) no cambia: mismo ambito, sin prohibicion global.
 # ============================================================
 
 from __future__ import annotations
 
+import ast
 import datetime as dt
 import decimal
 import enum
@@ -57,6 +80,7 @@ import f05_05_helpers as x5
 import f05_06_m2_helpers as m2
 import f05_06_m3_helpers as m3
 import f05_06_m5_helpers as m5
+import f06_02_03_helpers as c6
 import vs01_api_helpers as h
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
@@ -161,18 +185,36 @@ def b():
             "criterio": "TITULARIDAD_EN_FECHA_HECHO", "fecha_referencia": "2026-05-15",
             "partes": [{"actor_id": yo, "porcentaje": "100.0000"}]}}}, headers=h.AUTH)
     assert r.status_code == 200, r.text
+    financiacion = uuid.uuid4()                                 # F06-01H: hipoteca real de B (sin cuadro)
+    with psycopg.connect(h.dsn()) as conexion, conexion.transaction():  # subtipo unico: una transaccion
+        conexion.execute("SET LOCAL ROLE gapto_owner")
+        conexion.execute("SELECT set_config('gapto.owner_user_id', %s, true)", (str(owner),))
+        conexion.execute("INSERT INTO gapto.entidades (id, owner_user_id, tipo_entidad, nombre) VALUES "
+                         "(%s, %s, 'FINANCIACION', 'Hipoteca de B')", (financiacion, owner))
+        conexion.execute("INSERT INTO gapto.financiaciones (entidad_id, tipo_financiacion, moneda) VALUES "
+                         "(%s, 'HIPOTECA', 'EUR')", (financiacion,))
+    piso = c6.propiedad(cli, nombre="Piso contratos de B")      # F06-02/03: contrato real de B con todo lo que lo cuelga
+    servicio = c6.servicio(cli, piso, tipo="LUZ", nombre="Luz de B")
+    contrato = c6.crear_firmado(cli, piso, c6.tercero(cli, "Inquilino de B"), habitacion=1, clausula_revision={"tipo": "IPC"},
+                                servicios=[{"servicio_id": str(servicio), "modo": "INCLUIDO"}])
+    r = c6.post(cli, "/v1/clasificaciones-tercero", {"intencion_id": str(uuid.uuid4()), "nombre": "Clasificación de B"})
+    assert r.status_code == 200, r.text
+    clasificacion = r.json()["clasificacion"]["id"]
     ids = {"categoria_id": categoria, "asociacion_id": aid, "magnitud_id": mid, "preferencia_id": pref, "cuenta_id": cta,
            "capacidad": "PAGAR_GASTO", "tercero_id": tercero, "contexto_id": contexto, "plantilla_id": plt,
            "accion_id": acc, "origen_id": gasto, "devolucion_id": devolucion, "entidad_id": posicion, "hecho_id": gasto,
            "prevision_id": prevision, "afinidad_id": afi, "propiedad_id": propiedad,
-           "gasto_propiedad": gasto_propiedad}
+           "gasto_propiedad": gasto_propiedad, "financiacion_id": financiacion, "numero": 1,
+           "contrato_id": contrato["id"], "persona_id": contrato["personas"][0]["id"],
+           "version_id": contrato["clausula"]["id"], "servicio_id": servicio, "clasificacion_id": clasificacion}
     return {"owner": owner, "cli": cli, "ids": ids, "cena": cena, "transferencia": transf, "tania": tania}
 
 
 #: Parametros de consulta obligatorios de algunas lecturas (sin ellos la respuesta seria un 422 de validacion).
 CONSULTA = {"/v1/terceros/{tercero_id}/afinidades": "?fecha=2026-10-10",
             "/v1/propiedades/{propiedad_id}/propuesta-gasto": "?fecha=2026-10-10",
-            "/v1/propiedades/{propiedad_id}/gastos/{hecho_id}/impacto-correccion": "?clase_nueva=REPARACION"}
+            "/v1/propiedades/{propiedad_id}/gastos/{hecho_id}/impacto-correccion": "?clase_nueva=REPARACION",
+            "/v1/propiedades/{propiedad_id}/contratos/propuesta": "?tipo=HABITACION"}
 #: Cuerpos validos explicitos donde el DTO es una union discriminada (el generado no pasaria la validacion).
 CUERPOS = {("POST", "/v1/categorias/{categoria_id}/magnitudes"): lambda: {
     "origen": "NUEVA", "obligatoria": False, "magnitud": {"magnitud_id": str(uuid.uuid4()), "nombre": "Kilos G9",
@@ -261,14 +303,79 @@ def test_g9_sin_security_definer_ni_rol_privilegiado():
         definer = c.execute("SELECT p.proname, pg_get_userbyid(p.proowner) FROM pg_proc p JOIN pg_namespace n ON "
                             "n.oid = p.pronamespace WHERE p.prosecdef AND n.nspname = 'gapto' ORDER BY 1").fetchall()
     assert definer == [("fn_registrar_auditoria", "gapto_internal")], definer
-    cambios_de_rol = []
-    for f in (RAIZ / "backend" / "app").rglob("*.py"):
-        for n, linea in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
-            codigo = linea.split("#", 1)[0]
-            if re.search(r"execute\(.*SET\s+(LOCAL\s+)?ROLE", codigo, re.I):
-                cambios_de_rol.append(f"{f.relative_to(RAIZ)}:{n}:{codigo.strip()}")
-    assert cambios_de_rol == ['backend\\app\\core\\unidad_trabajo.py:231:cursor.execute(f"SET LOCAL ROLE {self._rol_runtime}")'] or \
-        cambios_de_rol == ['backend/app/core/unidad_trabajo.py:231:cursor.execute(f"SET LOCAL ROLE {self._rol_runtime}")'], cambios_de_rol
+    # D22 AJ-D22-03: oraculo estructural (no posicional) de la elevacion de privilegios en backend/app.
+    elevaciones = [(r, q, t) for r, q, t in _cadenas_ejecutables() if _ELEVACION.search(t)]
+    assert elevaciones == [("backend/app/core/unidad_trabajo.py", "UnidadDeTrabajo._fijar_contexto",
+                            "SET LOCAL ROLE {self._rol_runtime}")], elevaciones
+    assert not [x for x in _cadenas_ejecutables() if _DEFINER.search(x[2])], "SECURITY DEFINER en una cadena ejecutable"
+    _ambito_transaccional_del_cambio_de_rol()
+    _identidad_del_rol_runtime()
+
+
+# ------------------------------------------------------------------ D22 AJ-D22-03 (estructura, no linea)
+_ELEVACION = re.compile(r"(?i)\bSET\s+(?:LOCAL\s+|SESSION\s+)?ROLE\b|\bRESET\s+ROLE\b|\bSESSION\s+AUTHORIZATION\b"
+                        r"|set_config\s*\(\s*'role'")
+_DEFINER = re.compile(r"(?i)\bSECURITY\s+DEFINER\b")
+
+
+def _cadenas_ejecutables() -> list[tuple[str, str, str]]:
+    """(fichero, funcion calificada, texto) de cada literal de cadena de backend/app que NO es docstring ni comentario.
+    Un f-string se reconstruye con sus huecos como `{expr}`; sus trozos no se cuentan aparte."""
+    salida = []
+    for f in sorted((RAIZ / "backend" / "app").rglob("*.py")):
+        arbol = ast.parse(f.read_text(encoding="utf-8"))
+        docstrings = {id(n.body[0].value) for n in ast.walk(arbol)
+                      if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body
+                      and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+        dueno: dict[int, str] = {}
+
+        def recorrer(nodo, pila):
+            for hijo in ast.iter_child_nodes(nodo):
+                nueva = pila + [hijo.name] if isinstance(hijo, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) else pila
+                dueno[id(hijo)] = ".".join(nueva)
+                recorrer(hijo, nueva)
+        recorrer(arbol, [])
+        trozos = {id(v) for j in ast.walk(arbol) if isinstance(j, ast.JoinedStr) for v in j.values}
+        for n in ast.walk(arbol):
+            if isinstance(n, ast.JoinedStr):
+                texto = "".join(v.value if isinstance(v, ast.Constant) else "{" + ast.unparse(v.value) + "}"
+                                for v in n.values)
+            elif isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docstrings | trozos:
+                texto = n.value
+            else:
+                continue
+            salida.append((f.relative_to(RAIZ).as_posix(), dueno.get(id(n), ""), texto))
+    return salida
+
+
+def _ambito_transaccional_del_cambio_de_rol() -> None:
+    """`_fijar_contexto` (unico punto de cambio de rol) solo se llama dentro de `with conexion.transaction()`."""
+    llamadas, dentro = 0, 0
+    for f in sorted((RAIZ / "backend" / "app").rglob("*.py")):
+        arbol = ast.parse(f.read_text(encoding="utf-8"))
+        protegidas = set()
+        for w in ast.walk(arbol):
+            if isinstance(w, ast.With) and any(ast.unparse(i.context_expr).endswith(".transaction()") for i in w.items):
+                protegidas |= {id(x) for x in ast.walk(w)}
+        for c in ast.walk(arbol):
+            if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "_fijar_contexto":
+                llamadas += 1
+                dentro += id(c) in protegidas
+    assert llamadas >= 1 and dentro == llamadas, (llamadas, dentro)
+
+
+def _identidad_del_rol_runtime() -> None:
+    """El rol del cambio LOCAL es el runtime sin privilegios, con comprobacion positiva en el arranque."""
+    from app.api import configuracion
+    assert configuracion.ROL_RUNTIME_POR_DEFECTO == "gapto_runtime"
+    texto = (RAIZ / "backend" / "app" / "api" / "app.py").read_text(encoding="utf-8")
+    crear = next(n for n in ast.parse(texto).body if isinstance(n, ast.FunctionDef) and n.name == "create_app")
+    assert any(isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "_verificar_rol_runtime"
+               for c in ast.walk(crear)), "create_app no verifica el rol runtime"
+    ut = (RAIZ / "backend" / "app" / "core" / "unidad_trabajo.py").read_text(encoding="utf-8")
+    asignaciones = [ast.unparse(a) for a in ast.walk(ast.parse(ut)) if isinstance(a, ast.Assign)
+                    and any(ast.unparse(t) == "self._rol_runtime" for t in a.targets)]
+    assert asignaciones == ["self._rol_runtime = rol_runtime"], asignaciones
 
 
 

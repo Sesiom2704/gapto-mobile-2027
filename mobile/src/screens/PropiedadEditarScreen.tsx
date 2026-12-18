@@ -4,6 +4,7 @@
 // Ruta: mobile/src/screens/PropiedadEditarScreen.tsx
 // Descripción: Editar datos de una propiedad (F06-01 B1 · C-PROP-02; lámina F06-01 v0.1 D3 Editar datos y D4 Conflicto). Corrige nombre, tipo, fecha de adquisición, superficies, habitaciones, baños, garaje, trastero y referencia catastral; la titularidad y el valor tienen su propia pantalla. Solo se envían los campos cambiados (omitido = no cambia; vacío = borrar el dato, null). Con la `row_version` que se vio: si otra sesión cambió la propiedad, D4 «No se ha guardado» con «Recargar», sin mezclar cambios ni sobrescribir en silencio. También exporta `ConflictoPropiedad`, que reutilizan la titularidad y las valoraciones.
 // Versión: 0.1.0 (F06 Lote 12 · B1 Propiedad, N1)
+// Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // ============================================================
 
 import React, { useRef, useState } from 'react';
@@ -14,8 +15,8 @@ import type { ClientePropiedades, VistaPropiedad } from '../api/propiedades';
 import { BotonPrimario, BotonTexto } from '../components/Basicos';
 import { AvisoCaja, CabeceraTarea, Caja, estilosFormulario as ef } from '../components/Formulario';
 import { cambiosDatos, faltaDatos, FormDatos, formDatosDe, TEXTO_INDETERMINADO_PROP, TEXTOS_ERROR_B1, textoErrorB1 } from '../domain/propiedad';
-import { useTema } from '../theme/tema';
-import { espacio, tipo } from '../theme/tokens';
+import { useEscala, useTema } from '../theme/tema';
+import { espacio } from '../theme/tokens';
 import { CamposDatos } from './PropiedadAltaScreen';
 
 export function PropiedadEditarScreen(p: {
@@ -25,6 +26,7 @@ export function PropiedadEditarScreen(p: {
   onCerrar: (actualizada: VistaPropiedad | null) => void;
   onRecargar: () => void;
 }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [f, setF] = useState<FormDatos>(() => formDatosDe(p.vista));
@@ -79,6 +81,7 @@ export function PropiedadEditarScreen(p: {
 
 /** D4 · Conflicto (D-PROP-08): no se ha guardado; recargar para ver la versión actual. */
 export function ConflictoPropiedad(p: { titulo: string; onCancelar: () => void; onRecargar: () => void }) {
+  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   return (

@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/inicio_titularidad.test.tsx
 // Descripción: B1-R (O-B1R-17) contra dobles en memoria. (N3, Q-B1R-06) Avisos A1/A2 del alta: aparecen solo en su caso y «Usar la fecha de adquisición» rellena «Desde». (L-01b) El alta no deja guardar con «Desde» futuro y usa el texto del servidor. C-PROP-03bis «Corregir desde cuándo»: la ficha ofrece la acción SOLO si el servidor trae `inicio_corregible`; la pantalla solo deja adelantar (anterior al inicio, no futura, no antes de la adquisición), muestra los gastos afectados, avisa con la adquisición desconocida, exige la confirmación visible antes de enviar, envía `inicio_visto` y `primera_version_vista` del servidor y cierra con la vista nueva; un indeterminado reintenta con la misma intención y un rechazo de dominio la renueva y muestra el texto del servidor.
 // Versión: 0.1.0 (F06 T2-F06 · B1-R (L-01/L-01b); estructura tomada del Jest del laboratorio lab-t2 45736ad y reescrita para el contrato del §4)
+// Versión: 0.2.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» del alta de propiedad pregunta «¿Descartar cambios?» solo si hay datos.
 // ============================================================
 
 import './tiempos_rn';
@@ -19,6 +20,7 @@ import { PropiedadesScreen } from '../src/screens/PropiedadesScreen';
 import { PropiedadFichaScreen } from '../src/screens/PropiedadFichaScreen';
 import { PropiedadInicioScreen } from '../src/screens/PropiedadInicioScreen';
 import { ProveedorTema } from '../src/theme/tema';
+import { salirConCambios, salirSinCambios } from './descartar_8b';
 
 const YO = 'f0000000-0000-4000-8000-0000000000ff';
 const ANA = 'a0000000-0000-4000-8000-0000000000a1';
@@ -252,4 +254,16 @@ test('navegación: desde la ficha, «Corregir desde cuándo» abre la tarea y al
   await waitFor(() => expect(screen.getByTestId('prop-inicio-afectados-vacio')).toBeTruthy());
   await pulsar('prop-inicio-cancelar');
   expect(screen.getByTestId('prop-ficha')).toBeTruthy();
+});
+
+// ------------------------------------------------------------------ 8b (cola del 27-11): «¿Descartar cambios?»
+test('8b: alta de propiedad: sin datos cierra sin preguntar; con el nombre escrito pregunta', async () => {
+  let onCerrar = jest.fn();
+  envolver(<PropiedadAltaScreen cliente={clienteTerceros()} propiedades={propiedadesAlta().api} nuevoId={() => 'alta-1'} ahora={AHORA} onCerrar={onCerrar} />);
+  await salirSinCambios('prop-alta-cancelar', onCerrar, null);
+  screen.unmount();
+  onCerrar = jest.fn();
+  envolver(<PropiedadAltaScreen cliente={clienteTerceros()} propiedades={propiedadesAlta().api} nuevoId={() => 'alta-1'} ahora={AHORA} onCerrar={onCerrar} />);
+  await escribir('prop-alta-nombre', 'Piso Centro');
+  await salirConCambios('prop-alta-cancelar', onCerrar, null, 'prop-alta');
 });
