@@ -12,6 +12,7 @@
 // Versión: 0.7.0 (MANT-M5-ARNESES, AJ-M5-CIERRE-06): importa `tiempos_rn` (30 s por test y 5 s de `waitFor`/`findBy`) contra la intermitencia en frío de las suites de pantalla; sin cambios de aserciones.
 // Versión: 0.8.0 (F06 T6 · tandas 2-3, REG-PASOS C «toque y listo»): el selector de iconos ya no tiene botón de aceptar (`iconos-accion`): el toque guarda (detalle) o usa el icono (alta). Mismos payloads y avisos.
 // Versión: 0.9.0 (F06 T6 · Apariencia SET-APA v0.2 A1; rama t6-apariencia, sin integrar): «Apariencia y personalización» también navega (`ajustes-apariencia`); las cinco restantes siguen «No disponible» y no pulsables (antes seis).
+// Versión: 0.10.0 (F06 0912K CAT-CLAS, lámina v0.6 A1/A5): crear es el «+» de arriba (`categorias-mas`; se retira «Nueva categoría» de abajo) y la ficha lleva «Editar» en lugar de la lista de acciones; mismas expectativas sobre el efecto.
 // ============================================================
 
 import './tiempos_rn';
@@ -132,7 +133,7 @@ test('lista: Activas por defecto, Todas muestra las desactivadas con texto; nive
   expect(screen.getByTestId('pantalla-ajustes')).toBeTruthy();
 });
 
-test('detalle: datos en lectura, acciones EDIT-* presentes y «Editar orden» solo en la lista', async () => {
+test('detalle: datos en lectura, «Editar» presente (A5) y «Editar orden» solo en la lista', async () => {
   const f = fake();
   await irACategorias(f.cliente);
   fireEvent.press(screen.getByTestId('fila-hogar'));
@@ -141,7 +142,7 @@ test('detalle: datos en lectura, acciones EDIT-* presentes y «Editar orden» so
   expect(screen.getByTestId('detalle-ambito').props.accessibilityLabel).toBe('Ámbito: Gasto');
   expect(screen.getByTestId('detalle-estado').props.accessibilityLabel).toBe('Estado: Activa');
   expect(screen.getByTestId('detalle-icono').props.accessibilityLabel).toBe('Icono: Luz. Cambiar icono');
-  for (const t of ['Renombrar', 'Mover a otra categoría', 'Cambiar ámbito', 'Desactivar']) expect(screen.getByText(t)).toBeTruthy();
+  expect(screen.getByTestId('detalle-editar')).toBeTruthy();
   expect(screen.queryByText('Reactivar')).toBeNull();
   expect(screen.queryByText('Editar orden')).toBeNull();
   fireEvent.press(screen.getByTestId('detalle-atras'));
@@ -204,7 +205,7 @@ test('VERSION_DESFASADA al guardar el icono: recarga y muestra el estado actual,
 async function abrirAlta(cliente: ClienteApi, dentroDe?: string) {
   await irACategorias(cliente);
   if (dentroDe) fireEvent.press(screen.getByTestId(`fila-${dentroDe}`));
-  fireEvent.press(screen.getByTestId('nueva-categoria'));
+  fireEvent.press(screen.getByTestId('categorias-mas'));
   await screen.findByTestId('nueva-categoria-pantalla');
 }
 

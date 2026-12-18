@@ -1,5 +1,4 @@
-# ============================================================
-# GAPTO MOBILE 2027
+# =====================================================# GAPTO MOBILE 2027
 # Fichero: errores.py
 # Ruta: backend/app/contratos/errores.py
 # Descripcion: Familia de errores de contratos, servicios y terceros (F06-02/03;
@@ -20,8 +19,12 @@
 #   propuesto en el contrato): con renta, `fecha_fin_prevista` solo cambia por la prorroga (W5) o la terminacion (W6).
 # Version: 0.2.1 (F06 0912L A1; contrato tanda A v0.2.2 §A1.2.4, E2 O-REN-25e, R-04b-03): PORCENTAJE_FIJO_NO_POSITIVO
 #   (422): una clausula de % fijo con porcentaje <= 0; traduce tambien la CHECK nueva de 0357.
-# ============================================================
-
+# Version: 0.3.0 (F06 0912K CAT-CLAS, contrato v0.1 S-02/S-07 y v0.2 S-10): CLASIFICACION_TIENE_DESCENDIENTES_ACTIVOS,
+#   CLASIFICACION_ANCESTRO_INACTIVO y CLASIFICACION_PRINCIPAL_NO_ELEGIBLE (409, codigos fijados por el contrato).
+# Version: 0.4.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-01): INTENCION_RAMA_INCONSISTENTE (409): ancla RAMA duplicada o
+#   corrupta, o modificaciones de la intencion que no cuadran con ella; rechazo tipado sin elegir ninguna (STOP).
+# Version: 0.5.0 (F06 1217r2 INTEG2): integra 0.2.1 (B1-P2) con 0.3.0 y 0.4.0 (B5A); sin cambio de codigo.
+# =====================================================
 from __future__ import annotations
 
 import re
@@ -72,6 +75,10 @@ SERVICIO_DADO_DE_BAJA = "SERVICIO_DADO_DE_BAJA"
 ROL_DESCONOCIDO = "ROL_DESCONOCIDO"
 CLASIFICACION_CICLO = "CLASIFICACION_CICLO"
 CLASIFICACION_NOMBRE_REPETIDO = "CLASIFICACION_NOMBRE_REPETIDO"
+CLASIFICACION_TIENE_DESCENDIENTES_ACTIVOS = "CLASIFICACION_TIENE_DESCENDIENTES_ACTIVOS"
+CLASIFICACION_ANCESTRO_INACTIVO = "CLASIFICACION_ANCESTRO_INACTIVO"
+CLASIFICACION_PRINCIPAL_NO_ELEGIBLE = "CLASIFICACION_PRINCIPAL_NO_ELEGIBLE"
+INTENCION_RAMA_INCONSISTENTE = "INTENCION_RAMA_INCONSISTENTE"
 RETIRADA_NO_ADMITIDA = "RETIRADA_NO_ADMITIDA"
 RENTA_NO_DISPONIBLE = "RENTA_NO_DISPONIBLE"
 HABITACIONES_EN_USO = "HABITACIONES_EN_USO"
@@ -134,6 +141,10 @@ RECHAZOS: dict[str, tuple[int, str]] = {
     ROL_DESCONOCIDO: (422, "Ese papel no existe."),
     CLASIFICACION_CICLO: (422, "Una clasificación no puede colgar de una de sus descendientes."),
     CLASIFICACION_NOMBRE_REPETIDO: (409, "Ya hay una clasificación con ese nombre en ese nivel."),
+    CLASIFICACION_TIENE_DESCENDIENTES_ACTIVOS: (409, "Dentro hay clasificaciones activas. Para desactivarla, desactiva también todas sus clasificaciones activas."),
+    CLASIFICACION_ANCESTRO_INACTIVO: (409, "Para reactivarla, toda la cadena de grupos de arriba tiene que estar activa. Reactiva antes el grupo."),
+    CLASIFICACION_PRINCIPAL_NO_ELEGIBLE: (409, "Esa clasificación no puede ser la principal: tiene que estar asignada y activa, con su grupo activo."),
+    INTENCION_RAMA_INCONSISTENTE: (409, "No se puede confirmar esta orden: su registro está duplicado o dañado. No se ha cambiado nada."),
     RETIRADA_NO_ADMITIDA: (409, "En esta versión se puede añadir y editar, pero no quitar."),
     RENTA_NO_DISPONIBLE: (422, "La renta y la fianza llegarán con la parte de cobros. De momento el contrato se crea sin ellas."),
     HABITACIONES_EN_USO: (409, "Hay contratos que usan esas habitaciones. Revisa el número de habitaciones."),

@@ -10,6 +10,7 @@
 //   - en Compra, «Banco» usa ese modo;
 //   - en Ajustes → Terceros, la casilla «Es banco o entidad financiera» añade el rol al guardar.
 // Versión: 0.1.0 (F06 T6 · S7-A)
+//   0.1.1 (1217i SERIE-2): el doble `contratos` aporta clasificacionesTercero (nueva lectura del recuento de TercerosAjustesScreen).
 // ============================================================
 
 import './tiempos_rn';
@@ -92,7 +93,7 @@ test('Compra: «Banco» usa el selector en modo solo bancos y marca con ENTIDAD_
 test('Ajustes → Terceros: la casilla «Es banco o entidad financiera» añade el rol al guardar', async () => {
   const c = cliente([]);
   (c as any).listarAfinidades = jest.fn(async () => ok({}));
-  const contratos = { anadirRoles: jest.fn(async () => ok({})) } as unknown as ClienteContratos & Record<string, jest.Mock>;
+  const contratos = { anadirRoles: jest.fn(async () => ok({})), clasificacionesTercero: jest.fn(async () => ok({ clasificaciones: [] })) } as unknown as ClienteContratos & Record<string, jest.Mock>;
   let n = 0;
   envolver(<TercerosAjustesScreen cliente={c} nuevoId={() => `id-${++n}`} onAtras={jest.fn()} onInmersiva={jest.fn()} contratos={contratos} />);
   await waitFor(() => screen.getByTestId('ajter-nuevo'));

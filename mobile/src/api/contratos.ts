@@ -5,6 +5,9 @@
 // Descripción: Cliente HTTP de F06-02/03 · Contratos de alquiler, servicios y terceros, SIN renta (contrato N1 v1.1: rutas de la Parte I a VI; lámina CON v0.8). Fuente única del DTO del cliente: los tipos siguen el contrato (C-CON-01..06, C-REV-01, C-SRV-01..04, C-TER-01/03, L-CON-01..03, L-SRV-01, L-TER-01 y la lectura del selector con «uso en Gapto», V-bis). Las escrituras usan la clasificación 'CAMBIO' (replay idempotente por `intencion_id`; indeterminado = comprobar antes de repetir). Importes y porcentajes viajan como texto exacto. No existe renta, fianza ni cobro: ninguna petición lleva `renta` ni `fianza` (R-E-01; el servidor respondería RENTA_NO_DISPONIBLE). Va aparte de `cliente.ts` (que no se toca: test_154 I13a) e importa de él como `patrimonio.ts`.
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
 // Versión: 0.1.1 (Bloque 3, paso 9): TerceroParaContrato con `enabled` opcional, como lo manda el servidor (selector V-bis vacío en las capturas).
+// Versión: 0.2.0 (F06 0912K CAT-CLAS, contrato v0.1 S-01 y v0.2 S-15/U-12): órdenes del árbol de clasificaciones (alta, renombrar, mover,
+//   desactivar con `modo` SOLO/RAMA y reactivar; OPCIONALES en `ClienteContratos` para que los dobles de test no cambien); la ficha trae
+//   `enabled` actual y `ancestro_inactivo` por asignación, y el árbol su `row_version`. Ninguna llamada existente cambia.
 // ============================================================
 
 import { ConfigApi, crearLlamada, Respuesta, Tercero } from './cliente';
@@ -244,7 +247,8 @@ export interface TerceroParaContrato extends Omit<Tercero, 'enabled'> {
 export interface FichaTercero {
   tercero: Tercero;
   roles: RolTercero[];
-  clasificaciones: { clasificacion_id: string; nombre: string; principal: boolean }[];
+  /** S-15 (0912K): `enabled` actual y `ancestro_inactivo`, leídos en la petición (ausentes = servidor anterior). */
+  clasificaciones: { clasificacion_id: string; nombre: string; principal: boolean; enabled?: boolean; ancestro_inactivo?: boolean }[];
   /** Contratos en los que participa, con rol y vigencia. Navega, no suma importes. */
   uso: { contrato_id: string; contrato_nombre: string; rol: RolParticipante; desde: string; hasta: string | null }[];
 }
@@ -254,6 +258,19 @@ export interface ClasificacionTercero {
   nombre: string;
   enabled: boolean;
   padre_id: string | null;
+  row_version?: number;
+}
+
+export type ModoDesactivarClasificacion = 'SOLO_SI_SIN_HIJOS_ACTIVOS' | 'RAMA';
+
+/** C-TER-03 árbol (0912K): respuesta de las órdenes del árbol de clasificaciones. */
+export interface ResultadoClasificacion {
+  clasificacion: { id: string; parent_id: string | null; nombre: string; enabled: boolean; row_version: number };
+  row_version: number;
+  idempotente: boolean;
+  modificadas: string[];
+  /** RAMA/SOLO: ids desactivados (en el replay, los de entonces; S-12). */
+  desactivadas?: string[];
 }
 
 export interface ResultadoContrato {
@@ -309,6 +326,12 @@ export interface ClienteContratos {
   anadirRoles(terceroId: string, p: PayloadAnadirRoles): Promise<Respuesta<ResultadoTercero>>;
   anadirClasificacion(terceroId: string, p: PayloadAnadirClasificacion): Promise<Respuesta<ResultadoTercero>>;
   clasificacionesTercero(): Promise<Respuesta<{ clasificaciones: ClasificacionTercero[] }>>;
+  // C-TER-03 árbol (0912K): opcionales en los dobles de test
+  altaClasificacion?(p: { intencion_id: string; nombre: string; parent_id?: string | null }): Promise<Respuesta<ResultadoClasificacion>>;
+  renombrarClasificacion?(id: string, p: { intencion_id: string; row_version_esperada: number; nombre: string }): Promise<Respuesta<ResultadoClasificacion>>;
+  moverClasificacion?(id: string, p: { intencion_id: string; row_version_esperada: number; parent_id: string | null }): Promise<Respuesta<ResultadoClasificacion>>;
+  desactivarClasificacion?(id: string, p: { intencion_id: string; row_version_esperada: number; modo: ModoDesactivarClasificacion }): Promise<Respuesta<ResultadoClasificacion>>;
+  reactivarClasificacion?(id: string, p: { intencion_id: string; row_version_esperada: number }): Promise<Respuesta<ResultadoClasificacion>>;
   tercerosParaContrato(q: string): Promise<Respuesta<{ terceros: TerceroParaContrato[] }>>;
 }
 
@@ -316,6 +339,7 @@ const PROP = (id: string) => `/v1/propiedades/${encodeURIComponent(id)}`;
 const CON = (id: string) => `/v1/contratos/${encodeURIComponent(id)}`;
 const SRV = (id: string) => `/v1/servicios/${encodeURIComponent(id)}`;
 const TER = (id: string) => `/v1/terceros/${encodeURIComponent(id)}`;
+const CLAS = (id: string) => `/v1/clasificaciones-tercero/${encodeURIComponent(id)}`;
 const post = (cuerpo: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(cuerpo) });
 const GET: RequestInit = { method: 'GET' };
 
@@ -348,6 +372,11 @@ export function crearClienteContratos(cfg: ConfigApi, fetchImpl: typeof fetch = 
     anadirRoles: (id, p) => llamar(`${TER(id)}/roles`, post(p), 'CAMBIO'),
     anadirClasificacion: (id, p) => llamar(`${TER(id)}/clasificaciones`, post(p), 'CAMBIO'),
     clasificacionesTercero: () => llamar('/v1/clasificaciones-tercero', GET, false),
+    altaClasificacion: (p) => llamar('/v1/clasificaciones-tercero', post(p), 'CAMBIO'),
+    renombrarClasificacion: (id, p) => llamar(`${CLAS(id)}/renombrar`, post(p), 'CAMBIO'),
+    moverClasificacion: (id, p) => llamar(`${CLAS(id)}/mover`, post(p), 'CAMBIO'),
+    desactivarClasificacion: (id, p) => llamar(`${CLAS(id)}/desactivar`, post(p), 'CAMBIO'),
+    reactivarClasificacion: (id, p) => llamar(`${CLAS(id)}/reactivar`, post(p), 'CAMBIO'),
     tercerosParaContrato: (q) => llamar(`/v1/terceros/asistente-contratos?q=${encodeURIComponent(q)}`, GET, false),
   };
 }

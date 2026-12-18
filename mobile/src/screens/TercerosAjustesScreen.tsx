@@ -16,6 +16,9 @@
 // Versión: 0.9.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «¿Quitar…?» recibe `onCerrar` = `setQuitar(null)` (el callback exacto de su «Cancelar», que se retira); cerrar no quita.
 // Versión: 0.8.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.10.0] (F06 T6 · S7-A N2; DP-09, DT-04): casilla «Es banco o entidad financiera» en el alta y la edición; al guardar añade el rol ENTIDAD_FINANCIERA (`anadirRoles`, solo añade: el contrato C-TER-01 no admite quitar roles). Si el rol no se escribe, se avisa.
 // Versión: 0.10.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+// Versión: 0.11.0 (F06 0912K CAT-CLAS; lámina v0.6 B0): entrada «Clasificaciones» arriba de la lista (Ajustes › Terceros › Clasificaciones) que abre
+//   ClasificacionesAjustesScreen; no es una tarea inmersiva. Sin recuento en la fila (no se añade ninguna lectura a esta pantalla).
+// Versión: 0.12.0 (F06 1217i B5-a CAT-CLAS, contrato B5 v0.5 O-B5-09): la fila «Clasificaciones» muestra el recuento de las clasificaciones EFECTIVAMENTE activas tras una lectura correcta y exhaustiva de GET /v1/clasificaciones-tercero; si la lectura falla o la jerarquía no es verificable, sin número (neutro). Se relee al volver a la lista y al cambiar el árbol (U-10).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -31,6 +34,9 @@ import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { BotonCritico, Hoja } from '../components/HojasCategoria';
 import { configApi } from '../api/config';
+import { ClasificacionesAjustesScreen } from './ClasificacionesAjustesScreen';
+import { contarClasificacionesActivas, textoCuantas, type RecuentoClasificaciones } from '../domain/clasificaciones';
+import { lectorVigente, useGeneracionClasificaciones } from '../state/invalidacionClasificaciones';
 import { type ClienteContratos, crearClienteContratos } from '../api/contratos';
 import { TEXTO_DUPLICADO, TEXTO_INACTIVO } from '../components/SelectorTercero';
 import { BotonSecundario, CargaArbol, SelectorCategorias } from '../components/SelectorCategorias';
@@ -53,7 +59,7 @@ export const TEXTO_VACIO = 'Aún no tienes terceros. Se crean al registrar o des
 
 type Filtro = 'TODOS' | 'ACTIVOS' | 'INACTIVOS';
 type Carga = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; lista: Tercero[] };
-type Vista = { v: 'LISTA' } | { v: 'NUEVO' } | { v: 'EDITAR'; id: string };
+type Vista = { v: 'LISTA' } | { v: 'NUEVO' } | { v: 'EDITAR'; id: string } | { v: 'CLASIFICACIONES' };
 interface Form {
   nombre: string;
   naturaleza: NaturalezaTercero | null;
@@ -90,6 +96,11 @@ export function TercerosAjustesScreen(p: {
   const inset = useSafeAreaInsets();
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });
   const [vista, setVista] = useState<Vista>({ v: 'LISTA' });
+  // O-B5-09: recuento de clasificaciones efectivamente activas (null = sin lectura acreditada → neutro)
+  const [recuento, setRecuento] = useState<RecuentoClasificaciones>({ tipo: 'NEUTRO', motivo: 'SIN_LECTURA' });
+  const generacionClasif = useGeneracionClasificaciones();
+  const lectorRecuento = useRef(lectorVigente());
+  const contratosRecuento = p.contratos;
   const [filtro, setFiltro] = useState<Filtro>('TODOS');
   const [texto, setTexto] = useState('');
   const [form, setForm] = useState<Form>({ nombre: '', naturaleza: null });
@@ -121,7 +132,16 @@ export function TercerosAjustesScreen(p: {
     void cargar();
   }, [cargar]);
   useEffect(() => {
-    p.onInmersiva(vista.v !== 'LISTA');
+    if (vista.v !== 'LISTA') return;
+    const vigente = lectorRecuento.current.empezar();
+    const api = contratosRecuento ?? crearClienteContratos(configApi);
+    void api.clasificacionesTercero().then((r) => {
+      if (!vigente()) return;                                                   // respuesta tardia: no se instala
+      setRecuento(r.tipo === 'OK' ? contarClasificacionesActivas(r.datos.clasificaciones) : contarClasificacionesActivas(null));
+    }, () => { if (vigente()) setRecuento(contarClasificacionesActivas(null)); });
+  }, [vista.v, generacionClasif, contratosRecuento]);
+  useEffect(() => {
+    p.onInmersiva(vista.v !== 'LISTA' && vista.v !== 'CLASIFICACIONES');
   }, [vista.v]);
   useEffect(() => () => p.onInmersiva(false), []);
 
@@ -268,6 +288,9 @@ export function TercerosAjustesScreen(p: {
       : undefined;
 
   // ---------------------------------------------------------------- formulario (S02 / P02)
+  if (vista.v === 'CLASIFICACIONES') {
+    return <ClasificacionesAjustesScreen contratos={p.contratos ?? crearClienteContratos(configApi)} nuevoId={p.nuevoId} etiquetaAtras="Terceros" onAtras={() => setVista({ v: 'LISTA' })} />;
+  }
   if (vista.v !== 'LISTA') {
     const nombre = form.nombre.trim();
     return (
@@ -457,6 +480,7 @@ export function TercerosAjustesScreen(p: {
           valor={filtro}
           onCambiar={setFiltro}
         />
+        <FilaLista testID="ajter-clasificaciones" titulo="Clasificaciones" detalle={recuento.tipo === 'NUMERO' ? `Tu forma de agrupar personas y empresas · ${textoCuantas(recuento.n)}` : 'Tu forma de agrupar personas y empresas'} onPress={() => setVista({ v: 'CLASIFICACIONES' })} enTarjeta />
         <CampoTexto testID="ajter-buscar" etiqueta="Filtrar por nombre" marcador="Filtrar por nombre" valor={texto} onCambiar={setTexto} />
         {carga.fase === 'CARGANDO' ? <EstadoDato testID="ajter-cargando" estado="CARGANDO" /> : null}
         {carga.fase === 'ERROR' ? (
