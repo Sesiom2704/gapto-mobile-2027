@@ -3,6 +3,7 @@
 # GAPTO MOBILE 2027
 # Fichero: run_clean_room.py
 # Ruta: scripts/postgres/run_clean_room.py
+# Version: 0.19.1 (historial completo mas abajo; la cabecera lo repite arriba por la regla R07 del gate)
 # Descripción: F03-GATE-01, criterio G4. Reconstruye el baseline completo
 #              desde cero aplicando en orden las migrations del repositorio
 #              sobre una base virgen, y despues compara el contrato fisico
@@ -56,6 +57,12 @@
 # ROLE DRIFT, que es correcto y deliberado. En ese caso se usa --desde 0002
 # y el clean-room demuestra reproducibilidad DE LA BASE, no de la instancia.
 # Reproducir tambien la instancia exige un proyecto nuevo.
+# Versión: 0.19.1 -- F06 1217n R6-0355 [F06-93] (decision 17n, T-17M-02 opcion a): se DECLARAN los heads 0354 y 0355 en esta
+#                    linea (main) con los mismos valores MEDIDOS que declara el tren T4 (run_clean_room 0.20.0 y 0.22.0:
+#                    CONTRATO_0354 = 0353 con funciones 34, triggers no internos 65 y constraint triggers 44; CONTRATO_0355 =
+#                    CONTRATO_0354; huellas D-111 de 0354 y 0355; tests de 0353 + test_049 (0354) y + test_050 (0355)).
+#                    Sin --head el contrato por defecto pasa a 0355 (igual que el tren T4: test_048..050 lo fijan asi).
+#                    0356 no se declara aqui.
 # Versión: 0.19.0 -- F06 T2-F06 · CAT-VIV N1 (mandato v1.1 §2.1.8; L-03, reapertura
 #                    parcial de F03 por 0353). Se DECLARA el head 0353:
 #                    CONTRATO_0353 = 0352 (la columna NOT NULL DEFAULT false la
@@ -277,7 +284,7 @@ from pathlib import Path
 
 # Version del runner que se materializa en el manifest. Debe coincidir con la
 # primera linea "Versión:" de la cabecera; test_040 lo comprueba.
-VERSION_RUNNER = "0.19.0"
+VERSION_RUNNER = "0.19.1"
 
 try:
     import psycopg
@@ -372,6 +379,17 @@ CONTRATO_0352 = {**CONTRATO_0351}
 # h1; sin CHECK, indice, ACL, policy, trigger ni funcion.
 CONTRATO_0353 = {**CONTRATO_0352}
 
+# T3-F06 F06-01H / 0354 (MIG-HIP-GAR; contrato v0.4 §10.1.3): seis funciones de
+# trigger/validacion y siete triggers (tres constraint triggers diferidos). Sin
+# tablas, columnas, indices, FK, policies ni ACL nuevos. (1217n R6-0355: mismo valor que el tren T4.)
+CONTRATO_0354 = {**CONTRATO_0353, "funciones": 34, "triggers_no_internos": 65, "constraint_triggers": 44}
+
+# T3-F06 F06-02/03 / 0355 (MIG-ALQ-ROLES; contrato v1.1 §IX): sustituye
+# ck_contrato_participantes__rol conservando el nombre (+ AGENCIA y
+# ADMINISTRADOR). Ningun campo del CONTRATO cambia: la definicion la cubre h2;
+# sin tablas, columnas, indices, FK, policies, ACL, funciones ni triggers.
+CONTRATO_0355 = {**CONTRATO_0354}
+
 CONTRATOS_POR_HEAD = {
     "0300": CONTRATO_0300,
     "0310": CONTRATO_0310,
@@ -382,10 +400,12 @@ CONTRATOS_POR_HEAD = {
     "0351": CONTRATO_0351,
     "0352": CONTRATO_0352,
     "0353": CONTRATO_0353,
+    "0354": CONTRATO_0354,
+    "0355": CONTRATO_0355,
 }
 
 # Head vigente de la cadena cuando no se declara --head.
-CONTRATO_POR_DEFECTO = CONTRATO_0353
+CONTRATO_POR_DEFECTO = CONTRATO_0355
 
 
 # ------------------------------------------------------------
@@ -423,11 +443,28 @@ TESTS_EXIGIDOS_POR_HEAD = {
              "test_046_f06_01_0351_base_patrimonial",
              "test_047_f06_01_0352_completitud_coste",
              "test_048_f06_cat_viv_0353"),
+    "0354": ("test_041_f03_04_0320_delete_correccion_agregada",
+             "test_042_f03_04_0330_geolocalizacion_y_presentacion",
+             "test_043_f03_05_0340_categoria_icon_key",
+             "test_045_f03_06_0350_tipo_hecho_condonacion",
+             "test_046_f06_01_0351_base_patrimonial",
+             "test_047_f06_01_0352_completitud_coste",
+             "test_048_f06_cat_viv_0353",
+             "test_049_f06_01h_0354_garantias"),
+    "0355": ("test_041_f03_04_0320_delete_correccion_agregada",
+             "test_042_f03_04_0330_geolocalizacion_y_presentacion",
+             "test_043_f03_05_0340_categoria_icon_key",
+             "test_045_f03_06_0350_tipo_hecho_condonacion",
+             "test_046_f06_01_0351_base_patrimonial",
+             "test_047_f06_01_0352_completitud_coste",
+             "test_048_f06_cat_viv_0353",
+             "test_049_f06_01h_0354_garantias",
+             "test_050_f06_02_03_0355_roles_participante"),
 }
 
 # Heads cuya certificacion exige comparar las ocho huellas D-111 contra una
 # REFERENCIA aprobada. Sin referencia declarada NO hay PASS: fail-closed.
-HEADS_QUE_EXIGEN_REFERENCIA_D111 = ("0330", "0340", "0350", "0351", "0352", "0353")
+HEADS_QUE_EXIGEN_REFERENCIA_D111 = ("0330", "0340", "0350", "0351", "0352", "0353", "0354", "0355")
 
 # Referencia aprobada de las ocho huellas D-111 por head (D-187 DEC-8).
 #
@@ -532,6 +569,35 @@ HUELLAS_D111_POR_HEAD = {
         "h7_grants":      "933a65b3869cc2030163e60c34e9b163",
         "h8_vistas":      "bc29f409364899f99402b8ed06f77149",
         "recuentos":      "788/652/287/82/58/28/1024/3",
+    },
+    # T3-F06 F06-01H / 0354. Medida en laboratorio local 17.5 UTC (cadena
+    # 0001..0354) por el tren T4 (run_clean_room 0.20.0); provisional hasta el humo de Neon.
+    # Cambian h2 (tres constraint triggers en pg_constraint), h5 (siete triggers) y h6 (seis
+    # funciones); h1, h3, h4, h7 y h8 identicas a 0353. 1217n R6-0355: el mismo valor se re-mide
+    # en el replay local 0001..0355 de este arbol (evidencia_1217n) antes de darse por bueno.
+    "0354": {
+        "h1_columnas":    "5139e53d2f4a86e66ce588c7b782bc74",
+        "h2_constraints": "f73b39056ab6c1ccfb1dfce92a40062b",
+        "h3_indices":     "aceb34183f2156348a3c58ff033c1d53",
+        "h4_policies":    "e1b1dd81a40b8e10c7f1744b25611fb1",
+        "h5_triggers":    "ec83234794da88cc77d5f9846ef67ae6",
+        "h6_funciones":   "8501af31d791fe5cfe5e7fb8c349b407",
+        "h7_grants":      "933a65b3869cc2030163e60c34e9b163",
+        "h8_vistas":      "bc29f409364899f99402b8ed06f77149",
+        "recuentos":      "788/655/287/82/65/34/1024/3",
+    },
+    # T3-F06 F06-02/03 / 0355 (MIG-ALQ-ROLES). Medida en el replay local 0001..0355 por el tren T4
+    # (run_clean_room 0.22.0): frente a 0354 solo cambia h2 (la CHECK sustituida). Provisional hasta el humo de Neon.
+    "0355": {
+        "h1_columnas":    "5139e53d2f4a86e66ce588c7b782bc74",
+        "h2_constraints": "261c2039f18d373cdb501c39d5a2facb",
+        "h3_indices":     "aceb34183f2156348a3c58ff033c1d53",
+        "h4_policies":    "e1b1dd81a40b8e10c7f1744b25611fb1",
+        "h5_triggers":    "ec83234794da88cc77d5f9846ef67ae6",
+        "h6_funciones":   "8501af31d791fe5cfe5e7fb8c349b407",
+        "h7_grants":      "933a65b3869cc2030163e60c34e9b163",
+        "h8_vistas":      "bc29f409364899f99402b8ed06f77149",
+        "recuentos":      "788/655/287/82/65/34/1024/3",
     },
 }
 
