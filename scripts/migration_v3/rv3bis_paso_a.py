@@ -1,0 +1,681 @@
+# ============================================================
+# GAPTO MOBILE 2027
+# Fichero: rv3bis_paso_a.py
+# Ruta: scripts/migration_v3/rv3bis_paso_a.py
+# Descripcion: RV3-bis v1.2 §3 (Paso A, regresion diferencial local NO certificante). Orquesta, sobre replicas
+#   desechables locales (<GAPTO_RV3_DATA_DIR>\replicas, 127.0.0.1), el pipeline RV3 SIN cambiarlo: replay de la
+#   cadena hasta el head pedido (run_clean_room.py), P5 (transformacion), P6 (COMMIT real, perfil RV3_IMPORT:
+#   login no superusuario -> gapto_migrator -> gapto_owner; sin desactivar triggers, constraints ni RLS), P7, P8
+#   material, P9 y P11 (replay terminal de P6). Desde 0.8.0 (17f-1) sin guardas SB-13. Todo el detalle va a
+#   <GAPTO_RV3_DATA_DIR>\informes\paso_a\<replica>\; el resumen compartible SOLO sale por rv3bis_serializador.py
+#   (solo agregados, 17f-2). Las credenciales de la replica salen de PGPASSFILE en la carpeta de datos; el DSN del
+#   runner se fija solo dentro del hijo.
+#   Subcomandos: comprobar-entradas | preflight | p5-hashes | preparar | cargar | comparar | hipotecas | g2.
+#   Sin salida de datos a la consola.
+# Version: 0.1.0 (RV3-bis v1.2, mandato 948e1612…; rama rv3bis-banda, no se integra)
+# Version: 0.7.1 hipotecas: G2 con las mismas expresiones que fn_validar_cuadro_hipoteca (corrige numeracion)
+# Version: 0.7.0 g2: contraste con fn_validar_cuadro_hipoteca (transaccion revertida)
+# Version: 0.6.0 hipotecas (§3.5): H(F), G2, garantia, previsiones y sondas revertidas
+# Version: 0.5.0 comparar (§3.4): hash por tabla/columna/fila, reglas P8, P5, P7, P9
+# Version: 0.7.2 (SB-13 Parte I, AJ-RV3B-40): guarda de entorno rv3bis_guarda_entorno.py como primera instruccion
+# Version: 0.4.0 complemento de P7 con el contrato de semillas 0351 (0352..0356 no siembran)
+# Version: 0.3.0 P7/P8 con el rol postgres de la replica (READ ONLY; pg_statistic); reanudacion tras P6
+# Version: 0.2.0 --raiz: cadena recortada al head (el runner aplica todo migrations/); comprueba runner y SHA por fichero
+# Version: 0.8.0 -- 1217e T3-R1 (decision 17f-1, CANDIDATO N1; no se integra): sin las guardas SB-13
+#     (rv3bis_guarda_entorno y rv3bis_guarda_destino: estatica, marcador, observar, verificar; codigo SB-8) ni el
+#     perimetro gapto-v3copia\privado: la carpeta de datos es GAPTO_RV3_DATA_DIR y los binarios de
+#     PostgreSQL salen de GAPTO_PG_BIN y el resumen compartible va a GAPTO_RV3BIS_EVIDENCIA_DIR (sin valores por
+#     defecto; main() falla cerrado sin carpeta de datos o de evidencia). La
+#     replica sigue siendo local (127.0.0.1) y la salida a consola sigue siendo solo la del serializador.
+# Version: 0.9.0 -- 1217e R4-a (decisiones 17h-8 y 17h-9, T-R1-02/03 opcion a; CANDIDATO N1, no se integra).
+#     Rebasado sobre main:
+#     - preflight contra el HEAD EFECTIVO (git rev-parse HEAD), no contra 708893e (rama rv3bis-banda): emite
+#       ese commit, si la P5 certificada (5f33fd1) esta en su historia, el head fisico de su cadena y el
+#       HEAD_AUTORIZADO_ENVDEV de su bootstrap; las cadenas y huellas se calculan para esos heads;
+#     - la replica se prepara con --commit = HEAD efectivo;
+#     - las entradas (RUN06 y S20) se leen de <carpeta de datos>\entradas, donde las deja Moisés:
+#       «copiar-entradas» (que copiaba desde Drive, 90_BACKUPS) pasa a «comprobar-entradas» (solo SHA y
+#       presencia; no copia de ningun sitio);
+#     - la carpeta de datos se pasa con --datos o con GAPTO_RV3_DATA_DIR y la de evidencia con --evidencia o
+#       GAPTO_RV3BIS_EVIDENCIA_DIR; rv3bis_carpeta_datos.py falla cerrado si la de datos esta en Drive (rc 4) o
+#       en el repositorio (rc 5), antes de leer o escribir nada; nada se resuelve al importar;
+#     - «hipotecas» y «g2» exigen el contrato fisico de 0354 (fn_validar_cuadro_hipoteca), que main no tiene:
+#       fallan cerrado (salida 12) si la cadena del HEAD efectivo no llega a 0354;
+#     - «comparar» recibe los nombres de las dos replicas (--nombre y --nombre-b) en lugar de r0353/r0356.
+# Version: 0.10.0 -- 1217k R5 [F06-93] (decision 17k (2), G-EXC-5; CANDIDATO N1, no se integra): «cargar» admite
+#     --decisiones-hoja <hoja>; con ella REHUSA (salida 14, antes de transformar o cargar nada) si la hoja ya no valida
+#     contra la exploracion vigente (G-EXC-1..3) o si el resultado de la exploracion con decisiones
+#     (r1_exploracion_con_decisiones.json) falta, es de otra hoja o deja algun bloqueo (G-EXC-5). Sin la opcion el
+#     comportamiento no cambia. La carga de esta funcion sigue siendo la de B0 (no consume exclusiones de S1).
+# ============================================================
+from __future__ import annotations
+
+import argparse
+import ast
+import datetime as _dt
+import hashlib
+import importlib.util
+import json
+import os
+import pathlib
+import secrets
+import subprocess
+import sys
+import time
+import traceback
+
+RAIZ = pathlib.Path(__file__).resolve().parents[2]
+MV3 = RAIZ / "scripts" / "migration_v3"
+# 0.9.0 (17h-9): las carpetas se fijan en configurar() (argumento o entorno) y se validan antes de usarlas;
+# al importar no se resuelve ninguna
+V = PRIV = INF = COMP = RUN06 = S20 = None
+PG = pathlib.Path(os.environ.get("GAPTO_PG_BIN") or "")  # 0.8.0: binarios de PostgreSQL de la replica
+# SHA de las entradas de la fuente del 08-12 (solo referencia: se informa si coinciden, no se exige)
+SHA_RUN06 = "26210cb7b950f61c7876c9a6a15bbfbd2a557475698c53ba1d056ff4c52f8556"
+SHA_S20 = "854d57f196076a64032d9bdedcabdd187423af55fab7856acad6f4a42626aa25"
+B0 = "bff68a637d83ce0d8278ffad7a16b378ea195db692028f69adc25454fd05d824"
+COMMIT_P5_CERT = "5f33fd1"
+HEAD_MINIMO_HIPOTECAS = "0354"  # contrato fisico de §3.5 (fn_validar_cuadro_hipoteca, INV-0354-*)
+AUDITOR_P7P8 = "postgres"  # P7 lee pg_statistic (solo superusuario); P7/P8 abren READ ONLY. La CARGA nunca es superusuario
+SHA_P5_CERT = "0299505e330654c0c8a2e1006007fcb420c44f6ea2a63a26f42ad273405b1902"
+
+
+def _mod(nombre, ruta):
+    s = importlib.util.spec_from_file_location(nombre, ruta)
+    m = importlib.util.module_from_spec(s)
+    sys.modules[nombre] = m
+    s.loader.exec_module(m)
+    return m
+
+
+SER = _mod("rv3bis_serializador", MV3 / "rv3bis_serializador.py")
+CD = _mod("rv3bis_carpeta_datos", MV3 / "rv3bis_carpeta_datos.py")
+
+
+def configurar(datos=None, evidencia=None) -> None:
+    """0.9.0 (17h-9): carpeta de datos = --datos o GAPTO_RV3_DATA_DIR; evidencia = --evidencia o
+    GAPTO_RV3BIS_EVIDENCIA_DIR. Falla cerrado (CD.CarpetaNoValida) si la de datos esta en Drive o en el repo."""
+    global V, PRIV, INF, COMP, RUN06, S20
+    v = CD.validar_carpeta_datos(datos or os.environ.get("GAPTO_RV3_DATA_DIR"))
+    comp = CD.validar_carpeta_evidencia(evidencia or os.environ.get("GAPTO_RV3BIS_EVIDENCIA_DIR"))
+    V = PRIV = v
+    INF = PRIV / "informes" / "paso_a"
+    COMP = comp
+    RUN06 = PRIV / "entradas" / "RUN06.xlsx"
+    S20 = PRIV / "entradas" / "S20.json"
+
+
+def datos_validos() -> bool:
+    """0.9.0: configurar() ya valido las dos carpetas; aqui solo se comprueba que se llamo."""
+    return V is not None and COMP is not None and V.is_dir() and COMP.is_dir()
+
+
+def _git(*a) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(RAIZ), *a], capture_output=True, text=True)
+
+
+def head_efectivo() -> str:
+    """0.9.0 (17h-9): el commit en el que se ejecuta el Paso A (no una constante de otra rama)."""
+    return _git("rev-parse", "HEAD").stdout.strip()
+
+
+def head_fisico(raiz: pathlib.Path = RAIZ) -> str:
+    return max(m.name[:4] for m in (raiz / "migrations").glob("[0-9][0-9][0-9][0-9]_*.sql"))
+
+
+def head_envdev(raiz: pathlib.Path = RAIZ) -> str:
+    """HEAD_AUTORIZADO_ENVDEV del bootstrap del HEAD efectivo, leido por AST (sin importarlo)."""
+    arbol = ast.parse((raiz / "scripts" / "dev" / "bootstrap_dev_db.py").read_text(encoding="utf-8"))
+    for n in arbol.body:
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "HEAD_AUTORIZADO_ENVDEV" for t in n.targets):
+            return n.value.value
+    raise SystemExit(14)
+
+
+def heads_preflight() -> list:
+    return sorted({head_envdev(), head_fisico()})
+
+
+def version_postgresql() -> str:
+    ver = subprocess.run([str(PG / "postgres.exe"), "--version"], capture_output=True, text=True).stdout.split()[-1]
+    return ver + ".0" if ver.count(".") == 1 else ver
+
+
+def sha(p: pathlib.Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def utc() -> str:
+    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def guardar(p: pathlib.Path, d) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(d, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+
+
+def dsn(puerto: int, base: str, usuario: str) -> str:
+    return f"host=127.0.0.1 port={puerto} dbname={base} user={usuario}"  # la clave sale de PGPASSFILE
+
+
+def pgpass_add(puerto: int, usuario: str, clave: str) -> None:
+    f = PRIV / "pgpass.conf"
+    lineas = [l for l in (f.read_text(encoding="utf-8").splitlines() if f.exists() else [])
+              if not l.startswith(f"127.0.0.1:{puerto}:*:{usuario}:")]
+    lineas.append(f"127.0.0.1:{puerto}:*:{usuario}:{clave}")
+    f.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+
+
+def run_files(cmd, nombre: str, dirp: pathlib.Path, env=None) -> int:
+    dirp.mkdir(parents=True, exist_ok=True)
+    with open(dirp / f"{nombre}.salida", "wb") as o, open(dirp / f"{nombre}.errores", "wb") as e:
+        return subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=o, stderr=e, close_fds=True,
+                              env=env if env is not None else os.environ.copy()).returncode
+
+
+# ------------------------------------------------------------------ entradas (sin leerlas)
+def comprobar_entradas() -> list:
+    """0.9.0 (17h-9): las entradas ya estan en <carpeta de datos>\\entradas (las deja Moisés). No se copian de
+    ningun sitio y nunca se leen de Drive; solo se comprueba que estan y su SHA-256."""
+    if not (RUN06.is_file() and S20.is_file()):
+        raise SystemExit(3)
+    return [("entradas.run06.sha256", "hash_fichero", str(RUN06)), ("entradas.s20.sha256", "hash_fichero", str(S20)),
+            ("entradas.run06.coincide", "booleano", sha(RUN06) == SHA_RUN06),
+            ("entradas.s20.coincide", "booleano", sha(S20) == SHA_S20), ("entradas.utc", "utc", utc())]
+
+
+# ------------------------------------------------------------------ preflight (§3.1; sin datos)
+def preflight() -> list:
+    git = lambda *a: _git(*a).stdout.strip()
+    heads = heads_preflight()
+    campos = [("preflight.head_efectivo", "commit", head_efectivo()),  # 0.9.0 (17h-9)
+              ("preflight.p5_certificada_en_historia", "booleano",
+               _git("merge-base", "--is-ancestor", COMMIT_P5_CERT, "HEAD").returncode == 0),
+              ("preflight.head_fisico", "head", head_fisico()), ("preflight.head_envdev", "head", head_envdev()),
+              ("preflight.arbol_limpio", "booleano", git("status", "--porcelain", "--", "migrations",
+                                                         "scripts/postgres", "scripts/migration_v3/rv3_p5_transformacion.py",
+                                                         "scripts/migration_v3/rv3_p6_carga.py",
+                                                         "scripts/migration_v3/rv3_p7_integridad.py",
+                                                         "scripts/migration_v3/rv3_p8_material.py",
+                                                         "scripts/migration_v3/rv3_p8_reconciliacion.py",
+                                                         "scripts/migration_v3/rv3_p9_runtime.py",
+                                                         "scripts/migration_v3/rv3_fuente.py") == "")]
+    migs = sorted((RAIZ / "migrations").glob("[0-9][0-9][0-9][0-9]_*.sql"))
+    for m in migs:
+        campos.append((f"migracion.{m.name[:4]}.sha256", "hash_fichero", str(m)))
+    for h in heads:
+        cadena = hashlib.sha256("".join(sha(m) for m in migs if m.name[:4] <= h).encode()).hexdigest()
+        campos += [(f"cadena.0001_{h}.sha256", "hash", cadena),
+                   (f"cadena.0001_{h}.n", "entero", sum(1 for m in migs if m.name[:4] <= h))]
+    dcert = INF / "p5_cert_5f33fd1"
+    if not dcert.exists():
+        dcert.mkdir(parents=True)
+        for f in git("ls-tree", "--name-only", COMMIT_P5_CERT, "scripts/migration_v3/").splitlines():
+            (dcert / pathlib.Path(f).name).write_bytes(subprocess.run(
+                ["git", "-C", str(RAIZ), "show", f"{COMMIT_P5_CERT}:{f}"], capture_output=True).stdout)
+    cert = dcert / "rv3_p5_transformacion.py"
+    campos += [("p5.head_base.sha256", "hash_fichero", str(MV3 / "rv3_p5_transformacion.py")),
+               ("p5.certificada.sha256", "hash_fichero", str(cert)),
+               ("p5.certificada.coincide_con_referencia", "booleano", sha(cert) == SHA_P5_CERT)]
+    for n in ("rv3_p5_transformacion", "rv3_p6_carga", "rv3_p7_integridad", "rv3_p8_material", "rv3_p8_reconciliacion",
+              "rv3_p9_runtime", "rv3_fuente"):
+        campos.append((f"script.{n}.sha256", "hash_fichero", str(MV3 / f"{n}.py")))
+    P7 = _mod("rv3_p7_integridad", MV3 / "rv3_p7_integridad.py")
+    for h in heads:
+        ref = P7.huellas_referencia(h) or {}
+        hh = hashlib.sha256(json.dumps(ref, sort_keys=True).encode()).hexdigest()
+        campos += [(f"huellas.{h}.declaradas", "booleano", bool(ref)), (f"huellas.{h}.sha256", "hash", hh)]
+    campos += [("postgresql.version", "version", version_postgresql()),
+               ("runner.sha256", "hash_fichero", str(RAIZ / "scripts" / "postgres" / "run_clean_room.py")),
+               ("preflight.utc", "utc", utc())]
+    return campos
+
+
+# ------------------------------------------------------------------ replicas
+def preparar(nombre: str, puerto: int, head: str, raiz_cadena: pathlib.Path = RAIZ) -> list:
+    d = V / "replicas" / nombre
+    dp = INF / nombre
+    if d.exists():
+        raise SystemExit(5)
+    clave = secrets.token_urlsafe(24)
+    pw = PRIV / f"pw_{nombre}_postgres.txt"
+    pw.write_text(clave, encoding="utf-8")
+    pgpass_add(puerto, "postgres", clave)
+    if run_files([str(PG / "initdb.exe"), "-D", str(d), "-U", "postgres", "-A", "scram-sha-256", f"--pwfile={pw}",
+                  "-E", "UTF8", "--locale=C"], "01_initdb", dp):
+        raise SystemExit(6)
+    with open(d / "postgresql.conf", "a", encoding="utf-8") as f:
+        f.write(f"\nport = {puerto}\nlisten_addresses = '127.0.0.1'\ntimezone = 'UTC'\nlog_timezone = 'UTC'\n"
+                "logging_collector = on\nlog_directory = 'log'\nlog_error_verbosity = terse\n"
+                "log_min_error_statement = panic\nmax_connections = 100\n")
+    if run_files([str(PG / "pg_ctl.exe"), "start", "-D", str(d), "-w", "-t", "60"], "02_pgctl_start", dp):
+        raise SystemExit(7)
+    import psycopg
+    adm = dsn(puerto, "postgres", "postgres")
+    base = f"rv3bis_{nombre}"
+    with psycopg.connect(adm, autocommit=True) as c:
+        c.execute(f"CREATE DATABASE {base}")
+    with psycopg.connect(dsn(puerto, base, "postgres"), autocommit=True) as c:
+        oid_base = c.execute("SELECT oid FROM pg_database WHERE datname = current_database()").fetchone()[0]
+    esperado = {"host": "127.0.0.1", "puerto": puerto, "base": base, "oid_base": oid_base}
+    guardar(PRIV / "clusters" / f"{nombre}.json", {"esperado": esperado, "head": head, "puerto": puerto})
+    env = os.environ.copy()
+    env["GAPTO_CLEANROOM_URL"] = f"postgresql://postgres@127.0.0.1:{puerto}/{base}"  # solo en este hijo
+    # la cadena aplicada es la de raiz_cadena/migrations (worktree del HEAD efectivo recortado al head pedido);
+    # el runner es byte a byte el del HEAD efectivo (se comprueba)
+    runner = raiz_cadena / "scripts" / "postgres" / "run_clean_room.py"
+    migs = sorted((raiz_cadena / "migrations").glob("*.sql"))
+    if sha(runner) != sha(RAIZ / "scripts" / "postgres" / "run_clean_room.py") or migs[-1].name[:4] != head             or any(sha(m) != sha(RAIZ / "migrations" / m.name) for m in migs):
+        raise SystemExit(9)
+    cadena = hashlib.sha256("".join(sha(m) for m in migs).encode()).hexdigest()
+    rc = run_files([sys.executable, "-I", str(runner), "--head", head,
+                    "--commit", head_efectivo(), "--manifiesto", str(dp / "03_replay_manifest.json")], "03_replay", dp, env)
+    if rc:
+        raise SystemExit(8)
+    # roles de la replica (credenciales solo de esta replica, en privado)
+    cl = {}
+    for rol in ("rv3bis_import", "rv3bis_auditor", "rv3bis_probe"):
+        cl[rol] = secrets.token_urlsafe(24)
+        pgpass_add(puerto, rol, cl[rol])
+    with psycopg.connect(dsn(puerto, base, "postgres"), autocommit=True) as c:
+        from psycopg import sql
+        for rol, extra in (("rv3bis_import", "NOBYPASSRLS"), ("rv3bis_auditor", "BYPASSRLS"),
+                           ("rv3bis_probe", "BYPASSRLS")):
+            c.execute(sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE " + extra + " PASSWORD {}")
+                      .format(sql.Identifier(rol), sql.Literal(cl[rol])))
+            c.execute(sql.SQL("GRANT pg_read_all_settings, pg_monitor TO {}").format(sql.Identifier(rol)))
+        c.execute("GRANT gapto_migrator TO rv3bis_import WITH INHERIT FALSE, SET TRUE")
+        c.execute("GRANT USAGE ON SCHEMA gapto TO rv3bis_auditor, rv3bis_probe")
+        c.execute("GRANT SELECT ON ALL TABLES IN SCHEMA gapto TO rv3bis_auditor, rv3bis_probe")
+        c.execute("GRANT gapto_runtime TO rv3bis_probe WITH INHERIT FALSE, SET TRUE")
+        c.execute(f"GRANT CONNECT ON DATABASE {base} TO rv3bis_import, rv3bis_auditor, rv3bis_probe")
+        sup = {r: c.execute("SELECT rolsuper FROM pg_roles WHERE rolname=%s", (r,)).fetchone()[0]
+               for r in ("rv3bis_import", "rv3bis_auditor", "rv3bis_probe")}
+    return [(f"{nombre}.head", "head", head), (f"{nombre}.puerto", "entero", puerto),
+            (f"{nombre}.replay_rc", "entero", rc), (f"{nombre}.cadena.sha256", "hash", cadena),
+            (f"{nombre}.cadena.n", "entero", len(migs)), (f"{nombre}.oid_base", "entero", esperado["oid_base"]),
+            (f"{nombre}.import_superusuario", "booleano", sup["rv3bis_import"]),
+            (f"{nombre}.utc", "utc", utc())]
+
+
+def _esperado(nombre: str) -> tuple[dict, int, str]:
+    j = json.loads((PRIV / "clusters" / f"{nombre}.json").read_text(encoding="utf-8"))
+    return j["esperado"], j["puerto"], j["head"]
+
+
+def _guarda(nombre: str, rol: str) -> str:
+    """0.8.0 (17f-1): solo compone el DSN local de la replica; sin la verificacion de destino SB-13."""
+    esp, puerto, _ = _esperado(nombre)
+    return dsn(puerto, esp["base"], rol)
+
+
+def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None) -> list:
+    if decisiones_hoja is not None:  # G-EXC-5: antes de transformar, cargar o abrir ninguna replica
+        EXC = _mod("rv3bis_exclusiones", MV3 / "rv3bis_exclusiones.py")
+        try:
+            EXC.exigir_resultado_limpio(INF / EXC.NOMBRE_RESULTADO, pathlib.Path(decisiones_hoja),
+                                        INF / "r1_exploracion.json")
+        except EXC.ErrorExclusion:
+            raise SystemExit(14) from None
+    esp, puerto, head = _esperado(nombre)
+    dp = INF / nombre
+    P5 = _mod("rv3_p5_transformacion", MV3 / "rv3_p5_transformacion.py")
+    P6 = _mod("rv3_p6_carga", MV3 / "rv3_p6_carga.py")
+    P7 = _mod("rv3_p7_integridad", MV3 / "rv3_p7_integridad.py")
+    P8M = _mod("rv3_p8_material", MV3 / "rv3_p8_material.py")
+    P9 = _mod("rv3_p9_runtime", MV3 / "rv3_p9_runtime.py")
+    t0 = time.time()
+    b0 = P5.fu.cargar_b0(RUN06)
+    dec = P5.cargar_decisiones(S20)
+    ds = P5.transformar(b0, P5.fu.p1.sha256_fichero(RUN06), modo_lab=False, decisiones=dec)
+    h = ds.hash()
+    guardar(dp / "10_p5.json", {"version": P5.VERSION, "hash_dataset": h, "recuentos": ds.recuentos(),
+                                "pendientes": ds.pendientes, "ledger": ds.ledger})
+    if h != hash_autorizado:
+        raise SystemExit(10)
+    previo = dp / "11_p6.json"
+    if previo.exists():  # reanudacion: P6 ya confirmo en esta replica; no se recarga (P11 lo comprueba)
+        ev6 = {**json.loads(previo.read_text(encoding="utf-8")), "reanudada": True}
+        if ev6.get("commit") != "COMMIT" or ev6.get("txid_confirmado") != "committed":
+            raise SystemExit(11)
+    else:
+        d_imp = _guarda(nombre, "rv3bis_import")
+        d_aud = _guarda(nombre, "rv3bis_auditor")
+        ev6 = P6.ejecutar(P5, ds, d_imp, True, d_aud)
+        guardar(previo, ev6)
+    esperado7 = {"mapeos": len(ds.filas["mapeos_importacion"]), "hechos": len(ds.filas["hechos_financieros"]),
+                 "registros_origen": len(ds.filas["registros_origen_importacion"])}
+    ev7 = P7.auditar(_guarda(nombre, AUDITOR_P7P8), "gapto", ev6["txid"], esperado7,
+                     P7.huellas_referencia(head), head)
+    guardar(dp / "12_p7.json", ev7)
+    import psycopg
+    # complemento (P7 no se modifica): 0352..0356 no siembran tipos_hecho ni metricas_definicion, asi que el
+    # contrato de semillas vigente es el de 0351; se evalua check_sin_cambios con el en READ ONLY
+    with psycopg.connect(_guarda(nombre, AUDITOR_P7P8)) as c:
+        c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        comp = P7.check_sin_cambios(c, "gapto", ev6["txid"], "0351")
+        c.rollback()
+    guardar(dp / "12b_p7_complemento_semillas_0351.json", comp)
+    solo_decl = ev7.get("fallos") == ["sin_cambios"] and         list((ev7.get("sin_cambios") or {}).get("violaciones") or {}) == ["head_sin_semillas_declaradas"]
+    ev8 = P8M.ejecutar(_guarda(nombre, AUDITOR_P7P8), RUN06, S20, hash_autorizado, ev7.get("R25"))
+    guardar(dp / "13_p8.json", ev8)
+    d_pr = _guarda(nombre, "rv3bis_probe")
+    ev9 = P9.ejecutar(d_pr, ds.owner)
+    with psycopg.connect(d_pr, autocommit=True) as c:
+        ev9["acl_0351"] = P9.sonda_acl(c, "0351")
+    guardar(dp / "14_p9.json", ev9)
+    ev11 = P6.ejecutar(P5, ds, _guarda(nombre, "rv3bis_import"), True)
+    guardar(dp / "15_p11.json", ev11)
+    r = ev8.get("resumen") or {}
+    rep = (ev11.get("replay") or {}).get("resultado")
+    return [(f"{nombre}.head", "head", head), (f"{nombre}.p5.hash_dataset", "hash", h),
+            (f"{nombre}.p6.reanudada", "booleano", previo.exists() and "reanudada" in ev6),
+            (f"{nombre}.p5.pendientes", "entero", len(ds.pendientes)),
+            (f"{nombre}.p6.commit", "codigo", "PASS" if ev6.get("commit") == "COMMIT"
+             and ev6.get("txid_confirmado") == "committed" else "FAIL"),
+            (f"{nombre}.p7.veredicto", "codigo", "PASS" if ev7.get("veredicto") == "SUPERADO" else "FAIL"),
+            (f"{nombre}.p7.fallos", "entero", len(ev7.get("fallos") or [])),
+            (f"{nombre}.p7.unico_fallo_head_sin_semillas_declaradas", "booleano", solo_decl),
+            (f"{nombre}.p7.complemento_semillas_0351_sin_violaciones", "booleano", not comp.get("violaciones")),
+            (f"{nombre}.p7.r25_sin_diferencias", "booleano", not (ev7.get("R25") or {}).get("diferencias")),
+            (f"{nombre}.p8.veredicto", "codigo", "PASS" if ev8.get("veredicto") == "SUPERADO" else "FAIL"),
+            (f"{nombre}.p8.pass", "entero", int(r.get("PASS", -1))),
+            (f"{nombre}.p8.delta_clasificado", "entero", int(r.get("DELTA_CLASIFICADO", -1))),
+            (f"{nombre}.p8.fail", "entero", int(r.get("FAIL", -1))),
+            (f"{nombre}.p8.pendiente", "entero", int(r.get("PENDIENTE_FASE", -1))),
+            (f"{nombre}.p8.igualdad_material_sin_diferencias", "booleano", not ev8.get("igualdad_material")),
+            (f"{nombre}.p9.veredicto", "codigo", "PASS" if ev9.get("veredicto") == "SUPERADO" else "FAIL"),
+            (f"{nombre}.p9.acl_contrato_0330", "codigo", ev9["acl"]["resultado"]),
+            (f"{nombre}.p9.acl_contrato_0351", "codigo", ev9["acl_0351"]["resultado"]),
+            (f"{nombre}.p9.rls", "codigo", ev9["rls"]["resultado"]),
+            (f"{nombre}.p9.probe_a", "codigo", ev9["R_RV3_016"]["probe_A_delete_directo"]["resultado"]),
+            (f"{nombre}.p9.carga_intacta", "booleano", bool(ev9.get("carga_intacta"))),
+            (f"{nombre}.p11", "codigo", rep if rep == "YA_APLICADA_SIN_CAMBIOS" else "FAIL"),
+            (f"{nombre}.p11.sin_xid", "booleano", ev11.get("xid_asignado") is None),
+            (f"{nombre}.segundos", "entero", int(time.time() - t0)), (f"{nombre}.utc", "utc", utc())]
+
+
+def _h(o) -> str:
+    return hashlib.sha256(json.dumps(o, sort_keys=True, default=str, ensure_ascii=True).encode()).hexdigest()
+
+
+def comparar(a: str, b: str) -> list:
+    """§3.4: comparacion material entre dos replicas. Detalle a privado; al compartible, recuentos, hashes y NOMBRES
+    de columna (metadato) que difieren. Nunca valores."""
+    import psycopg
+    P5 = _mod("rv3_p5_transformacion", MV3 / "rv3_p5_transformacion.py")
+    P8M = _mod("rv3_p8_material", MV3 / "rv3_p8_material.py")
+    mat, pk = {}, {}
+    for n in (a, b):
+        with psycopg.connect(_guarda(n, AUDITOR_P7P8)) as c:
+            c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            mat[n] = P8M.leer_material(P5, c)
+            c.rollback()
+    det = {"tablas": {}}
+    campos = []
+    tabs_dif, cols_dif, filas_total = 0, set(), 0
+    for tb in P5.ORDEN_TABLAS:
+        fa, fb = mat[a].get(tb, {}), mat[b].get(tb, {})
+        filas_total += len(fa)
+        cols = sorted({k for f in list(fa.values()) + list(fb.values()) for k in f})
+        dif_col = sorted(cl for cl in cols if _h({k: v.get(cl) for k, v in fa.items()}) != _h({k: v.get(cl) for k, v in fb.items()}))
+        d = {"filas_a": len(fa), "filas_b": len(fb), "pk_iguales": set(fa) == set(fb),
+             "hash_a": _h(fa), "hash_b": _h(fb), "columnas_que_difieren": dif_col,
+             "filas_que_difieren": sum(1 for k in set(fa) | set(fb) if _h(fa.get(k)) != _h(fb.get(k)))}
+        det["tablas"][tb] = d
+        if d["hash_a"] != d["hash_b"] or not d["pk_iguales"]:
+            tabs_dif += 1
+            cols_dif |= {f"{tb}.{cl}" for cl in dif_col}
+    # reglas P8, deltas, valores observados; P5 (registros transformados, ledger, disposiciones, rechazos); P7; P9
+    j = lambda n, f: json.loads((INF / n / f).read_text(encoding="utf-8"))
+    p8 = {n: j(n, "13_p8.json") for n in (a, b)}
+    reglas = {n: [(r["id"], r["estado"]) for r in p8[n]["resultados"]] for n in (a, b)}
+    obs = {n: _h([{k: v for k, v in r.items()} for r in p8[n]["resultados"]]) for n in (a, b)}
+    p5 = {n: j(n, "10_p5.json") for n in (a, b)}
+    p9 = {n: j(n, "14_p9.json") for n in (a, b)}
+    p9b = {n: {k: v for k, v in p9[n]["R_RV3_016"]["probe_B_update_mas_delete"].items() if k != "detalle"} for n in (a, b)}
+    p9bd = {n: _h([{k: v for k, v in d.items() if k not in ("pasos",)} for d in p9[n]["R_RV3_016"]["probe_B_update_mas_delete"]["detalle"]]) for n in (a, b)}
+    p7 = {n: j(n, "12_p7.json") for n in (a, b)}
+    p7r = {n: _h({k: (v.get("violaciones") if isinstance(v, dict) else None) for k, v in p7[n].items()
+                  if k not in ("transaccion", "sin_cambios")}) for n in (a, b)}
+    det.update(reglas=reglas, p9b=p9b)
+    guardar(INF / f"20_comparacion_{a}_{b}.json", det)
+    sufijos_ts = ("_en", "_at")
+    solo_ts = all(c.split(".", 1)[1].endswith(sufijos_ts) for c in cols_dif)
+    campos += [("comparacion.tablas", "entero", len(P5.ORDEN_TABLAS)), ("comparacion.filas_materiales", "entero", filas_total),
+               ("comparacion.tablas_con_diferencia", "entero", tabs_dif),
+               ("comparacion.columnas_con_diferencia", "entero", len(cols_dif)),
+               ("comparacion.diferencias_solo_marcas_de_tiempo", "booleano", solo_ts),
+               ("comparacion.pk_iguales_todas", "booleano", all(d["pk_iguales"] for d in det["tablas"].values())),
+               ("comparacion.recuentos_iguales", "booleano", all(d["filas_a"] == d["filas_b"] for d in det["tablas"].values())),
+               ("comparacion.p8_reglas_iguales", "booleano", reglas[a] == reglas[b]),
+               ("comparacion.p8_reglas_n", "entero", len(reglas[a])),
+               ("comparacion.p8_resultados_identicos", "booleano", obs[a] == obs[b]),
+               ("comparacion.p8_resultados_sha256", "hash", obs[a]),
+               ("comparacion.p8_cuantizacion_identica", "booleano", _h(p8[a].get("cuantizacion_numeric_fisica")) == _h(p8[b].get("cuantizacion_numeric_fisica"))),
+               ("comparacion.p5_identico", "booleano", _h(p5[a]) == _h(p5[b])),
+               ("comparacion.p5_ledger_sha256", "hash", _h(p5[a]["ledger"])),
+               ("comparacion.p7_resto_identico", "booleano", p7r[a] == p7r[b]),
+               ("comparacion.p9_probe_b_resumen_identico", "booleano", _h(p9b[a]) == _h(p9b[b])),
+               ("comparacion.p9_probe_b_detalle_identico", "booleano", p9bd[a] == p9bd[b]),
+               ("comparacion.p9_probe_b_evadidas_a", "entero", p9b[a]["evadidas"]),
+               ("comparacion.p9_probe_b_evadidas_b", "entero", p9b[b]["evadidas"]),
+               ("comparacion.p9_probe_b_posiciones", "entero", p9b[a]["posiciones"]),
+               ("comparacion.utc", "utc", utc())]
+    (INF / f"20_columnas_que_difieren_{a}_{b}.txt").write_text(chr(10).join(sorted(cols_dif)), encoding="utf-8")
+    return campos
+
+
+HIPOTECAS_INFORME = ("6d5rjp", "N622DI", "wb8ysw", "0rmjg9")
+
+
+def _sonda(c, owner: str, sql_: str, args) -> str:
+    """Escritura de prueba en replica desechable: SET LOCAL ROLE gapto_runtime + tenant, una sentencia, SET
+    CONSTRAINTS ALL IMMEDIATE (G2 diferido) y ROLLBACK siempre. Devuelve un codigo, nunca el mensaje."""
+    try:
+        with c.transaction(force_rollback=True):
+            c.execute("SET LOCAL ROLE gapto_runtime")
+            c.execute("SELECT set_config('gapto.owner_user_id', %s, true)", (owner,))
+            n = c.execute(sql_, args).rowcount
+            c.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        return "ADMITIDA" if n == 1 else f"FILAS_{n}"
+    except Exception as e:  # noqa: BLE001
+        m = str(e)
+        for pre in ("INV-0354-G1-R", "INV-0354-G1", "INV-0354-G2-E", "INV-0354-G2", "INV-0354-G3"):
+            if m.startswith(pre + ":"):
+                return "RECHAZADA_" + pre.replace("-", "_")
+        return "RECHAZADA_SQLSTATE_" + str(getattr(e, "sqlstate", None) or "NA")
+
+
+def _exige_0354() -> None:
+    """0.9.0: §3.5 usa el contrato fisico de 0354, que la cadena de main no tiene: falla cerrado sin el."""
+    if head_fisico() < HEAD_MINIMO_HIPOTECAS:
+        raise SystemExit(12)
+
+
+def hipotecas() -> list:
+    """§3.5 (AJ-10, 11, 28): detalle a privado; compartible sin importes (tipos, booleanos, recuentos, codigos)."""
+    _exige_0354()
+    import psycopg
+    P5 = _mod("rv3_p5_transformacion", MV3 / "rv3_p5_transformacion.py")
+    campos, det = [], {}
+    for n in ("r0353", "r0356"):
+        with psycopg.connect(_guarda(n, AUDITOR_P7P8)) as c:
+            for v3 in HIPOTECAS_INFORME:
+                eid = P5.fu.uuid_v3("public.prestamo", f"prestamo-{v3}", "entidades", "financiacion")
+                f = c.execute("""SELECT f.tipo_financiacion, e.owner_user_id::text,
+                        f.capital_original_contratado IS NOT NULL AND f.capital_original_contratado > 0,
+                        f.saldo_principal_apertura IS NOT NULL
+                   FROM gapto.financiaciones f JOIN gapto.entidades e ON e.id = f.entidad_id
+                  WHERE f.entidad_id = %s""", (eid,)).fetchone()
+                k = f"{n}.{v3.lower()}"  # el serializador solo admite nombres en minusculas
+                if f is None:
+                    campos.append((f"{k}.cargada", "booleano", False))
+                    continue
+                tipo, owner, cap_ok, saldo_ok = f
+                q = c.execute("""SELECT count(*), count(*) FILTER (WHERE capital_previsto IS NULL),
+                        count(*) FILTER (WHERE prevision_id IS NULL), count(*) FILTER (WHERE prevision_id IS NOT NULL),
+                        coalesce(min(numero_cuota) = 1 AND max(numero_cuota) = count(*)
+                                 AND count(DISTINCT numero_cuota) = count(*), false),
+                        sum(capital_previsto) = (SELECT capital_original_contratado FROM gapto.financiaciones
+                                                  WHERE entidad_id = %s)
+                   FROM gapto.financiacion_cuotas WHERE financiacion_entidad_id = %s""", (eid, eid)).fetchone()
+                garantia = c.execute("""SELECT count(*) FROM gapto.entidad_relaciones r JOIN gapto.propiedades p
+                        ON p.entidad_id = r.entidad_destino_id WHERE r.entidad_origen_id = %s
+                        AND r.tipo_relacion = 'GARANTIZADA_POR'""", (eid,)).fetchone()[0]
+                m_f = c.execute("""SELECT count(*) > 0 FROM gapto.financiacion_condiciones_versiones WHERE
+                        financiacion_entidad_id = %s AND motivo_version = 'ALTA' AND hecho_causa_id IS NOT NULL""",
+                                (eid,)).fetchone()[0]
+                nver = c.execute("SELECT count(*) FROM gapto.financiacion_condiciones_versiones WHERE financiacion_entidad_id=%s",
+                                 (eid,)).fetchone()[0]
+                c_f = q[0] > 0
+                h_f = tipo == "HIPOTECA" and (c_f or m_f)
+                g2 = (not h_f) or (bool(cap_ok) and q[0] > 0 and q[1] == 0 and bool(q[4]) and bool(q[5]))
+                c.rollback()
+                # sondas de escritura (siempre revertidas) en la replica desechable
+                cuota = c.execute("SELECT id FROM gapto.financiacion_cuotas WHERE financiacion_entidad_id=%s ORDER BY numero_cuota LIMIT 1",
+                                  (eid,)).fetchone()
+                vers = c.execute("SELECT id FROM gapto.financiacion_condiciones_versiones WHERE financiacion_entidad_id=%s ORDER BY vigente_desde DESC LIMIT 1",
+                                 (eid,)).fetchone()
+                c.rollback()
+                s_cuota = _sonda(c, owner, "UPDATE gapto.financiacion_cuotas SET interes_previsto = interes_previsto WHERE id = %s",
+                                 (cuota[0],)) if cuota else "SIN_CUOTAS"
+                s_vers = _sonda(c, owner, "UPDATE gapto.financiacion_condiciones_versiones SET vigente_hasta = vigente_hasta WHERE id = %s",
+                                (vers[0],)) if vers else "SIN_VERSIONES"
+                s_sel = _sonda(c, owner, "SELECT 1 FROM gapto.financiacion_cuotas WHERE financiacion_entidad_id = %s LIMIT 1", (eid,))
+                det[k] = {"tipo": tipo, "garantia_propiedad": garantia, "C": c_f, "M": m_f, "H": h_f, "G2": g2,
+                          "cuotas": q[0], "cuotas_sin_prevision": q[2], "cuotas_con_prevision": q[3],
+                          "versiones": nver, "saldo_apertura": saldo_ok, "sonda_update_cuota": s_cuota,
+                          "sonda_update_version": s_vers, "sonda_select_runtime": s_sel}
+                campos += [(f"{k}.cargada", "booleano", True), (f"{k}.tipo", "codigo", tipo),
+                           (f"{k}.propiedad_vinculada", "booleano", garantia > 0), (f"{k}.en_h", "booleano", h_f),
+                           (f"{k}.c", "booleano", c_f), (f"{k}.m", "booleano", m_f), (f"{k}.g2_cumple", "booleano", g2),
+                           (f"{k}.cuotas", "entero", q[0]), (f"{k}.cuotas_sin_prevision_id", "entero", q[2]),
+                           (f"{k}.cuotas_con_prevision_id", "entero", q[3]), (f"{k}.versiones_condiciones", "entero", nver),
+                           (f"{k}.saldo_apertura_presente", "booleano", saldo_ok),
+                           (f"{k}.sonda_update_cuota", "codigo", s_cuota), (f"{k}.sonda_update_version", "codigo", s_vers),
+                           (f"{k}.sonda_select_runtime", "codigo", s_sel)]
+    guardar(INF / "30_hipotecas.json", det)
+    return campos + [("hipotecas.utc", "utc", utc())]
+
+
+G2_FRASES = {"no tiene capital contratado positivo": "capital", "con cuadro calculado no tiene cuotas": "sin_cuotas",
+             "sin capital previsto": "capital_null", "la numeracion de las cuotas": "numeracion",
+             "la suma de capital de las cuotas": "suma"}
+
+
+def g2() -> list:
+    """Contraste del calculo de G2 de §3.5 con el validador fisico gapto.fn_validar_cuadro_hipoteca (0354/0356),
+    llamado en una transaccion SIEMPRE revertida en la replica desechable. Solo booleanos y la componente."""
+    _exige_0354()
+    import psycopg
+    P5 = _mod("rv3_p5_transformacion", MV3 / "rv3_p5_transformacion.py")
+    campos = []
+    for n in ("r0356",):
+        with psycopg.connect(_guarda(n, AUDITOR_P7P8)) as c:
+            for v3 in ("6d5rjp", "N622DI"):
+                eid = P5.fu.uuid_v3("public.prestamo", f"prestamo-{v3}", "entidades", "financiacion")
+                k = f"{n}.{v3.lower()}.g2"
+                r = c.execute("""SELECT f.capital_original_contratado IS NOT NULL AND f.capital_original_contratado > 0,
+                        (SELECT count(*) FROM gapto.financiacion_cuotas q WHERE q.financiacion_entidad_id = f.entidad_id) > 0,
+                        (SELECT count(*) FROM gapto.financiacion_cuotas q WHERE q.financiacion_entidad_id = f.entidad_id AND q.capital_previsto IS NULL) = 0,
+                        (SELECT min(numero_cuota) = 1 AND max(numero_cuota) = count(*) AND count(DISTINCT numero_cuota) = count(*)
+                           FROM gapto.financiacion_cuotas q WHERE q.financiacion_entidad_id = f.entidad_id),
+                        (SELECT sum(capital_previsto) FROM gapto.financiacion_cuotas q WHERE q.financiacion_entidad_id = f.entidad_id)
+                          = f.capital_original_contratado
+                   FROM gapto.financiaciones f WHERE f.entidad_id = %s""", (eid,)).fetchone()
+                c.rollback()
+                comp = "OK"
+                try:
+                    with c.transaction(force_rollback=True):
+                        c.execute("SELECT gapto.fn_validar_cuadro_hipoteca(ARRAY[%s]::uuid[])", (eid,))
+                except Exception as e:  # noqa: BLE001
+                    m = str(e)
+                    comp = next((v for f, v in G2_FRASES.items() if f in m), "OTRA") if m.startswith("INV-0354-G2:") else "NO_G2"
+                c.rollback()
+                campos += [(f"{k}.capital_positivo", "booleano", bool(r[0])), (f"{k}.con_cuotas", "booleano", bool(r[1])),
+                           (f"{k}.sin_capital_null", "booleano", bool(r[2])), (f"{k}.numeracion_1_n", "booleano", bool(r[3])),
+                           (f"{k}.suma_igual_capital", "booleano", bool(r[4])),
+                           (f"{k}.validador_fisico_rechaza", "booleano", comp != "OK"),
+                           (f"{k}.validador_componente_{comp.lower()}", "booleano", True)]
+    return campos + [("g2.utc", "utc", utc())]
+
+
+def p5_hashes() -> list:
+    """P5 certificada (B0) y P5 del HEAD efectivo sobre las mismas entradas; sin BD."""
+    out = []
+    for etiqueta, ruta in (("certificada", INF / "p5_cert_5f33fd1" / "rv3_p5_transformacion.py"),
+                           ("head_base", MV3 / "rv3_p5_transformacion.py")):
+        for k in [k for k in sys.modules if k.startswith("rv3_")]:
+            del sys.modules[k]
+        P5 = _mod("rv3_p5_transformacion", ruta)
+        b0 = P5.fu.cargar_b0(RUN06)
+        ds = P5.transformar(b0, P5.fu.p1.sha256_fichero(RUN06), modo_lab=False, decisiones=P5.cargar_decisiones(S20))
+        h = ds.hash()
+        guardar(INF / f"05_p5_{etiqueta}.json", {"version": P5.VERSION, "hash_dataset": h,
+                                                  "recuentos": ds.recuentos(), "pendientes": ds.pendientes})
+        out += [(f"p5.{etiqueta}.version", "version", P5.VERSION), (f"p5.{etiqueta}.hash_dataset", "hash", h),
+                (f"p5.{etiqueta}.pendientes", "entero", len(ds.pendientes))]
+        if etiqueta == "certificada":
+            out.append(("p5.certificada.reproduce_b0", "booleano", h == B0))
+    return out
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("accion", choices=["comprobar-entradas", "preflight", "p5-hashes", "preparar", "cargar", "comparar", "hipotecas", "g2"])
+    ap.add_argument("--nombre"); ap.add_argument("--puerto", type=int); ap.add_argument("--head"); ap.add_argument("--raiz")
+    ap.add_argument("--nombre-b")
+    ap.add_argument("--hash-autorizado"); ap.add_argument("--compartible", required=True)
+    ap.add_argument("--decisiones-hoja", help="0.10.0 (R5): hoja decidida; solo con cargar (G-EXC-5)")
+    ap.add_argument("--datos", help="carpeta local de datos (si falta, GAPTO_RV3_DATA_DIR)")
+    ap.add_argument("--evidencia", help="carpeta del compartible (si falta, GAPTO_RV3BIS_EVIDENCIA_DIR)")
+    a = ap.parse_args(argv)
+    try:  # 0.9.0 (17h-9): antes de leer o escribir nada; el error solo lleva el codigo, nunca la ruta
+        configurar(a.datos, a.evidencia)
+    except CD.CarpetaNoValida as e:
+        print(f"carpeta no valida: {e.codigo}", file=sys.stderr)
+        return e.rc
+    if not datos_validos():  # 0.8.0 (17f-1): sin carpeta de datos declarada no se lee ni se escribe nada
+        print("carpeta no valida: CARPETA_NO_DECLARADA", file=sys.stderr)
+        return 3
+    if pathlib.Path(a.compartible).name != a.compartible:
+        print("compartible no valido: debe ser un nombre de fichero", file=sys.stderr)
+        return 3
+    destino = COMP / a.compartible
+    if a.decisiones_hoja and a.accion != "cargar":
+        print("--decisiones-hoja solo se admite con cargar", file=sys.stderr)
+        return 3
+    try:
+        if a.accion == "comprobar-entradas":
+            campos = comprobar_entradas()
+        elif a.accion == "preflight":
+            campos = preflight()
+        elif a.accion == "p5-hashes":
+            campos = p5_hashes()
+        elif a.accion == "preparar":
+            campos = preparar(a.nombre, a.puerto, a.head, pathlib.Path(a.raiz) if a.raiz else RAIZ)
+        elif a.accion == "g2":
+            campos = g2()
+        elif a.accion == "hipotecas":
+            campos = hipotecas()
+        elif a.accion == "comparar":
+            if not (a.nombre and a.nombre_b):
+                raise SystemExit(13)
+            campos = comparar(a.nombre, a.nombre_b)
+        else:
+            campos = cargar(a.nombre, a.hash_autorizado, a.decisiones_hoja)
+        SER.emitir(campos + [("accion.resultado", "codigo", "PASS")], destino, RAIZ)
+        return 0
+    except BaseException as e:  # noqa: BLE001 - el detalle solo a privado
+        (INF / "errores").mkdir(parents=True, exist_ok=True)
+        (INF / "errores" / f"{a.accion}_{int(time.time())}.txt").write_text(traceback.format_exc(), encoding="utf-8")
+        cod = SER.codigo_de_error(e, set())
+        sx = e.code if isinstance(e, SystemExit) and isinstance(e.code, int) else 1
+        SER.emitir([("accion.resultado", "codigo", "FAIL"), ("accion.error", "codigo", cod),
+                    ("accion.salida", "entero", sx if sx >= 0 else 1)], destino, RAIZ)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -15,6 +15,9 @@
 # Versión: 0.1.0
 # Versión: 0.1.1  -- F06-01 B0 (F06-D002): sonda_acl(c, head) con CONTRATO_ACL_POR_HEAD (0330: 48;
 #     0351: 41). Por defecto 0330: las llamadas actuales no cambian.
+# Versión: 0.1.2  -- 1217e T3-R2 (CANDIDATO N1, sirve a F06-93; no se integra): CONTRATO_ACL_POR_HEAD declara
+#     0352 y 0353 (ENV-DEV autorizado = 0353) con la matriz 80/74/68/41 que fijan sus postchecks y run_clean_room
+#     (CONTRATO_0352 = CONTRATO_0353 = CONTRATO_0351).
 # ============================================================
 from __future__ import annotations
 
@@ -30,7 +33,9 @@ _AQUI = Path(__file__).resolve().parent
 CONTRATO_ACL = {"SELECT": 80, "INSERT": 74, "UPDATE": 68, "DELETE": 48}
 # F06-D002 / 0351 (PB0-09 opcion B): siete tablas pierden DELETE. Conjunto finito por head; sin head declarado,
 # el contrato es el de 0330 (comportamiento historico).
-CONTRATO_ACL_POR_HEAD = {"0330": CONTRATO_ACL, "0351": {**CONTRATO_ACL, "DELETE": 41}}
+CONTRATO_ACL_POR_HEAD = {"0330": CONTRATO_ACL, "0351": {**CONTRATO_ACL, "DELETE": 41},
+                         # 1217e T3-R2: 0352 y 0353 no tocan privilegios (postcheck 80/74/68/41)
+                         "0352": {**CONTRATO_ACL, "DELETE": 41}, "0353": {**CONTRATO_ACL, "DELETE": 41}}
 CONTRATO_FORCE_RLS = 75
 FINANCIERAS = ("FINANCIACION", "DERECHO_OBLIGACION", "INVERSION")
 

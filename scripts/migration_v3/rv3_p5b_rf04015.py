@@ -20,6 +20,10 @@
 #     puede clasificar en silencio con el mapa de 0330. head='0330' reproduce exactamente el comportamiento
 #     historico (0330..0350); head='0351' usa los mapas declarados de 0351; otro head -> ValueError. La salida
 #     declara 'head_auditoria'. CLI: --head obligatorio.
+# Versión: 0.2.1  -- 1217e T3-R2 (CANDIDATO N1, sirve a F06-93; no se integra): mapas declarados para 0352 y
+#     0353 (ENV-DEV autorizado = 0353), iguales a los de 0351. Derivacion: 0352 y 0353 no tocan privilegios ni FK
+#     (cabeceras "No toca privilegios" / "ni FK ... ni GRANT"; postchecks con la matriz de runtime 80/74/68/41 de
+#     0351; run_clean_room: CONTRATO_0352 = CONTRATO_0353 = CONTRATO_0351 y h7_grants identica). auditar() no cambia.
 # ============================================================
 from __future__ import annotations
 
@@ -84,6 +88,11 @@ RUNTIME_UPDATE_FK_POR_HEAD = {
                                  ("entidad_relaciones", "entidad_origen_id"),
                                  ("entidad_relaciones", "entidad_destino_id")},
 }
+# 1217e T3-R2: 0352 y 0353 no cambian ACL ni FK de las protectoras -> mismos mapas que 0351 (declarados, no alias).
+for _h in ("0352", "0353"):
+    RUNTIME_SIN_DELETE_POR_HEAD[_h] = set(RUNTIME_SIN_DELETE_POR_HEAD["0351"])
+    RUNTIME_UPDATE_FK_POR_HEAD[_h] = set(RUNTIME_UPDATE_FK_POR_HEAD["0351"])
+del _h
 
 
 def auditar(ds, *, head: str) -> dict:
