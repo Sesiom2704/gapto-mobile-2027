@@ -56,10 +56,6 @@
 # ROLE DRIFT, que es correcto y deliberado. En ese caso se usa --desde 0002
 # y el clean-room demuestra reproducibilidad DE LA BASE, no de la instancia.
 # Reproducir tambien la instancia exige un proyecto nuevo.
-# Versión: 0.25.0 -- F06 1217r2 INTEG2 (B1-P2 integra la 0357): se REGISTRA la 0357 como head con contrato y huellas D-111
-#                    PROVISIONALES (observadas en local, PG 17.5; certificacion de proveedor pendiente: gate Neon/Supabase
-#                    sin ejecutar), tal como exige test_053. CONTRATO_POR_DEFECTO sigue en 0355. TESTS_EXIGIDOS_POR_HEAD
-#                    de 0357 = los de 0356 + test_055 (0357).
 # Versión: 0.24.0 -- RUN0357 [F06-53] (1217i; SIN commit, candidato). El runner YA declaraba 0354, 0355 y
 #                    0356 con contrato y huellas D-111; el FALLO de api0 (funciones 34/35, triggers 65/68)
 #                    fue por lanzar SIN --head: el contrato por defecto SIGUE en 0355 (decision de 0.23.0;
@@ -453,7 +449,6 @@ CONTRATOS_POR_HEAD = {
     "0354": CONTRATO_0354,
     "0355": CONTRATO_0355,
     "0356": CONTRATO_0356,
-    "0357": CONTRATO_0357_PROVISIONAL,
 }
 
 # Head vigente de la cadena cuando no se declara --head.
@@ -522,22 +517,11 @@ TESTS_EXIGIDOS_POR_HEAD = {
              "test_049_f06_01h_0354_garantias",
              "test_050_f06_02_03_0355_roles_participante",
              "test_051_f06_t4_0356_g2_dedup"),
-    "0357": ("test_041_f03_04_0320_delete_correccion_agregada",
-             "test_042_f03_04_0330_geolocalizacion_y_presentacion",
-             "test_043_f03_05_0340_categoria_icon_key",
-             "test_045_f03_06_0350_tipo_hecho_condonacion",
-             "test_046_f06_01_0351_base_patrimonial",
-             "test_047_f06_01_0352_completitud_coste",
-             "test_048_f06_cat_viv_0353",
-             "test_049_f06_01h_0354_garantias",
-             "test_050_f06_02_03_0355_roles_participante",
-             "test_051_f06_t4_0356_g2_dedup",
-             "test_055_f06_04b_0357_revision_renta"),
 }
 
 # Heads cuya certificacion exige comparar las ocho huellas D-111 contra una
 # REFERENCIA aprobada. Sin referencia declarada NO hay PASS: fail-closed.
-HEADS_QUE_EXIGEN_REFERENCIA_D111 = ("0330", "0340", "0350", "0351", "0352", "0353", "0354", "0355", "0356", "0357")
+HEADS_QUE_EXIGEN_REFERENCIA_D111 = ("0330", "0340", "0350", "0351", "0352", "0353", "0354", "0355", "0356")
 
 # Referencia aprobada de las ocho huellas D-111 por head (D-187 DEC-8).
 #
@@ -707,9 +691,6 @@ HUELLAS_D111_0357_PROVISIONAL = {
     "h8_vistas":      "bc29f409364899f99402b8ed06f77149",
     "recuentos":      "818/685/298/84/70/36/1047/3",
 }
-
-# F06 1217r2 INTEG2: se registra la 0357 como head (huellas PROVISIONALES hasta el gate de proveedor).
-HUELLAS_D111_POR_HEAD["0357"] = HUELLAS_D111_0357_PROVISIONAL
 
 def tests_exigidos_de(head):
     """Modulos de test que el head declarado obliga a haber ejecutado."""
