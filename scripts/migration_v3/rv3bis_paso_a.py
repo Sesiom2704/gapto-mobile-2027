@@ -47,6 +47,17 @@
 #     contra la exploracion vigente (G-EXC-1..3) o si el resultado de la exploracion con decisiones
 #     (r1_exploracion_con_decisiones.json) falta, es de otra hoja o deja algun bloqueo (G-EXC-5). Sin la opcion el
 #     comportamiento no cambia. La carga de esta funcion sigue siendo la de B0 (no consume exclusiones de S1).
+# Version: 0.11.0 -- 1217l R6-F1 [F06-93] (T-R5-01, aprobada en 17l; CANDIDATO N1, no se integra):
+#     - con --decisiones-hoja «cargar» carga la fuente EFECTIVA S1 (B0 + filas no equivalentes de la descarga, sin las
+#       bajas) transformada con P5-RV3BIS y las exclusiones de la hoja (rv3bis_exclusiones.dataset_efectivo): el MISMO
+#       calculo de la exploracion con decisiones; P6, P7, P9 y P11 reciben ESE dataset y P8 reconcilia contra la fuente
+#       efectiva sin apartadas (ejecutar_p8_efectivo; rv3_p8_material.py no se modifica). Siguen todos los fallos
+#       cerrados de R5 (salida 14) y se anaden: la descarga debe tener el mismo hash semantico que la exploracion con
+#       decisiones (S4_GEXC5_FUENTE_DISTINTA) y el recuento de exclusiones debe coincidir (S4_GEXC5_RESULTADO_DISTINTO);
+#       hash del dataset distinto del autorizado -> salida 10 antes de abrir P6.
+#     - corrige la ruta de la exploracion y del resultado de G-EXC-5: viven en informes\paso_b (Paso B), no en paso_a.
+#     - nueva accion «p5-efectiva» (sin base de datos): calcula el hash autorizado del dataset efectivo (solo agregados).
+#     Sin --decisiones-hoja el comportamiento es el de 0.10.0 (regresion B0).
 # ============================================================
 from __future__ import annotations
 
@@ -68,7 +79,7 @@ RAIZ = pathlib.Path(__file__).resolve().parents[2]
 MV3 = RAIZ / "scripts" / "migration_v3"
 # 0.9.0 (17h-9): las carpetas se fijan en configurar() (argumento o entorno) y se validan antes de usarlas;
 # al importar no se resuelve ninguna
-V = PRIV = INF = COMP = RUN06 = S20 = None
+V = PRIV = INF = COMP = RUN06 = S20 = INF_B = FUENTE = None
 PG = pathlib.Path(os.environ.get("GAPTO_PG_BIN") or "")  # 0.8.0: binarios de PostgreSQL de la replica
 # SHA de las entradas de la fuente del 08-12 (solo referencia: se informa si coinciden, no se exige)
 SHA_RUN06 = "26210cb7b950f61c7876c9a6a15bbfbd2a557475698c53ba1d056ff4c52f8556"
@@ -95,11 +106,13 @@ CD = _mod("rv3bis_carpeta_datos", MV3 / "rv3bis_carpeta_datos.py")
 def configurar(datos=None, evidencia=None) -> None:
     """0.9.0 (17h-9): carpeta de datos = --datos o GAPTO_RV3_DATA_DIR; evidencia = --evidencia o
     GAPTO_RV3BIS_EVIDENCIA_DIR. Falla cerrado (CD.CarpetaNoValida) si la de datos esta en Drive o en el repo."""
-    global V, PRIV, INF, COMP, RUN06, S20
+    global V, PRIV, INF, COMP, RUN06, S20, INF_B, FUENTE
     v = CD.validar_carpeta_datos(datos or os.environ.get("GAPTO_RV3_DATA_DIR"))
     comp = CD.validar_carpeta_evidencia(evidencia or os.environ.get("GAPTO_RV3BIS_EVIDENCIA_DIR"))
     V = PRIV = v
     INF = PRIV / "informes" / "paso_a"
+    INF_B = PRIV / "informes" / "paso_b"  # 0.11.0: exploracion, resultado con decisiones y b2_delta (Paso B)
+    FUENTE = PRIV / "fuente"
     COMP = comp
     RUN06 = PRIV / "entradas" / "RUN06.xlsx"
     S20 = PRIV / "entradas" / "S20.json"
@@ -309,28 +322,115 @@ def _guarda(nombre: str, rol: str) -> str:
     return dsn(puerto, esp["base"], rol)
 
 
+def descarga_xlsx() -> pathlib.Path:
+    """0.11.0: la descarga S1 de la que sale la fuente efectiva (misma eleccion que Paso B)."""
+    fs = sorted(p for p in FUENTE.iterdir() if p.is_file())
+    if len(fs) != 2:
+        raise SystemExit(20)
+    return next(f for f in fs if f.suffix.lower() == ".xlsx")
+
+
+def preparar_efectiva(decisiones_hoja) -> tuple:
+    """0.11.0 (T-R5-01): G-EXC-1..5 y dataset de la carga EFECTIVA, antes de abrir ninguna replica. Cualquier fallo
+    cerrado -> salida 14. Devuelve (P5, dataset, fuente de P8, exclusiones, resultado de la exploracion)."""
+    EXC = _mod("rv3bis_exclusiones", MV3 / "rv3bis_exclusiones.py")
+    hoja = pathlib.Path(decisiones_hoja)
+    try:
+        excl = EXC.exigir_resultado_limpio(INF_B / EXC.NOMBRE_RESULTADO, hoja, INF_B / "r1_exploracion.json")
+        resultado = json.loads((INF_B / EXC.NOMBRE_RESULTADO).read_text(encoding="utf-8"))
+        import io
+        import openpyxl
+        P1B = _mod("rv3_p1b_manifest_s1", MV3 / "rv3_p1b_manifest_s1.py")
+        S1M = _mod("rv3_s1_suplementario", MV3 / "rv3_s1_suplementario.py")
+        P5 = _mod("rv3bis_p5_transformacion", MV3 / "rv3bis_p5_transformacion.py")
+        fu = P5.fu
+        xlsx = descarga_xlsx()
+        wb = openpyxl.load_workbook(io.BytesIO(xlsx.read_bytes()), read_only=True, data_only=True)
+        EXC.exigir_misma_fuente(resultado, P1B.hash_semantico(P1B.estado_semantico(wb)))
+        deltas = [d for d in json.loads((INF_B / "b2_delta.json").read_text(encoding="utf-8"))["deltas"]
+                  if d["tipo"] in ("MODIFICADA", "SOLO_SHEET", "SOLO_SNAPSHOT")]
+        comb, clases = S1M.fuente_efectiva(fu, fu.cargar_b0(RUN06), fu.cargar_s1(xlsx), deltas)
+        ds, fuente, r = EXC.dataset_efectivo(P5, comb, clases, fu.p1.sha256_fichero(RUN06),
+                                             P5.cargar_decisiones(S20), excl, resultado)
+    except EXC.ErrorExclusion:
+        raise SystemExit(14) from None
+    return P5, ds, fuente, excl, r
+
+
+def ejecutar_p8_efectivo(P8M, P8, P5, dsn: str, run06, ds, fuente: dict, hash_autorizado: str, r25) -> dict:
+    """0.11.0: P8 material de la carga efectiva. Igual que rv3_p8_material.ejecutar (que no se modifica) salvo que el
+    dataset regenerado y la fuente de R01..R26 son los de la fuente EFECTIVA con exclusiones, no los de B0."""
+    import openpyxl
+    import psycopg
+    ev = {"p5_version": P5.VERSION, "hash_dataset": ds.hash(), "hash_autorizado": hash_autorizado,
+          "fuente": "S1_EFECTIVA"}
+    if ev["hash_dataset"] != hash_autorizado:
+        ev.update(veredicto="NO_SUPERADO", motivo="S7_HASH_DATASET_DISTINTO")
+        return ev
+    with psycopg.connect(dsn) as c:
+        c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        material = P8M.leer_material(P5, c)
+        ev["xid_asignado"] = c.execute("SELECT pg_current_xact_id_if_assigned()").fetchone()[0]
+        c.rollback()
+    ev["filas_materiales"] = sum(len(v) for v in material.values())
+    cuant = {}
+    ev["igualdad_material"] = P8M.comparar_celdas(P5, material, ds, cuant)
+    ev["cuantizacion_numeric_fisica"] = cuant
+    dm = P8M.dataset_material(P5, material, ds)
+    wb = openpyxl.load_workbook(run06, read_only=True)
+    conteo = {ws.title: sum(1 for i, row in enumerate(ws.iter_rows(values_only=True))
+                            if i and any(v not in (None, "") for v in row))
+              for ws in wb.worksheets if not ws.title.startswith("00_")}
+    res = P8.reconciliar(P5, dm, fuente, conteo)
+    r26 = next(r for r in res if r["id"] == "R26")
+    if isinstance(r26.get("obtenido"), dict):
+        r26["obtenido"]["evidencia_por_origen"] = P8._por_origen(wb, dm)
+    if r25 is not None:
+        i = next(n for n, r in enumerate(res) if r["id"] == "R25")
+        res[i] = P8._r("R25", "huellas D-111 identicas pre/post", "identicas", r25,
+                       P8.PASS if not r25.get("diferencias") else P8.FAIL, "certificado por P7 sobre la carga P6")
+    ev["resultados"] = res
+    ev["resumen"] = {e: sum(1 for r in res if r["estado"] == e) for e in (P8.PASS, P8.DELTA, P8.FAIL, P8.PEND)}
+    ok = (not ev["igualdad_material"] and ev["xid_asignado"] is None and ev["resumen"][P8.FAIL] == 0
+          and ev["resumen"][P8.PEND] == 0)
+    ev["veredicto"] = "SUPERADO" if ok else "NO_SUPERADO"
+    return ev
+
+
+def p5_efectiva(decisiones_hoja) -> list:
+    """0.11.0: hash autorizado del dataset de la carga efectiva (sin base de datos). Solo agregados."""
+    EXC = _mod("rv3bis_exclusiones", MV3 / "rv3bis_exclusiones.py")
+    P5, ds, _fuente, excl, r = preparar_efectiva(decisiones_hoja)
+    guardar(INF / "05_p5_efectiva.json", {"version": P5.VERSION, "hash_dataset": ds.hash(), "recuentos": ds.recuentos(),
+                                           "pendientes": ds.pendientes})
+    return [("p5.efectiva.version", "version", P5.VERSION), ("p5.efectiva.hash_dataset", "hash", ds.hash()),
+            ("p5.efectiva.pendientes", "entero", len(ds.pendientes)),
+            ("p5.efectiva.filas", "entero", sum(len(f) for f in ds.filas.values()))
+            ] + EXC.campos_compartibles(excl, r, pathlib.Path(decisiones_hoja), INF_B / "r1_exploracion.json")
+
+
 def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None) -> list:
-    if decisiones_hoja is not None:  # G-EXC-5: antes de transformar, cargar o abrir ninguna replica
-        EXC = _mod("rv3bis_exclusiones", MV3 / "rv3bis_exclusiones.py")
-        try:
-            EXC.exigir_resultado_limpio(INF / EXC.NOMBRE_RESULTADO, pathlib.Path(decisiones_hoja),
-                                        INF / "r1_exploracion.json")
-        except EXC.ErrorExclusion:
-            raise SystemExit(14) from None
+    efectiva = None
+    if decisiones_hoja is not None:  # G-EXC-5 y dataset efectivo: antes de transformar, cargar o abrir ninguna replica
+        efectiva = preparar_efectiva(decisiones_hoja)
     esp, puerto, head = _esperado(nombre)
     dp = INF / nombre
-    P5 = _mod("rv3_p5_transformacion", MV3 / "rv3_p5_transformacion.py")
     P6 = _mod("rv3_p6_carga", MV3 / "rv3_p6_carga.py")
     P7 = _mod("rv3_p7_integridad", MV3 / "rv3_p7_integridad.py")
     P8M = _mod("rv3_p8_material", MV3 / "rv3_p8_material.py")
     P9 = _mod("rv3_p9_runtime", MV3 / "rv3_p9_runtime.py")
     t0 = time.time()
-    b0 = P5.fu.cargar_b0(RUN06)
-    dec = P5.cargar_decisiones(S20)
-    ds = P5.transformar(b0, P5.fu.p1.sha256_fichero(RUN06), modo_lab=False, decisiones=dec)
+    if efectiva is not None:
+        P5, ds, fuente_p8, excl, rexp = efectiva
+    else:
+        P5 = _mod("rv3_p5_transformacion", MV3 / "rv3_p5_transformacion.py")
+        b0 = P5.fu.cargar_b0(RUN06)
+        dec = P5.cargar_decisiones(S20)
+        ds = P5.transformar(b0, P5.fu.p1.sha256_fichero(RUN06), modo_lab=False, decisiones=dec)
     h = ds.hash()
     guardar(dp / "10_p5.json", {"version": P5.VERSION, "hash_dataset": h, "recuentos": ds.recuentos(),
-                                "pendientes": ds.pendientes, "ledger": ds.ledger})
+                                "pendientes": ds.pendientes, "ledger": ds.ledger,
+                                "fuente": "S1_EFECTIVA" if efectiva is not None else "B0"})
     if h != hash_autorizado:
         raise SystemExit(10)
     previo = dp / "11_p6.json"
@@ -357,7 +457,12 @@ def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None) -> list:
         c.rollback()
     guardar(dp / "12b_p7_complemento_semillas_0351.json", comp)
     solo_decl = ev7.get("fallos") == ["sin_cambios"] and         list((ev7.get("sin_cambios") or {}).get("violaciones") or {}) == ["head_sin_semillas_declaradas"]
-    ev8 = P8M.ejecutar(_guarda(nombre, AUDITOR_P7P8), RUN06, S20, hash_autorizado, ev7.get("R25"))
+    if efectiva is not None:
+        P8 = _mod("rv3_p8_reconciliacion", MV3 / "rv3_p8_reconciliacion.py")
+        ev8 = ejecutar_p8_efectivo(P8M, P8, P5, _guarda(nombre, AUDITOR_P7P8), RUN06, ds, fuente_p8, hash_autorizado,
+                                   ev7.get("R25"))
+    else:
+        ev8 = P8M.ejecutar(_guarda(nombre, AUDITOR_P7P8), RUN06, S20, hash_autorizado, ev7.get("R25"))
     guardar(dp / "13_p8.json", ev8)
     d_pr = _guarda(nombre, "rv3bis_probe")
     ev9 = P9.ejecutar(d_pr, ds.owner)
@@ -368,7 +473,12 @@ def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None) -> list:
     guardar(dp / "15_p11.json", ev11)
     r = ev8.get("resumen") or {}
     rep = (ev11.get("replay") or {}).get("resultado")
-    return [(f"{nombre}.head", "head", head), (f"{nombre}.p5.hash_dataset", "hash", h),
+    extra = []
+    if efectiva is not None:
+        EXC = _mod("rv3bis_exclusiones", MV3 / "rv3bis_exclusiones.py")
+        extra = [(f"{nombre}.carga.fuente_s1_efectiva", "booleano", True)] + EXC.campos_compartibles(
+            excl, rexp, pathlib.Path(decisiones_hoja), INF_B / "r1_exploracion.json")
+    return extra + [(f"{nombre}.head", "head", head), (f"{nombre}.p5.hash_dataset", "hash", h),
             (f"{nombre}.p6.reanudada", "booleano", previo.exists() and "reanudada" in ev6),
             (f"{nombre}.p5.pendientes", "entero", len(ds.pendientes)),
             (f"{nombre}.p6.commit", "codigo", "PASS" if ev6.get("commit") == "COMMIT"
@@ -623,11 +733,11 @@ def p5_hashes() -> list:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("accion", choices=["comprobar-entradas", "preflight", "p5-hashes", "preparar", "cargar", "comparar", "hipotecas", "g2"])
+    ap.add_argument("accion", choices=["comprobar-entradas", "preflight", "p5-hashes", "p5-efectiva", "preparar", "cargar", "comparar", "hipotecas", "g2"])
     ap.add_argument("--nombre"); ap.add_argument("--puerto", type=int); ap.add_argument("--head"); ap.add_argument("--raiz")
     ap.add_argument("--nombre-b")
     ap.add_argument("--hash-autorizado"); ap.add_argument("--compartible", required=True)
-    ap.add_argument("--decisiones-hoja", help="0.10.0 (R5): hoja decidida; solo con cargar (G-EXC-5)")
+    ap.add_argument("--decisiones-hoja", help="0.10.0 (R5): hoja decidida; solo con cargar y p5-efectiva (G-EXC-5; 0.11.0: carga efectiva)")
     ap.add_argument("--datos", help="carpeta local de datos (si falta, GAPTO_RV3_DATA_DIR)")
     ap.add_argument("--evidencia", help="carpeta del compartible (si falta, GAPTO_RV3BIS_EVIDENCIA_DIR)")
     a = ap.parse_args(argv)
@@ -643,8 +753,11 @@ def main(argv=None) -> int:
         print("compartible no valido: debe ser un nombre de fichero", file=sys.stderr)
         return 3
     destino = COMP / a.compartible
-    if a.decisiones_hoja and a.accion != "cargar":
-        print("--decisiones-hoja solo se admite con cargar", file=sys.stderr)
+    if a.decisiones_hoja and a.accion not in ("cargar", "p5-efectiva"):
+        print("--decisiones-hoja solo se admite con cargar y p5-efectiva", file=sys.stderr)
+        return 3
+    if a.accion == "p5-efectiva" and not a.decisiones_hoja:
+        print("p5-efectiva exige --decisiones-hoja", file=sys.stderr)
         return 3
     try:
         if a.accion == "comprobar-entradas":
@@ -653,6 +766,8 @@ def main(argv=None) -> int:
             campos = preflight()
         elif a.accion == "p5-hashes":
             campos = p5_hashes()
+        elif a.accion == "p5-efectiva":
+            campos = p5_efectiva(a.decisiones_hoja)
         elif a.accion == "preparar":
             campos = preparar(a.nombre, a.puerto, a.head, pathlib.Path(a.raiz) if a.raiz else RAIZ)
         elif a.accion == "g2":

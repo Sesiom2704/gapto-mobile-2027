@@ -13,6 +13,9 @@
 # Uso:
 #   python -X utf8 -I scripts/mutantes/rv3bis_exclusiones.py [--journal RUTA] [--salida RUTA.json] [E01 E05 ...]
 # Version: 0.1.0 -- 1217k R5-p4 (CANDIDATO N1, sirve a F06-93; no se integra).
+# Version: 0.2.0 -- 1217l R6-F1 (T-R5-01): E34, E35 y E39 siguen las lineas nuevas de Paso A 0.11.0; E46..E70 cubren la
+#     carga efectiva (rutas de paso_b, descarga, hash, P8 efectivo, dataset_efectivo) con test_rv3_047; la linea base
+#     incluye test_rv3_047.
 # ============================================================
 from __future__ import annotations
 
@@ -32,6 +35,7 @@ PA = MV3 + "rv3bis_paso_a.py"
 PB = MV3 + "rv3bis_paso_b.py"
 T45 = "tests/migration/test_rv3_045_rv3bis_exclusiones_gexc.py"
 T46 = "tests/migration/test_rv3_046_rv3bis_exclusiones_aplicadas.py"
+T47 = "tests/migration/test_rv3_047_rv3bis_carga_efectiva.py"
 JOURNAL = RAIZ.parent / f"{RAIZ.name}_mutantes_rv3bis_exclusiones.journal.json"
 
 # id: (garantia, descripcion, fichero, [(texto exacto, reemplazo)], tests discriminantes)
@@ -142,10 +146,10 @@ MUTANTES = {
               "    excl = Exclusiones()\n    try:\n        res =")],
             [T46 + "::test_cargar_rehusa_sin_resultado_y_con_hoja_invalida"]),
     "E34": ("G-EXC-5", "Paso A cargar no rehusa con decisiones", PA,
-            [("    if decisiones_hoja is not None:  # G-EXC-5: antes de transformar", "    if False:  # G-EXC-5: antes de transformar")],
+            [("    if decisiones_hoja is not None:  # G-EXC-5 y dataset efectivo: antes de transformar", "    if False:  # G-EXC-5 y dataset efectivo: antes de transformar")],
             [T46 + "::test_paso_a_cargar_rehusa_con_salida_14_antes_de_abrir_nada"]),
     "E35": ("G-EXC-5", "Paso A cargar: el rechazo no corta (salida distinta de 14)", PA,
-            [("            raise SystemExit(14) from None", "            raise SystemExit(15) from None")],
+            [("        raise SystemExit(14) from None", "        raise SystemExit(15) from None")],
             [T46 + "::test_paso_a_cargar_rehusa_con_salida_14_antes_de_abrir_nada"]),
     "E36": ("G-EXC-5", "Paso B no exige G-EXC-5 al cerrar", PB,
             [("    EXC.exigir_gexc5(r)\n    return campos\n", "    return campos\n")],
@@ -158,7 +162,7 @@ MUTANTES = {
             [('    if a.decisiones_hoja and a.accion != "explorar-0371":', "    if False:")],
             [T46 + "::test_decisiones_hoja_solo_con_su_accion"]),
     "E39": ("G-EXC-1", "Paso A admite --decisiones-hoja con cualquier accion", PA,
-            [('    if a.decisiones_hoja and a.accion != "cargar":', "    if False:")],
+            [('    if a.decisiones_hoja and a.accion not in ("cargar", "p5-efectiva"):', "    if False:")],
             [T46 + "::test_decisiones_hoja_solo_con_su_accion"]),
     "E40": ("G-EXC-1", "Paso B no valida la hoja antes de leer la fuente", PB,
             [("        excl = EXC.validar_hoja(pathlib.Path(decisiones_hoja), INF / \"r1_exploracion.json\")",
@@ -179,6 +183,85 @@ MUTANTES = {
     "E45": ("G-EXC-1", "la hoja se abre en modo escritura (puede modificarse)", EX,
             [('        with open(ruta, "r", encoding="utf-8-sig", newline="") as fh:', '        with open(ruta, "r+", encoding="utf-8-sig", newline="") as fh:\n            fh.seek(0, 2); fh.write("\\r\\n"); fh.seek(0)')],
             [T45 + "::test_la_hoja_no_se_modifica"]),
+    # ---- 1217l R6-F1 (T-R5-01): carga efectiva
+    "E46": ("T-R5-01", "Paso A lee el resultado con decisiones de paso_a (ruta de R5)", PA,
+            [('INF_B / EXC.NOMBRE_RESULTADO, hoja, INF_B / "r1_exploracion.json")', 'INF / EXC.NOMBRE_RESULTADO, hoja, INF_B / "r1_exploracion.json")')],
+            [T47 + "::test_b_el_resultado_solo_en_paso_a_no_vale"]),
+    "E47": ("T-R5-01", "Paso A lee la exploracion vigente de paso_a", PA,
+            [('INF_B / EXC.NOMBRE_RESULTADO, hoja, INF_B / "r1_exploracion.json")', 'INF_B / EXC.NOMBRE_RESULTADO, hoja, INF / "r1_exploracion.json")')],
+            [T47 + "::test_b_preparar_efectiva_lee_de_paso_b_y_devuelve_el_dataset_efectivo"]),
+    "E48": ("T-R5-01", "Paso A lee el delta b2 de paso_a", PA,
+            [('json.loads((INF_B / "b2_delta.json")', 'json.loads((INF / "b2_delta.json")')],
+            [T47 + "::test_b_preparar_efectiva_lee_de_paso_b_y_devuelve_el_dataset_efectivo"]),
+    "E49": ("T-R5-01", "no se comprueba que la descarga sea la de la exploracion", PA,
+            [("        EXC.exigir_misma_fuente(resultado, P1B.hash_semantico(P1B.estado_semantico(wb)))\n", "")],
+            [T47 + "::test_b_la_descarga_distinta_rehusa_con_salida_14"]),
+    "E50": ("T-R5-01", "la fuente efectiva usa todos los tipos de delta", PA,
+            [('                  if d["tipo"] in ("MODIFICADA", "SOLO_SHEET", "SOLO_SNAPSHOT")]\n        comb, clases', '                  if True]\n        comb, clases')],
+            [T47 + "::test_b_preparar_efectiva_lee_de_paso_b_y_devuelve_el_dataset_efectivo"]),
+    "E51": ("T-R5-01", "cargar con hoja carga el dataset de B0", PA,
+            [("    if efectiva is not None:\n        P5, ds, fuente_p8, excl, rexp = efectiva", "    if False:\n        P5, ds, fuente_p8, excl, rexp = efectiva")],
+            [T47 + "::test_c_cargar_con_hoja_carga_el_dataset_efectivo_y_no_el_de_b0"]),
+    "E52": ("T-R5-01", "cargar no corta con hash distinto del autorizado", PA,
+            [("    if h != hash_autorizado:\n        raise SystemExit(10)", "    if False:\n        raise SystemExit(10)")],
+            [T47 + "::test_c_hash_distinto_del_autorizado_corta_con_salida_10_antes_de_p6"]),
+    "E53": ("T-R5-01", "P8 efectivo reconcilia contra una fuente vacia", PA,
+            [("    res = P8.reconciliar(P5, dm, fuente, conteo)", "    res = P8.reconciliar(P5, dm, {}, conteo)")],
+            [T47 + "::test_c_p8_efectivo_reconcilia_contra_la_fuente_efectiva"]),
+    "E54": ("T-R5-01", "P8 efectivo no comprueba el hash del dataset", PA,
+            [('    if ev["hash_dataset"] != hash_autorizado:\n        ev.update(veredicto="NO_SUPERADO", motivo="S7_HASH_DATASET_DISTINTO")',
+              '    if False:\n        ev.update(veredicto="NO_SUPERADO", motivo="S7_HASH_DATASET_DISTINTO")')],
+            [T47 + "::test_c_p8_efectivo_con_hash_distinto_no_se_conecta"]),
+    "E55": ("T-R5-01", "P8 efectivo supera con algun FAIL", PA,
+            [('and ev["resumen"][P8.FAIL] == 0\n          and ev["resumen"][P8.PEND] == 0)\n    ev["veredicto"] = "SUPERADO" if ok else "NO_SUPERADO"\n    return ev\n\n\ndef p5_efectiva',
+              'and True\n          and ev["resumen"][P8.PEND] == 0)\n    ev["veredicto"] = "SUPERADO" if ok else "NO_SUPERADO"\n    return ev\n\n\ndef p5_efectiva')],
+            [T47 + "::test_c_p8_efectivo_un_fail_o_una_diferencia_material_no_supera"]),
+    "E56": ("T-R5-01", "P8 efectivo ignora la igualdad material", PA,
+            [('    ok = (not ev["igualdad_material"] and ev["xid_asignado"] is None and ev["resumen"][P8.FAIL] == 0\n          and ev["resumen"][P8.PEND] == 0)\n    ev["veredicto"] = "SUPERADO" if ok else "NO_SUPERADO"\n    return ev\n\n\ndef p5_efectiva',
+              '    ok = (True and ev["xid_asignado"] is None and ev["resumen"][P8.FAIL] == 0\n          and ev["resumen"][P8.PEND] == 0)\n    ev["veredicto"] = "SUPERADO" if ok else "NO_SUPERADO"\n    return ev\n\n\ndef p5_efectiva')],
+            [T47 + "::test_c_p8_efectivo_un_fail_o_una_diferencia_material_no_supera"]),
+    "E57": ("T-R5-01", "p5-efectiva se admite sin hoja", PA,
+            [('    if a.accion == "p5-efectiva" and not a.decisiones_hoja:', "    if False:")],
+            [T47 + "::test_d_p5_efectiva_exige_la_hoja_y_la_hoja_solo_va_con_cargar_y_p5_efectiva"]),
+    "E58": ("T-R5-01", "preparar_efectiva rehusa con una salida distinta de 14", PA,
+            [("        raise SystemExit(14) from None\n    return P5, ds, fuente, excl, r", "        raise SystemExit(1) from None\n    return P5, ds, fuente, excl, r")],
+            [T47 + "::test_b_la_descarga_distinta_rehusa_con_salida_14"]),
+    "E59": ("T-R5-01", "dataset_efectivo no exige G-EXC-5", EX,
+            [("    exigir_gexc5(r)\n    if r.get(\"dataset\") is None:", "    if r.get(\"dataset\") is None:")],
+            [T47 + "::test_a_un_bloqueo_nuevo_impide_el_dataset_efectivo"]),
+    "E60": ("T-R5-01", "dataset_efectivo no compara el recuento de exclusiones", EX,
+            [('    if resultado.get("exclusiones") != r["exclusiones"]:', "    if False:")],
+            [T47 + "::test_a_el_recuento_de_exclusiones_debe_coincidir_con_el_resultado"]),
+    "E61": ("T-R5-01", "la fuente de P8 conserva las filas apartadas", EX,
+            [('regs.items() if f"{c}/{k}" not in ap}', 'regs.items() if True}')],
+            [T47 + "::test_a_dataset_efectivo_sale_de_la_fuente_efectiva_con_las_exclusiones"]),
+    "E62": ("T-R5-01", "exigir_misma_fuente acepta un resultado sin semhash", EX,
+            [('    if not semhash_descarga or resultado.get("semhash") != semhash_descarga:', '    if semhash_descarga and resultado.get("semhash") != semhash_descarga:')],
+            [T47 + "::test_a_la_descarga_debe_ser_la_de_la_exploracion_con_decisiones"]),
+    "E63": ("T-R5-01", "dataset_efectivo acepta un resultado sin dataset", EX,
+            [('    if r.get("dataset") is None:\n        raise ErrorExclusion("S4_GEXC5_SIN_DATASET")', '    if False:\n        raise ErrorExclusion("S4_GEXC5_SIN_DATASET")')],
+            [T47 + "::test_a_sin_dataset_falla_cerrado"]),
+    "E64": ("T-R5-01", "dataset_efectivo ignora las bajas de la descarga", EX,
+            [('explorar_con_exclusiones(p5, comb, sha_run06, decisiones, frozenset(clases["SOLO_SNAPSHOT"]), excl)', 'explorar_con_exclusiones(p5, comb, sha_run06, decisiones, frozenset(), excl)')],
+            [T47 + "::test_a_dataset_efectivo_sale_de_la_fuente_efectiva_con_las_exclusiones"]),
+    "E65": ("T-R5-01", "cargar con hoja usa el P8 de B0", PA,
+            [("    if efectiva is not None:\n        P8 = _mod(", "    if False:\n        P8 = _mod(")],
+            [T47 + "::test_c_cargar_completo_con_hoja_usa_el_mismo_dataset_en_p6_p8_y_p11"]),
+    "E66": ("T-R5-01", "la descarga se elige distinta de la de Paso B", PA,
+            [("    return next(f for f in fs if f.suffix.lower() == \".xlsx\")", "    return fs[-1]")],
+            [T47 + "::test_b_la_descarga_se_elige_como_en_paso_b"]),
+    "E67": ("T-R5-01", "cargar sin hoja prepara la carga efectiva", PA,
+            [("    efectiva = None\n    if decisiones_hoja is not None:", "    efectiva = None\n    if True:")],
+            [T47 + "::test_c_sin_hoja_el_camino_es_el_de_b0"]),
+    "E68": ("T-R5-01", "el replay P11 recarga un dataset distinto del de P6", PA,
+            [("    ev11 = P6.ejecutar(P5, ds, _guarda(nombre, \"rv3bis_import\"), True)", "    ev11 = P6.ejecutar(P5, None, _guarda(nombre, \"rv3bis_import\"), True)")],
+            [T47 + "::test_c_cargar_completo_con_hoja_usa_el_mismo_dataset_en_p6_p8_y_p11"]),
+    "E69": ("T-R5-01", "el compartible no declara la fuente S1 efectiva", PA,
+            [('extra = [(f"{nombre}.carga.fuente_s1_efectiva", "booleano", True)]', 'extra = [(f"{nombre}.carga.fuente_s1_efectiva", "booleano", False)]')],
+            [T47 + "::test_c_cargar_completo_con_hoja_usa_el_mismo_dataset_en_p6_p8_y_p11"]),
+    "E70": ("T-R5-01", "p5-efectiva calcula el hash sobre otra cosa que el dataset efectivo", PA,
+            [('("p5.efectiva.hash_dataset", "hash", ds.hash())', '("p5.efectiva.hash_dataset", "hash", "0" * 64)')],
+            [T47 + "::test_e_p5_efectiva_emite_el_hash_del_dataset_efectivo"]),
 }
 
 
@@ -224,7 +307,7 @@ def main(argv: list) -> int:
         restaurar_desde_journal(JOURNAL)
     base_diff = _git("diff", "--stat", "HEAD", "--", ".")
     t0 = time.time()
-    rc, res = _pytest([T45, T46])
+    rc, res = _pytest([T45, T46, T47])
     print(f"[{time.strftime('%H:%M:%S')}] linea base: {res}", flush=True)
     if rc != 0:
         print("ABORTO: la suite sin mutar no esta verde")
