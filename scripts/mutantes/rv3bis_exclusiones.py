@@ -13,6 +13,7 @@
 # Uso:
 #   python -X utf8 -I scripts/mutantes/rv3bis_exclusiones.py [--journal RUTA] [--salida RUTA.json] [E01 E05 ...]
 # Version: 0.1.0 -- 1217k R5-p4 (CANDIDATO N1, sirve a F06-93; no se integra).
+# Version: 0.9.0-B2 -- 1217t MAYB2 [F06-91, F06-93] (decision 17t, T-MAYVAR-02): E141 sigue la variante B2 (concepto en vez de notas); E145..E150 prueban que las columnas de texto libre NO se tocan.
 # Version: 0.8.0-B -- 1217r2 MAY-B [F06-91, F06-93] (decision 17r-2, VARIANTE B): E139..E141 siguen la variante B (todos los campos en modo palabras); E144 guarda el criterio de tokens con barra o guion.
 # Version: 0.7.0 -- 1217r MAY-5 [F06-91, F06-93] (decision 17r): E131 sigue la linea nueva del modo palabras; E138..E143 cubren terceros.nombre por palabra y las palabras de union.
 # Version: 0.6.0 -- 1217p MAY-2 [F06-91, F06-93] (decision 17p-2): E126..E137 cubren la regla de capitalizacion de presentacion
@@ -496,9 +497,28 @@ MUTANTES = {
     "E140": ("17R2-MAY-B", "variante B: normalizar_dataset ignora el modo por columna (todo en modo frase)", PRE,
              [('modo = "palabras" if (tabla, col) in CAMPOS_MODO_PALABRAS else "frase"', 'modo = "frase"')],
              [T50 + "::test_todos_los_campos_usan_modo_palabras_variante_b"]),
-    "E141": ("17R2-MAY-B", "variante B: las columnas de notas quedan fuera del modo palabras", PRE,
-             [('CAMPOS_MODO_PALABRAS: tuple = CAMPOS_PRESENTACION  # VARIANTE B', 'CAMPOS_MODO_PALABRAS: tuple = tuple(c for c in CAMPOS_PRESENTACION if c[1] != "notas")  # VARIANTE B')],
+    "E141": ("17R2-MAY-B", "variante B: las columnas de concepto quedan fuera del modo palabras", PRE,
+             [('CAMPOS_MODO_PALABRAS: tuple = CAMPOS_PRESENTACION  # VARIANTE B', 'CAMPOS_MODO_PALABRAS: tuple = tuple(c for c in CAMPOS_PRESENTACION if c[1] != "concepto")  # VARIANTE B')],
              [T50 + "::test_todos_los_campos_usan_modo_palabras_variante_b"]),
+    "E145": ("17T-MAYB2", "B2: el filtro de texto libre no se aplica (las notas entran en las columnas de presentacion)", PRE,
+             [("CAMPOS_PRESENTACION = tuple(c for c in _CAMPOS_CANDIDATOS if c not in COLUMNAS_TEXTO_LIBRE)", "CAMPOS_PRESENTACION = _CAMPOS_CANDIDATOS")],
+             [T50 + "::test_b2_columnas_de_texto_libre_no_se_tocan_y_resto_si", T50 + "::test_todos_los_campos_usan_modo_palabras_variante_b"]),
+    "E146": ("17T-MAYB2", "B2: hechos_financieros.notas sale de las columnas de texto libre (se capitaliza)", PRE,
+             [('("contextos", "notas"), ("hechos_financieros", "notas"),\n    ("hecho_efectos", "descripcion"),', '("contextos", "notas"),\n    ("hecho_efectos", "descripcion"),')],
+             [T50 + "::test_b2_columnas_de_texto_libre_no_se_tocan_y_resto_si"]),
+    "E147": ("17T-MAYB2", "B2: movimientos_tesoreria.descripcion sale de las columnas de texto libre", PRE,
+             [('("movimientos_tesoreria", "descripcion"),\n    ("transferencias", "notas"),', '("transferencias", "notas"),')],
+             [T50 + "::test_b2_columnas_de_texto_libre_no_se_tocan_y_resto_si"]),
+    "E148": ("17T-MAYB2", "B2: terceros.notas sale de las columnas de texto libre", PRE,
+             [('COLUMNAS_TEXTO_LIBRE = (\n    ("terceros", "notas"), ', 'COLUMNAS_TEXTO_LIBRE = (\n    ')],
+             [T50 + "::test_b2_columnas_de_texto_libre_no_se_tocan_y_resto_si", T50 + "::test_todos_los_campos_usan_modo_palabras_variante_b"]),
+    "E149": ("17T-MAYB2", "B2: direcciones.observaciones sale de las columnas de texto libre", PRE,
+             [('("direcciones", "observaciones"), ("propiedades", "notas"), ("financiaciones", "notas"),\n    ("derechos', '("propiedades", "notas"), ("financiaciones", "notas"),\n    ("derechos')],
+             [T50 + "::test_b2_columnas_de_texto_libre_no_se_tocan_y_resto_si"]),
+    "E150": ("17T-MAYB2", "B2: hecho_efectos.descripcion y cierres_mensuales.notas salen de las columnas de texto libre", PRE,
+             [('("hecho_efectos", "descripcion"), ("hecho_relaciones", "notas"), ("movimientos', '("hecho_relaciones", "notas"), ("movimientos'),
+              ('("presupuesto_lineas", "notas"), ("cierres_mensuales", "notas"),\n)\nCAMPOS_PRESENTACION', '("presupuesto_lineas", "notas"),\n)\nCAMPOS_PRESENTACION')],
+             [T50 + "::test_b2_columnas_de_texto_libre_no_se_tocan_y_resto_si"]),
     "E144": ("17R2-MAY-B", "variante B: un token con barra o guion lleva inicial en todas sus rachas", PRE,
              [("            partes.append(piece[:1].upper() + piece[1:] if (primera and inicial) else piece)", "            partes.append(piece[:1].upper() + piece[1:] if inicial else piece)")],
              [T50 + "::test_variante_b_guion_barra_y_tokens_especiales"]),

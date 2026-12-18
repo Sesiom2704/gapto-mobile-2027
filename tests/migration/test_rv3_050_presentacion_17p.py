@@ -8,6 +8,7 @@
 #              digitos), idempotencia, valores mixtos intactos, solo columnas de presentacion, la fuente V3
 #              (registros_origen_importacion) y los ids sin tocar, fallo cerrado ante colision de claves unicas y el
 #              interruptor NORMALIZAR_PRESENTACION_17P. Sin base de datos.
+# Version: 0.4.0-B2 -- 1217t MAYB2 [F06-91, F06-93] (decision 17t, T-MAYVAR-02): las columnas de texto libre (notas, observaciones, descripcion) NO se tocan; pruebas de exclusion.
 # Version: 0.3.0-B -- 1217r2 MAY-B [F06-91, F06-93] (decision 17r-2, VARIANTE B): inicial en cada palabra en todos los campos, palabras de union en minuscula (17s).
 # Version: 0.2.0 -- 1217r MAY-5 [F06-91, F06-93] (decisiones 17r y 17s): modo palabras solo en terceros.nombre; preposiciones y articulos intermedios en minuscula.
 # Version: 0.1.0 -- 1217p MAY-2 [F06-91, F06-93] (CANDIDATO; no se integra).
@@ -84,7 +85,7 @@ def test_modo_palabras_solo_si_se_pide():
 
 
 def test_todos_los_campos_usan_modo_palabras_variante_b():
-    assert PR.VARIANTE == "B" and PR.CAMPOS_MODO_PALABRAS == PR.CAMPOS_PRESENTACION
+    assert PR.VARIANTE == "B2" and PR.CAMPOS_MODO_PALABRAS == PR.CAMPOS_PRESENTACION
     filas = {"terceros": {"t": {"id": "t", "nombre": "BAR LA MAR", "notas": "PAGO DE LA CUOTA DEL MES"},
                           "u": {"id": "u", "nombre": "TALLER DE JUAN Y HERMANOS SL"}},
              "localidades": {"l": {"id": "l", "nombre": "ALCALA DE JUCAR"}},
@@ -92,7 +93,7 @@ def test_todos_los_campos_usan_modo_palabras_variante_b():
              "categorias_financieras": {"c": {"id": "c", "nombre": "SERVICIOS PROFESIONALES"}},
              "cuentas": {"k": {"id": "k", "nombre": "CUENTA SANTANDER - AHORRO"}}}
     PR.normalizar_dataset(filas)
-    assert filas["terceros"]["t"] == {"id": "t", "nombre": "Bar la Mar", "notas": "Pago de la Cuota del Mes"}
+    assert filas["terceros"]["t"] == {"id": "t", "nombre": "Bar la Mar", "notas": "PAGO DE LA CUOTA DEL MES"}  # B2: las notas no se tocan
     assert filas["terceros"]["u"]["nombre"] == "Taller de Juan y Hermanos SL"
     assert filas["localidades"]["l"]["nombre"] == "Alcala de Jucar"
     assert filas["hechos_financieros"]["h"]["concepto"] == "Pago IBI 2026 Casa"
@@ -100,6 +101,28 @@ def test_todos_los_campos_usan_modo_palabras_variante_b():
     assert filas["cuentas"]["k"]["nombre"] == "Cuenta Santander - Ahorro"
     again = PR.normalizar_dataset(filas)               # idempotente: 2.a pasada sin cambios
     assert all(v["cambiados"] == 0 for v in again.values())
+
+
+def test_b2_columnas_de_texto_libre_no_se_tocan_y_resto_si():
+    """T-MAYVAR-02: toda columna `notas`, `observaciones` y `descripcion` candidata esta en COLUMNAS_TEXTO_LIBRE y NO se toca."""
+    libres = set(PR.COLUMNAS_TEXTO_LIBRE)
+    assert libres and not libres & set(PR.CAMPOS_PRESENTACION)
+    assert all(c in ("notas", "observaciones", "descripcion") for _t, c in libres)
+    assert {c for _t, c in PR._CAMPOS_CANDIDATOS if c in ("notas", "observaciones", "descripcion")} == {c for _t, c in libres}
+    assert libres <= set(PR._CAMPOS_CANDIDATOS) and set(PR.CAMPOS_PRESENTACION) | libres == set(PR._CAMPOS_CANDIDATOS)
+    assert not any(c in ("notas", "observaciones", "descripcion") for _t, c in PR.CAMPOS_PRESENTACION)
+    filas = {t: {"x": {"id": "x", c: "PAGO DE LA CUOTA DEL MES IVA"}} for t, c in libres}
+    antes = {t: dict(fs["x"]) for t, fs in filas.items()}
+    res = PR.normalizar_dataset(filas)
+    assert {t: fs["x"] for t, fs in filas.items()} == antes            # ni una nota, observacion o descripcion cambia
+    assert not any(k.split(".")[1] in ("notas", "observaciones", "descripcion") for k in res)   # ni se revisan
+    f2 = {"terceros": {"t": {"id": "t", "nombre": "BAR LA MAR", "notas": "BAR LA MAR"}},
+          "hechos_financieros": {"h": {"id": "h", "concepto": "PAGO DE LUZ", "notas": "PAGO DE LUZ"}},
+          "movimientos_tesoreria": {"m": {"id": "m", "descripcion": "RECIBO LUZ"}}}
+    PR.normalizar_dataset(f2)
+    assert f2["terceros"]["t"] == {"id": "t", "nombre": "Bar la Mar", "notas": "BAR LA MAR"}
+    assert f2["hechos_financieros"]["h"] == {"id": "h", "concepto": "Pago de Luz", "notas": "PAGO DE LUZ"}
+    assert f2["movimientos_tesoreria"]["m"]["descripcion"] == "RECIBO LUZ"
 
 
 def test_variante_b_guion_barra_y_tokens_especiales():
