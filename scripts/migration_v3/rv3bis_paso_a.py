@@ -2,7 +2,7 @@
 # GAPTO MOBILE 2027
 # Fichero: rv3bis_paso_a.py
 # Ruta: scripts/migration_v3/rv3bis_paso_a.py
-# Version: 0.13.0 (historial completo mas abajo; 0.13.0 = precondicion de head de cargar-envdev por marcas fisicas, 1217n R6-0355; repetida arriba por la regla R07 del gate)
+# Version: 0.14.0 (historial completo mas abajo; 0.14.0 = ENV-DEV autorizado 0356, 1217o R6-0356; repetida arriba por la regla R07 del gate)
 # Descripcion: RV3-bis v1.2 §3 (Paso A, regresion diferencial local NO certificante). Orquesta, sobre replicas
 #   desechables locales (<GAPTO_RV3_DATA_DIR>\replicas, 127.0.0.1), el pipeline RV3 SIN cambiarlo: replay de la
 #   cadena hasta el head pedido (run_clean_room.py), P5 (transformacion), P6 (COMMIT real, perfil RV3_IMPORT:
@@ -65,6 +65,9 @@
 #     comprobaciones previas (superusuario, 0353 presente y 0354 ausente, sin usuarios; salida 16), roles RV3 creados con
 #     claves aleatorias solo en memoria y RETIRADOS al terminar (DROP OWNED + DROP ROLE, o NOLOGIN sin clave);
 #     «--ensayo» = P6 en ROLLBACK (cargar y cargar-envdev). crear_roles_rv3() se extrae de preparar() (mismas sentencias).
+# Version: 0.14.0 -- 1217o R6-0356 [F06-93] (decision 17o, T-17N-01 opcion a; CANDIDATO N1, no se integra): ENV-DEV esta fisicamente en 0356 y el
+#     HEAD_AUTORIZADO_ENVDEV del arbol pasa a 0356. La precondicion de cargar-envdev (head fisico EXACTAMENTE el autorizado, por marcas
+#     0353..0356) no cambia de codigo: acepta 0356 y rechaza 0355 o inferior (salida 16); test_rv3_049 lo contrasta con objetos reales.
 # Version: 0.13.0 -- 1217n R6-0355 [F06-93] (decision 17n, T-17M-02 opcion a; CANDIDATO N1, no se integra): ENV-DEV esta en el head 0355. La
 #     precondicion de cargar-envdev deja de ser «0353 presente y 0354 ausente» y pasa a las MARCAS FISICAS de los heads 0353..0356
 #     (SQL_MARCAS_HEAD: columna asociada_vivienda de 0353, fn_validar_cuadro_hipoteca de 0354, ck_contrato_participantes__rol con

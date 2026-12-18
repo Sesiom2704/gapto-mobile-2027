@@ -9,10 +9,11 @@
 #              GRANT/REVOKE ni FK; matriz de runtime 80/74/68/41 de sus postchecks; tipos_hecho = 10 en el
 #              postcheck de 0352) y el contrato del runner (CONTRATOS_POR_HEAD, HUELLAS_D111_POR_HEAD,
 #              HEAD_AUTORIZADO_ENVDEV de bootstrap_dev_db). Sin base de datos.
-# Version: 0.2.0 (historial completo mas abajo; 0.2.0 = el test del head autorizado ya no fija 0353, 1217n R6-0355; repetida arriba por la regla R07 del gate)
+# Version: 0.2.1 (historial completo mas abajo; 0.2.1 = sin cambio de logica, 1217o R6-0356; repetida arriba por la regla R07 del gate)
 # Versión: 0.1.0  -- 1217e T3-R2 (CANDIDATO N1, sirve a F06-93; no se integra).
 # Versión: 0.2.0  -- 1217n R6-0355: el head autorizado de ENV-DEV pasa a 0355 (test_rv3_048 lo fija y declara 0354 y 0355); aqui el
 #     test solo exige que el head autorizado este cubierto en P7, P5b y P9 y que 0352 y 0353 sigan declarados.
+# Versión: 0.2.1  -- 1217o R6-0356: sin cambio de logica; el head autorizado pasa a 0356 (test_rv3_049 lo fija y declara 0356).
 # ============================================================
 from __future__ import annotations
 

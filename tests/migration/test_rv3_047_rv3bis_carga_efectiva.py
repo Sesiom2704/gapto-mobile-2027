@@ -18,6 +18,7 @@
 # Version: 0.1.0  -- 1217l R6-F1 (CANDIDATO N1, sirve a F06-93; no se integra).
 # Version: 0.2.0  -- 1217l R6-F4: cargar-envdev (destino local de puerto declarado, comprobaciones previas, roles RV3 creados
 #                    y retirados aunque falle), retirar_roles_rv3, cargar --ensayo (P6 en ROLLBACK, sin P7) y CLI.
+# Version: 0.4.0  -- 1217o R6-0356: ENV-DEV autorizado = 0356 (el esperado simulado y las previas pasan a 0356; se rehusan 0353, 0354 y 0355).
 # Version: 0.3.0  -- 1217n R6-0355: la precondicion de head de cargar-envdev usa las marcas fisicas 0353..0356 (consulta propia
 #                    SQL_MARCAS_HEAD); el esperado de ENV-DEV es el HEAD_AUTORIZADO_ENVDEV del arbol, no una constante.
 # ============================================================
@@ -485,12 +486,12 @@ class _ConAdmin:
         return _Cur(None)
 
 
-def _envdev(tmp_path, monkeypatch, previas=(True, (True, True, True, False), True), roles_presentes=False, hash_ds="H" * 64,
+def _envdev(tmp_path, monkeypatch, previas=(True, (True, True, True, True), True), roles_presentes=False, hash_ds="H" * 64,
             falla_cargar=False, dsn="host=127.0.0.1 port=5463 user=admin application_name=SECRETO-ADM dbname=postgres"):
     A, ds, visto = _cargar_falso(tmp_path, monkeypatch, dsn_reales=True)
     ds.hash = lambda: hash_ds
     monkeypatch.setenv("GAPTO_ENVDEV_ADMIN_DSN", dsn)
-    monkeypatch.setattr(A, "head_envdev", lambda raiz=A.RAIZ: "0355")  # 0.3.0: independiente del bootstrap del arbol
+    monkeypatch.setattr(A, "head_envdev", lambda raiz=A.RAIZ: "0356")  # 0.3.0: independiente del bootstrap del arbol
     estado = {"previas": previas, "roles_presentes": roles_presentes, "sql": [], "creados": [], "retirados": 0, "cargar": [],
               "dsn_en_cargar": None}
     monkeypatch.setattr("psycopg.connect", lambda d, **k: _ConAdmin(estado))
@@ -564,11 +565,11 @@ def test_e_hash_distinto_rehusa_con_salida_10_antes_de_crear_roles(tmp_path, mon
 _M0353, _M0354, _M0355, _M0356 = (True, False, False, False), (True, True, False, False), (True, True, True, False), (True, True, True, True)
 
 
-@pytest.mark.parametrize("previas", [(False, _M0355, True), (True, _M0353, True), (True, _M0354, True), (True, _M0356, True),
+@pytest.mark.parametrize("previas", [(False, _M0356, True), (True, _M0353, True), (True, _M0354, True), (True, _M0355, True),
                                      (True, (False, False, False, False), True), (True, (True, False, True, False), True),
-                                     (True, _M0355, False)])
+                                     (True, _M0356, False)])
 def test_e_comprobaciones_previas_rehusan_con_salida_16_antes_de_crear_roles(tmp_path, monkeypatch, previas):
-    A, est = _envdev(tmp_path, monkeypatch, previas=previas)  # no superusuario / head 0353 / head 0354 / head 0356 / sin marcas / marcas incoherentes / con usuarios
+    A, est = _envdev(tmp_path, monkeypatch, previas=previas)  # no superusuario / head 0353 / head 0354 / head 0355 / sin marcas / marcas incoherentes / con usuarios
     with pytest.raises(SystemExit) as e:
         A.cargar_envdev("envdev_x", "H" * 64, "hoja.csv", 5463)
     assert e.value.code == 16 and est["creados"] == [] and est["cargar"] == []

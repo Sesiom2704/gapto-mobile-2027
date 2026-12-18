@@ -13,6 +13,7 @@
 #              - rv3bis_carpeta_datos.py: falla si la carpeta de datos esta bajo G:\, bajo una carpeta de Drive
 #                (por nombre o por etiqueta de volumen) o dentro del repositorio; el error no lleva la ruta.
 # Version: 0.1.0  -- 1217e R4-a (CANDIDATO N1, sirve a F06-93; no se integra).
+# Version: 0.2.0  -- 1217o R6-0356: con ENV-DEV autorizado = 0356 el preflight SI declara el head 0356; el control negativo pasa a 0357.
 # ============================================================
 from __future__ import annotations
 
@@ -248,7 +249,7 @@ def test_paso_a_preflight_emite_el_head_efectivo(A, monkeypatch, carpetas):
     assert d["preflight.head_fisico"] == A.head_fisico() and d["preflight.head_envdev"] == A.head_envdev()
     for h in A.heads_preflight():
         assert f"cadena.0001_{h}.sha256" in d and d[f"huellas.{h}.declaradas"] is True
-    assert not [k for k in d if "0356" in k]
+    assert not [k for k in d if "0357" in k]
     # todo lo escrito queda en la carpeta de datos
     assert (datos / "informes" / "paso_a" / "p5_cert_5f33fd1" / "rv3_p5_transformacion.py").is_file()
 

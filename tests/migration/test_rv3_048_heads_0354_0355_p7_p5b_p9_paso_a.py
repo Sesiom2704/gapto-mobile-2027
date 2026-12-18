@@ -2,6 +2,8 @@
 # GAPTO MOBILE 2027
 # Fichero: test_rv3_048_heads_0354_0355_p7_p5b_p9_paso_a.py
 # Ruta: tests/migration/test_rv3_048_heads_0354_0355_p7_p5b_p9_paso_a.py
+# Version: 0.2.0 -- 1217o R6-0356: el conjunto cerrado de heads de P7/P5b/P9 incluye 0356 y la replica de las pruebas con base es 0356 (las marcas
+#                    de 0356 se retiran DENTRO de una transaccion que se revierte para ejercitar 0353..0355).
 # Version: 0.1.0 -- 1217n R6-0355 [F06-93] (decision 17n, T-17M-02 opcion a; CANDIDATO N1, sirve a F06-93; no se integra).
 # Descripcion: RV3 · 1217n R6-0355. Declaracion de los heads 0354 y 0355 (ENV-DEV autorizado = 0355) en P7
 #              (SEMILLAS_SISTEMA_POR_HEAD y referencia R25/D-111), P5b (mapas FK/ACL por head) y P9
@@ -61,11 +63,11 @@ def test_los_heads_estan_declarados_en_p7_p5b_p9_y_runner():
         assert h in RUNNER.HEADS_QUE_EXIGEN_REFERENCIA_D111 and h in RUNNER.TESTS_EXIGIDOS_POR_HEAD
 
 
-def test_el_conjunto_de_heads_de_p7_p5b_p9_es_cerrado_y_no_incluye_0356():
-    esperado = {"0330", "0351", "0352", "0353", "0354", "0355"}
+def test_el_conjunto_de_heads_de_p7_p5b_p9_es_cerrado_e_incluye_0356():
+    esperado = {"0330", "0351", "0352", "0353", "0354", "0355", "0356"}
     assert set(P5B.RUNTIME_SIN_DELETE_POR_HEAD) == set(P5B.RUNTIME_UPDATE_FK_POR_HEAD) == esperado
-    assert set(P7.SEMILLAS_SISTEMA_POR_HEAD) >= esperado - {"0330"} and "0356" not in P7.SEMILLAS_SISTEMA_POR_HEAD
-    assert set(P9.CONTRATO_ACL_POR_HEAD) == esperado and "0356" not in P9.CONTRATO_ACL_POR_HEAD
+    assert set(P7.SEMILLAS_SISTEMA_POR_HEAD) >= esperado - {"0330"}
+    assert set(P9.CONTRATO_ACL_POR_HEAD) == esperado
 
 
 # ------------------------------------------------------------------ P7 · semillas
@@ -170,7 +172,7 @@ def test_la_marca_de_cada_head_sale_de_la_migration_real():
     s55 = _sql_sin_comentarios("0355")
     assert "ck_contrato_participantes__rol" in PA.SQL_MARCAS_HEAD and "ck_contrato_participantes__rol" in s55
     assert "AGENCIA" in PA.SQL_MARCAS_HEAD and "ADMINISTRADOR" in PA.SQL_MARCAS_HEAD and "AGENCIA" in s55 and "ADMINISTRADOR" in s55
-    assert "fn_borrar_memo_cuadro_hipoteca" in PA.SQL_MARCAS_HEAD and "borrar" in PA.SQL_MARCAS_HEAD  # 0356 (no esta en este arbol)
+    assert "fn_borrar_memo_cuadro_hipoteca" in PA.SQL_MARCAS_HEAD and "borrar" in PA.SQL_MARCAS_HEAD  # 0356
 
 
 def test_paso_a_no_lleva_literales_de_head_en_el_codigo():
@@ -186,7 +188,7 @@ def test_cargar_envdev_exige_que_el_head_fisico_sea_el_autorizado_del_bootstrap(
 
 # ------------------------------------------------------------------ sobre la replica local desechable (GAPTO_TEST_DATABASE_URL)
 URL = os.environ.get("GAPTO_TEST_DATABASE_URL")
-pytestmark_db = pytest.mark.skipif(not URL, reason="sin replica local desechable en 0355 (GAPTO_TEST_DATABASE_URL)")
+pytestmark_db = pytest.mark.skipif(not URL, reason="sin replica local desechable en 0356 (GAPTO_TEST_DATABASE_URL)")
 
 
 @pytest.fixture
@@ -204,28 +206,27 @@ def _marcas(c):
     return tuple(c.execute(PA.SQL_MARCAS_HEAD).fetchone())
 
 
+def _sin_0356(c):
+    """Retira las marcas de 0356 (funcion y triggers) dentro de la transaccion en curso; el fixture la revierte."""
+    c.execute("DROP FUNCTION gapto.fn_borrar_memo_cuadro_hipoteca() CASCADE")
+
+
 @pytestmark_db
-def test_db_la_replica_0355_da_las_marcas_de_0355(con):
+def test_db_la_replica_0356_da_las_marcas_de_0356(con):
+    assert _marcas(con) == (True, True, True, True) and PA.head_de_marcas(_marcas(con)) == 356
+
+
+@pytestmark_db
+def test_db_sin_las_marcas_de_0356_da_head_0355_y_se_revierte(con):
+    _sin_0356(con)
     assert _marcas(con) == (True, True, True, False) and PA.head_de_marcas(_marcas(con)) == 355
-
-
-@pytestmark_db
-def test_db_un_objeto_real_de_0356_da_head_0356_y_se_revierte(con):
-    con.execute("CREATE FUNCTION gapto.fn_borrar_memo_cuadro_hipoteca() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RETURN NULL; END $f$")
-    assert PA.head_de_marcas(_marcas(con)) == 356
     con.rollback()
-    assert PA.head_de_marcas(_marcas(con)) == 355
-
-
-@pytestmark_db
-def test_db_un_trigger_de_invalidacion_de_0356_tambien_da_head_0356(con):
-    con.execute("CREATE FUNCTION gapto.fn_tmp_048() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RETURN NULL; END $f$")
-    con.execute("CREATE TRIGGER trg_tmp__borrar_memo_g2 AFTER DELETE ON gapto.financiacion_cuotas FOR EACH ROW EXECUTE FUNCTION gapto.fn_tmp_048()")
-    assert _marcas(con)[3] is True and PA.head_de_marcas(_marcas(con)) == 356
+    assert PA.head_de_marcas(_marcas(con)) == 356
 
 
 @pytestmark_db
 def test_db_sin_las_marcas_de_0354_y_0355_da_head_0353(con):
+    _sin_0356(con)
     con.execute("ALTER FUNCTION gapto.fn_validar_cuadro_hipoteca(uuid[]) RENAME TO fn_validar_cuadro_hipoteca_x")
     con.execute("ALTER TABLE gapto.contrato_participantes RENAME CONSTRAINT ck_contrato_participantes__rol TO ck_contrato_participantes__rol_x")
     assert _marcas(con) == (True, False, False, False) and PA.head_de_marcas(_marcas(con)) == 353
@@ -233,5 +234,6 @@ def test_db_sin_las_marcas_de_0354_y_0355_da_head_0353(con):
 
 @pytestmark_db
 def test_db_sin_la_marca_de_0355_da_head_0354(con):
+    _sin_0356(con)
     con.execute("ALTER TABLE gapto.contrato_participantes RENAME CONSTRAINT ck_contrato_participantes__rol TO ck_contrato_participantes__rol_x")
     assert _marcas(con) == (True, True, False, False) and PA.head_de_marcas(_marcas(con)) == 354
