@@ -32,6 +32,7 @@
 #   test_titularidad_negativos, la propiedad `futura` (primera version desde 2026-11-01, posterior a hoy) ya no se
 #   crea por el alta, que rechaza «Desde» futuro: el mismo estado se fija con SQL bajo gapto_owner. Las aserciones no
 #   cambian.
+# Version: 0.2.0 (F06 B1-VAL, 16d-4, C52 AJ-C52-08; 16g-5): el oraculo de test_lecturas_empate_de_fecha_por_id (mayor id) se invierte de forma prospectiva por la enmienda del contrato B1 v1.0 §2 (desempate por created_at); el test pasa a test_lecturas_empate_de_fecha_por_created_at. Oraculo anterior: valor_estimado = mayor UUID; oraculo nuevo: valor_estimado = la registrada despues.
 # ============================================================
 
 from __future__ import annotations
@@ -551,15 +552,31 @@ def test_lecturas_precedencia_y_cuota(t):
     assert b.leer(cli, de_otros["id"])["cuota_segun_titularidad"] is None
 
 
-def test_lecturas_empate_de_fecha_por_id(t):
-    _, _, cli = t
+def test_lecturas_empate_de_fecha_por_created_at(t):
+    """B1-VAL (AJ-C52-08): misma fecha, gana la registrada DESPUES (created_at), aunque su UUID sea el menor."""
+    owner, _, cli = t
     p = b.crear(cli, b.alta())
     ids = sorted([uuid.uuid4(), uuid.uuid4()], key=str)
     v = p
+    creados = []
     for i, valor in zip(reversed(ids), ("111", "222")):
+        if creados:  # barrera: el reloj de la base supera el created_at de la anterior (created_at estrictamente creciente)
+            for _ in range(200):
+                if h.leer(owner, "SELECT clock_timestamp() > created_at FROM gapto.propiedad_valoraciones "
+                                 "WHERE id = %s", (creados[-1],))[0][0]:
+                    break
+            else:
+                raise AssertionError("PRECONDICION F-1: clock_timestamp() no supera created_at")
         r = b.post(cli, ruta(p["id"], "/valoraciones"), b.valoracion(v, valor, "2026-09-01", intencion_id=i))
+        assert r.status_code == 200, f"ORACULO F-1: {r.text}"
+        creados.append(i)
         v = r.json()["propiedad"]
-    assert v["valor_estimado"]["id"] == str(ids[1])
+    cre = [h.leer(owner, "SELECT created_at FROM gapto.propiedad_valoraciones WHERE id = %s", (i,))[0][0]
+           for i in creados]
+    assert cre[0] < cre[1], "PRECONDICION F-1: created_at no estrictamente creciente"
+    assert str(creados[0]) > str(creados[1]), "PRECONDICION F-1: el primero registrado debe tener el UUID mayor"
+    assert v["valor_estimado"]["id"] == str(creados[1]), "ORACULO F-1: gana la registrada despues (UUID menor)"
+    assert v["valor_estimado"]["id"] != str(ids[1]), "ORACULO F-1: no se acepta el ganador de la regla antigua"
 
 
 def test_alta_sin_actor_propio(t):

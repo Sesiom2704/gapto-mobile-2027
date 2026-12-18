@@ -8,10 +8,13 @@
 #     programado (vigente_desde > hoy). Modo derivado de las filas: ninguna
 #     -> DESCONOCIDA; YO al 100 % -> SOLO_MIA; YO y otros -> COMPARTIDA; sin
 #     YO -> DE_OTROS.
-#   - Valor estimado: ultima MERCADO/TASACION/MANUAL con fecha <= hoy (empate
-#     de fecha -> mayor id); una valoracion futura no cuenta. La
-#     FISCAL_REFERENCIA va aparte y nunca desplaza al estimado; COMPRA solo
-#     informativa; sin fecha = evidencia, no punto temporal.
+#   - Valor estimado: MERCADO/TASACION/MANUAL con fecha <= hoy, la de mayor
+#     (fecha_valoracion, created_at, id) (B1-VAL: created_at es solo desempate
+#     tecnico de la misma fecha; el id en texto es el ultimo criterio; misma
+#     regla que L-PAT-A); una valoracion futura o sin fecha no cuenta. La
+#     FISCAL_REFERENCIA, con la misma regla y aparte, nunca desplaza al
+#     estimado; COMPRA solo informativa (sin cambio); sin fecha = evidencia,
+#     no punto temporal.
 #   - Cuota segun titularidad: VISTA ESTRUCTURAL etiquetada (PA-08), no una
 #     atribucion ni un pagador: valor estimado x porcentaje vigente de YO /
 #     100, redondeo determinista ROUND_HALF_UP a centimos (PR1-04).
@@ -23,6 +26,9 @@
 #     cambio programado ajeno a la primera version, HT2-17). Va fuera de `titularidad`, que no cambia de forma;
 #   - `afectados_inicio`: gastos ya registrados con fecha en [nuevo_desde, inicio vigente) (sin nuevo_desde: todos
 #     los anteriores al inicio), con su atribucion de hoy. Solo lectura: no reatribuye nada (Q-B1R-09; HT2-18).
+# Version: 0.3.0 (F06 TU-F06 · B1-VAL, S-VAL-01; 16d-4, 16g-5; contrato B1-VAL v0.4 §2 y §4): `_ultima` desempata
+#   por (fecha_valoracion, created_at, id), como L-PAT-A; solo cambia la linea del max (el filtro de candidatas, con
+#   las lineas de B1-M28, no cambia). `created_at` no se expone en el DTO (`_valoracion` no lo copia).
 # ============================================================
 
 from __future__ import annotations
@@ -56,7 +62,7 @@ def _valoracion(v: dict[str, Any]) -> dict[str, Any]:
 def _ultima(vals: list[dict], metodos: tuple[str, ...], hoy: dt.date) -> dict | None:
     candidatas = [v for v in vals if v["metodo"] in metodos and v["fecha_valoracion"] is not None
                   and v["fecha_valoracion"] <= hoy]
-    return max(candidatas, key=lambda v: (v["fecha_valoracion"], str(v["id"])), default=None)
+    return max(candidatas, key=lambda v: (v["fecha_valoracion"], v["created_at"], str(v["id"])), default=None)
 
 
 def _titularidad(filas: list[dict[str, Any]]) -> dict[str, Any]:
