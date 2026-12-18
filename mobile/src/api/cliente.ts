@@ -47,6 +47,7 @@
 // Versión: 0.35.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §4 C1-C1, §14.1): tipos aditivos OPCIONALES del detalle de una previsión de cuota, `acciones.pagar_cuota?` (`AccionPagarCuota`) y `cuota_ref?` (`CuotaRef`, posiblemente null). Ninguna llamada ni clasificación cambia; la ordinaria no lleva ninguno de los dos.
 // Versión: 0.35.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12, decisión 13p-4): SOLO aditivo: un 5xx cuyo cuerpo trae `estado_operacion` válido (CONFIRMADA, NO_CONFIRMADA o INDETERMINADA; hoy solo lo envían C-COMPRA-01 y C-COMPRA-03) sigue siendo INDETERMINADO y lleva además `estado`. La clasificación, los textos y el resto de respuestas no cambian.
 // Versión: 0.36.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.35.0 de B7 (UXF C1 · P11) y la 0.35.0 de B6 (S-AUD-1 fase 2, STOP-17, decisión 13p-4); sin otro cambio que la unión.
+// Versión: 0.34.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9): `inicioPrevisiones` y `pendientesPrevisiones` aceptan `{ fresco: true }` (cabecera `Cache-Control: no-store`); `llamar` fusiona las cabeceras de `init` (las propias de la llamada ganan solo si son nuevas).
 // ============================================================
 
 import type { Ambito, CategoriaNodo } from '../domain/categoria';
@@ -1055,8 +1056,9 @@ export interface ClienteApi {
   repartoDeHecho(hechoId: string): Promise<Respuesta<RepartoDeHecho>>;
   corregirReparto(hechoId: string, p: PayloadCorregirReparto): Promise<Respuesta<ResultadoCorreccionReparto>>;
   // F05-06 M5
-  inicioPrevisiones(): Promise<Respuesta<InicioPrevisiones>>;
-  pendientesPrevisiones(): Promise<Respuesta<PendientesPrevisiones>>;
+  /** `fresco`: relectura sin caché (`Cache-Control: no-store`), para LR-KS de KO-SWIPE. */
+  inicioPrevisiones(opciones?: { fresco?: boolean }): Promise<Respuesta<InicioPrevisiones>>;
+  pendientesPrevisiones(opciones?: { fresco?: boolean }): Promise<Respuesta<PendientesPrevisiones>>;
   detallePrevision(id: string): Promise<Respuesta<DetallePrevision>>;
   candidatosPrevision(id: string, ampliado: boolean): Promise<Respuesta<CandidatosPrevision>>;
   vincularPrevision(id: string, p: PayloadVincular): Promise<Respuesta<ResultadoVinculo>>;
@@ -1115,6 +1117,9 @@ export function intencionDelCuerpo(body: unknown): string | null {
   }
 }
 
+/** KO-SWIPE · LR-KS: cabecera de la relectura sin caché (la lista se pide al servidor, no a una caché). */
+const SIN_CACHE = { 'Cache-Control': 'no-store' };
+
 export function crearLlamada(cfg: ConfigApi, fetchImpl: typeof fetch = fetch, nuevoIntento: () => string = uuidIntento): Llamada {
   return async function llamar<T>(ruta: string, init: RequestInit, esEscritura: boolean | 'CAMBIO'): Promise<Respuesta<T>> {
     const msgIndeterminado = esEscritura === 'CAMBIO' ? MSG_INDETERMINADO_CAMBIO : esEscritura ? MSG_INDETERMINADO : MSG_SIN_CONEXION;
@@ -1135,6 +1140,7 @@ export function crearLlamada(cfg: ConfigApi, fetchImpl: typeof fetch = fetch, nu
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
           'X-Gapto-Intento-Id': nuevoIntento(),
+          ...((init.headers as Record<string, string> | undefined) ?? {}),
           ...(intencion ? { 'X-Gapto-Intencion-Id': intencion } : {}),
         },
       });
@@ -1304,8 +1310,8 @@ export function crearCliente(cfg: ConfigApi, fetchImpl: typeof fetch = fetch): C
     perdonarPosicion: (id, payload) => llamar(`${POS(id)}/perdon`, post(payload), true),
     repartoDeHecho: (id) => llamar(`${HECHO(id)}/reparto`, { method: 'GET' }, false),
     corregirReparto: (id, payload) => llamar(`${HECHO(id)}/reparto`, post(payload), 'CAMBIO'),
-    inicioPrevisiones: () => llamar('/v1/inicio/previsiones', { method: 'GET' }, false),
-    pendientesPrevisiones: () => llamar('/v1/previsiones/pendientes', { method: 'GET' }, false),
+    inicioPrevisiones: (o) => llamar('/v1/inicio/previsiones', o?.fresco ? { method: 'GET', headers: SIN_CACHE } : { method: 'GET' }, false),
+    pendientesPrevisiones: (o) => llamar('/v1/previsiones/pendientes', o?.fresco ? { method: 'GET', headers: SIN_CACHE } : { method: 'GET' }, false),
     detallePrevision: (id) => llamar(PREV(id), { method: 'GET' }, false),
     candidatosPrevision: (id, ampliado) => llamar(`${PREV(id)}/candidatos?ampliado=${ampliado ? 'true' : 'false'}`, { method: 'GET' }, false),
     vincularPrevision: (id, payload) => llamar(`${PREV(id)}/vincular`, post(payload), true),

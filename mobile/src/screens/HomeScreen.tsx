@@ -21,6 +21,7 @@
 // Versión: 0.13.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra el historial de M3 y el de t6-apariencia; sin otro cambio que la unión.
 // Versión: 0.12.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.14.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
+// Versión: 0.15.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9): el hook de swipe recibe `origenLista: 'INICIO'`.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -109,6 +110,7 @@ export function HomeScreen(p: {
     filas: previsiones.fase === 'OK' && p.nuevoId ? previsiones.datos.requiere_atencion.primeras : [],
     onRegistrado: () => cargarPrevisiones(),
     onFormularioCompleto: (f, imp) => p.onFormularioCompleto?.(f, imp),
+    origenLista: 'INICIO',
   });
   // F06-04a M3 (D-M3-08): las filas de renta de «Requiere atención» tienen el MISMO gesto B1 que Pendientes (hook común).
   const renta = useFilasRenta({ cliente: p.cliente, ahora: p.ahora,

@@ -13,6 +13,7 @@
 // Versión: 0.4.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.6.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // Versión: 0.7.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §4 C1-C2/C1-C3, §13, §14, §18, §19, §20, §21; mandato C1 v1.1): SOLO la rama de cuota (`clasificarDetalle` de domain/cuota_detalle: la renta se excluye ANTES, haya o no B7; las ramas de renta y ordinaria no cambian). En una cuota: un único botón «Registrar pago» (activo con `pagar_cuota.disponible` y `PAGO_CUOTA_EXPUESTO`; atenuado con el motivo del servidor; sin exposición, sin botón), nunca «Ya lo registré», «No hubo este mes», «Dar por cubierta» ni «Más»; terminal sin CTA y con «Esta previsión ya no está pendiente: aquí solo se consulta.»; «Pagada, sin pago registrado» en la REALIZADA sin realidad activa; TEXTO_NO_MUEVE oculto solo en la cuota cubierta con realidad activa. Al pulsar: relee el detalle y L-HIP (`cuota_ref.propiedad_id`), reevalúa y abre `PagarCuotaScreen` (sin cambios) dentro de una sesión de pago (`envolverPago`); si no, «No se puede abrir el pago de esta cuota ahora.» (+ «Ábrela desde la hipoteca.» con evidencia positiva). Al volver se relee el detalle y se marcan cambios (Inicio y Pendientes releen); «Cuota N pagada.» solo con la correlación de §18.1/§21.2 y consumo único. Prop opcional `autenticacion` (época de la credencial, App). Ninguna escritura desde el detalle.
+// Versión: 0.8.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9, §1.6 G-ID-PAGO): ante una identidad distinta o vacía el aviso es el motivo de IDENTIDAD_NO_ACREDITADA (sin la alternativa «ábrela desde la hipoteca»).
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -38,7 +39,7 @@ import {
 } from '../components/Prevision';
 import {
   abrirSesion, type Apertura, cerrarSesion, clasificarDetalle, consumirExito, type ContextoVigencia, ctaCuota, cuotaTerminal, envolverPago, estadoCuota,
-  evaluarApertura, muestraNoMueveCuota, type SesionPagoCuota, sesionVigente, TEXTO_CUOTA_TERMINAL, textoAvisoApertura,
+  evaluarApertura, muestraNoMueveCuota, type SesionPagoCuota, sesionVigente, TEXTO_CUOTA_TERMINAL, TEXTO_NO_SE_PUEDE_ABRIR, textoAvisoApertura,
 } from '../domain/cuota_detalle';
 import { diaMesIso, isoLocal } from '../domain/fechas';
 import { PAGO_CUOTA_EXPUESTO, TEXTO_RECARGADA } from '../domain/hipoteca';
@@ -209,7 +210,11 @@ export function PrevisionDetalleScreen(p: {
     const owner = await ownerLeido;
     setAbriendo(false);
     if (visible.current !== id || autenticacionActual() !== auth0) return;
-    if (resultado.tipo !== 'ABRIR') return setAvisoCuota(textoAvisoApertura(resultado.alternativa));
+    if (resultado.tipo !== 'ABRIR') {
+      // G-ID-PAGO (S-08): ante una identidad distinta se muestra el motivo de IDENTIDAD_NO_ACREDITADA, sin sustitución silenciosa.
+      return setAvisoCuota(resultado.tipo === 'NO' && resultado.motivo === 'IDENTIDAD_NO_ACREDITADA'
+        ? TEXTO_NO_SE_PUEDE_ABRIR : textoAvisoApertura(resultado.alternativa));
+    }
     cerrarSesion(sesionActual.current);
     const s = abrirSesion(`sesion-${++sesionesAbiertas}`, id, resultado.ref, owner, auth0);
     sesionActual.current = s;

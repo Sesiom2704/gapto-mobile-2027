@@ -12,8 +12,8 @@
 #     `prevision_id` (mismo predicado que `es_prevision_de_cuota`). Cero filas = ordinaria (sin campos nuevos).
 #   - Identidad valida (`cuota_ref` no nulo) = exactamente una fila, financiacion HIPOTECA y UNA propiedad por
 #     GARANTIZADA_POR (el vinculo de L-HIP). Si no: `cuota_ref` nulo y `pagar_cuota` no disponible (fail-closed).
-#   - Multiplicidad (§21.3): identidades DISTINTAS de financiacion HIPOTECA de la propiedad, activas y cerradas, con
-#     el predicado de L-HIP (`financiacion_de_propiedad` sin LIMIT 1). Distinta de 1 -> no disponible; nunca se elige.
+#   - Multiplicidad (§21.3, KO-SWIPE «solo ACTIVAS»): `hipotecas.multiplicidad` (count_activas = 1 y unica activa = la de
+#     la cuota); las CERRADAS no cuentan; nunca se elige. Ver tabla S-xx de la enmienda C1 v0.9.
 #   - Predicado PROPIO del boton (§6; no reutiliza `_swipe_disponible`): prevision ABIERTA, financiacion ACTIVA con
 #     apertura conocida y `primera_no_realizada == numero_cuota` (D14: LEFT JOIN cuota -> prevision e
 #     `IS DISTINCT FROM 'REALIZADA'`; una cuota anterior sin prevision cuenta como no realizada). No exige
@@ -21,6 +21,8 @@
 #   - Precedencia: terminal (estado != ABIERTA, tambien ambigua) > identidad > multiplicidad > financiacion no
 #     ACTIVA o legacy > D14.
 # Version: 0.1.0 (F06 TU-F06 B7 · UXF C1 · P11; mandato C1 v1.1)
+# Version: 0.2.0 (F06-17 KO-SWIPE, decision 17i; enmienda C1 «solo ACTIVAS» v0.9): multiplicidad solo con ACTIVAS (modulo
+#   `multiplicidad`); columnas nuevas AL FINAL de la fila (N_BASE + 15..17); `n_hips` ya no decide la guarda.
 # ============================================================
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ from decimal import Decimal
 from typing import Any
 
 from app.core.unidad_trabajo import SesionMotor
+from app.hipotecas import multiplicidad
 
 #: Literales (contrato C1 §6 y §21.1; 09u-2/09u-3).
 MOTIVO_TERMINAL = "Esta previsión ya no está pendiente: aquí solo se consulta."
@@ -56,6 +59,7 @@ _CUOTA = (
     "hips AS (SELECT DISTINCT f2.entidad_id FROM props JOIN gapto.entidad_relaciones r2 "
     "         ON r2.entidad_destino_id = props.pid AND r2.tipo_relacion = 'GARANTIZADA_POR' "
     "         JOIN gapto.financiaciones f2 ON f2.entidad_id = r2.entidad_origen_id AND f2.tipo_financiacion = 'HIPOTECA'), "
+    + multiplicidad.CTE_DETALLE +
     "prim AS (SELECT q.numero_cuota, q.fecha_vencimiento FROM fin JOIN gapto.financiacion_cuotas q "
     "         ON q.financiacion_entidad_id = fin.fid LEFT JOIN gapto.previsiones pp ON pp.id = q.prevision_id "
     "         WHERE pp.estado IS DISTINCT FROM 'REALIZADA' ORDER BY q.numero_cuota LIMIT 1), "
@@ -70,7 +74,8 @@ _CUOTA = (
     "       (SELECT coalesce(json_agg(json_build_object('vinculo_id', vin.id::text, 'hecho_id', vin.hecho_id::text, "
     "               'importe_asignado', vin.importe_asignado::text, 'fecha_hecho', vin.fecha_hecho::text, "
     "               'concepto', vin.concepto, 'importe_total', vin.importe_total::text) "
-    "               ORDER BY vin.fecha_hecho, vin.id), '[]'::json) FROM vin) "
+    "               ORDER BY vin.fecha_hecho, vin.id), '[]'::json) FROM vin), "
+    + multiplicidad.COLUMNAS_DETALLE
 )
 
 #: Numero de columnas de la fila base (las de `_COLUMNAS`); el resto son las de `_CUOTA`.
@@ -117,6 +122,7 @@ def evaluar(fila: tuple, estado_prevision: str, hoy: dt.date) -> tuple[dict[str,
     """(`cuota_ref`, `pagar_cuota`) de una prevision CLASIFICADA como cuota, a partir de la instantanea."""
     (n_filas, fid, numero, vencimiento, tipo, estado_fin, apertura, version, n_cuotas, n_props, propiedad,
      n_hips, primera, venc_primera) = fila[N_BASE:N_BASE + 14]
+    n_activas, unica_activa, n_cerradas = fila[N_BASE + 15:N_BASE + 18]
     ref = None
     if n_filas == 1 and fid is not None and tipo == "HIPOTECA" and n_props == 1 and propiedad is not None:
         ref = {"financiacion_id": fid, "numero_cuota": numero, "vencimiento_cuota": vencimiento,
@@ -130,8 +136,9 @@ def evaluar(fila: tuple, estado_prevision: str, hoy: dt.date) -> tuple[dict[str,
         accion = no(MOTIVO_TERMINAL, CODIGO_TERMINAL)
     elif ref is None:
         accion = no(MOTIVO_SIN_IDENTIDAD, CODIGO_SIN_IDENTIDAD)
-    elif n_hips != 1:
-        accion = no(MOTIVO_SIN_IDENTIDAD, CODIGO_VARIAS)
+    elif (mult := multiplicidad.clasificar(n_activas, unica_activa, fid, n_cerradas, n_hips, estado_fin)) not in (
+            None, multiplicidad.ABSTENCION):
+        accion = no(MOTIVO_SIN_IDENTIDAD, mult)   # VARIAS_HIPOTECAS o IDENTIDAD_NO_ACREDITADA (§1.4 paso 3)
     elif estado_fin != "ACTIVA" or not apertura:
         accion = no(MOTIVO_NO_ADMITE, CODIGO_NO_ADMITE)
     elif primera is None or primera != numero:
