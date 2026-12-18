@@ -4,6 +4,8 @@
 // Ruta: mobile/__tests__/contratos_terceros.test.tsx
 // Descripción: Terceros de F06-02/03 (lámina CON v0.8 E1, E2, E6, B3c y B3d; contrato N1 v1.1 L-TER-01, C-TER-01, C-TER-03, V-bis y V-ter; Q-CON-13 «añadir y editar, no retirar») contra dobles en memoria: E1 ficha con roles fijos (sin «Quitar»), «Uso en Gapto» y sin direcciones; E2 añadir roles (los que tiene, bloqueados; catálogo completo visible; aviso «un rol añadido no se puede quitar»; nada marcado; RETIRADA_NO_ADMITIDA y ROL_DESCONOCIDO con texto); E6 clasificación sin desasignar; V-bis selector con homónimos por naturaleza y uso en Gapto (solo activos; filas idénticas → ficha «Es esta persona»; nada elegido; aislado por lo que devuelve el servidor); V-ter reutiliza el `SelectorTercero` y su hoja de duplicados de F05 tal cual (Usar / Reactivar / Crear otro) sin crear otra.
 // Versión: 0.1.0 (F06 T3-F06 Bloque 3 F06-02/03, paso 5 cliente)
+// Versión: 0.2.0 (F06 0912K CAT-CLAS, lámina v0.6 C1/C2; decisión 09k-3): E6 pasa a C1/C2: «Editar» asigna con casillas (las que ya tiene,
+//   bloqueadas «Ya la tiene»; sin elegir principal aquí) y la nota es la de la lámina; la principal se ve con ★ y «Principal» debajo.
 // ============================================================
 
 import './tiempos_rn';
@@ -95,21 +97,23 @@ describe('ficha de tercero (E1, E2, E6)', () => {
     expect(contratos.anadirRoles.mock.calls[1][1].intencion_id).not.toBe(contratos.anadirRoles.mock.calls[0][1].intencion_id);
   });
 
-  test('E6: la clasificación se añade, no se quita; el aviso lo dice; solo las activas y no asignadas; principal opcional', async () => {
+  test('E6 → C1/C2 (0912K): la clasificación se añade, no se quita; las que ya tiene, bloqueadas; la principal no se elige al asignar', async () => {
     const contratos = clienteContratos({ fichaTercero: jest.fn(async () => ok(ficha({ clasificaciones: [{ clasificacion_id: 'k1', nombre: 'Familia de inquilinos', principal: true }] }))) });
     montar(contratos);
     await waitFor(() => screen.getByTestId('tercero-clasif-k1'));
     expect(screen.getByTestId('tercero-clasif-k1-valor').props.children).toBe('Principal');
+    expect(screen.getByTestId('tercero-clasif-k1-titulo').props.children).toBe('★ Familia de inquilinos');
     expect(screen.getByTestId('tercero-clasificacion-nota').props.children)
-      .toBe('Tu forma de agruparlos. Una clasificación asignada no se puede quitar a una persona; si la desactivas en la lista de clasificaciones, deja de usarse para todos.');
+      .toBe('Una clasificación asignada no se puede quitar. Desactivarla en Clasificaciones afecta a todos los terceros.');
     expect(screen.queryByText(/^(Quitar|Desasignar)$/i)).toBeNull();
     await pulsar('tercero-clasificacion-abrir');
     await waitFor(() => screen.getByTestId('tercero-clasificacion-k2'));
-    expect(screen.queryByTestId('tercero-clasificacion-k1')).toBeNull();          // ya asignada
+    expect(screen.getByTestId('tercero-clasificacion-k1-tiene')).toBeTruthy();      // ya asignada: bloqueada
+    expect(screen.queryByTestId('tercero-clasificacion-principal')).toBeNull();     // la principal no se elige aquí (09k-3)
     await pulsar('tercero-clasificacion-k2');
-    await pulsar('tercero-clasificacion-principal');
+    expect(screen.getByTestId('tercero-clasificacion-ayuda').props.children).toBe('Al guardar se añade «Proveedores». No podrás quitarla después.');
     await pulsar('tercero-clasificacion-guardar');
-    await waitFor(() => expect(contratos.anadirClasificacion).toHaveBeenCalledWith(T_CARLOS, { intencion_id: expect.any(String), row_version_esperada: 4, anadir: ['k2'], principal: 'k2' }));
+    await waitFor(() => expect(contratos.anadirClasificacion).toHaveBeenCalledWith(T_CARLOS, { intencion_id: expect.any(String), row_version_esperada: 4, anadir: ['k2'] }));
   });
 });
 

@@ -11,6 +11,7 @@
 // Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «Cambiar ámbito» se cierra con «✕» y tocando fuera, sin cambiar.
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: `Hoja` admite `etiquetaCerrar` opcional (por defecto «Cerrar sin aplicar», la de W1′) y, con `onCerrar`, `onAccessibilityEscape` en la vista modal con el mismo callback. Renombrar, Desactivar (las dos variantes) y Reactivar reciben `onCerrar` = `onCancelar` (el callback exacto de su «Cancelar»); se retiran «Cancelar» de esas hojas y de «Cambiar ámbito». Sin guardas nuevas ni retiradas.
+// Versión: 0.7.0 (F06 0912K CAT-CLAS, lámina v0.6 A10; 09o-1): con subcategorías activas, la hoja dice el recuento de ahora y que se desactivan «todas las que haya al confirmar»; botón «Desactivar también todas sus subcategorías activas». Mismo modo RAMA y mismas vías de cierre.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -188,6 +189,9 @@ export function HojaAmbito(p: {
 }
 
 // ------------------------------------------------------------------ Desactivar
+/** A10 (09o-1): el recuento es el de ahora; el servidor desactiva todas las que haya al confirmar. */
+export const textoDesactivarRama = (n: number) =>
+  `Dentro hay subcategorías activas (ahora ${n}). Se desactivan también todas las que haya al confirmar. Lo ya registrado no cambia. No se borra nada y se puede reactivar.`;
 export function HojaDesactivar(p: {
   nodo: CategoriaNodo;
   /** Subcategorías activas (todo el subárbol), calculadas en el cliente desde el árbol cargado. */
@@ -203,14 +207,11 @@ export function HojaDesactivar(p: {
     return (
       <Hoja titulo={`Desactivar ${p.nodo.nombre}`} testID="hoja-desactivar" onCerrar={p.onCancelar}>
         <Text testID="desactivar-subcategorias" style={[tipo.body, { color: c.textPrimary }]}>
-          {`Tiene ${n} ${n === 1 ? 'subcategoría activa' : 'subcategorías activas'}: ${enumerar(p.activas.map((a) => a.nombre))}.`}
-        </Text>
-        <Text style={[tipo.footnote, { color: c.textSecondary }]}>
-          Seguirán apareciendo en lo ya registrado, pero dejarán de poder elegirse.
+          {textoDesactivarRama(n)}
         </Text>
         <BotonCritico
           testID="desactivar-rama"
-          titulo={n === 1 ? 'Desactivar también su subcategoría' : `Desactivar también sus ${n} subcategorías`}
+          titulo="Desactivar también todas sus subcategorías activas"
           deshabilitado={p.guardando}
           onPress={() => p.onDesactivar('RAMA')}
         />

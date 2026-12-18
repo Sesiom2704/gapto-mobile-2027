@@ -32,6 +32,12 @@
 #   (test_o_d22_0p_primer_recurso_de_los_writers_de_a3): en cada writer la primera llamada con `sesion` es exactamente
 #   `bloquear_intencion_propiedad(sesion, intencion_id)`, sentencia de primer nivel (todas las ramas), sin lectura previa
 #   y con la clave del parametro `intencion_id`. La serializacion efectiva (interleaving controlado) en test_382.
+# Version: 0.2.2 (F06 0912K CAT-CLAS, decision de Moises 2026-12-10j `dc053e64…`, solo test_o11_22; N1): el writer
+#   nuevo de «desactivar clasificacion» (0912K S-01) toma el 0P antes del advisory como manda S-05, asi que
+#   terceros.py pasa de 3 a 4 llamadas. El resto del inventario y del oraculo no cambia.
+# Version: 0.4.0 (F06 1217i B5-a CAT-CLAS, contrato B5 v0.5 §8, resolucion N1 de la fusion de test_252): se combinan las
+#   versiones 0.3.0 (D22) y 0.2.2 (0912K). El inventario nominal del 0P queda terceros.py 4, cuenta_cargo.py 1 y
+#   financiacion_edicion.py 1; el resto sin cambio. Se conserva integro test_o_d22_*.
 # ============================================================
 
 from __future__ import annotations
@@ -534,11 +540,12 @@ def test_o11_22_cinco_llamadas_a_la_funcion_unica_del_0p():
     # B1-R (L-06): seis llamadas productivas; el nombre de la funcion se conserva (discriminante de los arneses)
     # Bloque 3 F06-02/03 (L-06-T3): + 8 llamadas de los writers de contratos, servicios y terceros (0P como primer
     # recurso, contrato v1.2 §1.3 e INV-ALQ-11), importada de propiedades/servicio.py y nunca copiada (contratos/base.py)
+    # 0912K (decision 10j): + 1 en terceros.py, el writer S-01 de desactivar clasificacion (0P antes del advisory, S-05)
     assert _llamadas("bloquear_intencion_propiedad") == {"backend/app/propiedades/servicio.py": 5,
                                                          "backend/app/patrimonio/completitud.py": 1,
                                                          "backend/app/contratos/servicio.py": 2,
                                                          "backend/app/contratos/servicios.py": 3,
-                                                         "backend/app/contratos/terceros.py": 3,
+                                                         "backend/app/contratos/terceros.py": 4,
                                                          # D22 (AJ-D22-05): 0912L A3, W-E13 y W-E11
                                                          "backend/app/patrimonio/cuenta_cargo.py": 1,
                                                          "backend/app/patrimonio/financiacion_edicion.py": 1}

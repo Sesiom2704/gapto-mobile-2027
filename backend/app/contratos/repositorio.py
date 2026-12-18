@@ -9,6 +9,9 @@
 #   - Ninguna funcion toca renta, reglas, previsiones ni OP-21 (guarda de no-composicion, VII.1).
 #   - Este modulo esta FUERA de CAPA_F05 (test_182): el SQL de roles/clasificaciones de terceros vive aqui.
 #   - row_version del contrato = `entidades.row_version`; la propiedad nunca sube su version desde aqui.
+# Version: 0.2.0 (F06 0912K CAT-CLAS, contrato v0.1 S-03/S-07 y v0.2 S-15): cadena de ancestros y subarbol completo
+#   de clasificaciones (CTE con CYCLE, sin filtrar `enabled` al recorrer), bloqueo ordenado del subarbol y
+#   `ancestro_inactivo` en las clasificaciones de un tercero (leido en la peticion, sin DDL).
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, paso 3)
 # ============================================================
 
@@ -399,12 +402,58 @@ def insertar_rol_si_no_existe(sesion: SesionMotor, tercero_id: uuid.UUID, rol: s
 
 
 def clasificaciones_de_tercero(sesion: SesionMotor, tercero_id: uuid.UUID) -> list[dict[str, Any]]:
+    """S-15: `enabled` ACTUAL (leido ahora, no guardado en la asignacion) y `ancestro_inactivo` (algun ancestro
+    desactivado, sin contar el propio nodo)."""
     with sesion.conexion.cursor() as cur:
         cur.execute(
-            "SELECT tc.id, tc.clasificacion_id, c.nombre, tc.principal, c.enabled FROM gapto.tercero_clasificaciones tc "
+            "SELECT tc.id, tc.clasificacion_id, c.nombre, tc.principal, c.enabled, "
+            "EXISTS (WITH RECURSIVE a(id, parent_id, enabled) AS ("
+            " SELECT p.id, p.parent_id, p.enabled FROM gapto.clasificaciones_tercero p WHERE p.id = c.parent_id"
+            " UNION ALL"
+            " SELECT q.id, q.parent_id, q.enabled FROM a JOIN gapto.clasificaciones_tercero q ON q.id = a.parent_id"
+            ") CYCLE id SET es_ciclo USING ruta SELECT 1 FROM a WHERE NOT es_ciclo AND NOT a.enabled) "
+            "FROM gapto.tercero_clasificaciones tc "
             "JOIN gapto.clasificaciones_tercero c ON c.id = tc.clasificacion_id WHERE tc.tercero_id = %s "
             "ORDER BY c.nombre, tc.id", (tercero_id,))
-        return [dict(zip(("id", "clasificacion_id", "nombre", "principal", "enabled"), f)) for f in cur.fetchall()]
+        return [dict(zip(("id", "clasificacion_id", "nombre", "principal", "enabled", "ancestro_inactivo"), f))
+                for f in cur.fetchall()]
+
+
+def cadena_clasificacion(sesion: SesionMotor, desde: uuid.UUID) -> list[tuple[uuid.UUID, bool]]:
+    """(id, enabled) de `desde` y de todos sus ancestros (S-07: la cadena entera, no solo el padre inmediato)."""
+    with sesion.conexion.cursor() as cur:
+        cur.execute(
+            "WITH RECURSIVE a(id, parent_id, enabled) AS ("
+            " SELECT id, parent_id, enabled FROM gapto.clasificaciones_tercero WHERE id = %s"
+            f" AND owner_user_id = {OWNER}"
+            " UNION ALL"
+            " SELECT c.id, c.parent_id, c.enabled FROM a JOIN gapto.clasificaciones_tercero c ON c.id = a.parent_id"
+            ") CYCLE id SET es_ciclo USING ruta SELECT id, enabled FROM a WHERE NOT es_ciclo", (desde,))
+        return [(f[0], f[1]) for f in cur.fetchall()]
+
+
+def subarbol_clasificacion(sesion: SesionMotor, raiz: uuid.UUID) -> list[uuid.UUID]:
+    """S-03: TODOS los descendientes de `raiz` (sin filtrar `enabled` al recorrer: atraviesa intermedios ya
+    desactivados), ordenados por id. No incluye la raiz."""
+    with sesion.conexion.cursor() as cur:
+        cur.execute(
+            "WITH RECURSIVE d(id) AS ("
+            " SELECT id FROM gapto.clasificaciones_tercero WHERE parent_id = %s"
+            " UNION ALL"
+            " SELECT c.id FROM d JOIN gapto.clasificaciones_tercero c ON c.parent_id = d.id"
+            ") CYCLE id SET es_ciclo USING ruta SELECT DISTINCT id FROM d WHERE NOT es_ciclo ORDER BY id", (raiz,))
+        return [f[0] for f in cur.fetchall()]
+
+
+def bloquear_clasificaciones(sesion: SesionMotor, ids: list[uuid.UUID]) -> dict[uuid.UUID, bool]:
+    """FOR NO KEY UPDATE en orden determinista por id; devuelve {id: enabled} leido bajo el bloqueo."""
+    if not ids:
+        return {}
+    with sesion.conexion.cursor() as cur:
+        cur.execute(
+            "SELECT id, enabled FROM gapto.clasificaciones_tercero WHERE id = ANY(%s) "
+            f"AND owner_user_id = {OWNER} ORDER BY id FOR NO KEY UPDATE", (list(ids),))
+        return {f[0]: f[1] for f in cur.fetchall()}
 
 
 def clasificacion(sesion: SesionMotor, clasificacion_id: uuid.UUID, *, bloquear: bool = False) -> dict[str, Any] | None:
