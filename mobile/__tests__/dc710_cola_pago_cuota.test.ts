@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/dc710_cola_pago_cuota.test.ts
 // Descripción: D-C7-10 · ruta `PAGO_CUOTA` de COLA-AR (mandato F06 T4 DC710 v1.0 §2.4; AJ-DC710-03 y AJ-DC710-07 casos 8–10). Con el ejecutor REAL de la app (`ejecutorDe`) sobre un W-HIP-02 simulado que aplica su idempotencia por `intencion_id` (mismo payload → `idempotente: true`; cuota ya pagada por OTRA intención → 409 CUOTA_NO_PENDIENTE), un almacén en memoria y temporizadores simulados. Oráculos: la respuesta perdida se reconcilia SOLO por el replay de la MISMA intención y el mismo payload (CONFIRMADA con su 2xx); si mientras tanto otra intención pagó la cuota, el replay da CUOTA_NO_PENDIENTE → RECHAZADA con el texto de hipoteca.ts, NUNCA CONFIRMADA, y la previsión (REALIZADA) no se lee; carrera swipe/botón → un solo pago; restauración tras cerrar la app → pregunta y «Enviar» con la misma intención; segundo plano → nada se envía; cambio de owner → no se envía con el owner nuevo.
 // Versión: 0.1.0 (F06 T4 · D-C7-10, mandato 7041970a…)
+// Versión: 0.2.0 (F06-17 KO-SWIPE, decisión 17i): la intención nace tras la LR-KS-E (`asentar` tras `lanzar`), `origenLista: 'INICIO'` y `inicioPrevisiones` positiva en el simulador.
 // ============================================================
 
 import type { ClienteApi, Respuesta } from '../src/api/cliente';
@@ -85,6 +86,9 @@ class WHip02 {
         return paso === 'PIERDE' ? { tipo: 'INDETERMINADO', mensaje: '' } : r;
       },
       yo: async () => ({ tipo: 'OK', datos: { nombre: this.owner } }),
+      // KO-SWIPE · LR-KS: la fila de la cuota con el gesto disponible (positiva) en la lista de Inicio.
+      inicioPrevisiones: async () => ({ tipo: 'OK', datos: { hoy: '2026-05-20', requiere_atencion: { n: 1, primeras: [{ id: 'cuota-2',
+        cuota: { financiacion_id: 'fin-1', swipe_disponible: true, sin_dudas: true } }] }, proximos: [] } }),
       detallePrevision: async () => {
         this.leidasPrevision += 1;
         return { tipo: 'OK', datos: { estado: 'REALIZADA' } };
@@ -101,6 +105,7 @@ let n = 0;
 const nuevoId = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
 function pago(): NuevaIntencion {
   return { clave: 'cuota-2', ruta: 'PAGO_CUOTA', recursoId: 'fin-1/2',
+    origenLista: 'INICIO',
     textos: textosPagoCuota({ concepto: 'CUOTA 2 HIPOTECA', importe_esperado: '632.19' }),
     payload: { intencion_id: nuevoId(), row_version_esperada: 5, cuenta_id: 'cc', fecha_pago: '2026-05-20',
       atribucion: { propuesta_vista: { partes: PARTES }, partes: PARTES } } };
@@ -121,6 +126,7 @@ test('respuesta perdida tras pagar: «Comprobando…» y se confirma SOLO con el
   await asentar();
   s.guion = ['PIERDE'];
   cola.lanzar(pago());
+  await asentar(); // KO-SWIPE: la intención nace tras la LR-KS-E
   await reloj.avanzar(PLAZO_DESHACER_MS);
   expect(estado(cola)).toBe('RESULTADO_DESCONOCIDO');
   await reloj.avanzar(60000);
@@ -137,6 +143,7 @@ test('M6 · respuesta perdida mientras OTRA intención paga la cuota: RECHAZADA 
   await asentar();
   s.guion = ['NO_LLEGA'];
   cola.lanzar(pago());
+  await asentar(); // KO-SWIPE: la intención nace tras la LR-KS-E
   await reloj.avanzar(PLAZO_DESHACER_MS);
   expect(estado(cola)).toBe('RESULTADO_DESCONOCIDO');
   // el botón del cuadro paga la misma cuota con otra intención
@@ -152,6 +159,7 @@ test('carrera swipe/botón con intenciones distintas: un solo pago; el swipe que
   const { s, reloj, cola } = montar();
   await asentar();
   cola.lanzar(pago());
+  await asentar(); // KO-SWIPE: la intención nace tras la LR-KS-E
   s.aplicar({ intencion_id: 'boton' }); // el botón gana mientras corre «Deshacer»
   await reloj.avanzar(PLAZO_DESHACER_MS);
   expect(estado(cola)).toBe('RECHAZADA');
@@ -163,6 +171,7 @@ test('M9 · cerrar la app en el plazo y reabrir: pregunta «Enviar / Descartar»
   await asentar();
   const p = pago();
   a.cola.lanzar(p);
+  await asentar(); // KO-SWIPE: la intención nace tras la LR-KS-E
   await a.reloj.avanzar(1000);
   expect(a.almacen.datos.get(claveDe('http://x|A'))).toContain(String(p.payload.intencion_id));
   // la app muere (sus temporizadores mueren con ella); una instancia nueva, con su reloj, restaura lo guardado
@@ -183,6 +192,7 @@ test('segundo plano durante el plazo: no se envía nada; al volver con el plazo 
   const { s, reloj, cola } = montar();
   await asentar();
   cola.lanzar(pago());
+  await asentar(); // KO-SWIPE: la intención nace tras la LR-KS-E
   await reloj.avanzar(1000);
   cola.alSegundoPlano();
   await reloj.avanzar(PLAZO_DESHACER_MS * 3);
@@ -197,6 +207,7 @@ test('cambio de owner antes del envío: la intención no sale con el owner nuevo
   const { s, reloj, cola } = montar();
   await asentar();
   cola.lanzar(pago());
+  await asentar(); // KO-SWIPE: la intención nace tras la LR-KS-E
   s.owner = 'B';
   await reloj.avanzar(PLAZO_DESHACER_MS * 3);
   expect(s.llamadas.length).toBe(0);
@@ -206,6 +217,7 @@ test('«Deshacer» dentro del plazo: CANCELADA y nunca se envía', async () => {
   const { s, reloj, cola } = montar();
   await asentar();
   cola.lanzar(pago());
+  await asentar(); // KO-SWIPE: la intención nace tras la LR-KS-E
   await reloj.avanzar(PLAZO_DESHACER_MS - 1);
   cola.deshacer('cuota-2');
   await reloj.avanzar(PLAZO_DESHACER_MS * 3);
@@ -216,6 +228,7 @@ test('recurso mal formado: RUTA_DESCONOCIDA sin llamar a W-HIP-02', async () => 
   const { s, reloj, cola } = montar();
   await asentar();
   cola.lanzar({ ...pago(), recursoId: 'fin-1/' });
+  await asentar();
   await reloj.avanzar(PLAZO_DESHACER_MS);
   expect(estado(cola)).toBe('RECHAZADA');
   expect(s.llamadas.length).toBe(0);

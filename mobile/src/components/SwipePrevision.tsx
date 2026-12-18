@@ -11,6 +11,7 @@
 // Versión: 0.6.0 (F06 T3-F06 bloque 2 F06-01H; literal F05 Q3-Hd v1.1 enmendado, pieza Q3-C5, firma 0f3e5633…): `lados()` no ofrece gestos (ni «Pagado» ni «No hubo») sobre una fila marcada `codigo = PREVISION_DE_CUOTA`; comprobación propia, sin apoyarse en `admiteSwipe`.
 // Versión: 0.7.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato; opción A: con dudas no hay gesto; F09 §12.106 punto 1): la fila de una cuota ofrece SOLO el lado principal (izquierda) «Pagado», en verde, cuando `gestoPagoCuota` (comprobación propia, sin apoyarse en `admiteSwipe`); nunca «No hubo» ni lado alternativo. El gesto va a la cola COLA-AR por la ruta `PAGO_CUOTA` (W-HIP-02) con el payload del bloque `cuota`: «Deshacer» 5 s, nada en segundo plano, misma intención en todo reenvío. Sin el gesto, la cuota no tiene lados (se paga con el botón del cuadro). Las capacidades de hoy no se leen por una cuota.
 // Versión: 0.8.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): L-REN-02. Una fila marcada `codigo = PREVISION_DE_RENTA` no tiene ningún lado genérico (ni «Cobrado» ni «No hubo»), ni acción rápida, ni hoja: comprobación propia en `lados`, `deslizar` y `noHubo`. Su gesto es el de B1 (`gestoCobroRenta` en Pendientes), que entrega su intención por `lanzar`, la misma cola y la misma relectura tras confirmar que el resto de filas.
+// Versión: 0.9.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9): el gesto de una cuota lleva `origenLista` (`INICIO` o `PENDIENTES`) a la cola y muestra el aviso de gesto no disponible.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -44,6 +45,8 @@ export function useSwipePrevision(p: {
   filas: FilaPrevision[];
   onRegistrado: () => void | Promise<void>;
   onFormularioCompleto: (fila: FilaPrevision, importe: string | null) => void;
+  /** KO-SWIPE: lista de la que salen las filas (LR-KS relee esa misma lista). */
+  origenLista: 'INICIO' | 'PENDIENTES';
 }) {
   const [fila, setFila] = useState<FilaPrevision | null>(null);
   const [importeTexto, setImporteTexto] = useState('');
@@ -52,7 +55,8 @@ export function useSwipePrevision(p: {
   const intencion = usarIntencion(p.nuevoId);
   const hoy = isoLocal(p.ahora());
   const [capacidades, setCapacidades] = useState<CapacidadesHoy | null>(null);
-  const rapida = useAccionFinanciera({ cliente: p.cliente, nuevoId: p.nuevoId, onHecha: () => p.onRegistrado() });
+  const rapida = useAccionFinanciera({ cliente: p.cliente, nuevoId: p.nuevoId, onHecha: () => p.onRegistrado(),
+    onGestoNoDisponible: (_clave, mensaje) => setError(mensaje) });
 
   // Capacidades de hoy de las cuentas previstas, leídas con las filas (nunca en el gesto ni en «Deshacer»).
   // D-C7-10: la cuota no usa las capacidades de hoy (su cuenta y su elegibilidad las da el servidor en el bloque).
@@ -110,6 +114,7 @@ export function useSwipePrevision(p: {
     rapida.lanzar({
       clave: f.id,
       ruta: 'PAGO_CUOTA',
+      origenLista: p.origenLista,
       recursoId: recursoPagoCuota(f),
       textos: textosPagoCuota(f),
       componer: (id) => payloadPagoCuotaSwipe(f, id)! as unknown as Record<string, unknown> & { intencion_id: string },

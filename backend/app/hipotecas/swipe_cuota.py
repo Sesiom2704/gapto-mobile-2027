@@ -24,6 +24,8 @@
 #   - Ante NULL, dato desconocido o inconsistencia: false (fail-closed). `propuesta_atribucion` solo se calcula
 #     para la cuota con `swipe_disponible`; en las demas es null (no se usa: no hay gesto).
 # Version: 0.1.0 (F06 T4 · D-C7-10, mandato 7041970a…)
+# Version: 0.2.0 (F06-17 KO-SWIPE, decision 17i; enmienda C1 «solo ACTIVAS» v0.9 §1.2-§1.3): `swipe_disponible` exige
+#   multiplicidad conforme (`hipotecas.multiplicidad`: una sola ACTIVA y es la de la cuota); `_LOTE` gana `n_act`, `una`.
 # ============================================================
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ from typing import Any
 
 from app.comun.elegibilidad_cuentas import motivo_cuenta
 from app.core.unidad_trabajo import SesionMotor
-from app.hipotecas import alta, pago
+from app.hipotecas import alta, multiplicidad, pago
 from app.patrimonio import atribucion as m2
 
 _CENT = decimal.Decimal("0.01")
@@ -51,11 +53,13 @@ _LOTE = (
     "  SELECT x.financiacion_entidad_id AS fid, min(x.numero_cuota) AS numero "
     "  FROM gapto.financiacion_cuotas x LEFT JOIN gapto.previsiones p ON p.id = x.prevision_id "
     "  WHERE x.financiacion_entidad_id IN (SELECT fid FROM q) AND p.estado IS DISTINCT FROM 'REALIZADA' "
-    "  GROUP BY x.financiacion_entidad_id) "
+    "  GROUP BY x.financiacion_entidad_id), "
+    + multiplicidad.CTE_LOTE +
     "SELECT q.prevision_id, q.fid, q.numero_cuota, q.fecha_vencimiento, q.importe_total_previsto, q.n_cuotas, "
-    "       e.row_version, f.estado, f.tipo_financiacion, f.saldo_principal_apertura IS NOT NULL, primera.numero "
+    "       e.row_version, f.estado, f.tipo_financiacion, f.saldo_principal_apertura IS NOT NULL, primera.numero, "
+    "       act.n_act, act.una "
     "FROM q JOIN gapto.entidades e ON e.id = q.fid JOIN gapto.financiaciones f ON f.entidad_id = q.fid "
-    "LEFT JOIN primera ON primera.fid = q.fid"
+    "LEFT JOIN primera ON primera.fid = q.fid LEFT JOIN act ON act.fid = q.fid"
 )
 
 
@@ -69,10 +73,12 @@ def _validas(partes: list[tuple[uuid.UUID, decimal.Decimal]]) -> bool:
 
 
 def _swipe_disponible(fila: dict[str, Any], c: tuple, hoy: dt.date) -> bool:
-    (_, _, numero, vencimiento, importe_cuota, n_cuotas, row_version, estado, tipo, apertura, primera) = c
+    (_, fid, numero, vencimiento, importe_cuota, n_cuotas, row_version, estado, tipo, apertura, primera,
+     n_act, una) = c
     esperado = fila.get("_esperado")
     return bool(
         n_cuotas == 1 and tipo == "HIPOTECA" and numero is not None
+        and multiplicidad.conforme(n_act, una, fid)   # KO-SWIPE: «solo ACTIVAS» (S-02, S-03, S-04, S-06)
         and fila["estado"] == "ABIERTA"
         and vencimiento is not None and vencimiento <= hoy
         and estado == "ACTIVA" and apertura is True

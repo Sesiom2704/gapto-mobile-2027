@@ -10,6 +10,7 @@
 // Versión: 0.4.0 (pre-S2, dictamen de la consulta 9, AJ-F0507G9-01, BLOQUEANTE; hallazgos del explorador de intercalaciones de la consulta 10): (1) una reconciliación nunca se queda sin temporizador: si la app volvió durante una espera, el temporizador que programó `alPrimerPlano()` podía vencer con la reconciliación anterior aún en vuelo y perderse; ahora, al terminar cada `reconciliar()`, si la intención sigue en RESULTADO_DESCONOCIDO con la app delante, sin temporizador y sin nada en vuelo, se vuelve a programar (`seguirSiParada`). (2) La identidad se adopta SOLO tras leer lo guardado: si la lectura falla no se adopta (antes se tomaba por lista vacía y la siguiente escritura borraba lo guardado), y mientras se lee no se escribe nada con esa identidad. (3) Al cargar lo guardado, una intención viva guardada prevalece sobre una de la misma fila lanzada antes de la carga y aún sin enviar (antes se saltaba la guardada y la siguiente escritura la borraba). (4) «En vuelo» es por intención, no por fila: un envío de la intención desplazada en (3) que aún espera no bloquea el plazo, la pregunta ni la reconciliación de la guardada (nunca sale: su guarda previa al POST ve que ya no es la vigente). (5) Un cambio de owner servido interrumpe desde su primera línea, como una ausencia, todo envío o reconciliación en curso: antes, un envío que esperaba el guardado de PENDIENTE_DE_ENVIO seguía (la identidad aún no se había soltado), guardaba ENVIADA con la pregunta puesta y, al volver con el owner, se reconciliaba y salía sin preguntar.
 // Versión: 0.6.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato): ruta `PAGO_CUOTA` (W-HIP-02). Se reconcilia SOLO por identidad: el reenvío con la misma intención y el mismo payload confirma con el 2xx propio (`idempotente: true`); un rechazo (`CUOTA_NO_PENDIENTE`, `VERSION_DESFASADA`…) es RECHAZADA con su texto aunque la cuota conste pagada por otra intención; nunca se lee la previsión para confirmar (AJ-DC710-03).
 // Versión: 0.7.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): ruta `COBRO_RENTA` (W2/W3, cola exclusiva de X-02) que sigue a `PAGO_CUOTA`: misma intención y mismo payload congelados en todo reenvío; se reconcilia SOLO por identidad (un 2xx, también `idempotente: true`, confirma). Un rechazo tipado es la situación A de §9.8: nunca se reenvía ni se crea otra intención; ante `VERSION_DESFASADA`, `ESTADO_PREVISION_INCOMPATIBLE` o `PREVISION_DE_RENTA` se relee la renta y el contrato (`ejecutor.releerRenta`) y el aviso dice lo de §5.4 (B10b SOLO con `CANCELADA_POR_TERMINACION` de esa previsión; si no, «No se ha registrado este cobro» con el estado observado, que nunca confirma la intención; relectura fallida: «Volver a cargar»). `RUTA_NO_DISPONIBLE` (ruta inexistente con el flag apagado, §9.7.5): «No disponible», sin reintento. Un resultado desconocido sigue siendo RESULTADO_DESCONOCIDO («Comprobando el cobro…»), nunca «No se ha registrado».
+// Versión: 0.8.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9, frontera R1): SOLO en la ruta `PAGO_CUOTA`. LR-KS-E (relectura de la misma lista de origen antes de encolar; respuestas de peticiones superadas descartadas, R1-a), LR-KS-T (antes de cruzar la frontera; negativa semántica → RECHAZADA local terminal, fallo técnico → NO_ENVIADA), origen de lista guardado con la intención (`origenLista`), `motivoLocal`, RECHAZADA persistida y restaurada, fallo de persistir ENVIADA = posiblemente enviada salvo almacén que declare `excluyeEscrituraTardia` (R1-12a/b/c), monotonía durable (esperar las escrituras pendientes antes de reclasificar o reconciliar; R1-12d). Las demás rutas conservan su conducta.
 // Versión: 0.3.0 (pre-S2, dictamen de la consulta 8 v1.1, AJ-F0507G8-13, BLOQUEANTE; cumplimiento de §70.A.4): corrige la carrera reproducida por la revisora (vence el plazo en primer plano → `enviar()` espera la identidad → la app pasa a segundo plano → la identidad llega → se enviaba igual). Ahora se cuentan las ausencias (`alSegundoPlano`, también «inactive» de iOS en el adaptador) y, tras CADA espera (identidad, guardado de PENDIENTE_DE_ENVIO, guardado de ENVIADA) y justo ANTES del POST, se recomprueban primer plano, que no haya habido ausencia desde que empezó el envío, la vigencia de la intención y la identidad. Si hubo ausencia antes de enviar, la intención se conserva y queda como pregunta «Enviar / Descartar» al volver; nunca se envía en segundo plano. La reconciliación hace lo mismo antes de cada reenvío y, si hubo ausencia, espera a volver a primer plano.
 // ============================================================
 
@@ -24,6 +25,36 @@ export const PLAZO_DESHACER_MS = 5000;
 export const ESPERAS_RECONCILIACION_MS = [2000, 5000, 15000, 30000];
 /** Prefijo de la clave de la persistencia en el dispositivo; la clave lleva la identidad (AJ-F0507G8-02). */
 export const CLAVE_ALMACEN = 'gapto.cola_ar.v2';
+/** Lista de la que salió el gesto de una cuota (LR-KS relee esa misma lista; no viaja en el payload ni en la huella). */
+export type OrigenLista = 'INICIO' | 'PENDIENTES';
+/** Fila mínima de una lista de previsiones que LR-KS necesita (la fila completa es `FilaPrevision`). */
+export interface FilaLrKs {
+  id: string;
+  cuota?: { financiacion_id: string | null; swipe_disponible: boolean; sin_dudas: boolean } | null;
+}
+/** Resultado de releer la lista: TODAS las secciones aplanadas, o fallo técnico (timeout, transporte, forma inválida). */
+export type LecturaLista = { tipo: 'OK'; filas: FilaLrKs[] } | { tipo: 'FALLO' };
+export type VeredictoLrKs = 'POSITIVA' | 'NEGATIVA' | 'TECNICO';
+/** Motivos locales distintos entre sí y del rechazo del servidor (R1-19, R1-22; literales a fijar por el mandato). */
+export const MOTIVO_LOCAL_NO_DISPONIBLE = 'NO_DISPONIBLE_AL_TRANSMITIR';
+export const MOTIVO_LOCAL_ORIGEN = 'ORIGEN_NO_ACREDITADO';
+export const MENSAJE_GESTO_NO_DISPONIBLE = 'Este pago ya no se puede hacer con el gesto. Ábrelo desde la cuota.';
+export const MENSAJE_GESTO_NO_COMPROBADO = 'No se ha podido comprobar la cuota. Inténtalo de nuevo.';
+
+/**
+ * R1-b y condiciones 7-8 de §3.6: exactamente UNA fila con el `prevision_id` del gesto en toda la respuesta, la misma
+ * financiación, `swipe_disponible === true` y `sin_dudas === true`. Ausente, duplicada o distinta = negativa (fail-closed);
+ * lectura fallida o de forma inválida = técnico (ni autoriza ni acredita indisponibilidad, R1-21).
+ */
+export function evaluarLrKs(lec: LecturaLista, previsionId: string, financiacionId: string): VeredictoLrKs {
+  if (!lec || lec.tipo !== 'OK' || !Array.isArray(lec.filas)) return 'TECNICO';
+  const filas = lec.filas.filter((f) => f && f.id === previsionId);
+  if (filas.length !== 1) return 'NEGATIVA';
+  const q = filas[0].cuota;
+  if (!q || !financiacionId || q.financiacion_id !== financiacionId) return 'NEGATIVA';
+  return q.swipe_disponible === true && q.sin_dudas === true ? 'POSITIVA' : 'NEGATIVA';
+}
+
 export const claveDe = (identidad: string) => `${CLAVE_ALMACEN}:${identidad}`;
 
 export type EstadoCola =
@@ -59,6 +90,8 @@ export interface NuevaIntencion {
   recursoId: string | null;
   payload: Record<string, unknown> & { intencion_id: string };
   textos: TextosCola;
+  /** Solo `PAGO_CUOTA`: lista de la que salió el gesto (LR-KS relee esa lista). Ausente = origen no acreditado (R1-22). */
+  origenLista?: OrigenLista | null;
 }
 
 export interface IntencionCola extends NuevaIntencion {
@@ -76,6 +109,8 @@ export interface IntencionCola extends NuevaIntencion {
   pregunta: boolean;
   /** Texto final o del motivo (CONFIRMADA, RECHAZADA, NO_ENVIADA). */
   mensaje: string | null;
+  /** Solo `RECHAZADA` local de `PAGO_CUOTA` (R1-19, R1-22); ausente en el rechazo del servidor y en las demás rutas. */
+  motivoLocal?: string;
 }
 
 /** Envía cada ruta con el cliente de la app. */
@@ -90,11 +125,18 @@ export interface EjecutorCola {
   estadoPrevision(previsionId: string): Promise<string | null>;
   /** F06-04a M3 · §5.4: relectura de la renta (L-REN-01) y del contrato tras un rechazo A de `COBRO_RENTA`. */
   releerRenta?(contratoId: string): Promise<Relectura>;
+  /** KO-SWIPE · LR-KS: relectura SIN caché de la lista de origen (Inicio o Pendientes) con el bloque `cuota` de sus filas. */
+  releerLista?(origen: OrigenLista): Promise<LecturaLista>;
 }
 
 export interface AlmacenCola {
   leer(clave: string): Promise<string | null>;
   escribir(clave: string, texto: string): Promise<void>;
+  /**
+   * KO-SWIPE (R1-12a/c): true SOLO si el almacén garantiza que una escritura cuya promesa se rechazó ya no se aplicará más
+   * tarde. AsyncStorage no lo garantiza: sin este indicador, un fallo al persistir `ENVIADA` es SIEMPRE «posiblemente enviada».
+   */
+  readonly excluyeEscrituraTardia?: boolean;
 }
 
 export interface Temporizadores {
@@ -144,6 +186,13 @@ export class ColaAccionRapida {
   private ausencias = 0;
   /** Identidad cuyas intenciones están en memoria y con la que se guarda (AJ-F0507G8-02). */
   private identidad: string | null = null;
+  /** KO-SWIPE: número de gesto/petición LR-KS vigente por clave (R1-a: una petición posterior descarta las anteriores). */
+  private seqKs = 0;
+  private gestosKs = new Map<string, number>();
+  private alNoDisponible = new Set<(clave: string, mensaje: string) => void>();
+  /** KO-SWIPE: escrituras al almacén en vuelo (R1-12d) y RECHAZADAS de `PAGO_CUOTA` aún sin persistencia confirmada. */
+  private escrituras = new Set<Promise<void>>();
+  private rechazoSinConfirmar = new Set<string>();
 
   constructor(
     private ejecutor: EjecutorCola,
@@ -163,6 +212,11 @@ export class ColaAccionRapida {
     const i = this.lista.get(clave);
     return !!i && (ACTIVOS.includes(i.estado) || i.estado === 'CONFIRMADA');
   }
+  /** KO-SWIPE: aviso de un gesto de cuota que no llegó a encolarse (LR-KS-E negativa o no comprobada; R1-02, R1-03). */
+  alGestoNoDisponible(o: (clave: string, mensaje: string) => void): () => void {
+    this.alNoDisponible.add(o);
+    return () => this.alNoDisponible.delete(o);
+  }
   suscribir(o: Oyente): () => void {
     this.oyentes.add(o);
     return () => this.oyentes.delete(o);
@@ -175,12 +229,61 @@ export class ColaAccionRapida {
   // ---------------------------------------------------------------- swipe
   /** Al soltar: nace la intención en EN_PLAZO. Un segundo gesto sobre la misma clave viva no crea otra. */
   lanzar(n: NuevaIntencion): boolean {
+    if (n.ruta === 'PAGO_CUOTA') return this.lanzarPagoCuota(n);
+    return this.encolar(n);
+  }
+
+  /** KO-SWIPE: el gesto de una cuota solo encola tras una LR-KS-E positiva (R1-a, R1-b); hasta entonces no hay intención. */
+  private lanzarPagoCuota(n: NuevaIntencion): boolean {
+    const previa = this.lista.get(n.clave);
+    if (previa && ACTIVOS.includes(previa.estado)) return false;
+    if (this.rechazoSinConfirmar.has(n.clave)) return false; // RECHAZADA sin persistencia confirmada: no hay gesto nuevo
+    const gesto = ++this.seqKs;
+    this.gestosKs.set(n.clave, gesto); // desde aquí toda petición anterior del gesto queda descartada, haya respondido o no
+    void this.lrKsEncolar(n, gesto);
+    return true;
+  }
+
+  private async lrKsEncolar(n: NuevaIntencion, gesto: number): Promise<void> {
+    const ausencias0 = this.ausencias;
+    const identidad0 = this.identidad;
+    const vigente = () => this.gestosKs.get(n.clave) === gesto && this.primerPlano && this.ausencias === ausencias0
+      && this.identidad === identidad0;
+    const origen = n.origenLista ?? null;
+    const lec: LecturaLista | null = origen ? await this.releerKs(origen) : null;
+    if (!vigente()) return; // petición superada, ausencia o cambio de identidad: ninguna respuesta autoriza
+    this.gestosKs.delete(n.clave);
+    const v: VeredictoLrKs = lec === null ? 'NEGATIVA' : evaluarLrKs(lec, n.clave, n.recursoId?.split('/')[0] ?? '');
+    if (v === 'POSITIVA') {
+      if (!this.encolar(n)) this.avisarNoDisponible(n.clave, MENSAJE_GESTO_NO_DISPONIBLE);
+      return;
+    }
+    this.avisarNoDisponible(n.clave, v === 'NEGATIVA' ? MENSAJE_GESTO_NO_DISPONIBLE : MENSAJE_GESTO_NO_COMPROBADO);
+  }
+
+  private avisarNoDisponible(clave: string, mensaje: string): void {
+    for (const o of [...this.alNoDisponible]) o(clave, mensaje);
+  }
+
+  /** Relectura de la lista de origen; cualquier excepción o ausencia de capacidad es fallo técnico. */
+  private async releerKs(origen: OrigenLista): Promise<LecturaLista> {
+    try {
+      if (!this.ejecutor.releerLista) return { tipo: 'FALLO' };
+      return await this.ejecutor.releerLista(origen);
+    } catch {
+      return { tipo: 'FALLO' };
+    }
+  }
+
+  /** Nace la intención en EN_PLAZO (cuerpo original de `lanzar`; la cuota llega aquí solo tras LR-KS-E positiva). */
+  private encolar(n: NuevaIntencion): boolean {
     const previa = this.lista.get(n.clave);
     if (previa && ACTIVOS.includes(previa.estado)) return false;
     const ahora = this.t.ahora();
     const i: IntencionCola = {
       ...n, intencionId: n.payload.intencion_id, instante: ahora, vence: ahora + PLAZO_DESHACER_MS,
       estado: 'EN_PLAZO', envios: 0, intentos: 0, pregunta: false, mensaje: null,
+      ...(n.ruta === 'PAGO_CUOTA' ? { origenLista: n.origenLista ?? null } : {}),
     };
     this.lista.set(n.clave, i);
     this.programarPlazo(i);
@@ -300,7 +403,7 @@ export class ColaAccionRapida {
     if (this.identidad !== null) return this.identidad === id; // otra llamada ya la adoptó (o adoptó otra)
     this.identidad = id;
     for (const g of guardadas) {
-      if (!ACTIVOS.includes(g.estado)) continue;
+      if (!ACTIVOS.includes(g.estado) && !(g.ruta === 'PAGO_CUOTA' && g.estado === 'RECHAZADA')) continue;
       const enMemoria = this.lista.get(g.clave);
       if (enMemoria) {
         // Swipe sobre la misma fila antes de la carga: nunca salió (sin identidad no se envía); prevalece la guardada.
@@ -315,7 +418,18 @@ export class ColaAccionRapida {
       }
       // La app se cerró con el envío en curso: pudo salir; se reconcilia con la misma identidad.
       if (g.estado === 'ENVIADA') g.estado = 'RESULTADO_DESCONOCIDO';
+      // R1-22: `PAGO_CUOTA` NUEVA sin origen de lista acreditado: rechazo local terminal, sin LR-KS ni origen inventado.
+      // Las posiblemente enviadas (ENVIADA, RESULTADO_DESCONOCIDO) no lo necesitan: se reconcilian por identidad.
+      const sinOrigen = g.ruta === 'PAGO_CUOTA' && g.origenLista !== 'INICIO' && g.origenLista !== 'PENDIENTES'
+        && (g.estado === 'EN_PLAZO' || g.estado === 'NO_ENVIADA');
+      if (sinOrigen) {
+        g.estado = 'RECHAZADA';
+        g.motivoLocal = MOTIVO_LOCAL_ORIGEN;
+        g.mensaje = MENSAJE_GESTO_NO_DISPONIBLE;
+        g.pregunta = false;
+      }
       this.lista.set(g.clave, g);
+      if (sinOrigen) void this.confirmarRechazo(g);
       if (this.primerPlano) this.reanudar(g);
     }
     this.cambio();
@@ -390,18 +504,27 @@ export class ColaAccionRapida {
       if (!id) return this.noEnviada(i);
       if (this.identidad === null) await this.adoptar(id);
       else if (id !== this.identidad) return void (await this.cambiarIdentidad(id)); // es de otro owner: queda con el suyo
+      // KO-SWIPE (R1-12d): en `PAGO_CUOTA` ninguna escritura anterior pendiente puede aplicarse después de las de la frontera.
+      if (i.ruta === 'PAGO_CUOTA') await this.esperarEscrituras();
       // AJ-F0507G8-01: PENDIENTE_DE_ENVIO y ENVIADA se guardan ANTES de enviar; si no se puede, no se envía.
       if (!(await this.persistir())) return this.noEnviada(i);
       if (this.ausente(i, ausencias0, id)) return this.aplazarPorAusencia(i);
+      if (i.ruta === 'PAGO_CUOTA' && i.envios === 0) {
+        const t = await this.lrKsTransmitir(i, ausencias0, id);
+        if (t === 'AUSENTE') return this.aplazarPorAusencia(i);
+        if (t === 'TERMINADA') return;
+      }
       i.estado = 'ENVIADA';
       i.envios += 1;
       this.notificar();
       if (!(await this.persistir())) {
+        if (i.ruta === 'PAGO_CUOTA') return this.fallaEnviada(i);
         i.envios -= 1;
         return this.noEnviada(i);
       }
       // AJ-F0507G8-13: guarda final, justo antes del POST.
       if (this.ausente(i, ausencias0, id)) {
+        if (i.ruta === 'PAGO_CUOTA') return this.reclasificarTrasAusencia(i);
         i.envios -= 1;
         return this.aplazarPorAusencia(i);
       }
@@ -462,6 +585,7 @@ export class ColaAccionRapida {
     i.estado = 'RECHAZADA';
     i.mensaje = r.mensaje;
     this.cambio();
+    if (i.ruta === 'PAGO_CUOTA') await this.confirmarRechazo(i); // R1-20: terminal también tras reiniciar
   }
 
   /**
@@ -543,6 +667,17 @@ export class ColaAccionRapida {
         this.enVuelo.delete(i);
         return void (await this.cambiarIdentidad(id));
       }
+      // KO-SWIPE (R1-12b, R1-12d): antes del POST de `PAGO_CUOTA` hay evidencia durable CONFIRMADA de la clasificación
+      // conservadora (ENVIADA o RESULTADO_DESCONOCIDO) y ninguna escritura anterior pendiente capaz de degradarla.
+      if (i.ruta === 'PAGO_CUOTA') {
+        await this.esperarEscrituras();
+        if (this.lista.get(clave) !== i) return;
+        if (!(await this.persistir())) {
+          this.cambio();
+          return this.programarReconciliacion(i, paso + 1);
+        }
+        if (this.lista.get(clave) !== i || this.ausente(i, ausencias0)) return;
+      }
       // Reenvío con la MISMA identidad: idempotente en F1–F4; en «No hubo», su 409 lleva a la lectura.
       i.envios += 1;
       this.cambio();
@@ -586,13 +721,119 @@ export class ColaAccionRapida {
   private async persistir(): Promise<boolean> {
     const id = this.identidad;
     if (!id) return false;
-    const vivas = [...this.lista.values()].filter((i) => ACTIVOS.includes(i.estado));
+    // KO-SWIPE: la RECHAZADA de `PAGO_CUOTA` es terminal y se restaura como tal (R1-20); las demás rutas no cambian.
+    const vivas = [...this.lista.values()].filter((i) => ACTIVOS.includes(i.estado) || (i.ruta === 'PAGO_CUOTA' && i.estado === 'RECHAZADA'));
+    let w: Promise<void> | null = null;
     try {
-      await this.almacen.escribir(claveDe(id), JSON.stringify(vivas));
+      w = this.almacen.escribir(claveDe(id), JSON.stringify(vivas));
+      this.escrituras.add(w);
+      await w;
       return true;
     } catch {
       return false;
+    } finally {
+      if (w) this.escrituras.delete(w);
     }
+  }
+
+  /** KO-SWIPE (R1-12d): espera a que termine toda escritura en vuelo; ninguna anterior puede degradar lo ya consolidado. */
+  private async esperarEscrituras(): Promise<void> {
+    await Promise.allSettled([...this.escrituras]);
+  }
+
+  /** RECHAZADA de `PAGO_CUOTA` con persistencia confirmada; mientras no se confirme no hay gesto nuevo sobre la cuota. */
+  private async confirmarRechazo(i: IntencionCola): Promise<void> {
+    await this.esperarEscrituras();
+    const ok = await this.persistir();
+    if (ok) this.rechazoSinConfirmar.delete(i.clave);
+    else this.rechazoSinConfirmar.add(i.clave);
+  }
+
+  /** R1-12b / R1-12d: posiblemente enviada; 0 POST de este intento hasta tener evidencia durable confirmada. */
+  private async consolidarDesconocido(i: IntencionCola): Promise<void> {
+    i.estado = 'RESULTADO_DESCONOCIDO';
+    i.mensaje = null;
+    this.notificar();
+    await this.esperarEscrituras();
+    if (this.lista.get(i.clave) !== i) return;
+    await this.persistir(); // si no se confirma, `reconciliar` lo reintenta ANTES del POST
+    if (this.lista.get(i.clave) !== i) return;
+    this.programarReconciliacion(i, 0);
+  }
+
+  /** R1-12a: la relectura ACREDITA el fallo (cinco condiciones) y el almacén excluye la escritura tardía. */
+  private async relecturaAcreditaFallo(i: IntencionCola): Promise<boolean> {
+    if (this.almacen.excluyeEscrituraTardia !== true || !this.identidad) return false;
+    await this.esperarEscrituras();
+    if (this.escrituras.size > 0) return false;
+    try {
+      const texto = await this.almacen.leer(claveDe(this.identidad));
+      const g = (texto ? JSON.parse(texto) : []) as IntencionCola[];
+      if (!Array.isArray(g)) return false;
+      const r = g.find((x) => x && x.intencionId === i.intencionId);
+      return !!r && JSON.stringify(r.payload) === JSON.stringify(i.payload) && r.estado === 'PENDIENTE_DE_ENVIO';
+    } catch {
+      return false;
+    }
+  }
+
+  /** Fallo al persistir `ENVIADA` en `PAGO_CUOTA`: nueva solo si se acredita (R1-12a); si no, posiblemente enviada (R1-12b). */
+  private async fallaEnviada(i: IntencionCola): Promise<void> {
+    if (await this.relecturaAcreditaFallo(i)) {
+      if (this.lista.get(i.clave) !== i) return;
+      i.envios -= 1;
+      return this.noEnviada(i);
+    }
+    return this.consolidarDesconocido(i);
+  }
+
+  /** Ausencia tras persistir `ENVIADA` en `PAGO_CUOTA` (R1-15): solo es «nueva» con la reclasificación persistida y confirmada. */
+  private async reclasificarTrasAusencia(i: IntencionCola): Promise<void> {
+    await this.esperarEscrituras();
+    if (this.lista.get(i.clave) !== i) return;
+    i.estado = 'EN_PLAZO';
+    i.pregunta = false; // «Enviar» no se ofrece hasta confirmar la reclasificación (R1-15; M-KS-19)
+    i.mensaje = null;
+    i.envios -= 1;
+    const ok = await this.persistir();
+    if (this.lista.get(i.clave) !== i) return;
+    if (ok) {
+      i.pregunta = true;
+      return this.notificar();
+    }
+    i.envios += 1; // no confirmada: lo durable sigue siendo ENVIADA → prevalece R1-13 (R1-15b)
+    return this.consolidarDesconocido(i);
+  }
+
+  /** RECHAZADA local terminal de `PAGO_CUOTA` (R1-19, R1-22): sin POST, `envios` sin cambio, sin «Reintentar». */
+  private async rechazoLocal(i: IntencionCola, motivo: string): Promise<void> {
+    i.estado = 'RECHAZADA';
+    i.motivoLocal = motivo;
+    i.mensaje = MENSAJE_GESTO_NO_DISPONIBLE;
+    i.pregunta = false;
+    this.notificar();
+    await this.confirmarRechazo(i);
+  }
+
+  /**
+   * LR-KS-T (R1-c): antes de que una intención NUEVA cruce la frontera de `ENVIADA`. Conservador (§3.1): se aplica siempre
+   * que `envios === 0`. `AUSENTE` si hubo ausencia o cambio de identidad desde que empezó el envío (nada sale).
+   */
+  private async lrKsTransmitir(i: IntencionCola, ausencias0: number, id: string): Promise<'SIGUE' | 'TERMINADA' | 'AUSENTE'> {
+    if (i.origenLista !== 'INICIO' && i.origenLista !== 'PENDIENTES') {
+      await this.rechazoLocal(i, MOTIVO_LOCAL_ORIGEN); // sin origen no hay LR-KS posible ni se inventa uno (R1-22)
+      return 'TERMINADA';
+    }
+    const lec = await this.releerKs(i.origenLista);
+    if (this.ausente(i, ausencias0, id)) return 'AUSENTE';
+    const v = evaluarLrKs(lec, i.clave, i.recursoId?.split('/')[0] ?? '');
+    if (v === 'POSITIVA') return 'SIGUE';
+    if (v === 'NEGATIVA') {
+      await this.rechazoLocal(i, MOTIVO_LOCAL_NO_DISPONIBLE);
+      return 'TERMINADA';
+    }
+    this.noEnviada(i); // fallo técnico: ni POST ni rechazo; reintentable con otra LR-KS-T (R1-21)
+    return 'TERMINADA';
   }
 
   private notificar(): void {

@@ -10,6 +10,7 @@
 // Versión: 0.5.0 (F06 T3 · MANT N1 de revisión del tipo, A3; dictamen MANT R-B2-06 punto 3 y AJ-03; decisión 14): `enviarRevisionComprobando` (ante un INDETERMINADO reenvía la MISMA petición, misma intención: el servidor la resuelve como replay idempotente sin escribir; máximo `COMPROBACIONES_REVISION` = 2), `TEXTO_COMPROBANDO_REVISION` y `TEXTO_REVISION_SIN_CONFIRMAR` (nunca «fallo» ni «repítela»). Mismo patrón que la compra (1a36dc6). No cambia el cálculo, las guardas, la exposición ni el límite de cuotas.
 // Versión: 0.6.0 (S-AUD-1 F2 · B7 · decisión 13q-3, STOP-B7-S1; 13d-3): `ofrecePagoCuota` exige además que la próxima cuota NO esté bloqueada según el servidor (`bloqueada_por` de L-HIP); `textoBloqueadaPor(n)` = «Bloqueada por la cuota N». El cliente no calcula el bloqueo: lo lee.
 // Versión: 0.7.0 (S-AUD-1 cierre por delta · B7 · decisión 14a-2, STOP-B7-F2-C1): `ofrecePagoCuota` solo lee campos del servidor: `pago_admitido` de la próxima cuota (L-HIP) y su causa D14 `bloqueada_por`. Fuera la regla del cliente `estado === 'ACTIVA' && !deuda_indeterminada` (la evalúa el servidor dentro de `pago_admitido`).
+// Versión: 0.8.0 (F06 C1-A1 bloque B · F06-18; decisión 17i, base apilada sobre KO-SWIPE): `previsionIdDeCuota` (navegable solo con prevision_id UUID del servidor), `previsionesDe` y `retornoCoherente` (G-ID-RETORNO: al volver del detalle la previsión abierta debe seguir en la hipoteca releída), `TEXTO_HIPOTECA_CAMBIADA`. Sin cálculo de importes.
 // ============================================================
 
 import type {
@@ -375,4 +376,25 @@ export function textoErrorHipoteca(codigo: string, detalle?: Record<string, unkn
     return (motivo && MOTIVOS[motivo]) || 'Revisa los datos de la hipoteca.';
   }
   return ERRORES[codigo] ?? null;
+}
+
+/** C1-A1 B: aviso de retorno cuando la previsión abierta ya no pertenece a la hipoteca releída (G-ID-RETORNO). */
+export const TEXTO_HIPOTECA_CAMBIADA = 'La hipoteca de esta propiedad ha cambiado. Vuelve a abrirla.';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** C1-A1 B: prevision_id de la cuota si es un UUID valido; si no, null (la fila no es navegable). */
+export function previsionIdDeCuota(q: Pick<CuotaHipoteca, 'prevision_id'>): string | null {
+  const id = q.prevision_id;
+  return typeof id === 'string' && UUID_RE.test(id) ? id.toLowerCase() : null;
+}
+
+/** C1-A1 B: previsiones validas de las cuotas de la hipoteca (identidad servidor). */
+export function previsionesDe(hip: Pick<Hipoteca, 'cuotas'>): string[] {
+  return hip.cuotas.map(previsionIdDeCuota).filter((x): x is string => x !== null);
+}
+
+/** G-ID-RETORNO: true si la previsión abierta sigue siendo de una cuota de la hipoteca releida. */
+export function retornoCoherente(hip: Pick<Hipoteca, 'cuotas'> | null, previsionId: string): boolean {
+  return !!hip && previsionesDe(hip).includes(previsionId.toLowerCase());
 }

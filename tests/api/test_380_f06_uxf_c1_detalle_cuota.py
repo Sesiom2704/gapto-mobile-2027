@@ -16,6 +16,7 @@
 #   - R40/T-C1-35 y R35/T-C1-34: interleaving con barrera determinista entre sentencias de la MISMA lectura.
 #   - T-C1-40b: la renta (M3) no lleva `pagar_cuota` ni `cuota_ref` (apagado de `_ampliar_rentas`).
 # Version: 0.1.0 (F06 TU-F06 B7 · UXF C1 · P11; mandato C1 v1.1)
+# Version: 0.2.0 (F06-17 KO-SWIPE, decision 17i): T-C1-39b/c separados; con una CERRADA la multiplicidad es conforme (S-02).
 # ============================================================
 from __future__ import annotations
 
@@ -302,11 +303,17 @@ def test_t_c1_39a_una_hipoteca_activa_y_elegible(lab):
     assert _det(lab, 1)["acciones"]["pagar_cuota"] == DISPONIBLE
 
 
-@pytest.mark.parametrize("cerrada", [False, True], ids=["dos_activas", "activa_y_cerrada"])
-def test_t_c1_39b_c_varias_hipotecas_no_habilita(lab, cerrada):
-    _segunda_hipoteca(lab, cerrada=cerrada)
+def test_t_c1_39b_varias_hipotecas_activas_no_habilita(lab):
+    _segunda_hipoteca(lab, cerrada=False)
     d = _det(lab, 1)
     assert d["acciones"]["pagar_cuota"] == VARIAS and d["cuota_ref"]["financiacion_id"] == str(lab.f)
+
+
+def test_t_c1_39c_activa_y_cerrada_multiplicidad_conforme_solo_activas(lab):
+    # KO-SWIPE (enmienda C1 «solo ACTIVAS» v0.9, S-02): las CERRADAS no cuentan; antes de KO-SWIPE daba VARIAS_HIPOTECAS.
+    _segunda_hipoteca(lab, cerrada=True)
+    d = _det(lab, 1)
+    assert d["acciones"]["pagar_cuota"] == DISPONIBLE and d["cuota_ref"]["financiacion_id"] == str(lab.f)
 
 
 def test_t_c1_39f_terminal_con_varias_hipotecas_sin_cta(lab):

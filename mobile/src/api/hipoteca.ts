@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F06 T3-F06 bloque 2 F06-01H; N-30, firma 0f3e5633…, enmienda 52ef5511…): SOLO aditivo: `Hipoteca.titularidad_prestamo?` (participaciones del préstamo con su vigencia).
 // Versión: 0.3.0 (S-AUD-1 F2 · B7 · decisión 13q-3, STOP-B7-S1): SOLO aditivo: `CuotaHipoteca.bloqueada_por?` (número de la primera cuota anterior no REALIZADA, el mismo predicado que D14 en W-HIP-02; null si no hay bloqueo). Ausente en un servidor anterior.
 // Versión: 0.4.0 (S-AUD-1 cierre por delta · B7 · decisión 14a-2, STOP-B7-F2-C1): SOLO aditivo: `CuotaHipoteca.pago_admitido?`, evaluado en el servidor (L-HIP) con el predicado de estado de W-HIP-02; ausente equivale a NO admitido (fail-closed).
+// Versión: 0.5.0 (F06 C1-A1 bloque B · F06-18; decisión 17i, base apilada sobre KO-SWIPE): SOLO aditivo: `CuotaHipoteca.prevision_id?` (identidad de la previsión de la cuota, enmienda E-6 de F06-01H); ausente o null en un servidor anterior: la fila no es navegable (fail-closed).
 // ============================================================
 
 import type { AtribucionWire, ParteAtribucion } from './patrimonio';
@@ -76,6 +77,8 @@ export interface CuotaHipoteca {
   bloqueada_por?: number | null;
   /** 14a-2: el servidor dice si W-HIP-02 admitiría pagar esta cuota (hipoteca ACTIVA, deuda conocida, previsión ABIERTA y D14). Ausente: no admitido. */
   pago_admitido?: boolean;
+  /** C1-A1 B (E-6): previsión de la cuota para abrir su detalle canónico; ausente/null: fila no navegable. El cliente no la deduce. */
+  prevision_id?: string | null;
 }
 
 export interface CondicionesHipoteca {
