@@ -8,10 +8,11 @@
 // Versión: 0.3.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9): los campos de porcentaje, plazo y tipo abren el teclado decimal (`CampoTexto decimal`); sin otros cambios.
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.4.0 (S-AUD-1 F2 · B7 · decisión 13q-3, STOP-B7-S1; 13d-3): con la próxima cuota BLOQUEADA según el servidor (L-HIP `bloqueada_por`) no hay «Pagar la cuota»; en su lugar «Cuota X · Bloqueada por la cuota N.» (`hip-bloqueo`), y cada fila bloqueada lleva «Bloqueada por la cuota N» (`hip-fila-X-bloqueada`). El cliente no calcula el bloqueo.
+// Versión: 0.5.0 (F06 C1-A1 bloque B · F06-18; decisión 17i, base apilada sobre KO-SWIPE): la fila del cuadro registrado abre el detalle canónico de la cuota (`onAbrirCuota`) solo con `prevision_id` válido del servidor; al volver (`retorno`) se relee la hipoteca y, si la previsión abierta ya no está en ella, aviso «La hipoteca de esta propiedad ha cambiado. Vuelve a abrirla.» (G-ID-RETORNO). Sin swipe, sin campos de entrada, sin cálculo de importes.
 // ============================================================
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi } from '../api/cliente';
@@ -22,8 +23,8 @@ import { AvisoCaja, Caja, CampoTexto, estilosFormulario as ef, RotuloGrupo, Tarj
 import { textoPartes } from '../domain/compra';
 import { diaMesAnioIso, isoLocal } from '../domain/fechas';
 import {
-  bloqueoDe, condicionesVigentes, cuotasVisibles, deudaConocida, EleccionReparto, ETIQUETA_ESTADO, filasPrevioVisibles, nombreTipoInteres, ofrecePagoCuota, ofreceRevisionTipo, PAGO_CUOTA_EXPUESTO, REVISION_TIPO_EXPUESTA,
-  TEXTO_AVISO_REPARTO, TEXTO_CONVENCION, TEXTO_RECARGADA, textoBloqueadaPor, textoTasa,
+  bloqueoDe, condicionesVigentes, cuotasVisibles, deudaConocida, EleccionReparto, ETIQUETA_ESTADO, filasPrevioVisibles, nombreTipoInteres, ofrecePagoCuota, ofreceRevisionTipo, PAGO_CUOTA_EXPUESTO, previsionIdDeCuota, retornoCoherente, REVISION_TIPO_EXPUESTA,
+  TEXTO_AVISO_REPARTO, TEXTO_HIPOTECA_CAMBIADA, TEXTO_CONVENCION, TEXTO_RECARGADA, textoBloqueadaPor, textoTasa,
 } from '../domain/hipoteca';
 import { formatearEur } from '../domain/importe';
 import { useEscala, useTema } from '../theme/tema';
@@ -37,12 +38,14 @@ export function CabeceraCerrar(p: { titulo: string; testID: string; onCerrar: ()
 }
 
 /** Fila del cuadro en DOS líneas (VP-3): «n/N · vencimiento · estado · cuota» y «Intereses · Capital · Queda». Cifras tabulares. Sin swipe. */
-export function FilaCuota(p: { n: number; total: number; vencimiento: string | null; cuota: string; interes: string; capital: string; pendiente: string | null; estado?: string; ultima?: boolean; bloqueadaPor?: number | null }) {
+export function FilaCuota(p: { n: number; total: number; vencimiento: string | null; cuota: string; interes: string; capital: string; pendiente: string | null; estado?: string; ultima?: boolean; bloqueadaPor?: number | null; onAbrir?: () => void }) {
   const { tipo } = useEscala();
   const { c } = useTema();
   const pagada = p.estado === 'PAGADA';
+  const Raiz = p.onAbrir ? Pressable : View;
+  const extra = p.onAbrir ? { onPress: p.onAbrir, accessibilityRole: 'button' as const, accessibilityLabel: `Cuota ${p.n}, ver el detalle` } : {};
   return (
-    <View testID={`hip-fila-${p.n}`} style={[s.fila, !p.ultima && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>
+    <Raiz testID={`hip-fila-${p.n}`} {...extra} style={[s.fila, !p.ultima && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>
       <View style={s.filaArriba}>
         <Text testID={`hip-fila-${p.n}-titulo`} style={[tipo.body, s.cifra, { color: c.textPrimary, flex: 1 }]} numberOfLines={1}>
           {`${p.n}/${p.total}${p.vencimiento ? ` · ${diaMesAnioIso(p.vencimiento)}` : ''}`}
@@ -56,7 +59,7 @@ export function FilaCuota(p: { n: number; total: number; vencimiento: string | n
       {p.bloqueadaPor != null ? (
         <Text testID={`hip-fila-${p.n}-bloqueada`} style={[tipo.caption, { color: c.warningText }]}>{textoBloqueadaPor(p.bloqueadaPor)}</Text>
       ) : null}
-    </View>
+    </Raiz>
   );
 }
 
@@ -155,10 +158,15 @@ export function HipotecaCuadroScreen(p: {
   /** Propuesta del reparto de los intereses en el vencimiento de una cuota (null si no se pudo leer). */
   leerPropuesta?: (fecha: string) => Promise<ParteEnFecha[] | null>;
   onCerrar: (cambios: boolean) => void;
+  /** C1-A1 B: abre el detalle canónico de la previsión de la cuota (ruta propia del App). Ausente: filas no navegables. */
+  onAbrirCuota?: (previsionId: string) => void;
+  /** C1-A1 B: contador que sube al volver del detalle; relee la hipoteca y comprueba G-ID-RETORNO. */
+  retorno?: number;
 }) {
   const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
+  const abierta = useRef<string | null>(null);
   const hoyIso = isoLocal(p.ahora());
   const [vista, setVista] = useState<Vista>({ v: 'CARGANDO' });
   const [hip, setHip] = useState<Hipoteca | null>(null);
@@ -172,13 +180,24 @@ export function HipotecaCuadroScreen(p: {
     const r = await p.cliente.hipotecaDePropiedad(p.propiedadId);
     if (r.tipo !== 'OK') return setVista({ v: 'ERROR' });
     setHip(r.datos.hipoteca);
-    setAviso(avisoTras);
+    const previa = abierta.current;
+    abierta.current = null;
+    // G-ID-RETORNO: la previsión que se abrió debe seguir en la hipoteca releída.
+    const cambiada = previa !== null && !retornoCoherente(r.datos.hipoteca, previa);
+    setAviso(cambiada ? { tipo: 'AVISO', texto: TEXTO_HIPOTECA_CAMBIADA } : avisoTras);
     setVista({ v: r.datos.hipoteca ? 'CUADRO' : 'SIN' });
   }, [p.cliente, p.propiedadId]);
 
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  const retornoPrevio = useRef(p.retorno ?? 0);
+  useEffect(() => {
+    if ((p.retorno ?? 0) === retornoPrevio.current) return;
+    retornoPrevio.current = p.retorno ?? 0;
+    void cargar();
+  }, [p.retorno, cargar]);
 
   /** VERSION_DESFASADA: se vuelve a leer la hipoteca y se avisa. */
   const recargar = () => void cargar({ tipo: 'AVISO', texto: TEXTO_RECARGADA });
@@ -251,7 +270,8 @@ export function HipotecaCuadroScreen(p: {
         <Tarjeta testID="hip-lista">
           {filas.map((q, i) => (
             <FilaCuota key={q.numero} n={q.numero} total={hip.numero_cuotas} vencimiento={q.vencimiento} cuota={q.cuota} interes={q.interes} capital={q.capital}
-              pendiente={q.pendiente} estado={q.estado} ultima={i === filas.length - 1} bloqueadaPor={bloqueoDe(q)} />
+              pendiente={q.pendiente} estado={q.estado} ultima={i === filas.length - 1} bloqueadaPor={bloqueoDe(q)}
+              onAbrir={p.onAbrirCuota && previsionIdDeCuota(q) ? () => { const id = previsionIdDeCuota(q)!; abierta.current = id; p.onAbrirCuota!(id); } : undefined} />
           ))}
         </Tarjeta>
         {hip.cuotas.length > filas.length || todas ? (

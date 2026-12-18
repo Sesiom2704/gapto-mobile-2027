@@ -14,6 +14,7 @@
 // Versión: 0.8.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.9.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13p-4): SOLO aditivo: prop opcional `onIrActividad`; «Ver en Actividad» de la compra (C-COMPRA-01 confirmada o indeterminada) cierra la tarea, avisa de cambios y lleva a Día a día. Nada más cambia.
 // Versión: 0.9.1 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13q-2): «Ver en Actividad» también desde el gasto de la compra (C-COMPRA-03). Nada más cambia.
+// Versión: 0.9.2 (F06 C1-A1 bloque B · F06-18; decisión 17i, base apilada sobre KO-SWIPE): SOLO aditivo: props opcionales `onAbrirCuota` y `retornoCuota`, pasadas a HipotecaCuadroScreen. Nada más cambia.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -62,6 +63,10 @@ export function PropiedadesScreen(p: {
   nuevoId: () => string;
   ahora: () => Date;
   onInmersiva: (x: boolean) => void;
+  /** C1-A1 B: abre el detalle canónico de la cuota desde el cuadro de la hipoteca (ruta del App). */
+  onAbrirCuota?: (previsionId: string) => void;
+  /** C1-A1 B: contador de retorno del detalle de la cuota. */
+  retornoCuota?: number;
   /** B2: cliente de compra y coste (por prop en tests; por defecto, el de `configApi`). */
   patrimonio?: ClientePatrimonio;
   /** B3: cliente de obras y gastos (por prop en tests; por defecto, el de `configApi`). */
@@ -208,6 +213,7 @@ export function PropiedadesScreen(p: {
       tareaVista = (
         <HipotecaCuadroScreen cliente={p.cliente} propiedadId={vista.id} ahora={p.ahora} nuevoId={p.nuevoId}
           leerPropuesta={async (fecha) => { const r = await patrimonio.titularidadEnFecha(vista.id, fecha); return r.tipo === 'OK' ? r.datos.partes : null; }}
+          onAbrirCuota={p.onAbrirCuota} retorno={p.retornoCuota}
           onCerrar={(cambio) => { setTarea(null); if (cambio) { void cargarFicha(vista.id); p.onCambios?.(); } }} />
       );
   }

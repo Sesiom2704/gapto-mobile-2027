@@ -31,6 +31,7 @@
 // Versión: 0.23.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §19.1 punto 2, §20.1 R34-u; mandato C1 v1.1): `AppConCredencial` da a `Raiz` la época de la autenticación (`autenticacion()`: contador de cambios de estado del proveedor de la credencial, null fuera de CONECTADA) y `Raiz` la pasa al detalle de la previsión, cuya sesión de pago de una cuota se invalida si cambia. `Raiz` sin la prop (pruebas existentes) no cambia. Nada más cambia.
 // Versión: 0.23.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13p-4): Patrimonio › Propiedades recibe `onIrActividad` («Ver en Actividad» de la compra confirmada o indeterminada): cambia a Día a día. Nada más cambia.
 // Versión: 0.24.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.23.0 de B7 (UXF C1 · P11) y la 0.23.0 de B6 (S-AUD-1 fase 2, decisión 13p-4); sin otro cambio que la unión.
+// Versión: 0.25.0 (F06 C1-A1 bloque B · F06-18; decisión 17i, base apilada sobre KO-SWIPE): ruta del detalle canónico desde el cuadro de la hipoteca: `onAbrirCuota` abre PrevisionDetalleScreen (etiqueta de retorno «Hipoteca») y al cerrarlo sube `retornoCuota`, que hace releer la hipoteca (G-ID-RETORNO).
 // ============================================================
 
 import * as Crypto from 'expo-crypto';
@@ -149,6 +150,7 @@ export function Raiz(p: {
   const [rentaApp, setRentaApp] = useState<{ contratoId: string; inicial: DestinoRenta; clave: number } | null>(null);
   const abrirRenta = useCallback((contratoId: string, inicial: DestinoRenta) => setRentaApp({ contratoId, inicial, clave: Date.now() }), []);
   const recRentas = rentasAsociadas(p.cliente);
+  const [retornoCuota, setRetornoCuota] = useState(0);
   const abrirPrevision = useCallback((id: string, desde: string, abrirRegistro: { importe: string | null } | null = null) =>
     setPrevision({ id, abrirRegistro, desde, clave: Date.now() }), []);
 
@@ -199,7 +201,8 @@ export function Raiz(p: {
         {patrimonioVisto ? (
           <View style={[s.raiz, destino !== 'PATRIMONIO' && s.oculto]}>
             <PropiedadesScreen cliente={p.cliente} propiedades={propiedades} nuevoId={p.nuevoId} ahora={p.ahora} onInmersiva={setInmersivaPat}
-              onCambios={() => setRefresco((n) => n + 1)} onIrActividad={() => setDestino('DIA')} />
+              onCambios={() => setRefresco((n) => n + 1)} onIrActividad={() => setDestino('DIA')}
+              onAbrirCuota={(id) => abrirPrevision(id, 'Hipoteca')} retornoCuota={retornoCuota} />
           </View>
         ) : null}
         {/* Más: pila propia montada (conserva el nivel al cambiar de pestaña). */}
@@ -450,8 +453,10 @@ export function Raiz(p: {
               etiquetaAtras={prevision.desde}
               autenticacion={p.autenticacion}
               onCerrar={(cambios) => {
+                const desdeHipoteca = prevision.desde === 'Hipoteca';
                 setPrevision(null);
                 if (cambios) setRefresco((n) => n + 1);
+                if (desdeHipoteca) setRetornoCuota((n) => n + 1);
               }}
             />
           </View>
