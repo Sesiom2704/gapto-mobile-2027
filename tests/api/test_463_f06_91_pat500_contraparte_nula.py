@@ -1,13 +1,14 @@
 # ============================================================
 # GAPTO MOBILE 2027
-# Fichero: test_458_f06_91_pat500_contraparte_nula.py
-# Ruta: tests/api/test_458_f06_91_pat500_contraparte_nula.py
+# Fichero: test_463_f06_91_pat500_contraparte_nula.py
+# Ruta: tests/api/test_463_f06_91_pat500_contraparte_nula.py
 # Descripcion: F06-91 · 1217q PAT500. Con la carga real RV3-BIS, GET /v1/patrimonio/resumen y /te-deben devolvian 500
 #   INTERNO (`uuid.UUID('None')`): 4 de las 15 posiciones (derechos_obligaciones_financieras) tienen
 #   contraparte_actor_id NULL, que es NULLABLE en el contrato fisico (0120). Aqui, con datos SINTETICOS (posiciones sin
 #   contraparte al lado de una con contraparte), te-deben, resumen y neto responden 200; las posiciones sin contraparte
 #   cuentan en los totales y van en UNA entrada final con actor_id y nombre nulos; `detalle.contraparte_actor_id` es
 #   null (no la cadena «None»). Estado declarado: posiciones por SQL (helper de test_374). Por HTTP como gapto_runtime.
+# Version: 0.1.1 (F06 1217r2 INTEG2): renumerado de test_458 a test_463 (numero unico).
 # Version: 0.1.0 (F06 1217q PAT500 · F06-91)
 # ============================================================
 from __future__ import annotations

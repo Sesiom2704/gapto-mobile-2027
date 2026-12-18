@@ -9,6 +9,7 @@
 #   base loopback). Cada mutante es una sustitucion de texto EXACTO (una sola aparicion o INVALIDO).
 # Requisitos: GAPTO_TEST_DATABASE_URL (postgresql://, loopback) con la cadena hasta 0357; --salida fuera del repositorio.
 # Uso: python -X utf8 scripts/mutantes/f06_b1p2_clase_b.py --salida C:/DEV/evidencia_1217k/b1p2_<ts>/mutantes_b [--solo M-...]
+# Version: 0.1.2 (F06 1217r2 INTEG2): referencia renumerada a test_055 (antes test_052).
 # Version: 0.1.1 (F06-51 B1-P2; referencias a test_054 tras T-P2-05)
 # Version: 0.1.0 (F06-51 B1-P2; matriz de B1 A1-14/15/20/25/26; decision 17j-1)
 # ============================================================
@@ -24,7 +25,7 @@ REV = "backend/app/alquileres/revision.py"
 MIG = "migrations/0357_f06_04b_revision_renta.sql"
 T = "tests/api/test_471_f06_b1p2_clase_b_revision.py::"
 T373 = "tests/api/test_373_f06_04b_revision_renta.py::"
-T052 = "tests/database/test_052_f06_04b_0357_revision_renta.py::"
+T052 = "tests/database/test_055_f06_04b_0357_revision_renta.py::"
 T054 = "tests/database/test_054_f06_b1p2_mp07_atomicidad_0357.py::"
 M = base.Mutante
 

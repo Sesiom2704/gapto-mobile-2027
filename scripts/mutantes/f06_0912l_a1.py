@@ -32,6 +32,7 @@
 # Uso:
 #   python scripts/mutantes/f06_0912l_a1.py --salida C:/DEV/evidencia_0912L/A1/mutantes_<yyyyMMdd-HHmmss>
 #     [--solo M-RN01-VERSION ...]
+# Version: 0.2.1 (F06 1217r2 INTEG2): referencia renumerada a test_055 (antes test_052).
 # Version: 0.2.0 (F06 0912L A1 · disposicion nominal D4 v1.0, decision 11d-3, dictamen 21 AJ-D21-07/08): mutantes
 #   M-A1-D4-FISICO (BASE) y M-A1-D4-DEFENSIVO; tipo BASE en base desechable consumida y causa obligatoria por mutante.
 # Version: 0.1.0 (F06 0912L A1; mandato 7c343d8b…; contrato tanda A v0.2.2 §A1.4 y §A1.6)
@@ -63,7 +64,7 @@ MIG = "migrations/0357_f06_04b_revision_renta.sql"
 T230 = "tests/api/test_230_f05_d052_no_invocacion_f06.py"
 T129 = "tests/backend/test_129_f04_r1_huecos.py::"
 T14P = "tests/backend/test_14p_f06_02_03_modelos_y_errores_puros.py::"
-T052 = "tests/database/test_052_f06_04b_0357_revision_renta.py::"
+T052 = "tests/database/test_055_f06_04b_0357_revision_renta.py::"
 T373 = "tests/api/test_373_f06_04b_revision_renta.py::"
 PREV = "backend/app/services/previsiones_service.py"
 T341 = "tests/api/test_341_f06_04a_m2_b2_gr.py::"

@@ -1,7 +1,7 @@
 # ============================================================
 # GAPTO MOBILE 2027
-# Fichero: test_052_f06_04b_0357_revision_renta.py
-# Ruta: tests/database/test_052_f06_04b_0357_revision_renta.py
+# Fichero: test_055_f06_04b_0357_revision_renta.py
+# Ruta: tests/database/test_055_f06_04b_0357_revision_renta.py
 # Descripcion: F06 0912L A1 · migration 0357 (04b, revision de la renta), SOLO en clusters locales desechables
 #   (decision 10e, 5c8d6a6c…). Contrato tanda A v0.2.2 §A1.2, §A1.2 bis (AJ-TA-01..04, AJ-TAD-02, ROT-TAD-01);
 #   contrato fisico N1A §3.2 + AD2 §1.
@@ -18,6 +18,7 @@
 #   La base de GAPTO_TEST_DATABASE_URL tiene la cadena con 0357; para probar la migration, cada test la revierte a
 #   0356 dentro de una transaccion que se deshace siempre (nada persiste).
 # Version: 0.1.0 (F06 0912L A1; mandato 7c343d8b… A1.2-A1.3)
+# Version: 0.1.1 (F06 1217r2 INTEG2): renumerado de test_052 a test_055 (numeracion contigua, test_026).
 # ============================================================
 
 from __future__ import annotations
