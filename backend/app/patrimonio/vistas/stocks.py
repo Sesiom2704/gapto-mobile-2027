@@ -33,6 +33,9 @@
 # Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decision 13p-3): con las rentas no expuestas, la
 #   posicion de renta se sustituye por un componente NO EXPUESTO (comun.no_expuesto: sin id, nombre, contraparte ni
 #   recuento; causa generica) y no se lista en `componentes`. OCULTA_RENTAS ya no se emite.
+# Version: 0.3.0 (F06 1217i PAT · R3 · decision 17e-1): con las rentas no expuestas la exclusion va ANTES de la
+#   deduplicacion (una posicion de renta nunca se lista como deduplicada, que delataria su identidad); y `neto`
+#   anade `no_incluidos` (L-PAT-A · R3, AJ-C40-19) construido en `no_incluidos.py`.
 # ============================================================
 
 from __future__ import annotations
@@ -43,6 +46,7 @@ from decimal import Decimal
 from typing import Any
 
 from app.patrimonio.vistas import comun as c
+from app.patrimonio.vistas import no_incluidos as ni
 
 ESTIMADO = ("MERCADO", "TASACION", "MANUAL")
 TIPO_TARJETA = "CREDITO"
@@ -254,14 +258,14 @@ def posiciones(sesion, d: dt.date, yo: uuid.UUID | None, hoy: dt.date, *, rentas
         comp = _con_participacion(comp, pct)
         if comp is None:
             continue
+        if not rentas_expuestas and _es_renta(sesion, hechos):
+            componentes.append(c.no_expuesto(tipo))         # 17e-1: ANTES de la deduplicacion; O-E4-01 (13p-3): solo marca «no exhaustivo»
+            continue
         if tipo == "OBLIGACION_PAGO" and contraparte in financiadores and _filas(
                 sesion, "SELECT 1 FROM gapto.hecho_entidades WHERE hecho_id = ANY(%s) AND entidad_id = %s LIMIT 1",
                 (hechos, financiadores[contraparte])):
             deduplicadas.append({"id": str(pid), "nombre": nombre, "motivo": DEDUPLICADA,
                                  "financiacion_id": str(financiadores[contraparte])})
-            continue
-        if not rentas_expuestas and _es_renta(sesion, hechos):
-            componentes.append(c.no_expuesto(tipo))         # O-E4-01 (13p-3): solo marca «no exhaustivo»
             continue
         ent = {e for e in p_props if any(a == contraparte and c.vigente(desde, hasta, d)
                                          for a, _p, desde, hasta in cot_e.get(e, []))}
@@ -301,4 +305,5 @@ def neto(sesion, d: dt.date, hoy: dt.date, *, rentas_expuestas: bool) -> dict[st
             "posiciones": c.agregado_json(c.agregar([x for x in comps if x.tipo == "POSICION"], base, vacio=c.NO_APLICA)),
         }
     return {"fecha": str(d), "hoy": str(hoy), "reglas": REGLAS, "moneda": c.EUR, "bases": bases,
-            "componentes": [x.json() for x in todos if not x.oculto], "deduplicadas": dedup}
+            "componentes": [x.json() for x in todos if not x.oculto], "deduplicadas": dedup,
+            "no_incluidos": ni.construir(todos)}

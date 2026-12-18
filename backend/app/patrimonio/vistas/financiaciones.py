@@ -22,6 +22,9 @@
 #     DESCONOCIDO si no hay base. No se construye un 0 con pagos de cobertura desconocida.
 #   - Terminadas (E5): estado CERRADA. Vivienda vinculada (E6): «Mas adelante» (PAT-D, tren 2).
 # Version: 0.1.0 (F06 0912L tanda A · A3)
+# Version: 0.2.0 (F06 1217i PAT · fichas 01, 09 y 11; contrato de lectores PAT v0.9): `listar` anade `cuota_proxima` y el
+#   orden E4; `ficha` anade `actividad[].importe_hecho` y `componentes[]` (atribucion del efecto) y `condiciones` /
+#   `revisar_tipo`. Todo ADITIVO: ninguna clave anterior cambia. Calculo puro en `financiaciones_v2.py`.
 # ============================================================
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ from typing import Any
 
 from app.hipotecas import lecturas as lhip
 from app.patrimonio.vistas import comun as c
+from app.patrimonio.vistas import financiaciones_v2 as v2
 from app.patrimonio.vistas import stocks
 
 FALTA_HISTORIA = "HISTORIA_INCOMPLETA_EN_LA_VENTANA"
@@ -152,8 +156,11 @@ def listar(sesion, hoy: dt.date) -> dict[str, Any]:
         pct = c.porcentaje_propio(parts[f[0]], yo, hoy)
         if pct is not None and pct <= 0:
             continue
-        items.append(_resumen(sesion, f, hoy, yo, parts[f[0]]))
-    vivas = [i for i in items if not i["terminada"]]
+        item = _resumen(sesion, f, hoy, yo, parts[f[0]])
+        item["cuota_proxima"] = v2.cuota_proxima(lhip._cuotas(sesion, f[0]), parts[f[0]], yo, hoy,
+                                                 moneda=item["moneda"], terminada=item["terminada"])
+        items.append(item)
+    vivas = v2.ordenar_e4([i for i in items if not i["terminada"]])
     comps = [c.Componente("FINANCIACION", uuid.UUID(i["financiacion_id"]), i["nombre"], i["moneda"],
                           i["deuda"]["estado"], None if i["deuda"]["total"] is None else Decimal(i["deuda"]["total"]),
                           None if i["porcentaje_propio"] is None else Decimal(i["porcentaje_propio"]),
@@ -190,7 +197,8 @@ def ficha(sesion, fid: uuid.UUID, hoy: dt.date) -> dict[str, Any] | None:
                        "interes": c.centimos(_d(interes)), "capital": c.centimos(_d(cap)),
                        "estado": lhip._estado_cuota(estado_prev, venc, hoy), "prevision_id": prevision_id,
                        "cuenta_cargo_id": cuenta, "hecho_pago_id": hecho_pago if estado_prev == "REALIZADA" else None})
-    actividad = [{"hecho_id": h, "fecha": f, "concepto": con, "importe": c.centimos(_d(imp)), "tipo_hecho": th}
+    actividad = [{"hecho_id": h, "fecha": f, "concepto": con, "importe": c.centimos(_d(imp)), "tipo_hecho": th,
+                  "importe_hecho": c.centimos(_d(imp)), "componentes": v2.componentes_hecho(_efectos_de(sesion, h, yo))}
                  for h, f, con, imp, th in _filas(
                      sesion,
                      "SELECT DISTINCT h.id, h.fecha_hecho, h.concepto, h.importe_total, t.codigo "
@@ -201,9 +209,22 @@ def ficha(sesion, fid: uuid.UUID, hoy: dt.date) -> dict[str, Any] | None:
                      "q.financiacion_entidad_id = %s AND ph.hecho_id = h.id)) ORDER BY h.fecha_hecho DESC, h.id",
                      (fid, fid))]
     return {**resumen, "cuotas": cuotas, "actividad": actividad,
+            **v2.condiciones(lhip._versiones(sesion, fid), hoy),
             "mas": {"banco": resumen["financiador"], "nombre": resumen["nombre"], "row_version": resumen["row_version"],
                     "titularidad": lhip._titularidad_prestamo(sesion, fid),
                     "condiciones": lhip._versiones(sesion, fid)}}
+
+
+def _efectos_de(sesion, hecho_id: uuid.UUID, yo: uuid.UUID | None) -> list[tuple]:
+    """(tipo_efecto, importe_delta, estado_atribucion, atribuido_al_actor_propio) de cada efecto del hecho."""
+    filas = _filas(sesion,
+                  "SELECT e.tipo_efecto, e.importe_delta, e.estado_atribucion, "
+                  "(SELECT coalesce(sum(a.importe_atribuido), 0) FROM gapto.efecto_atribuciones a "
+                  "WHERE a.efecto_id = e.id AND a.actor_id = %s) "
+                  "FROM gapto.hecho_efectos e WHERE e.hecho_id = %s ORDER BY e.id", (yo, hecho_id))
+    if yo is None:                                  # actor propio desconocido: atribucion desconocida, no 0
+        return [(t, d, e, None) for t, d, e, _m in filas]
+    return filas
 
 
 def _d(valor: Any) -> Decimal | None:

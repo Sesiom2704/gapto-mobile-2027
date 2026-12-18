@@ -7,6 +7,7 @@
 #   existente cambia.
 #   Lecturas (GET), cada una en UNA transaccion REPEATABLE READ READ ONLY (foto, §A3.2 bis) con un solo «hoy»:
 #     GET /v1/patrimonio/neto?fecha=                         L-PAT-A
+#     GET /v1/patrimonio/viviendas-relacionadas?fecha=       L-PAT-VIV-SIN-PROP (1217i PAT, ficha 04)
 #     GET /v1/patrimonio/te-deben                            L-PAT-F
 #     GET /v1/patrimonio/flujos?desde=&hasta=&propiedad_id=  L-PAT-B (hasta EXCLUSIVA)
 #     GET /v1/patrimonio/ocupacion?desde=&hasta=&propiedad_id=  L-PAT-C (hasta EXCLUSIVA)
@@ -24,6 +25,7 @@
 # Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · STOP-B3-N1; decision 13q-1): PERIODO_INVALIDO y SERIE_DEMASIADO_LARGA
 #   responden su 422 tipado (antes 500 INTERNO: el `except ValueError` exterior nunca actuaba porque la UdT envuelve la
 #   excepcion). La traduccion se hace dentro de la operacion de Patrimonio; la UdT y clasificacion_errores no cambian.
+# Version: 0.3.0 (F06 1217i PAT · ficha 04): ruta de solo lectura viviendas-relacionadas; ninguna ruta existente cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -44,6 +46,7 @@ from app.patrimonio.completitud import Rechazo
 from app.patrimonio.rutas import _texto
 from app.patrimonio.rutas_b3 import RECHAZOS as RECHAZOS_B3
 from app.patrimonio.vistas import financiaciones, flujos, ocupacion, series, stocks, te_deben
+from app.patrimonio.vistas import viviendas_relacionadas as viviendas_relacionadas_
 
 RECHAZOS: dict[str, tuple[int, str]] = {
     financiacion_edicion.NOMBRE_VACIO: (422, "Escribe un nombre."),
@@ -126,6 +129,10 @@ def registrar(app: FastAPI, *, unidad, owner: Callable[[], uuid.UUID], contexto:
     @app.get("/v1/patrimonio/neto", dependencies=dep)
     def neto(fecha: dt.date | None = None):
         return _foto("L-PAT-A", lambda s, hoy: stocks.neto(s, fecha or hoy, hoy, rentas_expuestas=rentas_04a))
+
+    @app.get("/v1/patrimonio/viviendas-relacionadas", dependencies=dep)
+    def viviendas_relacionadas(fecha: dt.date | None = None):
+        return _foto("L-PAT-VIV-SIN-PROP", lambda s, hoy: viviendas_relacionadas_.leer(s, fecha or hoy, hoy))
 
     @app.get("/v1/patrimonio/te-deben", dependencies=dep)
     def te_deben_y_debes():
