@@ -8,6 +8,7 @@
 #              digitos), idempotencia, valores mixtos intactos, solo columnas de presentacion, la fuente V3
 #              (registros_origen_importacion) y los ids sin tocar, fallo cerrado ante colision de claves unicas y el
 #              interruptor NORMALIZAR_PRESENTACION_17P. Sin base de datos.
+# Version: 0.2.0 -- 1217r MAY-5 [F06-91, F06-93] (decisiones 17r y 17s): modo palabras solo en terceros.nombre; preposiciones y articulos intermedios en minuscula.
 # Version: 0.1.0 -- 1217p MAY-2 [F06-91, F06-93] (CANDIDATO; no se integra).
 # ============================================================
 from __future__ import annotations
@@ -69,9 +70,25 @@ def test_conserva_tildes_y_eñes():
 
 
 def test_modo_palabras_solo_si_se_pide():
-    assert f("SAN PEDRO DE ALCANTARA", "palabras") == "San Pedro De Alcantara"
+    assert f("SAN PEDRO DE ALCANTARA", "palabras") == "San Pedro de Alcantara"
     assert f("SAN PEDRO DE ALCANTARA") == "San pedro de alcantara"
-    assert PR.CAMPOS_MODO_PALABRAS == ()
+    assert f("EL BAR DE LA ESQUINA Y LOS AMIGOS", "palabras") == "El Bar de la Esquina y los Amigos"
+    assert f("CASA A POR PARA SIN CON EN AL O U", "palabras") == "Casa a por para sin con en al o u"   # 17s
+    assert f("A TODO GAS", "palabras") == "A Todo Gas"
+    assert f("DE LA TORRE", "palabras") == "De la Torre"          # la primera palabra siempre con inicial
+    assert f("BBVA SEGUROS SL", "palabras") == "BBVA Seguros SL"  # excepciones y siglas intactas
+    assert f("CON-MARINA-240901 SL", "palabras") == "CON-MARINA-240901 SL"
+    assert f("Juan de la Cruz", "palabras") == "Juan de la Cruz"   # mixtos intactos
+    assert f(f("MARIA DEL MAR", "palabras"), "palabras") == f("MARIA DEL MAR", "palabras") == "Maria del Mar"
+
+
+def test_solo_terceros_nombre_usa_modo_palabras():
+    assert PR.CAMPOS_MODO_PALABRAS == (("terceros", "nombre"),)
+    filas = {"terceros": {"t": {"id": "t", "nombre": "BAR LA MAR", "notas": "BAR LA MAR"}},
+             "localidades": {"l": {"id": "l", "nombre": "ALCALA DE JUCAR"}}}
+    PR.normalizar_dataset(filas)
+    assert filas["terceros"]["t"] == {"id": "t", "nombre": "Bar la Mar", "notas": "Bar la mar"}
+    assert filas["localidades"]["l"]["nombre"] == "Alcala de jucar"
 
 
 def test_columnas_de_presentacion_sin_claves_ni_enumerados():
@@ -168,7 +185,7 @@ def test_p5_interruptor_y_solo_presentacion(monkeypatch, cfg):
             fn = on.filas[t][fid]
             for c in set(fo) | set(fn):
                 if (t, c) in pres:
-                    assert fn.get(c) == PR.capitalizar_presentacion(fo.get(c))
+                    assert fn.get(c) == PR.capitalizar_presentacion(fo.get(c), "palabras" if (t, c) in PR.CAMPOS_MODO_PALABRAS else "frase")
                     cambiados += fn.get(c) != fo.get(c)
                 else:
                     assert fn.get(c) == fo.get(c), (t, c)                      # nada mas cambia

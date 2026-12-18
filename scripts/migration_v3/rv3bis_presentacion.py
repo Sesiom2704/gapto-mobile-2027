@@ -12,7 +12,7 @@
 #       alguna minuscula (ya en estilo 2027, o con capitalizacion significativa) se devuelve IGUAL: no hay
 #       transformacion ciega de valores mixtos.
 #     - Formato: «Primera mayuscula, resto minusculas» (modo FRASE). El modo PALABRAS (cada palabra con inicial en
-#       mayuscula) existe solo para campos declarados en CAMPOS_MODO_PALABRAS (vacio: ningun campo lo usa).
+#       mayuscula) existe solo para campos declarados en CAMPOS_MODO_PALABRAS (17r: solo terceros.nombre; las palabras de union de PARTICULAS quedan en minuscula salvo la primera).
 #     - Excepciones, criterio CONSERVADOR (sin ellas el token pasaria a minusculas):
 #         1) tokens (separados por espacios) que contienen algun digito: codigos, numeros de contrato, matriculas,
 #            referencias catastrales, fechas, IBAN con digitos, ordinales; se conservan tal cual;
@@ -28,13 +28,14 @@
 #   normalizar_dataset(filas) aplica la regla IN SITU sobre un dict {tabla: {id: fila}} y devuelve los agregados por
 #   columna (valores cambiados y residuales); falla cerrado ante una colision en las claves unicas de los
 #   vocabularios (clasificaciones y categorias por (owner, padre, nombre); etiquetas por lower(nombre)).
+# Version: 0.2.0 -- 1217r MAY-5 [F06-91, F06-93] (decision 17r): CAMPOS_MODO_PALABRAS = terceros.nombre; PARTICULAS en minuscula salvo al inicio; 17s: se anaden a, o, u, por, para, sin.
 # Version: 0.1.0 -- 1217p MAY-2 [F06-91, F06-93] (decision 17p-2): version inicial.
 # ============================================================
 from __future__ import annotations
 
 import re
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 # token (en mayusculas, sin tildes ni signos propios) -> forma canonica. Criterio: siglas (1), bancos y marcas
 # presentes en la descarga real o habituales en el dominio (2), numerales romanos (3). Ampliar es un cambio de hash.
@@ -69,7 +70,9 @@ CAMPOS_PRESENTACION = (
     ("etiquetas", "nombre"), ("magnitudes", "nombre"), ("metricas_definicion", "nombre"),
     ("presupuesto_lineas", "nombre"), ("presupuesto_lineas", "notas"), ("cierres_mensuales", "notas"),
 )
-CAMPOS_MODO_PALABRAS: tuple = ()  # ("tabla", "columna") que usan inicial de cada palabra (ninguno por decision 17p-2)
+CAMPOS_MODO_PALABRAS: tuple = (("terceros", "nombre"),)  # inicial en cada palabra (decision 17r: solo terceros.nombre)
+# palabras de union que en modo PALABRAS quedan en minuscula salvo al inicio del valor (criterio conservador 17r)
+PARTICULAS = frozenset({"de", "del", "la", "las", "el", "los", "y", "e", "o", "u", "a", "al", "en", "con", "por", "para", "sin"})
 
 _LETRAS = re.compile(r"[^\W\d_]+")
 
@@ -117,7 +120,7 @@ def capitalizar_presentacion(valor, modo: str = "frase"):
         if not t or t.isspace():
             salida.append(t)
             continue
-        salida.append(_token(t, inicial or modo == "palabras"))
+        salida.append(_token(t, inicial or (modo == "palabras" and t.lower() not in PARTICULAS)))
         if any(c.isalpha() for c in t):
             inicial = False
     return "".join(salida)

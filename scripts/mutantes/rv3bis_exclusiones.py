@@ -13,6 +13,7 @@
 # Uso:
 #   python -X utf8 -I scripts/mutantes/rv3bis_exclusiones.py [--journal RUTA] [--salida RUTA.json] [E01 E05 ...]
 # Version: 0.1.0 -- 1217k R5-p4 (CANDIDATO N1, sirve a F06-93; no se integra).
+# Version: 0.7.0 -- 1217r MAY-5 [F06-91, F06-93] (decision 17r): E131 sigue la linea nueva del modo palabras; E138..E143 cubren terceros.nombre por palabra y las palabras de union.
 # Version: 0.6.0 -- 1217p MAY-2 [F06-91, F06-93] (decision 17p-2): E126..E137 cubren la regla de capitalizacion de presentacion
 #     (rv3bis_presentacion.py y aplicar_presentacion_17p en P5-RV3BIS) con test_rv3_050; la linea base incluye test_rv3_050.
 # Version: 0.5.0 -- 1217o R6-0356 [F06-93]: E94..E97, E99, E101, E102, E108..E110 siguen los textos y tests de 0356 (ENV-DEV autorizado = 0356,
@@ -465,7 +466,7 @@ MUTANTES = {
              [("partes.append(piece[:1].upper() + piece[1:] if (primera and inicial) else piece)", "partes.append(piece)")],
              [T50 + "::test_formato_y_excepciones", T50 + "::test_idempotente"]),
     "E131": ("17P-MAY", "regla: el modo palabras no capitaliza cada palabra", PRE,
-             [('salida.append(_token(t, inicial or modo == "palabras"))', "salida.append(_token(t, inicial))")],
+             [('salida.append(_token(t, inicial or (modo == "palabras" and t.lower() not in PARTICULAS)))', "salida.append(_token(t, inicial))")],
              [T50 + "::test_modo_palabras_solo_si_se_pide"]),
     "E132": ("17P-MAY", "normalizar_dataset: no detecta colision de claves unicas", PRE,
              [("            if kk in vistas and vistas[kk] != fid:", "            if False:")],
@@ -485,6 +486,24 @@ MUTANTES = {
     "E137": ("17P-MAY", "alcance: un enumerado (hechos_financieros.estado) entra en las columnas de presentacion", PRE,
              [('("hechos_financieros", "notas"), ("hecho_efectos", "descripcion"),', '("hechos_financieros", "notas"), ("hechos_financieros", "estado"), ("hecho_efectos", "descripcion"),')],
              [T50 + "::test_columnas_de_presentacion_sin_claves_ni_enumerados"]),
+    "E138": ("17R-MAY", "modo palabras: las palabras de union tambien llevan inicial", PRE,
+             [('inicial or (modo == "palabras" and t.lower() not in PARTICULAS)', 'inicial or modo == "palabras"')],
+             [T50 + "::test_modo_palabras_solo_si_se_pide"]),
+    "E139": ("17R-MAY", "alcance: terceros.nombre deja de usar el modo palabras", PRE,
+             [('CAMPOS_MODO_PALABRAS: tuple = (("terceros", "nombre"),)', "CAMPOS_MODO_PALABRAS: tuple = ()")],
+             [T50 + "::test_solo_terceros_nombre_usa_modo_palabras", T50 + "::test_p5_interruptor_y_solo_presentacion"]),
+    "E140": ("17R-MAY", "normalizar_dataset: ignora el modo por columna (todo en modo frase)", PRE,
+             [('modo = "palabras" if (tabla, col) in CAMPOS_MODO_PALABRAS else "frase"', 'modo = "frase"')],
+             [T50 + "::test_solo_terceros_nombre_usa_modo_palabras"]),
+    "E141": ("17R-MAY", "alcance: otra columna (localidades.nombre) pasa a modo palabras", PRE,
+             [('(("terceros", "nombre"),)  # inicial', '(("terceros", "nombre"), ("localidades", "nombre"))  # inicial')],
+             [T50 + "::test_solo_terceros_nombre_usa_modo_palabras"]),
+    "E143": ("17S-MAY", "particulas: 'por' sale de las palabras de union (17s)", PRE,
+             [('"con", "por", "para", "sin"})', '"con", "para", "sin"})')],
+             [T50 + "::test_modo_palabras_solo_si_se_pide"]),
+    "E142": ("17R-MAY", "particulas: 'de' sale de las palabras de union", PRE,
+             [('frozenset({"de", "del",', 'frozenset({"del",')],
+             [T50 + "::test_modo_palabras_solo_si_se_pide"]),
 }
 
 
