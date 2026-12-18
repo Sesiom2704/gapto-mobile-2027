@@ -9,6 +9,7 @@
 //   C1/C2/C4/C5/C6 gráficas como serie calculada (rotulada, sin interpolar huecos), «Ver datos» y Comparar; D1 ocupación (resumen por vivienda).
 // Cada pantalla compuesta usa UNA lectura con foto: el resumen (/v1/patrimonio/resumen: neto, te deben, flujos y ocupación con un solo «hoy») o la serie (/v1/patrimonio/series). No cambia el servidor. Lo que la lámina dibuja y ningún lector expone se declara en el handoff (STOP de esa pieza) y aquí se muestra con su causa, nunca como 0.
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
+// Versión: 0.1.1 (F06 1217q PAT500 · F06-91): clave y testID de la contraparte sin actor_id (null) = «sin-contraparte».
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -253,10 +254,10 @@ function HojaTeDeben(p: { datos: ResumenPat; base: BasePat; onCerrar: () => void
         <Text testID="te-deben-no-exhaustivo" style={[tipo.caption, { color: c.textSecondary }]}>No están todos. {causa(t.motivos_no_exhaustivo)}</Text>
       ) : null}
       {t.contrapartes.map((x) => (
-        <View key={x.actor_id} testID={`contraparte-${x.actor_id}`} style={{ gap: espacio.xs }}>
+        <View key={x.actor_id ?? 'sin-contraparte'} testID={`contraparte-${x.actor_id ?? 'sin-contraparte'}`} style={{ gap: espacio.xs }}>
           <Text style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{x.nombre ?? SIN_DATO}</Text>
-          <FilaCifra testID={`contraparte-${x.actor_id}-te-debe`} etiqueta="Te debe" cifra={cifraAgregado(x.te_debe[p.base])} />
-          <FilaCifra testID={`contraparte-${x.actor_id}-debes`} etiqueta="Le debes" cifra={cifraAgregado(x.debes[p.base])} ultima />
+          <FilaCifra testID={`contraparte-${x.actor_id ?? 'sin-contraparte'}-te-debe`} etiqueta="Te debe" cifra={cifraAgregado(x.te_debe[p.base])} />
+          <FilaCifra testID={`contraparte-${x.actor_id ?? 'sin-contraparte'}-debes`} etiqueta="Le debes" cifra={cifraAgregado(x.debes[p.base])} ultima />
         </View>
       ))}
       {p.base === 'TOTAL' ? (

@@ -33,6 +33,7 @@
 # Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decision 13p-3): con las rentas no expuestas, la
 #   posicion de renta se sustituye por un componente NO EXPUESTO (comun.no_expuesto: sin id, nombre, contraparte ni
 #   recuento; causa generica) y no se lista en `componentes`. OCULTA_RENTAS ya no se emite.
+# Version: 0.2.1 (F06 1217q PAT500 · F06-91): contraparte NULL se emite como null en `detalle.contraparte_actor_id` (antes la cadena "None").
 # ============================================================
 
 from __future__ import annotations
@@ -247,7 +248,7 @@ def posiciones(sesion, d: dt.date, yo: uuid.UUID | None, hoy: dt.date, *, rentas
         else:
             est, total = c.CONOCIDO, signo * (Decimal(apertura) + saldo_posicion(sesion, pid, tipo, d))
         comp = c.Componente("POSICION", pid, nombre, moneda, est, total, None, motivos,
-                            {"tipo": tipo, "contraparte_actor_id": str(contraparte)})
+                            {"tipo": tipo, "contraparte_actor_id": None if contraparte is None else str(contraparte)})
         # Las posiciones las crean los writers como derecho u obligacion DEL OWNER (no escriben participaciones): sin
         # filas, la posicion es del owner al 100 %. Con filas (p. ej. una carga externa), mandan ellas.
         pct = c.porcentaje_propio(parts[pid], yo, d) if parts[pid] else c.CIEN
