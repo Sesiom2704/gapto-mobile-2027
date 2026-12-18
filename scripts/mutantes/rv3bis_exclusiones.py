@@ -13,6 +13,9 @@
 # Uso:
 #   python -X utf8 -I scripts/mutantes/rv3bis_exclusiones.py [--journal RUTA] [--salida RUTA.json] [E01 E05 ...]
 # Version: 0.1.0 -- 1217k R5-p4 (CANDIDATO N1, sirve a F06-93; no se integra).
+# Version: 0.4.0 -- 1217n R6-0355: E88..E110 cubren los heads 0354 y 0355 (Paso A marcas fisicas y precondicion de cargar-envdev, P5b, P7, P9,
+#     run_clean_room y bootstrap) con test_rv3_048 y test_044; la linea base incluye test_rv3_048 (los mutantes de SQL_MARCAS_HEAD y de
+#     la precondicion exigen GAPTO_TEST_DATABASE_URL de una replica local desechable en 0355).
 # Version: 0.3.0 -- 1217l R6-F4: E71..E87 cubren cargar-envdev, retirada de roles, ensayo y CLI.
 # Version: 0.2.0 -- 1217l R6-F1 (T-R5-01): E34, E35 y E39 siguen las lineas nuevas de Paso A 0.11.0; E46..E70 cubren la
 #     carga efectiva (rutas de paso_b, descarga, hash, P8 efectivo, dataset_efectivo) con test_rv3_047; la linea base
@@ -37,6 +40,13 @@ PB = MV3 + "rv3bis_paso_b.py"
 T45 = "tests/migration/test_rv3_045_rv3bis_exclusiones_gexc.py"
 T46 = "tests/migration/test_rv3_046_rv3bis_exclusiones_aplicadas.py"
 T47 = "tests/migration/test_rv3_047_rv3bis_carga_efectiva.py"
+T48 = "tests/migration/test_rv3_048_heads_0354_0355_p7_p5b_p9_paso_a.py"
+T44 = "tests/database/test_044_envdev_head_autorizado.py"
+P5B = MV3 + "rv3_p5b_rf04015.py"
+P7 = MV3 + "rv3_p7_integridad.py"
+P9 = MV3 + "rv3_p9_runtime.py"
+RCR = "scripts/postgres/run_clean_room.py"
+BS = "scripts/dev/bootstrap_dev_db.py"
 JOURNAL = RAIZ.parent / f"{RAIZ.name}_mutantes_rv3bis_exclusiones.journal.json"
 
 # id: (garantia, descripcion, fichero, [(texto exacto, reemplazo)], tests discriminantes)
@@ -314,6 +324,76 @@ MUTANTES = {
     "E87": ("R6-F4", "cargar_envdev acepta un nombre que no es de ENV-DEV", PA,
             [('    if not es_envdev(nombre):\n        raise SystemExit(15)\n    adm =', '    if False:\n        raise SystemExit(15)\n    adm =')],
             [T47 + "::test_e_un_nombre_que_no_es_envdev_rehusa"]),
+    "E88": ("R6-0355", "head_de_marcas acepta marcas incoherentes", PA,
+            [("    if n == 0 or m != [True] * n + [False] * (len(m) - n):", "    if n == 0:")],
+            [T48 + "::test_head_de_marcas_rehusa_marcas_incoherentes_o_ausentes"]),
+    "E89": ("R6-0355", "head_de_marcas con desfase de uno", PA,
+            [("    return NUM_HEAD_PRIMERA_MARCA - 1 + n", "    return NUM_HEAD_PRIMERA_MARCA + n")],
+            [T48 + "::test_head_de_marcas_devuelve_el_head_del_prefijo"]),
+    "E90": ("R6-0355", "la precondicion acepta cualquier head coherente (no solo el autorizado)", PA,
+            [("head_de_marcas(marcas) == int(head_envdev())", "head_de_marcas(marcas) is not None")],
+            [T48 + "::test_cargar_envdev_exige_que_el_head_fisico_sea_el_autorizado_del_bootstrap",
+             T47 + "::test_e_comprobaciones_previas_rehusan_con_salida_16_antes_de_crear_roles"]),
+    "E91": ("R6-0355", "la precondicion no exige superusuario", PA,
+            [("    if not (sup and head_de_marcas(marcas)", "    if not (head_de_marcas(marcas)")],
+            [T47 + "::test_e_comprobaciones_previas_rehusan_con_salida_16_antes_de_crear_roles"]),
+    "E92": ("R6-0355", "la precondicion no exige base sin usuarios", PA,
+            [("== int(head_envdev()) and sin_usuarios):", "== int(head_envdev())):")],
+            [T47 + "::test_e_comprobaciones_previas_rehusan_con_salida_16_antes_de_crear_roles"]),
+    "E93": ("R6-0355", "la marca de 0355 no exige ADMINISTRADOR", PA,
+            [("AND pg_get_constraintdef(k.oid) LIKE '%ADMINISTRADOR%'),", "),")],
+            [T48 + "::test_la_marca_de_cada_head_sale_de_la_migration_real"]),
+    "E94": ("R6-0355", "la marca de 0356 ignora los triggers de invalidacion", PA,
+            [("     OR EXISTS (SELECT 1 FROM pg_trigger t", "     OR FALSE AND EXISTS (SELECT 1 FROM pg_trigger t")],
+            [T48 + "::test_db_un_trigger_de_invalidacion_de_0356_tambien_da_head_0356"]),
+    "E95": ("R6-0355", "la marca de 0356 ignora la funcion de invalidacion", PA,
+            [("p.proname = 'fn_borrar_memo_cuadro_hipoteca')", "p.proname = 'fn_borrar_memo_cuadro_hipotecaX')")],
+            [T48 + "::test_db_un_objeto_real_de_0356_da_head_0356_y_se_revierte"]),
+    "E96": ("R6-0355", "la marca de 0353 apunta a otra columna", PA,
+            [("column_name = 'asociada_vivienda'),", "column_name = 'asociada_viviendaX'),")],
+            [T48 + "::test_db_la_replica_0355_da_las_marcas_de_0355"]),
+    "E97": ("R6-0355", "la marca de 0354 apunta a otra funcion", PA,
+            [("p.proname = 'fn_validar_cuadro_hipoteca'),\n    EXISTS (SELECT 1 FROM pg_constraint k", "p.proname = 'fn_validar_cuadro_hipotecaX'),\n    EXISTS (SELECT 1 FROM pg_constraint k")],
+            [T48 + "::test_db_la_replica_0355_da_las_marcas_de_0355"]),
+    "E98": ("R6-0355", "P7: 0354 con otro recuento de semillas", P7,
+            [('"0354": 13, "0355"', '"0354": 12, "0355"')],
+            [T48 + "::test_p7_semillas_derivadas_de_la_migration"]),
+    "E99": ("R6-0355", "P7: 0355 con otro recuento de semillas", P7,
+            [('"0355": 13}', '"0355": 12}')],
+            [T48 + "::test_p7_semillas_derivadas_de_la_migration"]),
+    "E100": ("R6-0355", "P9: 0354 con otra matriz de DELETE", P9,
+             [('"0354": {**CONTRATO_ACL, "DELETE": 41},', '"0354": {**CONTRATO_ACL, "DELETE": 48},')],
+             [T48 + "::test_p9_acl_derivada_del_contrato_del_runner"]),
+    "E101": ("R6-0355", "P9: 0355 con otra matriz de DELETE", P9,
+             [('"0355": {**CONTRATO_ACL, "DELETE": 41}}', '"0355": {**CONTRATO_ACL, "DELETE": 48}}')],
+             [T48 + "::test_p9_acl_derivada_del_contrato_del_runner"]),
+    "E102": ("R6-0355", "P5b: 0355 sin mapas declarados", P5B,
+             [('for _h in ("0352", "0353", "0354", "0355"):', 'for _h in ("0352", "0353", "0354"):')],
+             [T48 + "::test_los_heads_estan_declarados_en_p7_p5b_p9_y_runner", T48 + "::test_el_conjunto_de_heads_de_p7_p5b_p9_es_cerrado_y_no_incluye_0356"]),
+    "E103": ("R6-0355", "P5b: el mapa de 0354 es un alias del de 0351", P5B,
+             [('    RUNTIME_SIN_DELETE_POR_HEAD[_h] = set(RUNTIME_SIN_DELETE_POR_HEAD["0351"])', '    RUNTIME_SIN_DELETE_POR_HEAD[_h] = RUNTIME_SIN_DELETE_POR_HEAD["0351"]')],
+             [T48 + "::test_p5b_mapas_no_son_alias_del_0351"]),
+    "E104": ("R6-0355", "runner: CONTRATO_0354 con otro recuento de funciones", RCR,
+             [('CONTRATO_0354 = {**CONTRATO_0353, "funciones": 34,', 'CONTRATO_0354 = {**CONTRATO_0353, "funciones": 33,')],
+             [T48 + "::test_runner_declara_0354_y_0355_con_su_tests_exigidos"]),
+    "E105": ("R6-0355", "runner: el contrato por defecto vuelve a 0353", RCR,
+             [("CONTRATO_POR_DEFECTO = CONTRATO_0355", "CONTRATO_POR_DEFECTO = CONTRATO_0353")],
+             [T48 + "::test_runner_declara_0354_y_0355_con_su_tests_exigidos"]),
+    "E106": ("R6-0355", "runner: 0355 sin exigir test_050", RCR,
+             [('"test_049_f06_01h_0354_garantias",\n             "test_050_f06_02_03_0355_roles_participante"),', '"test_049_f06_01h_0354_garantias"),')],
+             [T48 + "::test_runner_declara_0354_y_0355_con_su_tests_exigidos"]),
+    "E107": ("R6-0355", "runner: la huella h2 de 0355 igual a la de 0354", RCR,
+             [('"h2_constraints": "261c2039f18d373cdb501c39d5a2facb",', '"h2_constraints": "f73b39056ab6c1ccfb1dfce92a40062b",')],
+             [T48 + "::test_runner_huellas_0354_y_0355_solo_cambian_donde_toca"]),
+    "E108": ("R6-0355", "runner: 0355 sin referencia D-111 exigida", RCR,
+             [('"0352", "0353", "0354", "0355")\n', '"0352", "0353", "0354")\n')],
+             [T48 + "::test_los_heads_estan_declarados_en_p7_p5b_p9_y_runner"]),
+    "E109": ("R6-0355", "bootstrap: head autorizado 0354", BS,
+             [('HEAD_AUTORIZADO_ENVDEV = "0355"', 'HEAD_AUTORIZADO_ENVDEV = "0354"')],
+             [T44 + "::test_head_autorizado_vigente_es_0355"]),
+    "E110": ("R6-0355", "bootstrap: head autorizado 0356", BS,
+             [('HEAD_AUTORIZADO_ENVDEV = "0355"', 'HEAD_AUTORIZADO_ENVDEV = "0356"')],
+             [T44 + "::test_head_autorizado_vigente_es_0355", T44 + "::test_repositorio_real_se_corta_en_el_head_autorizado"]),
 }
 
 
@@ -359,7 +439,7 @@ def main(argv: list) -> int:
         restaurar_desde_journal(JOURNAL)
     base_diff = _git("diff", "--stat", "HEAD", "--", ".")
     t0 = time.time()
-    rc, res = _pytest([T45, T46, T47])
+    rc, res = _pytest([T45, T46, T47, T48])
     print(f"[{time.strftime('%H:%M:%S')}] linea base: {res}", flush=True)
     if rc != 0:
         print("ABORTO: la suite sin mutar no esta verde")

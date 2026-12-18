@@ -2,6 +2,7 @@
 # GAPTO MOBILE 2027
 # Fichero: rv3bis_paso_a.py
 # Ruta: scripts/migration_v3/rv3bis_paso_a.py
+# Version: 0.13.0 (historial completo mas abajo; 0.13.0 = precondicion de head de cargar-envdev por marcas fisicas, 1217n R6-0355; repetida arriba por la regla R07 del gate)
 # Descripcion: RV3-bis v1.2 §3 (Paso A, regresion diferencial local NO certificante). Orquesta, sobre replicas
 #   desechables locales (<GAPTO_RV3_DATA_DIR>\replicas, 127.0.0.1), el pipeline RV3 SIN cambiarlo: replay de la
 #   cadena hasta el head pedido (run_clean_room.py), P5 (transformacion), P6 (COMMIT real, perfil RV3_IMPORT:
@@ -64,6 +65,12 @@
 #     comprobaciones previas (superusuario, 0353 presente y 0354 ausente, sin usuarios; salida 16), roles RV3 creados con
 #     claves aleatorias solo en memoria y RETIRADOS al terminar (DROP OWNED + DROP ROLE, o NOLOGIN sin clave);
 #     «--ensayo» = P6 en ROLLBACK (cargar y cargar-envdev). crear_roles_rv3() se extrae de preparar() (mismas sentencias).
+# Version: 0.13.0 -- 1217n R6-0355 [F06-93] (decision 17n, T-17M-02 opcion a; CANDIDATO N1, no se integra): ENV-DEV esta en el head 0355. La
+#     precondicion de cargar-envdev deja de ser «0353 presente y 0354 ausente» y pasa a las MARCAS FISICAS de los heads 0353..0356
+#     (SQL_MARCAS_HEAD: columna asociada_vivienda de 0353, fn_validar_cuadro_hipoteca de 0354, ck_contrato_participantes__rol con
+#     AGENCIA y ADMINISTRADOR de 0355, fn_borrar_memo_cuadro_hipoteca o triggers *__borrar_memo_g2 de 0356). head_de_marcas() exige
+#     un prefijo coherente (cada marca implica las anteriores) y la carga solo se admite si el head fisico es EXACTAMENTE el
+#     HEAD_AUTORIZADO_ENVDEV del bootstrap del arbol (salida 16 si ENV-DEV esta en 0353 o en 0356, o es incoherente). Sin literales de head.
 # ============================================================
 from __future__ import annotations
 
@@ -93,6 +100,29 @@ SHA_S20 = "854d57f196076a64032d9bdedcabdd187423af55fab7856acad6f4a42626aa25"
 B0 = "bff68a637d83ce0d8278ffad7a16b378ea195db692028f69adc25454fd05d824"
 COMMIT_P5_CERT = "5f33fd1"
 HEAD_MINIMO_HIPOTECAS = "0354"  # contrato fisico de §3.5 (fn_validar_cuadro_hipoteca, INV-0354-*)
+# 0.13.0: marcas fisicas de los heads 0353..0356 en una base viva (en este orden); se evaluan con una sola consulta
+SQL_MARCAS_HEAD = """SELECT
+    EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'gapto'
+            AND table_name = 'categorias_financieras' AND column_name = 'asociada_vivienda'),
+    EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'gapto' AND p.proname = 'fn_validar_cuadro_hipoteca'),
+    EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = 'gapto.contrato_participantes'::regclass
+            AND k.conname = 'ck_contrato_participantes__rol'
+            AND pg_get_constraintdef(k.oid) LIKE '%AGENCIA%' AND pg_get_constraintdef(k.oid) LIKE '%ADMINISTRADOR%'),
+    (EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+             WHERE n.nspname = 'gapto' AND p.proname = 'fn_borrar_memo_cuadro_hipoteca')
+     OR EXISTS (SELECT 1 FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgname LIKE '%\\_\\_borrar\\_memo\\_g2'))"""
+NUM_HEAD_PRIMERA_MARCA = 353  # la primera marca es la de este head
+
+
+def head_de_marcas(marcas) -> int | None:
+    """0.13.0: head fisico (numero) que declaran las marcas de SQL_MARCAS_HEAD, o None si no hay un prefijo coherente
+    (una marca presente sin la anterior, o ninguna: la base no es de la cadena esperada)."""
+    m = [bool(x) for x in marcas]
+    n = sum(m)
+    if n == 0 or m != [True] * n + [False] * (len(m) - n):
+        return None
+    return NUM_HEAD_PRIMERA_MARCA - 1 + n
 AUDITOR_P7P8 = "postgres"  # P7 lee pg_statistic (solo superusuario); P7/P8 abren READ ONLY. La CARGA nunca es superusuario
 SHA_P5_CERT = "0299505e330654c0c8a2e1006007fcb420c44f6ea2a63a26f42ad273405b1902"
 
@@ -592,13 +622,11 @@ def cargar_envdev(nombre: str, hash_autorizado: str, decisiones_hoja, puerto: in
     if ds.hash() != hash_autorizado:
         raise SystemExit(10)
     with psycopg.connect(dsn_adm_base, autocommit=True) as c:
-        esp = c.execute("""SELECT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user),
-                  EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'gapto'
-                          AND table_name = 'categorias_financieras' AND column_name = 'asociada_vivienda'),
-                  NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-                              WHERE n.nspname = 'gapto' AND p.proname = 'fn_validar_cuadro_hipoteca'),
-                  (SELECT count(*) FROM gapto.usuarios) = 0""").fetchone()
-    if not all(esp):  # superusuario, head 0353 (0353 presente y 0354 ausente) y base virgen de usuarios
+        sup = c.execute("SELECT rolsuper FROM pg_roles WHERE rolname = current_user").fetchone()[0]
+        marcas = c.execute(SQL_MARCAS_HEAD).fetchone()
+        sin_usuarios = c.execute("SELECT count(*) = 0 FROM gapto.usuarios").fetchone()[0]
+    # superusuario, head fisico EXACTAMENTE el autorizado del bootstrap de este arbol (marcas 0353..0356) y base virgen de usuarios
+    if not (sup and head_de_marcas(marcas) == int(head_envdev()) and sin_usuarios):
         raise SystemExit(16)
     claves = {r: secrets.token_urlsafe(24) for r in ROLES_RV3}
     with psycopg.connect(dsn_adm_base, autocommit=True) as c:

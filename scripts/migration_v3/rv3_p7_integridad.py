@@ -27,12 +27,16 @@
 #                   check_sin_cambios y auditar reciben el head (por defecto
 #                   "0330", igual que main): las llamadas actuales no cambian
 #                   de comportamiento. La semantica RV3 no cambia.
+# Version: 0.3.3 (historial completo mas abajo; 0.3.3 = heads 0354 y 0355, 1217n R6-0355; repetida arriba por la regla R07 del gate)
 # Versión: 0.1.0
 # Versión: 0.3.2  -- 1217e T3-R2 (CANDIDATO N1, sirve a F06-93; no se integra): SEMILLAS_SISTEMA_POR_HEAD
 #     declara 0352 y 0353 (ENV-DEV autorizado = 0353): 13 cada uno, igual que 0351. Derivacion: ni 0352 ni 0353
 #     insertan en tipos_hecho ni en metricas_definicion (0352: "No toca ... el seed" y postcheck tipos_hecho = 10;
 #     0353: unica DDL una columna, sin DML). R25: la referencia D-111 de 0352 y 0353 ya la declara
 #     run_clean_room.py (HUELLAS_D111_POR_HEAD, provisional hasta Neon); huellas_referencia() la lee, no se duplica.
+# Versión: 0.3.3  -- 1217n R6-0355 [F06-93] (decision 17n; CANDIDATO N1, no se integra): SEMILLAS_SISTEMA_POR_HEAD declara 0354 y
+#     0355 (ENV-DEV autorizado = 0355): 13 cada uno. Derivacion: 0354 (funciones y triggers) y 0355 (una CHECK) no insertan en
+#     tipos_hecho ni en metricas_definicion (test_rv3_048). R25: las referencias D-111 de 0354 y 0355 ya las declara run_clean_room.
 # ============================================================
 from __future__ import annotations
 
@@ -264,7 +268,9 @@ SEMILLAS_SISTEMA_POR_HEAD = {"0330": 10, "0340": 10, "0350": 11,
                              "0351": 13,
                              # 1217e T3-R2: 0352 (columnas y CHECK en propiedades) y 0353 (columna en
                              # categorias_financieras) no siembran: mismo recuento que 0351.
-                             "0352": 13, "0353": 13}
+                             "0352": 13, "0353": 13,
+                             # 1217n R6-0355: 0354 (funciones y triggers) y 0355 (una CHECK) tampoco siembran.
+                             "0354": 13, "0355": 13}
 
 
 def check_sin_cambios(c, esq, xid_carga: int, head: str = "0330") -> dict:

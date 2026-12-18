@@ -12,6 +12,7 @@
 #              lo que permitiria vaciar la entidad y borrarla en varios pasos. No se crean vinculos para proteger.
 #              El mapa FK/ACL de 0330 se declara aqui y un test lo contrasta con el catalogo fisico (deriva = fallo).
 #              P9 confirmara las PROTEGIDAS con DELETE real bajo gapto_runtime en ROLLBACK (esperado 23503).
+# Version: 0.2.2 (historial completo mas abajo; 0.2.2 = heads 0354 y 0355, 1217n R6-0355; repetida arriba por la regla R07 del gate)
 # Versión: 0.1.0
 # Versión: 0.1.1  -- F06-01 B0 (F06-D002): RUNTIME_SIN_DELETE_POR_HEAD y RUNTIME_UPDATE_FK_POR_HEAD
 #     declaran el head 0351 (tres protectoras durables mas). auditar() no cambia.
@@ -24,6 +25,10 @@
 #     0353 (ENV-DEV autorizado = 0353), iguales a los de 0351. Derivacion: 0352 y 0353 no tocan privilegios ni FK
 #     (cabeceras "No toca privilegios" / "ni FK ... ni GRANT"; postchecks con la matriz de runtime 80/74/68/41 de
 #     0351; run_clean_room: CONTRATO_0352 = CONTRATO_0353 = CONTRATO_0351 y h7_grants identica). auditar() no cambia.
+# Versión: 0.2.2  -- 1217n R6-0355 [F06-93] (decision 17n; CANDIDATO N1, no se integra): mapas declarados tambien para 0354 y
+#     0355 (ENV-DEV autorizado = 0355), iguales a los de 0351. Derivacion: 0354 solo crea seis funciones y siete triggers y 0355
+#     solo sustituye la CHECK ck_contrato_participantes__rol; ninguna tiene GRANT/REVOKE ni FK (test_rv3_048); run_clean_room:
+#     CONTRATO_0354 = CONTRATO_0355 con los mismos runtime_* y foreign_keys que 0351, y h7_grants identica.
 # ============================================================
 from __future__ import annotations
 
@@ -89,7 +94,8 @@ RUNTIME_UPDATE_FK_POR_HEAD = {
                                  ("entidad_relaciones", "entidad_destino_id")},
 }
 # 1217e T3-R2: 0352 y 0353 no cambian ACL ni FK de las protectoras -> mismos mapas que 0351 (declarados, no alias).
-for _h in ("0352", "0353"):
+# 1217n R6-0355: 0354 (seis funciones y siete triggers) y 0355 (sustituye una CHECK) tampoco (sin GRANT/REVOKE ni FK).
+for _h in ("0352", "0353", "0354", "0355"):
     RUNTIME_SIN_DELETE_POR_HEAD[_h] = set(RUNTIME_SIN_DELETE_POR_HEAD["0351"])
     RUNTIME_UPDATE_FK_POR_HEAD[_h] = set(RUNTIME_UPDATE_FK_POR_HEAD["0351"])
 del _h
