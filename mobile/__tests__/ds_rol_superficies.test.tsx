@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/ds_rol_superficies.test.tsx
 // Descripción: Control de superficies de los tokens de rol (F06-M1 Tokens, V1 con anillo; F06-D003; dictamen PT-04 del 2026-11-05). `positiveText` claro (#12843C) da 4,58:1 sobre `background` y 4,78:1 sobre `surfacePrimary`, pero menos de 4,5:1 sobre `surfaceSecondary`, `accentSurface`, `unknownSurface` y `partialSurface`; por eso solo puede usarse sobre `background` y `surfacePrimary`. Dos capas: (1) estática: toda referencia a `positiveText` en el código está en la lista de usos revisados, sin acceso dinámico a los tokens que la esquive; (2) de render: cada nodo pintado con `positiveText` claro tiene como superficie efectiva (primer `backgroundColor` opaco de sus antecesores) `background` o `surfacePrimary`, aunque el color llegue por una variable o un componente intermedio. Además, PT-01.4: ningún relleno semántico (`accent`, `critical`, `positive`, `warning`) como color de texto o icono, ni en la propiedad `color` ni en variables de color de primer plano; y el conjunto cerrado de 21 tokens con el contraste de cada token de rol sobre sus superficies autorizadas (PT-01).
 // Versión: 0.1.0 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-04 del 2026-11-05))
+// Versión: 0.1.1 (F06 1217r2 INTEG2): se revisa el uso nuevo de positiveText de HojaEditarCategoria (O-B5-08, sobre surfacePrimary) y se añade a la lista.
 // ============================================================
 
 import './tiempos_rn';
@@ -51,6 +52,7 @@ const rel = (f: string) => path.relative(RAIZ, f).split('\\').join('/');
 const USOS_POSITIVE_TEXT: Record<string, number> = {
   'src/theme/tokens.ts': 3, // interfaz y valores claro y oscuro
   'src/screens/HomeScreen.tsx': 1, // «Resultado» del mes, sobre background (ScrollView «home»)
+  'src/components/HojaEditarCategoria.tsx': 1, // «✓ …» del guardado a medias (O-B5-08), sobre surfacePrimary (aviso)
 };
 
 test('PT-04 (estático): toda referencia a positiveText está en la lista de usos revisados', () => {

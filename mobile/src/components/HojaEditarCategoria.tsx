@@ -10,6 +10,7 @@
 //   `HojaConfirmarAmbito` es la confirmación A8 con el uso leído ANTES de enviar.
 // Versión: 0.1.0 (F06 0912K CAT-CLAS, implementación a riesgo; decisión 09w)
 // Versión: 0.2.0 (F06 1217i B5-a CAT-CLAS, contrato B5 v0.5 O-B5-06 y O-B5-08, DB5-2 = a): se retira «Asociada a vivienda» de la hoja de edición
+// Versión: 0.2.1 (F06 1217r2 INTEG2): el aviso de resultado se pinta sobre surfacePrimary (positiveText claro solo es legible sobre background o surfacePrimary, PT-04); antes partialSurface.
 //   (el 4.º paso desaparece; la fila de la ficha CAT-VIV no cambia) y el «✓ …» del guardado a medias usa `positiveText` (PT-04) en lugar de textPrimary 600.
 // ============================================================
 
@@ -59,7 +60,7 @@ export function HojaEditarCategoria(p: {
   return (
     <Hoja titulo="Editar categoría" testID="hoja-editar" onCerrar={p.onCerrar} etiquetaCerrar="Cerrar sin guardar">
       {p.resultado ? (
-        <View testID="editar-resultado" accessibilityRole="alert" style={[s.aviso, { backgroundColor: c.partialSurface }]}>
+        <View testID="editar-resultado" accessibilityRole="alert" style={[s.aviso, { backgroundColor: c.surfacePrimary }]}>
           {p.resultado.hecho ? <Text testID="editar-resultado-hecho" style={[tipo.subheadline, { color: c.positiveText, fontWeight: '600' }]}>{p.resultado.hecho}</Text> : null}
           <Text testID="editar-resultado-pendiente" style={[tipo.subheadline, { color: c.textPrimary }]}>{p.resultado.pendiente}</Text>
         </View>

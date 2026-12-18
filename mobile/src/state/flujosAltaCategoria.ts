@@ -16,6 +16,7 @@
 //   contenido, no son ejecutables, no se reanudan, no se reinterpretan y NINGUNA rutina de limpieza, restauracion o sustitucion
 //   los elimina (O-B5-06, AJ-C46-05). Este modulo no toca la clave v2 de `altaCategoriaRecuperable.ts`.
 // Versión: 0.1.0 (F06 1217i B5-a CAT-CLAS; mandato 1217i B5A; contrato B5 v0.5; sin ejecutar: la primera tirada la hace el mandato siguiente)
+// Versión: 0.1.1 (F06 1217r2 INTEG2): `reidentificar` usa `cont` en lugar de `c` (el guardia PT-04 de ds_rol_superficies confundia `...c` con el acceso a tokens); sin cambio funcional.
 // ============================================================
 
 import type { AlmacenCola } from './colaAccionRapida';
@@ -148,9 +149,9 @@ export function repetirFlujo(
 
 /** El contenido del sustituto es el del original con la intencion nueva (el original no se modifica). */
 function reidentificar(contenido: unknown, id: string): unknown {
-  const c = contenido as { alta?: { id?: string }; flujo?: string; categoriaId?: string; pasos?: unknown } | null;
-  if (!c || typeof c !== 'object' || !c.alta) return contenido;
-  return { ...c, flujo: id, categoriaId: id, alta: { ...c.alta, id }, pasos: { crear: `${id}:CREATE-M`, vivienda: null }, paso: 'ALTA_ENVIADA', rvSellada: 1 };
+  const cont = contenido as { alta?: { id?: string }; flujo?: string; categoriaId?: string; pasos?: unknown } | null;
+  if (!cont || typeof cont !== 'object' || !cont.alta) return contenido;
+  return { ...cont, flujo: id, categoriaId: id, alta: { ...cont.alta, id }, pasos: { crear: `${id}:CREATE-M`, vivienda: null }, paso: 'ALTA_ENVIADA', rvSellada: 1 };
 }
 
 /**

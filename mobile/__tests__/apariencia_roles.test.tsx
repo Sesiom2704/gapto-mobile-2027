@@ -13,6 +13,7 @@
 //   `info`, `positive`, `positiveText` y del acento (se imprime para el handoff). No se crea un rol de texto `info`.
 //   El contraste aislado NO certifica componentes (el gate nativo es #156).
 // Versión: 0.1.0 (rama t6-apariencia; sin integrar)
+// Versión: 0.1.1 (F06 1217r2 INTEG2): se revisa el uso nuevo de positiveText de HojaEditarCategoria (O-B5-08, sobre surfacePrimary) y se añade a la lista.
 // ============================================================
 
 import { render, screen } from '@testing-library/react-native';
@@ -136,6 +137,6 @@ describe('Z4 · separación semántica (AJ-SET-APA-03)', () => {
     console.log(['INVENTARIO Z4', ...inv].join('\n'));
     // positive (relleno) no se usa; positiveText solo en el resultado positivo de Inicio (signo/resultado, no acción).
     expect(usos(/\bc\.positive\b/)).toEqual([]);
-    expect(usos(/\bc\.positiveText\b/).map((x) => x.f)).toEqual([path.join('screens', 'HomeScreen.tsx')]);
+    expect(usos(/\bc\.positiveText\b/).map((x) => x.f)).toEqual([path.join('components', 'HojaEditarCategoria.tsx'), path.join('screens', 'HomeScreen.tsx')]);
   });
 });

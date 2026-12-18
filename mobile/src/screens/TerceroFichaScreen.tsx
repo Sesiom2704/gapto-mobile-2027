@@ -15,6 +15,7 @@
 //   selector se releen cuando cambia el árbol de clasificaciones (y al montarse, que es ganar el foco).
 // Versión: 0.3.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-05 / BINT-V21-14): la ficha y el selector solo instalan la respuesta de su ÚLTIMA lectura y si no hubo invalidación desde que salió (`lectorVigente`).
 // Versión: 0.4.0 (F06 1217i B5-a CAT-CLAS, contrato B5 v0.5 O-B5-07, U-10): la ficha relee al GANAR EL FOCO y no solo al montarse: (1) AppState pasa a `active` con la ficha visible, (2) se vuelve a la ficha desde una sub-vista (roles o clasificación) y (3) el montaje (ya existía). Siempre por `lectorFicha` (BINT-V21-14: una respuesta tardía no se instala). Sin librería de navegación (F11).
+// Versión: 0.4.1 (F06 1217r2 INTEG2): tras guardar roles o clasificaciones la lectura la hace la vuelta a la ficha (O-B5-07); se retira la relectura duplicada (contratos_terceros E2: 2 lecturas).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -133,8 +134,7 @@ export function TerceroFichaScreen(p: {
     setOcupado(false);
     if (r.tipo === 'OK') {
       setRolesElegidos([]); setClasifElegidas([]);
-      await cargar();
-      return volver();
+      return volver();                                                  // la vuelta a la ficha relee (O-B5-07): una sola lectura
     }
     if (r.tipo === 'INDETERMINADO') return setAviso({ tipo: 'AVISO', texto: TEXTO_INDETERMINADO });
     delete intencion.current[clave];
