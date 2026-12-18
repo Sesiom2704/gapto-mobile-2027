@@ -1,5 +1,4 @@
-# ============================================================
-# GAPTO MOBILE 2027
+# =====================================================# GAPTO MOBILE 2027
 # Fichero: stocks.py
 # Ruta: backend/app/patrimonio/vistas/stocks.py
 # Descripcion: L-PAT-A · stocks y patrimonio neto a una fecha D (contrato base F06-06 v0.4 §3 y contrato tanda A
@@ -36,8 +35,9 @@
 # Version: 0.3.0 (F06 1217i PAT · R3 · decision 17e-1): con las rentas no expuestas la exclusion va ANTES de la
 #   deduplicacion (una posicion de renta nunca se lista como deduplicada, que delataria su identidad); y `neto`
 #   anade `no_incluidos` (L-PAT-A · R3, AJ-C40-19) construido en `no_incluidos.py`.
-# ============================================================
-
+# Version: 0.2.1 (F06 1217q PAT500 · F06-91): contraparte NULL se emite como null en `detalle.contraparte_actor_id` (antes la cadena "None").
+# Version: 0.3.1 (F06 1217r2 INTEG2): integra 0.3.0 (PAT R3) con 0.2.1 (PAT500); sin cambio de codigo.
+# =====================================================
 from __future__ import annotations
 
 import datetime as dt
@@ -251,7 +251,7 @@ def posiciones(sesion, d: dt.date, yo: uuid.UUID | None, hoy: dt.date, *, rentas
         else:
             est, total = c.CONOCIDO, signo * (Decimal(apertura) + saldo_posicion(sesion, pid, tipo, d))
         comp = c.Componente("POSICION", pid, nombre, moneda, est, total, None, motivos,
-                            {"tipo": tipo, "contraparte_actor_id": str(contraparte)})
+                            {"tipo": tipo, "contraparte_actor_id": None if contraparte is None else str(contraparte)})
         # Las posiciones las crean los writers como derecho u obligacion DEL OWNER (no escriben participaciones): sin
         # filas, la posicion es del owner al 100 %. Con filas (p. ej. una carga externa), mandan ellas.
         pct = c.porcentaje_propio(parts[pid], yo, d) if parts[pid] else c.CIEN

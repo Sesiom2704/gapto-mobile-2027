@@ -12,6 +12,8 @@
 # Version: 0.1.0 (F06 0912L tanda A · A3)
 # Version: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decision 13p-3): sin la clave `ocultas` (no se
 #   revela el recuento) y `motivos_no_exhaustivo` con la causa generica SALDOS_NO_EXPUESTOS.
+# Version: 0.2.1 (F06 1217q PAT500 · F06-91): contraparte NULL (carga real RV3-BIS: 4 posiciones) ya no rompe L-PAT-F ni
+#   L-PAT-A/resumen con 500 INTERNO (`uuid.UUID('None')`): entrada unica con actor_id y nombre nulos.
 # ============================================================
 
 from __future__ import annotations
@@ -43,13 +45,17 @@ def leer(sesion, hoy: dt.date, *, rentas_expuestas: bool) -> dict[str, Any]:
     unicas = list({p.id: p for p in poss}.values())                     # deduplicacion por posicion
     ocultas = [p for p in unicas if p.oculto]
     visibles = [p for p in unicas if p not in ocultas]
-    actores = sorted({uuid.UUID(p.detalle["contraparte_actor_id"]) for p in visibles}, key=str)
+    actores = sorted({uuid.UUID(p.detalle["contraparte_actor_id"]) for p in visibles
+                      if p.detalle["contraparte_actor_id"] is not None}, key=str)
     nombres = _nombres(sesion, actores)
     contrapartes = []
-    for actor in actores:
-        suyas = [p for p in visibles if p.detalle["contraparte_actor_id"] == str(actor)]
+    # contraparte_actor_id es NULLABLE en el contrato fisico (0120): las posiciones sin contraparte (cargas externas) se
+    # agrupan al final en una sola entrada con `actor_id` y `nombre` nulos, en lugar de romper la vista (500 INTERNO).
+    sin_contraparte = any(p.detalle["contraparte_actor_id"] is None for p in visibles)
+    for actor in [*actores, *([None] if sin_contraparte else [])]:
+        suyas = [p for p in visibles if p.detalle["contraparte_actor_id"] == (None if actor is None else str(actor))]
         contrapartes.append({
-            "actor_id": str(actor), "nombre": nombres.get(actor),
+            "actor_id": None if actor is None else str(actor), "nombre": None if actor is None else nombres.get(actor),
             "te_debe": {b: c.agregado_json(c.agregar(
                 [p for p in stocks._base(suyas, b) if p.detalle["tipo"] == "DERECHO_COBRO"], b, vacio=c.NO_APLICA))
                 for b in c.BASES},
