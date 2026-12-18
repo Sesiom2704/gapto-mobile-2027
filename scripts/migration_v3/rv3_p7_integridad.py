@@ -28,6 +28,11 @@
 #                   "0330", igual que main): las llamadas actuales no cambian
 #                   de comportamiento. La semantica RV3 no cambia.
 # Versión: 0.1.0
+# Versión: 0.3.2  -- 1217e T3-R2 (CANDIDATO N1, sirve a F06-93; no se integra): SEMILLAS_SISTEMA_POR_HEAD
+#     declara 0352 y 0353 (ENV-DEV autorizado = 0353): 13 cada uno, igual que 0351. Derivacion: ni 0352 ni 0353
+#     insertan en tipos_hecho ni en metricas_definicion (0352: "No toca ... el seed" y postcheck tipos_hecho = 10;
+#     0353: unica DDL una columna, sin DML). R25: la referencia D-111 de 0352 y 0353 ya la declara
+#     run_clean_room.py (HUELLAS_D111_POR_HEAD, provisional hasta Neon); huellas_referencia() la lee, no se duplica.
 # ============================================================
 from __future__ import annotations
 
@@ -256,7 +261,10 @@ SEMILLAS_0330 = {"tipos_hecho": None, "metricas_definicion": ("AHORRO_NETO_PYL",
 # cerrado: un head ausente falla cerrado (D-201; mismo criterio que run_clean_room con heads no declarados).
 SEMILLAS_SISTEMA_POR_HEAD = {"0330": 10, "0340": 10, "0350": 11,
                              # F06-D002 / 0351: + ADQUISICION_PATRIMONIAL y MEJORA_PATRIMONIAL.
-                             "0351": 13}
+                             "0351": 13,
+                             # 1217e T3-R2: 0352 (columnas y CHECK en propiedades) y 0353 (columna en
+                             # categorias_financieras) no siembran: mismo recuento que 0351.
+                             "0352": 13, "0353": 13}
 
 
 def check_sin_cambios(c, esq, xid_carga: int, head: str = "0330") -> dict:
