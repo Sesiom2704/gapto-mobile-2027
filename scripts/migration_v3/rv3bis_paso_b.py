@@ -30,6 +30,8 @@
 #     mecanismo de filas apartadas de P5-RV3BIS y escribe el resultado en INF/r1_exploracion_con_decisiones.json. El
 #     compartible lleva solo agregados por codigo y por decision (exc.*). Si tras aplicar quedan bloqueos (G-EXC-5) la
 #     accion termina en FAIL con S4_GEXC5_QUEDAN_BLOQUEOS.
+# Version: 0.5.1 -- 1217k R5-p4: nombre_json_exploracion() y campos_exclusiones() extraidos de explorar_0371() para poder
+#     comprobarlos con tests y mutantes (G-EXC-1 no se reescribe la exploracion vigente; G-EXC-5/6 en el cierre).
 # ============================================================
 from __future__ import annotations
 
@@ -382,7 +384,7 @@ def explorar_0371(decisiones_hoja=None) -> list:
     ds = r.pop("dataset")
     posteriores = sum(1 for h in (ds.filas["hechos_financieros"].values() if ds else [])
                       if str(h.get("fecha_hecho"))[:10] > P5.CORTE_D)
-    destino_json = INF / ("r1_exploracion_con_decisiones.json" if excl is not None else "r1_exploracion.json")
+    destino_json = INF / nombre_json_exploracion(excl is not None)
     guardar(destino_json, {**r, "semhash": semhash, "corte_d": P5.CORTE_D, "captura_utc": captura.isoformat(),
                            "d_madrid": d_madrid, "pendientes": ds.pendientes if ds else None,
                            "recuentos": ds.recuentos() if ds else None,
@@ -411,9 +413,22 @@ def explorar_0371(decisiones_hoja=None) -> list:
             campos.append((f"r1.columna.{nom(b['contenedor'])}.{nom(b['columna'])}", "entero", b["valores"]))
     if ds is not None:
         campos.append(("r1.pendientes", "entero", len(ds.pendientes)))
-    if excl is not None:  # G-EXC-6: solo agregados; G-EXC-5: si quedan bloqueos la accion termina en FAIL
-        campos += EXC.campos_compartibles(excl, r, pathlib.Path(decisiones_hoja), INF / "r1_exploracion.json")
-        EXC.exigir_gexc5(r)  # lanza ErrorExclusion (codigo S4_GEXC5_*) -> main emite FAIL con ese codigo
+    if excl is not None:
+        campos += campos_exclusiones(EXC, excl, r, pathlib.Path(decisiones_hoja), INF / "r1_exploracion.json")
+    return campos
+
+
+def nombre_json_exploracion(con_decisiones: bool) -> str:
+    """0.5.0: con decisiones el resultado va a su propio fichero; r1_exploracion.json (la exploracion VIGENTE contra la
+    que se valida la hoja, G-EXC-1) no se reescribe nunca."""
+    return "r1_exploracion_con_decisiones.json" if con_decisiones else "r1_exploracion.json"
+
+
+def campos_exclusiones(EXC, excl, r, ruta_hoja, ruta_exploracion) -> list:
+    """G-EXC-6: solo agregados por el serializador; G-EXC-5: si quedan bloqueos lanza ErrorExclusion (codigo S4_GEXC5_*)
+    y main emite FAIL con ese codigo."""
+    campos = EXC.campos_compartibles(excl, r, ruta_hoja, ruta_exploracion)
+    EXC.exigir_gexc5(r)
     return campos
 
 

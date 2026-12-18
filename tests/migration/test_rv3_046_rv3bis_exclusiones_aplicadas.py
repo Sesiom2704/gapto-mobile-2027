@@ -12,6 +12,7 @@
 #              final (la fila no se carga);
 #              cableado: --decisiones-hoja solo con explorar-0371 / cargar, y r1_exploracion.json no se reescribe.
 # Version: 0.1.0  -- 1217k R5-p3 (CANDIDATO N1, sirve a F06-93; no se integra).
+# Version: 0.2.0  -- 1217k R5-p4: corte estricto, cierre de Paso B, revalidacion de la hoja en cargar (mutantes E12, E23, E33, E36, E37).
 # ============================================================
 from __future__ import annotations
 
@@ -62,9 +63,7 @@ def _t(monkeypatch, malas=(), posterior=None, columna_mala=False):
     def falso(b0, sha, modo_lab=False, decisiones=None, ausentes_s1=frozenset()):
         llamadas.append(frozenset(ausentes_s1))
         for k in b0.get(TABLA, {}):
-            if f"{TABLA}/{k}" in ausentes_s1:
-                continue
-            if k in malas:
+            if k in malas:  # como la P5 real: la fila presente en la fuente falla; solo apartarla (pop) lo evita
                 raise P5.ErrorP5("S20_CLASIFICACION_REGISTRO", f"{TABLA}/{k}")
         if columna_mala and (TABLA, "col_x") not in P5.CAMPOS_PENDIENTES:
             raise P5.ErrorP5("S4_CAMPO_SIN_DISPOSICION", f"{TABLA}.col_x (3 valores)")
@@ -227,10 +226,17 @@ def test_cargar_rehusa_sin_resultado_y_con_hoja_invalida(tmp_path):
         EXC.exigir_resultado_limpio(tmp_path / "no.json", hoja, expl)
     assert e.value.codigo == "S4_GEXC5_SIN_RESULTADO"
     res = _resultado(tmp_path, hoja, expl)
-    texto = hoja.read_text(encoding="utf-8-sig").replace("EXCLUIR_CON_MOTIVO;", "BORRAR;", 1)
+    texto = hoja.read_text(encoding="utf-8-sig").replace(";EXCLUIR_CON_MOTIVO;motivo-secreto", ";BORRAR;motivo-secreto", 1)
     hoja.write_text(texto, encoding="utf-8-sig")
     with pytest.raises(EXC.ErrorExclusion):
         EXC.exigir_resultado_limpio(res, hoja, expl)
+    # aunque el resultado diga ser de ESTA hoja (SHA recalculado), la hoja invalida se rehusa por G-EXC-2
+    d = json.loads(res.read_text(encoding="utf-8"))
+    d["hoja_sha256"] = hashlib.sha256(hoja.read_bytes()).hexdigest()
+    res.write_text(json.dumps(d), encoding="utf-8")
+    with pytest.raises(EXC.ErrorExclusion) as e2:
+        EXC.exigir_resultado_limpio(res, hoja, expl)
+    assert e2.value.codigo == "S4_GEXC2_DECISION_NO_ADMITIDA"
 
 
 def test_paso_a_cargar_rehusa_con_salida_14_antes_de_abrir_nada(tmp_path, monkeypatch):
@@ -282,3 +288,35 @@ def test_paso_b_explorar_con_hoja_invalida_falla_cerrado_y_no_reescribe_r1(tmp_p
     d = json.loads((evid / "c.json").read_text(encoding="ascii"))
     assert d["accion.resultado"] == "FAIL" and d["accion.error"] == "S4_GEXC2_DECISION_NO_ADMITIDA"
     assert "SECRETO" not in r.stdout + r.stderr + json.dumps(d)
+
+
+def test_solo_cuentan_los_hechos_posteriores_al_corte_estrictamente():
+    ds = P5.Dataset(owner=OWNER)
+    for hid, f in (("h0", P5.CORTE_D), ("h1", "2099-01-01"), ("h2", "2000-01-01")):
+        ds.filas["hechos_financieros"][hid] = {"id": hid, "fecha_hecho": f}
+        ds.filas["registros_origen_importacion"]["r" + hid] = {"contenedor_origen": TABLA, "clave_origen": "o" + hid}
+        ds.filas["mapeos_importacion"]["m" + hid] = {"tabla_destino": "hechos_financieros", "registro_destino_id": hid,
+                                                     "registro_origen_id": "r" + hid}
+    origenes, n = EXC.origenes_posteriores(ds, P5.CORTE_D)
+    assert n == 1 and origenes == {f"{TABLA}/oh1"}
+
+
+# ------------------------------------------------------------------ Paso B: cierre de G-EXC-5/6 y fichero de resultado
+def test_paso_b_el_resultado_con_decisiones_no_pisa_la_exploracion_vigente():
+    B = _m("rv3bis_paso_b")
+    assert B.nombre_json_exploracion(True) == "r1_exploracion_con_decisiones.json"
+    assert B.nombre_json_exploracion(False) == "r1_exploracion.json"
+
+
+def test_paso_b_cierre_exige_gexc5_y_emite_solo_agregados(tmp_path):
+    B = _m("rv3bis_paso_b")
+    hoja, expl = T45._escenario(tmp_path)
+    x = EXC.validar_hoja(hoja, expl)
+    limpio = {"final": "COMPLETA", "bloqueos": [], "gexc5": True,
+              "exclusiones": {"filas": 2, "columnas": 1, "posteriores": {"hechos": 1, "origenes": 1}}}
+    campos = B.campos_exclusiones(EXC, x, limpio, hoja, expl)
+    assert {n for n, _, _ in campos} >= {"exc.total", "exc.decision.excluir_con_motivo", "exc.gexc5.cumplida"}
+    sucio = dict(limpio, gexc5=False, bloqueos=[{"codigo": "S8_X"}])
+    with pytest.raises(EXC.ErrorExclusion) as e:
+        B.campos_exclusiones(EXC, x, sucio, hoja, expl)
+    assert e.value.codigo == "S4_GEXC5_QUEDAN_BLOQUEOS"

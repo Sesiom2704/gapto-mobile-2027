@@ -1,0 +1,273 @@
+# ============================================================
+# GAPTO MOBILE 2027
+# Fichero: rv3bis_exclusiones.py
+# Ruta: scripts/mutantes/rv3bis_exclusiones.py
+# Descripcion: Arnes de mutacion de la garantia G-EXC-1..6 de RV3-BIS 1217k · R5 [F06-93] (rv3bis_exclusiones.py, y
+#   los cambios de R5 en rv3bis_p5_transformacion.py, rv3bis_paso_a.py y rv3bis_paso_b.py). Cada mutante es un
+#   texto exacto (debe aparecer UNA vez) y su test DISCRIMINANTE; esta MUERTO solo si cae su discriminante.
+#   Seguridad de la ejecucion: antes del primer byte mutado se escribe un JOURNAL (fuera del repositorio) con la
+#   ruta, el SHA-256 y el contenido original; tras cada mutante se restaura y se VERIFICA el SHA-256 y que el diff
+#   del fichero frente a HEAD sea el de antes de empezar. Si un journal anterior sigue en pie (ejecucion cortada) el
+#   arnes restaura desde el, verifica por SHA y ABORTA (hay que relanzar). Los tests corren en serie.
+#   El arnes no toca ningun otro fichero ni lee datos reales.
+# Uso:
+#   python -X utf8 -I scripts/mutantes/rv3bis_exclusiones.py [--journal RUTA] [--salida RUTA.json] [E01 E05 ...]
+# Version: 0.1.0 -- 1217k R5-p4 (CANDIDATO N1, sirve a F06-93; no se integra).
+# ============================================================
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[2]
+MV3 = "scripts/migration_v3/"
+EX = MV3 + "rv3bis_exclusiones.py"
+P5 = MV3 + "rv3bis_p5_transformacion.py"
+PA = MV3 + "rv3bis_paso_a.py"
+PB = MV3 + "rv3bis_paso_b.py"
+T45 = "tests/migration/test_rv3_045_rv3bis_exclusiones_gexc.py"
+T46 = "tests/migration/test_rv3_046_rv3bis_exclusiones_aplicadas.py"
+JOURNAL = RAIZ.parent / f"{RAIZ.name}_mutantes_rv3bis_exclusiones.journal.json"
+
+# id: (garantia, descripcion, fichero, [(texto exacto, reemplazo)], tests discriminantes)
+MUTANTES = {
+    "E01": ("G-EXC-1", "SHA vigente declarado ignorado", EX,
+            [("    if sha_vigente is not None and sha_exp != sha_vigente:", "    if False:")],
+            [T45 + "::test_gexc1_sha_vigente_distinto"]),
+    "E02": ("G-EXC-1", "hoja de otra exploracion aceptada (carpeta no comprobada)", EX,
+            [("    if ruta_hoja.parent.name != sha_exp[:16]:", "    if False:")],
+            [T45 + "::test_gexc1_hoja_de_otra_exploracion"]),
+    "E03": ("G-EXC-1", "cobertura: distinto numero de filas aceptado", EX,
+            [("    if len(hoja) != len(esperadas):", "    if False:")],
+            [T45 + "::test_gexc1_hoja_no_cubre_un_bloqueo", T45 + "::test_gexc1_hoja_con_una_fila_de_mas"]),
+    "E04": ("G-EXC-1", "cobertura: fila alterada aceptada", EX,
+            [("        if any(h[k] != e[k] for k in e):", "        if False:")],
+            [T45 + "::test_gexc1_fila_alterada_no_corresponde_al_bloqueo"]),
+    "E05": ("G-EXC-1", "cabecera de la hoja no comprobada", EX,
+            [("    if filas and tuple(filas[0].keys()) != HB.COLUMNAS:", "    if False:")],
+            [T45 + "::test_gexc1_hoja_ilegible_o_columnas_cambiadas"]),
+    "E06": ("G-EXC-2", "decision no admitida aceptada", EX,
+            [("        if dec not in DECISIONES_ADMITIDAS:", "        if False:")],
+            [T45 + "::test_gexc2_valor_no_admitido_o_vacio"]),
+    "E07": ("G-EXC-2", "motivo vacio aceptado", EX,
+            [("        if not motivo.strip():", "        if False:")],
+            [T45 + "::test_gexc2_motivo_vacio"]),
+    "E08": ("G-EXC-2", "decision normalizada (mayusculas y espacios) en vez de exacta", EX,
+            [('        dec, motivo = h["decision_moises"], h["motivo_moises"]',
+              '        dec, motivo = h["decision_moises"].strip().upper(), h["motivo_moises"]')],
+            [T45 + "::test_gexc2_valor_no_admitido_o_vacio"]),
+    "E09": ("G-EXC-3", "POSTERIOR_AL_CORTE admitido para cualquier codigo", EX,
+            [("        if dec == POSTERIOR and not es_posterior:", "        if False:")],
+            [T45 + "::test_gexc3_posterior_en_otro_codigo", T45 + "::test_gexc3_posterior_en_columna"]),
+    "E10": ("G-EXC-3", "S9 posterior excluible con EXCLUIR_CON_MOTIVO", EX,
+            [("        if dec == EXCLUIR and es_posterior:", "        if False:")],
+            [T45 + "::test_gexc3_s9_no_se_excluye"]),
+    "E11": ("G-EXC-4", "exclusion de fila sin clave aceptada", EX,
+            [("            if not b.get(\"contenedor\") or b.get(\"clave\") is None:", "            if False:")],
+            [T45 + "::test_exclusion_de_fila_sin_clave_falla_cerrado"]),
+    "E12": ("G-EXC-4", "la fila excluida no se aparta (P5)", P5,
+            [('            apartadas[ref] = "17K-EXCLUSION"\n            trabajo[c].pop(k)\n',
+              '            apartadas[ref] = "17K-EXCLUSION"\n')],
+            [T46 + "::test_las_filas_excluidas_se_apartan_y_el_resultado_es_completo"]),
+    "E13": ("G-EXC-4", "fila excluida ausente de la fuente aceptada (P5)", P5,
+            [('            if k not in trabajo.get(c, {}):\n                raise ErrorP5("S4_EXCLUSION_FILA_AUSENTE"',
+              '            if False:\n                raise ErrorP5("S4_EXCLUSION_FILA_AUSENTE"')],
+            [T46 + "::test_una_fila_excluida_que_no_esta_en_la_fuente_falla_cerrado"]),
+    "E14": ("G-EXC-4", "la linea de ledger no se anexa al dataset (P5)", P5,
+            [("                for linea in ledger_extra:", "                for linea in ():")],
+            [T46 + "::test_el_ledger_lleva_la_regla_con_codigo_y_recuento_sin_claves"]),
+    "E15": ("G-EXC-4", "la columna excluida no queda pendiente (P5)", P5,
+            [('            CAMPOS_PENDIENTES[cc] = "17K_EXCLUSION_COLUMNA"', "            pass")],
+            [T46 + "::test_la_columna_excluida_queda_pendiente_en_memoria_y_se_restaura"]),
+    "E16": ("G-EXC-4", "la columna excluida no se restaura al terminar (P5)", P5,
+            [("            campos_explorados[cc] = 0\n", "            pass\n")],
+            [T46 + "::test_la_columna_excluida_queda_pendiente_en_memoria_y_se_restaura"]),
+    "E17": ("G-EXC-4", "el recuento del ledger es siempre 1", EX,
+            [('"decision": d, "filas": n}', '"decision": d, "filas": 1}')],
+            [T45 + "::test_gexc4_ledger_recuento_por_codigo_con_varias_filas"]),
+    "E18": ("G-EXC-4", "el ledger lleva las claves", EX,
+            [('"decision": d, "filas": n}', '"decision": d, "filas": n, "claves": sorted(self.filas)}')],
+            [T45 + "::test_gexc4_ledger_con_codigo_y_recuento_sin_claves"]),
+    "E19": ("G-EXC-4", "el ledger no llega a P5", EX,
+            [("                              ledger_extra=tuple(ledger))", "                              ledger_extra=())")],
+            [T46 + "::test_el_ledger_lleva_la_regla_con_codigo_y_recuento_sin_claves"]),
+    "E20": ("G-EXC-3", "el codigo no publico llega al ledger", EX,
+            [("        k = (HB.codigo_publico(cod), dec)", "        k = (str(cod), dec)")],
+            [T45 + "::test_gexc6_un_codigo_no_publico_no_llega_ni_al_ledger_ni_al_compartible"]),
+    "E21": ("G-EXC-3", "POSTERIOR: los origenes de los hechos no se excluyen", EX,
+            [("        filas |= origenes\n", "        pass\n")],
+            [T46 + "::test_posterior_se_resuelve_al_origen_y_no_se_carga"]),
+    "E22": ("G-EXC-3", "la guarda de hecho posterior queda desactivada tras resolver", EX,
+            [("            p5.GUARDA_HECHO_POSTERIOR_0371 = guarda\n", "            p5.GUARDA_HECHO_POSTERIOR_0371 = False\n")],
+            [T46 + "::test_posterior_se_resuelve_al_origen_y_no_se_carga",
+             T46 + "::test_la_guarda_se_restaura_aunque_falle_la_pasada_de_resolucion"]),
+    "E23": ("G-EXC-3", "hecho en la fecha de corte contado como posterior", EX,
+            [('str(h.get("fecha_hecho"))[:10] > corte_d]', 'str(h.get("fecha_hecho"))[:10] >= corte_d]')],
+            [T46 + "::test_solo_cuentan_los_hechos_posteriores_al_corte_estrictamente"]),
+    "E24": ("G-EXC-3", "hecho posterior sin origen aceptado", EX,
+            [("        if hid not in origen_de:\n            raise ErrorExclusion(\"S4_GEXC3_HECHO_SIN_ORIGEN\")\n",
+              "        if hid not in origen_de:\n            continue\n")],
+            [T46 + "::test_hecho_posterior_sin_origen_falla_cerrado"]),
+    "E25": ("G-EXC-3", "POSTERIOR sin hechos posteriores aceptado", EX,
+            [("        if not origenes:\n", "        if False:\n")],
+            [T46 + "::test_posterior_sin_hechos_posteriores_falla_cerrado"]),
+    "E26": ("G-EXC-5", "gexc5 ignora los bloqueos que quedan", EX,
+            [('    r["gexc5"] = r["final"] == "COMPLETA" and not r["bloqueos"]', '    r["gexc5"] = r["final"] == "COMPLETA"')],
+            [T46 + "::test_gexc5_un_bloqueo_nuevo_deja_la_exploracion_sucia"]),
+    "E27": ("G-EXC-5", "exigir_gexc5 no rehusa", EX,
+            [('    if not r.get("gexc5"):\n        raise ErrorExclusion("S4_GEXC5_QUEDAN_BLOQUEOS", f"{len(r.get', '    if False:\n        raise ErrorExclusion("S4_GEXC5_QUEDAN_BLOQUEOS", f"{len(r.get')],
+            [T46 + "::test_gexc5_un_bloqueo_nuevo_deja_la_exploracion_sucia", T46 + "::test_gexc5_una_exploracion_detenida_no_es_limpia"]),
+    "E28": ("G-EXC-5", "cargar acepta un resultado con bloqueos", EX,
+            [('res.get("bloqueos") != 0 or ', "")],
+            [T46 + "::test_cargar_rehusa_si_queda_algun_bloqueo_o_es_de_otra_hoja"]),
+    "E29": ("G-EXC-5", "cargar acepta un resultado no COMPLETA", EX,
+            [('res.get("final") != "COMPLETA" or ', "")],
+            [T46 + "::test_cargar_rehusa_si_queda_algun_bloqueo_o_es_de_otra_hoja"]),
+    "E30": ("G-EXC-5", "cargar acepta gexc5 falso", EX,
+            [(' or res.get("gexc5") is not True', "")],
+            [T46 + "::test_cargar_rehusa_si_queda_algun_bloqueo_o_es_de_otra_hoja"]),
+    "E31": ("G-EXC-5", "cargar acepta el resultado de otra hoja", EX,
+            [('res.get("hoja_sha256") != excl.sha_hoja or ', "")],
+            [T46 + "::test_cargar_rehusa_si_queda_algun_bloqueo_o_es_de_otra_hoja"]),
+    "E32": ("G-EXC-5", "cargar acepta el resultado de otra exploracion", EX,
+            [(' or res.get("exploracion_sha256") != excl.sha_exploracion', "")],
+            [T46 + "::test_cargar_rehusa_si_queda_algun_bloqueo_o_es_de_otra_hoja"]),
+    "E33": ("G-EXC-5", "cargar no revalida la hoja", EX,
+            [("    excl = validar_hoja(ruta_hoja, ruta_exploracion, sha_vigente)\n    try:\n        res =",
+              "    excl = Exclusiones()\n    try:\n        res =")],
+            [T46 + "::test_cargar_rehusa_sin_resultado_y_con_hoja_invalida"]),
+    "E34": ("G-EXC-5", "Paso A cargar no rehusa con decisiones", PA,
+            [("    if decisiones_hoja is not None:  # G-EXC-5: antes de transformar", "    if False:  # G-EXC-5: antes de transformar")],
+            [T46 + "::test_paso_a_cargar_rehusa_con_salida_14_antes_de_abrir_nada"]),
+    "E35": ("G-EXC-5", "Paso A cargar: el rechazo no corta (salida distinta de 14)", PA,
+            [("            raise SystemExit(14) from None", "            raise SystemExit(15) from None")],
+            [T46 + "::test_paso_a_cargar_rehusa_con_salida_14_antes_de_abrir_nada"]),
+    "E36": ("G-EXC-5", "Paso B no exige G-EXC-5 al cerrar", PB,
+            [("    EXC.exigir_gexc5(r)\n    return campos\n", "    return campos\n")],
+            [T46 + "::test_paso_b_cierre_exige_gexc5_y_emite_solo_agregados"]),
+    "E37": ("G-EXC-1", "Paso B reescribe la exploracion vigente con las decisiones", PB,
+            [('    return "r1_exploracion_con_decisiones.json" if con_decisiones else "r1_exploracion.json"',
+              '    return "r1_exploracion.json"')],
+            [T46 + "::test_paso_b_el_resultado_con_decisiones_no_pisa_la_exploracion_vigente"]),
+    "E38": ("G-EXC-1", "Paso B admite --decisiones-hoja con cualquier accion", PB,
+            [('    if a.decisiones_hoja and a.accion != "explorar-0371":', "    if False:")],
+            [T46 + "::test_decisiones_hoja_solo_con_su_accion"]),
+    "E39": ("G-EXC-1", "Paso A admite --decisiones-hoja con cualquier accion", PA,
+            [('    if a.decisiones_hoja and a.accion != "cargar":', "    if False:")],
+            [T46 + "::test_decisiones_hoja_solo_con_su_accion"]),
+    "E40": ("G-EXC-1", "Paso B no valida la hoja antes de leer la fuente", PB,
+            [("        excl = EXC.validar_hoja(pathlib.Path(decisiones_hoja), INF / \"r1_exploracion.json\")",
+              "        excl = EXC.Exclusiones()")],
+            [T46 + "::test_paso_b_explorar_con_hoja_invalida_falla_cerrado_y_no_reescribe_r1"]),
+    "E41": ("G-EXC-6", "el compartible omite los agregados por decision", EX,
+            [("    for d, n in excl.por_decision().items():\n        campos.append((f\"exc.decision.{d.lower()}\", \"entero\", n))\n", "")],
+            [T45 + "::test_gexc6_compartible_solo_agregados"]),
+    "E42": ("G-EXC-6", "el compartible omite los agregados por codigo", EX,
+            [("    for (c, d), n in sorted(excl.por_codigo_decision.items()):\n        nombre =", "    for (c, d), n in []:\n        nombre =")],
+            [T45 + "::test_gexc6_compartible_solo_agregados"]),
+    "E43": ("G-EXC-6", "el compartible admite un valor de fila como recuento", EX,
+            [('("exc.aplicadas.filas", "entero", r["exclusiones"]["filas"])', '("exc.aplicadas.filas", "codigo", r["exclusiones"]["filas"])')],
+            [T45 + "::test_gexc6_el_compartible_rechaza_un_valor_de_fila", T45 + "::test_gexc6_compartible_solo_agregados"]),
+    "E44": ("G-EXC-6", "el compartible lleva la hoja sin recalcular su SHA", EX,
+            [('("exc.hoja.sha256", "hash_fichero", str(ruta_hoja))', '("exc.hoja.sha256", "hash", "0" * 64)')],
+            [T45 + "::test_gexc6_compartible_solo_agregados"]),
+    "E45": ("G-EXC-1", "la hoja se abre en modo escritura (puede modificarse)", EX,
+            [('        with open(ruta, "r", encoding="utf-8-sig", newline="") as fh:', '        with open(ruta, "r+", encoding="utf-8-sig", newline="") as fh:\n            fh.seek(0, 2); fh.write("\\r\\n"); fh.seek(0)')],
+            [T45 + "::test_la_hoja_no_se_modifica"]),
+}
+
+
+def sha(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+def _git(*a) -> str:
+    return subprocess.run(["git", "-C", str(RAIZ), *a], capture_output=True, text=True, check=True).stdout
+
+
+def restaurar_desde_journal(j: Path) -> None:
+    """Restaura desde el journal y VERIFICA por SHA-256; aborta siempre (la ejecucion anterior se corto)."""
+    d = json.loads(j.read_text(encoding="utf-8"))
+    f = RAIZ / d["fichero"]
+    f.write_bytes(bytes.fromhex(d["original_hex"]))
+    if sha(f.read_bytes()) != d["sha256"]:
+        raise SystemExit("ABORTO: la restauracion desde el journal no coincide con el SHA-256 original")
+    j.unlink()
+    raise SystemExit(f"ABORTO: habia una ejecucion cortada; {d['fichero']} restaurado y verificado por SHA-256. Relanzar.")
+
+
+def _pytest(objetivos: list) -> tuple:
+    env = dict(os.environ)
+    r = subprocess.run([sys.executable, "-X", "utf8", "-I", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-x", *objetivos],
+                       cwd=RAIZ, capture_output=True, text=True, env=env)
+    return r.returncode, (r.stdout.strip().splitlines() or ["(sin salida)"])[-1]
+
+
+def main(argv: list) -> int:
+    global JOURNAL
+    salida = None
+    sel = []
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--journal":
+            JOURNAL = Path(argv[i + 1]); i += 2
+        elif argv[i] == "--salida":
+            salida = Path(argv[i + 1]); i += 2
+        else:
+            sel.append(argv[i]); i += 1
+    if JOURNAL.exists():
+        restaurar_desde_journal(JOURNAL)
+    base_diff = _git("diff", "--stat", "HEAD", "--", ".")
+    t0 = time.time()
+    rc, res = _pytest([T45, T46])
+    print(f"[{time.strftime('%H:%M:%S')}] linea base: {res}", flush=True)
+    if rc != 0:
+        print("ABORTO: la suite sin mutar no esta verde")
+        return 2
+    resultados, vivos = {}, 0
+    for mid in (sel or list(MUTANTES)):
+        garantia, desc, fich, cambios, disc = MUTANTES[mid]
+        f = RAIZ / fich
+        original = f.read_bytes()
+        so = sha(original)
+        src = original.decode("utf-8")
+        nl_crlf = "\r\n" in src
+        for a, b in cambios:
+            aa = a.replace("\n", "\r\n") if nl_crlf else a
+            bb = b.replace("\n", "\r\n") if nl_crlf else b
+            if src.count(aa) != 1:
+                v = f"NO APLICABLE ({src.count(aa)} coincidencias)"
+                break
+            src = src.replace(aa, bb)
+        else:
+            JOURNAL.write_text(json.dumps({"fichero": fich, "sha256": so, "original_hex": original.hex()}), encoding="utf-8")
+            try:
+                f.write_bytes(src.encode("utf-8"))
+                rd, resumen = _pytest(disc)
+                v = "MUERTO" if rd != 0 else "VIVO"
+            finally:
+                f.write_bytes(original)
+                if sha(f.read_bytes()) != so:
+                    raise SystemExit(f"ABORTO: {fich} no se restauro bien (SHA-256 distinto); journal conservado")
+                JOURNAL.unlink()
+            if _git("diff", "--stat", "HEAD", "--", ".") != base_diff:
+                raise SystemExit("ABORTO: el diff del arbol cambio tras restaurar")
+        if v != "MUERTO":
+            vivos += 1
+        resultados[mid] = {"garantia": garantia, "descripcion": desc, "fichero": fich, "veredicto": v}
+        print(f"[{time.strftime('%H:%M:%S')}] {mid} {garantia} {v:<12} {desc}", flush=True)
+    muertos = sum(1 for r in resultados.values() if r["veredicto"] == "MUERTO")
+    print(f"RESULTADO: muertos={muertos} vivos/no_aplicables={vivos} de {len(resultados)} ({time.time() - t0:.1f} s)")
+    if salida:
+        salida.write_text(json.dumps({"muertos": muertos, "vivos": vivos, "mutantes": resultados}, indent=1,
+                                     ensure_ascii=False), encoding="utf-8")
+    return 0 if vivos == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -12,6 +12,7 @@
 #              G-EXC-6 el compartible solo lleva agregados.
 #              (G-EXC-4 por filas apartadas y G-EXC-5 en test_rv3_046.)
 # Version: 0.1.0  -- 1217k R5-p3 (CANDIDATO N1, sirve a F06-93; no se integra).
+# Version: 0.2.0  -- 1217k R5-p4: ledger con varias filas y codigo no publico (mutantes E17, E20).
 # ============================================================
 from __future__ import annotations
 
@@ -252,3 +253,22 @@ def test_la_hoja_no_se_modifica(tmp_path):
     antes = hoja.read_bytes()
     EXC.validar_hoja(hoja, expl)
     assert hoja.read_bytes() == antes
+
+
+def test_gexc4_ledger_recuento_por_codigo_con_varias_filas(tmp_path):
+    bl = [dict(BLOQUEOS[0], clave=f"SECRETO-A{i}") for i in range(3)] + [BLOQUEOS[3]]
+    hoja, expl = _escenario(tmp_path, bloqueos=bl)
+    x = EXC.validar_hoja(hoja, expl)
+    assert [e["filas"] for e in x.ledger()] == [3, 1] and len(x.filas) == 3
+
+
+def test_gexc6_un_codigo_no_publico_no_llega_ni_al_ledger_ni_al_compartible(tmp_path):
+    bl = [dict(BLOQUEOS[0], codigo="codigo con valor SECRETO-X")] + BLOQUEOS[3:]
+    hoja, expl = _escenario(tmp_path, bloqueos=bl)
+    x = EXC.validar_hoja(hoja, expl)
+    assert x.ledger()[0]["codigo"] == "OTRO_CODIGO_NO_DECLARADO"
+    r = {"final": "COMPLETA", "bloqueos": [], "gexc5": True,
+         "exclusiones": {"filas": 1, "columnas": 0, "posteriores": {"hechos": 1, "origenes": 1}}}
+    texto = SER.emitir(EXC.campos_compartibles(x, r, hoja, expl), tmp_path / "c.json", RAIZ)
+    assert "SECRETO" not in texto + json.dumps(x.ledger())
+    assert "exc.cod.otro_codigo_no_declarado.excluir_con_motivo" in json.loads(texto)
