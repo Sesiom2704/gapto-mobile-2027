@@ -42,6 +42,11 @@
 #     - «hipotecas» y «g2» exigen el contrato fisico de 0354 (fn_validar_cuadro_hipoteca), que main no tiene:
 #       fallan cerrado (salida 12) si la cadena del HEAD efectivo no llega a 0354;
 #     - «comparar» recibe los nombres de las dos replicas (--nombre y --nombre-b) en lugar de r0353/r0356.
+# Version: 0.10.0 -- 1217k R5 [F06-93] (decision 17k (2), G-EXC-5; CANDIDATO N1, no se integra): «cargar» admite
+#     --decisiones-hoja <hoja>; con ella REHUSA (salida 14, antes de transformar o cargar nada) si la hoja ya no valida
+#     contra la exploracion vigente (G-EXC-1..3) o si el resultado de la exploracion con decisiones
+#     (r1_exploracion_con_decisiones.json) falta, es de otra hoja o deja algun bloqueo (G-EXC-5). Sin la opcion el
+#     comportamiento no cambia. La carga de esta funcion sigue siendo la de B0 (no consume exclusiones de S1).
 # ============================================================
 from __future__ import annotations
 
@@ -304,7 +309,14 @@ def _guarda(nombre: str, rol: str) -> str:
     return dsn(puerto, esp["base"], rol)
 
 
-def cargar(nombre: str, hash_autorizado: str) -> list:
+def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None) -> list:
+    if decisiones_hoja is not None:  # G-EXC-5: antes de transformar, cargar o abrir ninguna replica
+        EXC = _mod("rv3bis_exclusiones", MV3 / "rv3bis_exclusiones.py")
+        try:
+            EXC.exigir_resultado_limpio(INF / EXC.NOMBRE_RESULTADO, pathlib.Path(decisiones_hoja),
+                                        INF / "r1_exploracion.json")
+        except EXC.ErrorExclusion:
+            raise SystemExit(14) from None
     esp, puerto, head = _esperado(nombre)
     dp = INF / nombre
     P5 = _mod("rv3_p5_transformacion", MV3 / "rv3_p5_transformacion.py")
@@ -615,6 +627,7 @@ def main(argv=None) -> int:
     ap.add_argument("--nombre"); ap.add_argument("--puerto", type=int); ap.add_argument("--head"); ap.add_argument("--raiz")
     ap.add_argument("--nombre-b")
     ap.add_argument("--hash-autorizado"); ap.add_argument("--compartible", required=True)
+    ap.add_argument("--decisiones-hoja", help="0.10.0 (R5): hoja decidida; solo con cargar (G-EXC-5)")
     ap.add_argument("--datos", help="carpeta local de datos (si falta, GAPTO_RV3_DATA_DIR)")
     ap.add_argument("--evidencia", help="carpeta del compartible (si falta, GAPTO_RV3BIS_EVIDENCIA_DIR)")
     a = ap.parse_args(argv)
@@ -630,6 +643,9 @@ def main(argv=None) -> int:
         print("compartible no valido: debe ser un nombre de fichero", file=sys.stderr)
         return 3
     destino = COMP / a.compartible
+    if a.decisiones_hoja and a.accion != "cargar":
+        print("--decisiones-hoja solo se admite con cargar", file=sys.stderr)
+        return 3
     try:
         if a.accion == "comprobar-entradas":
             campos = comprobar_entradas()
@@ -648,7 +664,7 @@ def main(argv=None) -> int:
                 raise SystemExit(13)
             campos = comparar(a.nombre, a.nombre_b)
         else:
-            campos = cargar(a.nombre, a.hash_autorizado)
+            campos = cargar(a.nombre, a.hash_autorizado, a.decisiones_hoja)
         SER.emitir(campos + [("accion.resultado", "codigo", "PASS")], destino, RAIZ)
         return 0
     except BaseException as e:  # noqa: BLE001 - el detalle solo a privado

@@ -5,6 +5,7 @@
 # Variante: P5-RV3BIS 0.39.0 (17f-1; antes 0.38.0 y 0.37.1, RV3-bis v1.3.1 §0, AJ-37). Copia de P5-HEADBASE (f7c13879…,
 #   HEAD_BASE 708893e) con los cambios de 0.37.1, 0.38.0 y 0.39.0; P5-CERT (0299505e…) y P5-HEADBASE NO se modifican ni
 #   se usan para el Paso B. CANDIDATO 1217e T3-R1 (worktree desechable desde main 3e316d5; no se integra).
+# Version: 0.39.0+R5 (VERSION no cambia; historial completo mas abajo: 0.39.0+R5, 0.39.0, 0.38.0, 0.37.1 ...)
 # Descripcion: RV3 / P5. Transformacion B0 (y S1 por las mismas reglas) hacia
 #              el contrato fisico 0330, por dominios del plan R2:
 #                1 tenant/geografia   (IMPLEMENTADO v0.1.0)
@@ -191,6 +192,10 @@
 #     contratos HABITACION) y hecho_efectos.causa_valor_activo = NULL (17F-R3-CAUSA, 0351: P5 no crea efectos
 #     VALOR_ACTIVO; si apareciera uno, falla cerrado porque la causa no se inventa). Un valor previo distinto del
 #     defecto falla cerrado (S4_SUPERFICIE_F06_CON_VALOR): la regla no pisa nada. Sin DDL.
+# Version: 0.39.0+R5 (VERSION no cambia; el dataset de transformar() no cambia) -- 1217k R5 [F06-93] (decision 17k (2),
+#     garantia G-EXC-4; CANDIDATO N1): explorar_apartando() admite exclusiones decididas por Moisés (filas y columnas)
+#     por el mecanismo existente de filas apartadas/ausentes_s1 y de CAMPOS_PENDIENTES en memoria, y una linea de
+#     ledger por exclusion que se anexa al dataset final. Sin DDL; no se desactiva ningun trigger, constraint ni RLS.
 # ============================================================
 from __future__ import annotations
 
@@ -4605,7 +4610,8 @@ def _referencias(datos: dict, claves: set) -> set:
 
 
 def explorar_apartando(comb: dict, sha_run06: str, decisiones=None, ausentes: frozenset = frozenset(),
-                       max_iter: int = 2000) -> dict:
+                       max_iter: int = 2000, exclusiones: frozenset = frozenset(),
+                       columnas_excluidas: frozenset = frozenset(), ledger_extra: tuple = ()) -> dict:
     """Modo exploracion (R1): NUNCA carga. Ejecuta transformar() sobre una copia intacta de la fuente efectiva; ante
     un fallo cerrado aparta la fila y reintenta hasta recorrer todos los dominios. Un bloqueo es DEPENDIENTE si la
     fila que falla apunta a una fila ya apartada, si el fallo no identifica fila pero sigue a un apartado (artefacto),
@@ -4634,12 +4640,25 @@ def explorar_apartando(comb: dict, sha_run06: str, decisiones=None, ausentes: fr
     campos_explorados = {}  # (contenedor, columna) apartados en memoria como pendientes (nivel COLUMNA)
     trabajo = {c: dict(r) for c, r in comb.items()}
     try:
+        # 0.39.0+R5 (G-EXC-4): exclusiones decididas = filas apartadas de antemano (mecanismo ya existente); una
+        # fila que no esta en la fuente falla cerrado (la hoja no corresponde a esta fuente). No lleva valores.
+        for ref in sorted(exclusiones):
+            c, k = ref.split("/", 1)
+            if k not in trabajo.get(c, {}):
+                raise ErrorP5("S4_EXCLUSION_FILA_AUSENTE", f"{len(exclusiones)} filas excluidas")
+            apartadas[ref] = "17K-EXCLUSION"
+            trabajo[c].pop(k)
+        for cc in sorted(columnas_excluidas):  # columnas decididas: pendientes en memoria, como las de R1
+            campos_explorados[cc] = 0
+            CAMPOS_PENDIENTES[cc] = "17K_EXCLUSION_COLUMNA"
         for _ in range(max_iter):
             estado.clear()
             try:
                 ds = transformar(copy.deepcopy(trabajo), sha_run06, modo_lab=False, decisiones=decisiones,
                                  ausentes_s1=frozenset(ausentes) | frozenset(apartadas))
                 final = "COMPLETA"
+                for linea in ledger_extra:  # G-EXC-4: una linea de ledger por exclusion (codigo y recuento)
+                    ds.ledger.append(dict(linea))
                 break
             except Exception as e:  # noqa: BLE001
                 dom = next((n for n, s in estado.items() if s == "EN_CURSO"), None)

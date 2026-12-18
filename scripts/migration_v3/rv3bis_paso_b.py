@@ -24,6 +24,12 @@
 #       (lo escribe explorar-0371), escribe la hoja local con rv3bis_hoja_bloqueos.py en
 #       <datos>\hojas\<16 hex del SHA-256 de la exploracion>\ (nunca sobrescribe: una hoja ya revisada no se
 #       pisa) y al compartible solo van recuentos por codigo, el total y los SHA-256.
+# Version: 0.5.0 -- 1217k R5 [F06-93] (decision 17k (2), garantia G-EXC-1..6; CANDIDATO N1, no se integra):
+#     explorar-0371 admite --decisiones-hoja <HOJA_BLOQUEOS_RV3BIS.csv>: valida la hoja decidida contra la exploracion
+#     vigente (INF/r1_exploracion.json, que NO se reescribe) con rv3bis_exclusiones.py, aplica las exclusiones por el
+#     mecanismo de filas apartadas de P5-RV3BIS y escribe el resultado en INF/r1_exploracion_con_decisiones.json. El
+#     compartible lleva solo agregados por codigo y por decision (exc.*). Si tras aplicar quedan bloqueos (G-EXC-5) la
+#     accion termina en FAIL con S4_GEXC5_QUEDAN_BLOQUEOS.
 # ============================================================
 from __future__ import annotations
 
@@ -319,9 +325,17 @@ def diag_cuotas() -> list:
             for (e, tp, m), n in sorted(out.items())] + [("diag.total_cuotas", "entero", len(fuente.get(cq, {})))]
 
 
-def explorar_0371() -> list:
+DECISIONES_HOJA = None  # 0.5.0: ruta de la hoja decidida (--decisiones-hoja); None = comportamiento 0.4.0
+
+
+def explorar_0371(decisiones_hoja=None) -> list:
     """R1 §3: exploracion completa con P5-RV3BIS 0.37.1 (modo «apartar y seguir»), sin carga. Privado: cada bloqueo
-    con clave y n.º de fila; compartible: recuentos por codigo, raiz/dependiente y cobertura por dominio."""
+    con clave y n.º de fila; compartible: recuentos por codigo, raiz/dependiente y cobertura por dominio.
+    0.5.0 (R5): con `decisiones_hoja` aplica las exclusiones decididas (G-EXC-1..6) y no reescribe r1_exploracion.json."""
+    excl = None
+    if decisiones_hoja is not None:  # G-EXC-1..3 ANTES de leer la fuente: fallo cerrado, sin explorar nada
+        EXC = _mod("rv3bis_exclusiones", MV3 / "rv3bis_exclusiones.py")
+        excl = EXC.validar_hoja(pathlib.Path(decisiones_hoja), INF / "r1_exploracion.json")
     import openpyxl
     P1B = _mod("rv3_p1b_manifest_s1", MV3 / "rv3_p1b_manifest_s1.py")
     P5 = _mod("rv3bis_p5_transformacion", MV3 / "rv3bis_p5_transformacion.py")
@@ -340,8 +354,12 @@ def explorar_0371() -> list:
     b0 = fu.cargar_b0(RUN06)
     s1 = fu.cargar_s1(xlsx)
     comb, clases = S1M.fuente_efectiva(fu, b0, s1, deltas)
-    r = P5.explorar_apartando(comb, fu.p1.sha256_fichero(RUN06), decisiones=P5.cargar_decisiones(S20),
-                              ausentes=frozenset(clases["SOLO_SNAPSHOT"]))
+    if excl is not None:
+        r = EXC.explorar_con_exclusiones(P5, comb, fu.p1.sha256_fichero(RUN06), P5.cargar_decisiones(S20),
+                                         frozenset(clases["SOLO_SNAPSHOT"]), excl)
+    else:
+        r = P5.explorar_apartando(comb, fu.p1.sha256_fichero(RUN06), decisiones=P5.cargar_decisiones(S20),
+                                  ausentes=frozenset(clases["SOLO_SNAPSHOT"]))
     nuevas, modif = set(clases["SOLO_SHEET"]), set(clases["MODIFICADA"])
     wb = openpyxl.load_workbook(xlsx, read_only=True, data_only=True)
     filas_de = {}
@@ -364,9 +382,11 @@ def explorar_0371() -> list:
     ds = r.pop("dataset")
     posteriores = sum(1 for h in (ds.filas["hechos_financieros"].values() if ds else [])
                       if str(h.get("fecha_hecho"))[:10] > P5.CORTE_D)
-    guardar(INF / "r1_exploracion.json", {**r, "semhash": semhash, "corte_d": P5.CORTE_D, "captura_utc": captura.isoformat(),
-                                          "d_madrid": d_madrid, "pendientes": ds.pendientes if ds else None,
-                                          "recuentos": ds.recuentos() if ds else None})
+    destino_json = INF / ("r1_exploracion_con_decisiones.json" if excl is not None else "r1_exploracion.json")
+    guardar(destino_json, {**r, "semhash": semhash, "corte_d": P5.CORTE_D, "captura_utc": captura.isoformat(),
+                           "d_madrid": d_madrid, "pendientes": ds.pendientes if ds else None,
+                           "recuentos": ds.recuentos() if ds else None,
+                           **(EXC.resumen_resultado(r, excl, pathlib.Path(decisiones_hoja)) if excl is not None else {})})
     cnt = Counter((b["codigo"], b["tipo"]) for b in r["bloqueos"])
     cod_ok = lambda c: c if re.fullmatch(r"S\d{1,2}(_[A-Z0-9_]{2,40})?", c or "") else "otro_" + nom(c)
     campos = [("r1.fuente.hash_semantico", "hash", semhash), ("r1.fuente.coincide_81c8d39e", "booleano",
@@ -391,6 +411,9 @@ def explorar_0371() -> list:
             campos.append((f"r1.columna.{nom(b['contenedor'])}.{nom(b['columna'])}", "entero", b["valores"]))
     if ds is not None:
         campos.append(("r1.pendientes", "entero", len(ds.pendientes)))
+    if excl is not None:  # G-EXC-6: solo agregados; G-EXC-5: si quedan bloqueos la accion termina en FAIL
+        campos += EXC.campos_compartibles(excl, r, pathlib.Path(decisiones_hoja), INF / "r1_exploracion.json")
+        EXC.exigir_gexc5(r)  # lanza ErrorExclusion (codigo S4_GEXC5_*) -> main emite FAIL con ese codigo
     return campos
 
 
@@ -477,6 +500,7 @@ def main(argv=None) -> int:
     ap.add_argument("accion", choices=["fuente", "explorar", "explorar-todo", "diag-cuotas", "explorar-0371", "diag-posteriores",
                                        "hoja-bloqueos"])
     ap.add_argument("--compartible", required=True)
+    ap.add_argument("--decisiones-hoja", help="0.5.0 (R5): hoja decidida; solo con explorar-0371 (G-EXC-1..6)")
     ap.add_argument("--datos", help="carpeta local de datos (si falta, GAPTO_RV3_DATA_DIR)")
     ap.add_argument("--evidencia", help="carpeta del compartible (si falta, GAPTO_RV3BIS_EVIDENCIA_DIR)")
     a = ap.parse_args(argv)
@@ -492,9 +516,12 @@ def main(argv=None) -> int:
         print("compartible no valido: debe ser un nombre de fichero", file=sys.stderr)
         return 3
     destino = COMP / a.compartible
+    if a.decisiones_hoja and a.accion != "explorar-0371":
+        print("--decisiones-hoja solo se admite con explorar-0371", file=sys.stderr)
+        return 3
     try:
         campos = {"fuente": fuente, "explorar": explorar, "explorar-todo": explorar_todo, "diag-cuotas": diag_cuotas,
-                  "explorar-0371": explorar_0371, "diag-posteriores": diag_posteriores,
+                  "explorar-0371": lambda: explorar_0371(a.decisiones_hoja), "diag-posteriores": diag_posteriores,
                   "hoja-bloqueos": hoja_bloqueos}[a.accion]()
         SER.emitir(campos + [("accion.resultado", "codigo", "PASS")], destino, RAIZ)
         return 0
