@@ -58,6 +58,12 @@
 #     - corrige la ruta de la exploracion y del resultado de G-EXC-5: viven en informes\paso_b (Paso B), no en paso_a.
 #     - nueva accion «p5-efectiva» (sin base de datos): calcula el hash autorizado del dataset efectivo (solo agregados).
 #     Sin --decisiones-hoja el comportamiento es el de 0.10.0 (regresion B0).
+# Version: 0.12.0 -- 1217l R6-F4 [F06-93]: nueva accion «cargar-envdev» (la MISMA carga efectiva por DSN sobre
+#     gapto2027_dev, local y de puerto declarado; la prepara el guion EJECUTAR_R6_ENVDEV_MOISES.ps1 que lanza Moises):
+#     DSN administrativo solo de GAPTO_ENVDEV_ADMIN_DSN (salida 15 si no es local, de otro puerto, sin usuario),
+#     comprobaciones previas (superusuario, 0353 presente y 0354 ausente, sin usuarios; salida 16), roles RV3 creados con
+#     claves aleatorias solo en memoria y RETIRADOS al terminar (DROP OWNED + DROP ROLE, o NOLOGIN sin clave);
+#     «--ensayo» = P6 en ROLLBACK (cargar y cargar-envdev). crear_roles_rv3() se extrae de preparar() (mismas sentencias).
 # ============================================================
 from __future__ import annotations
 
@@ -245,6 +251,47 @@ def preflight() -> list:
 
 
 # ------------------------------------------------------------------ replicas
+ROLES_RV3 = ("rv3bis_import", "rv3bis_auditor", "rv3bis_probe")
+
+
+def crear_roles_rv3(c, base: str, claves: dict) -> dict:
+    """Roles de la carga RV3 (RV3_IMPORT, auditoria sin RLS, sonda de runtime) con las concesiones de siempre; devuelve
+    {rol: rolsuper}. 0.12.0: extraido de preparar() para que replica y ENV-DEV usen exactamente las mismas sentencias."""
+    from psycopg import sql
+    for rol, extra in (("rv3bis_import", "NOBYPASSRLS"), ("rv3bis_auditor", "BYPASSRLS"), ("rv3bis_probe", "BYPASSRLS")):
+        c.execute(sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE " + extra + " PASSWORD {}")
+                  .format(sql.Identifier(rol), sql.Literal(claves[rol])))
+        c.execute(sql.SQL("GRANT pg_read_all_settings, pg_monitor TO {}").format(sql.Identifier(rol)))
+    c.execute("GRANT gapto_migrator TO rv3bis_import WITH INHERIT FALSE, SET TRUE")
+    c.execute("GRANT USAGE ON SCHEMA gapto TO rv3bis_auditor, rv3bis_probe")
+    c.execute("GRANT SELECT ON ALL TABLES IN SCHEMA gapto TO rv3bis_auditor, rv3bis_probe")
+    c.execute("GRANT gapto_runtime TO rv3bis_probe WITH INHERIT FALSE, SET TRUE")
+    c.execute(f"GRANT CONNECT ON DATABASE {base} TO rv3bis_import, rv3bis_auditor, rv3bis_probe")
+    return {r: c.execute("SELECT rolsuper FROM pg_roles WHERE rolname=%s", (r,)).fetchone()[0] for r in ROLES_RV3}
+
+
+def retirar_roles_rv3(dsn_admin_base: str) -> dict:
+    """ENV-DEV: tras la carga los roles de RV3 no se quedan en el cluster. Con el administrador, en la base de la carga:
+    DROP OWNED (quita sus concesiones) y DROP ROLE; si alguno no se puede borrar, queda NOLOGIN sin clave. Devuelve
+    {rol: 'BORRADO' | 'NOLOGIN' | 'AUSENTE'} (solo codigos)."""
+    import psycopg
+    from psycopg import sql
+    out = {}
+    with psycopg.connect(dsn_admin_base, autocommit=True) as c:
+        for rol in ROLES_RV3:
+            if c.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (rol,)).fetchone() is None:
+                out[rol] = "AUSENTE"
+                continue
+            try:
+                c.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(rol)))
+                c.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(rol)))
+                out[rol] = "BORRADO"
+            except Exception:  # noqa: BLE001 - se deja inutilizable en vez de borrado
+                c.execute(sql.SQL("ALTER ROLE {} NOLOGIN PASSWORD NULL").format(sql.Identifier(rol)))
+                out[rol] = "NOLOGIN"
+    return out
+
+
 def preparar(nombre: str, puerto: int, head: str, raiz_cadena: pathlib.Path = RAIZ) -> list:
     d = V / "replicas" / nombre
     dp = INF / nombre
@@ -287,23 +334,11 @@ def preparar(nombre: str, puerto: int, head: str, raiz_cadena: pathlib.Path = RA
         raise SystemExit(8)
     # roles de la replica (credenciales solo de esta replica, en privado)
     cl = {}
-    for rol in ("rv3bis_import", "rv3bis_auditor", "rv3bis_probe"):
+    for rol in ROLES_RV3:
         cl[rol] = secrets.token_urlsafe(24)
         pgpass_add(puerto, rol, cl[rol])
     with psycopg.connect(dsn(puerto, base, "postgres"), autocommit=True) as c:
-        from psycopg import sql
-        for rol, extra in (("rv3bis_import", "NOBYPASSRLS"), ("rv3bis_auditor", "BYPASSRLS"),
-                           ("rv3bis_probe", "BYPASSRLS")):
-            c.execute(sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE " + extra + " PASSWORD {}")
-                      .format(sql.Identifier(rol), sql.Literal(cl[rol])))
-            c.execute(sql.SQL("GRANT pg_read_all_settings, pg_monitor TO {}").format(sql.Identifier(rol)))
-        c.execute("GRANT gapto_migrator TO rv3bis_import WITH INHERIT FALSE, SET TRUE")
-        c.execute("GRANT USAGE ON SCHEMA gapto TO rv3bis_auditor, rv3bis_probe")
-        c.execute("GRANT SELECT ON ALL TABLES IN SCHEMA gapto TO rv3bis_auditor, rv3bis_probe")
-        c.execute("GRANT gapto_runtime TO rv3bis_probe WITH INHERIT FALSE, SET TRUE")
-        c.execute(f"GRANT CONNECT ON DATABASE {base} TO rv3bis_import, rv3bis_auditor, rv3bis_probe")
-        sup = {r: c.execute("SELECT rolsuper FROM pg_roles WHERE rolname=%s", (r,)).fetchone()[0]
-               for r in ("rv3bis_import", "rv3bis_auditor", "rv3bis_probe")}
+        sup = crear_roles_rv3(c, base, cl)
     return [(f"{nombre}.head", "head", head), (f"{nombre}.puerto", "entero", puerto),
             (f"{nombre}.replay_rc", "entero", rc), (f"{nombre}.cadena.sha256", "hash", cadena),
             (f"{nombre}.cadena.n", "entero", len(migs)), (f"{nombre}.oid_base", "entero", esperado["oid_base"]),
@@ -311,13 +346,25 @@ def preparar(nombre: str, puerto: int, head: str, raiz_cadena: pathlib.Path = RA
             (f"{nombre}.utc", "utc", utc())]
 
 
+ENVDEV_BASE = "gapto2027_dev"
+_DSN_ENVDEV: dict = {}  # solo en memoria del proceso: DSN por rol de la carga en ENV-DEV (nunca a disco ni a consola)
+
+
+def es_envdev(nombre: str) -> bool:
+    return nombre.startswith("envdev_")
+
+
 def _esperado(nombre: str) -> tuple[dict, int, str]:
+    if es_envdev(nombre):
+        return {"base": ENVDEV_BASE}, _DSN_ENVDEV["puerto"], head_envdev()
     j = json.loads((PRIV / "clusters" / f"{nombre}.json").read_text(encoding="utf-8"))
     return j["esperado"], j["puerto"], j["head"]
 
 
 def _guarda(nombre: str, rol: str) -> str:
     """0.8.0 (17f-1): solo compone el DSN local de la replica; sin la verificacion de destino SB-13."""
+    if es_envdev(nombre):
+        return _DSN_ENVDEV[rol]
     esp, puerto, _ = _esperado(nombre)
     return dsn(puerto, esp["base"], rol)
 
@@ -409,7 +456,7 @@ def p5_efectiva(decisiones_hoja) -> list:
             ] + EXC.campos_compartibles(excl, r, pathlib.Path(decisiones_hoja), INF_B / "r1_exploracion.json")
 
 
-def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None) -> list:
+def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None, ensayo: bool = False) -> list:
     efectiva = None
     if decisiones_hoja is not None:  # G-EXC-5 y dataset efectivo: antes de transformar, cargar o abrir ninguna replica
         efectiva = preparar_efectiva(decisiones_hoja)
@@ -441,8 +488,16 @@ def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None) -> list:
     else:
         d_imp = _guarda(nombre, "rv3bis_import")
         d_aud = _guarda(nombre, "rv3bis_auditor")
-        ev6 = P6.ejecutar(P5, ds, d_imp, True, d_aud)
+        ev6 = P6.ejecutar(P5, ds, d_imp, not ensayo, d_aud)
+        if ensayo:  # 0.12.0: ensayo de P6 (ROLLBACK): se comprueba virginidad, carga y comprobaciones previas al COMMIT
+            return [(f"{nombre}.carga.ensayo", "booleano", True),
+                    (f"{nombre}.p6.ensayo_rollback", "booleano", str(ev6.get("commit", "")).startswith("ROLLBACK")),
+                    (f"{nombre}.p5.hash_dataset", "hash", h), (f"{nombre}.p5.pendientes", "entero", len(ds.pendientes)),
+                    (f"{nombre}.p6.filas_insertadas", "entero", int(ev6.get("filas_insertadas") or 0)),
+                    (f"{nombre}.segundos", "entero", int(time.time() - t0)), (f"{nombre}.utc", "utc", utc())]
         guardar(previo, ev6)
+        if es_envdev(nombre):  # el owner de la carga es un UUID sintetico de la carga: queda en la carpeta privada
+            (dp / "owner_cargado.txt").write_text(str(ds.owner), encoding="utf-8")
     esperado7 = {"mapeos": len(ds.filas["mapeos_importacion"]), "hechos": len(ds.filas["hechos_financieros"]),
                  "registros_origen": len(ds.filas["registros_origen_importacion"])}
     ev7 = P7.auditar(_guarda(nombre, AUDITOR_P7P8), "gapto", ev6["txid"], esperado7,
@@ -503,6 +558,66 @@ def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None) -> list:
             (f"{nombre}.p11", "codigo", rep if rep == "YA_APLICADA_SIN_CAMBIOS" else "FAIL"),
             (f"{nombre}.p11.sin_xid", "booleano", ev11.get("xid_asignado") is None),
             (f"{nombre}.segundos", "entero", int(time.time() - t0)), (f"{nombre}.utc", "utc", utc())]
+
+
+def _admin_envdev(puerto: int) -> dict:
+    """ENV-DEV: el DSN administrativo sale SOLO de GAPTO_ENVDEV_ADMIN_DSN (clave=valor) y falla cerrado (salida 15) si no es
+    local (127.0.0.1, ::1 o localhost), si el puerto no es el declarado, si falta el usuario o si no es superusuario
+    (P7 lee pg_statistic). Devuelve los parametros sin dbname; nunca se imprime."""
+    from psycopg.conninfo import conninfo_to_dict
+    crudo = os.environ.get("GAPTO_ENVDEV_ADMIN_DSN")
+    if not crudo:
+        raise SystemExit(15)
+    try:
+        d = conninfo_to_dict(crudo)
+    except Exception:  # noqa: BLE001
+        raise SystemExit(15) from None
+    if d.get("host") not in ("127.0.0.1", "::1", "localhost") or str(d.get("port")) != str(puerto) or not d.get("user"):
+        raise SystemExit(15)
+    d.pop("dbname", None)
+    return d
+
+
+def cargar_envdev(nombre: str, hash_autorizado: str, decisiones_hoja, puerto: int = 5434, ensayo: bool = False) -> list:
+    """0.12.0 (R6, runbook paso 4-8): la MISMA carga efectiva de «cargar» sobre gapto2027_dev (recreada virgen con
+    bootstrap_dev_db --sin-fixtures), por DSN y no por replica. Crea los roles RV3 con claves aleatorias solo en memoria,
+    los retira al terminar (con exito o no) y deja el owner de la carga en la carpeta privada. Sin DSN en consola."""
+    import psycopg
+    from psycopg.conninfo import make_conninfo
+    if not es_envdev(nombre):
+        raise SystemExit(15)
+    adm = _admin_envdev(puerto)
+    dsn_adm_base = make_conninfo(**adm, dbname=ENVDEV_BASE)
+    P5, ds, _fuente, _excl, _r = preparar_efectiva(decisiones_hoja)  # G-EXC-1..5 antes de tocar roles
+    if ds.hash() != hash_autorizado:
+        raise SystemExit(10)
+    with psycopg.connect(dsn_adm_base, autocommit=True) as c:
+        esp = c.execute("""SELECT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user),
+                  EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'gapto'
+                          AND table_name = 'categorias_financieras' AND column_name = 'asociada_vivienda'),
+                  NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                              WHERE n.nspname = 'gapto' AND p.proname = 'fn_validar_cuadro_hipoteca'),
+                  (SELECT count(*) FROM gapto.usuarios) = 0""").fetchone()
+    if not all(esp):  # superusuario, head 0353 (0353 presente y 0354 ausente) y base virgen de usuarios
+        raise SystemExit(16)
+    claves = {r: secrets.token_urlsafe(24) for r in ROLES_RV3}
+    with psycopg.connect(dsn_adm_base, autocommit=True) as c:
+        if any(c.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (r,)).fetchone() for r in ROLES_RV3):
+            raise SystemExit(16)  # roles de RV3 ya presentes: no se reutilizan
+    try:  # desde aqui, cualquier salida (fallo incluido) retira los roles
+        with psycopg.connect(dsn_adm_base, autocommit=True) as c:
+            crear_roles_rv3(c, ENVDEV_BASE, claves)
+        _DSN_ENVDEV.clear()
+        _DSN_ENVDEV.update({"puerto": puerto, AUDITOR_P7P8: dsn_adm_base,
+                            **{r: make_conninfo(**{**adm, "dbname": ENVDEV_BASE, "user": r, "password": claves[r]})
+                               for r in ROLES_RV3}})
+        campos = cargar(nombre, hash_autorizado, decisiones_hoja, ensayo)
+    finally:
+        retirados = retirar_roles_rv3(dsn_adm_base)
+        _DSN_ENVDEV.clear()
+    return campos + [(f"{nombre}.roles_rv3.borrados", "entero", sum(1 for v in retirados.values() if v == "BORRADO")),
+                     (f"{nombre}.roles_rv3.nologin_sin_clave", "entero", sum(1 for v in retirados.values() if v == "NOLOGIN")),
+                     (f"{nombre}.roles_rv3.ausentes", "entero", sum(1 for v in retirados.values() if v == "AUSENTE"))]
 
 
 def _h(o) -> str:
@@ -733,7 +848,10 @@ def p5_hashes() -> list:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("accion", choices=["comprobar-entradas", "preflight", "p5-hashes", "p5-efectiva", "preparar", "cargar", "comparar", "hipotecas", "g2"])
+    ap.add_argument("accion", choices=["comprobar-entradas", "preflight", "p5-hashes", "p5-efectiva", "preparar", "cargar", "cargar-envdev",
+                                     "comparar", "hipotecas", "g2"])
+    ap.add_argument("--puerto-envdev", type=int, default=5434, help="0.12.0: puerto LOCAL de ENV-DEV (solo cargar-envdev)")
+    ap.add_argument("--ensayo", action="store_true", help="0.12.0: P6 en ROLLBACK (solo cargar y cargar-envdev)")
     ap.add_argument("--nombre"); ap.add_argument("--puerto", type=int); ap.add_argument("--head"); ap.add_argument("--raiz")
     ap.add_argument("--nombre-b")
     ap.add_argument("--hash-autorizado"); ap.add_argument("--compartible", required=True)
@@ -753,11 +871,14 @@ def main(argv=None) -> int:
         print("compartible no valido: debe ser un nombre de fichero", file=sys.stderr)
         return 3
     destino = COMP / a.compartible
-    if a.decisiones_hoja and a.accion not in ("cargar", "p5-efectiva"):
-        print("--decisiones-hoja solo se admite con cargar y p5-efectiva", file=sys.stderr)
+    if a.decisiones_hoja and a.accion not in ("cargar", "p5-efectiva", "cargar-envdev"):
+        print("--decisiones-hoja solo se admite con cargar, p5-efectiva y cargar-envdev", file=sys.stderr)
         return 3
-    if a.accion == "p5-efectiva" and not a.decisiones_hoja:
-        print("p5-efectiva exige --decisiones-hoja", file=sys.stderr)
+    if a.accion in ("p5-efectiva", "cargar-envdev") and not a.decisiones_hoja:
+        print(f"{a.accion} exige --decisiones-hoja", file=sys.stderr)
+        return 3
+    if a.ensayo and a.accion not in ("cargar", "cargar-envdev"):
+        print("--ensayo solo se admite con cargar y cargar-envdev", file=sys.stderr)
         return 3
     try:
         if a.accion == "comprobar-entradas":
@@ -778,8 +899,10 @@ def main(argv=None) -> int:
             if not (a.nombre and a.nombre_b):
                 raise SystemExit(13)
             campos = comparar(a.nombre, a.nombre_b)
+        elif a.accion == "cargar-envdev":
+            campos = cargar_envdev(a.nombre, a.hash_autorizado, a.decisiones_hoja, a.puerto_envdev, a.ensayo)
         else:
-            campos = cargar(a.nombre, a.hash_autorizado, a.decisiones_hoja)
+            campos = cargar(a.nombre, a.hash_autorizado, a.decisiones_hoja, a.ensayo)
         SER.emitir(campos + [("accion.resultado", "codigo", "PASS")], destino, RAIZ)
         return 0
     except BaseException as e:  # noqa: BLE001 - el detalle solo a privado
