@@ -10,6 +10,7 @@
 //   E · el token nunca aparece en la consola ni en los mensajes.
 //   F · «Desconectar» borra el llavero y la memoria; un resultado tardío no reconecta.
 //   Transporte (M-TOK-10), pantallas «Conectar con tu PC» y «Desconectar este iPhone», y la puerta de la app.
+// Versión: 0.1.1 (INTEG 1217i [F06-16]): PAGO_CUOTA nace tras LR-KS positiva (KO-SWIPE): la cola recibe `releerLista`, el gesto lleva `origenLista` y se asienta tras lanzar; los oráculos no cambian.
 // Versión: 0.1.0 (F06 T4 · token BETA_LOCAL)
 // ============================================================
 
@@ -164,7 +165,7 @@ class AlmacenMem implements AlmacenCola {
 const PARTES = [{ actor_id: 'a-yo', porcentaje: '100.0000' }];
 const INTENCION = '00000000-0000-4000-8000-0000000000aa';
 function pago(): NuevaIntencion {
-  return { clave: 'cuota-2', ruta: 'PAGO_CUOTA', recursoId: 'fin-1/2',
+  return { clave: 'cuota-2', ruta: 'PAGO_CUOTA', recursoId: 'fin-1/2', origenLista: 'INICIO',
     textos: textosPagoCuota({ concepto: 'CUOTA 2 HIPOTECA', importe_esperado: '632.19' }),
     payload: { intencion_id: INTENCION, row_version_esperada: 5, cuenta_id: 'cc', fecha_pago: '2026-05-20',
       atribucion: { propuesta_vista: { partes: PARTES }, partes: PARTES } } };
@@ -316,7 +317,9 @@ test('un 401 con un token ya sustituido no tumba la credencial vigente', async (
 // ---------------------------------------------------------------- D · COLA-AR
 function montarCola(base: ReturnType<typeof montarProveedor>) {
   const reloj = new Reloj();
-  const cola = new ColaAccionRapida(ejecutorDe(crearCliente(base.cfg, base.pc.fetch), BASE), new AlmacenMem(), reloj);
+  // KO-SWIPE (INTEG 1217i): la cuota nace tras una LR-KS positiva; se aporta la relectura (el objeto de D es la credencial en el envío).
+  const releerLista = async () => ({ tipo: 'OK' as const, filas: [{ id: 'cuota-2', cuota: { financiacion_id: 'fin-1', swipe_disponible: true, sin_dudas: true } }] });
+  const cola = new ColaAccionRapida({ ...ejecutorDe(crearCliente(base.cfg, base.pc.fetch), BASE), releerLista }, new AlmacenMem(), reloj);
   return { reloj, cola };
 }
 
@@ -328,6 +331,7 @@ test('D1 · credencial revocada antes del envío: no sale el pago (NO_ENVIADA), 
   await cola.restaurar();
   await asentar();
   cola.lanzar(pago());
+  await asentar();
   base.pc.validos = new Set([B]);
   await reloj.avanzar(PLAZO_DESHACER_MS);
   expect(cola.get('cuota-2')?.estado).toBe('NO_ENVIADA');
@@ -356,6 +360,7 @@ test('D2 · 401 en el propio pago: RESULTADO_DESCONOCIDO (nunca RECHAZADA), nada
   await cola.restaurar();
   await asentar();
   cola.lanzar(pago());
+  await asentar();
   base.pc.revocarTrasYo = true;
   base.pc.validos.add(B);
   await reloj.avanzar(PLAZO_DESHACER_MS);
