@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import psycopg
 import pytest
+from sucesora_0357 import TABLAS_0357, head_0357  # noqa: E402,F401  (L-06-A1)
 
 # Bucket A de D-086 que CONSERVA la revocación de B18 tras 0320.
 #   - hechos_financieros y movimientos_tesoreria tienen lifecycle propio
@@ -172,8 +173,9 @@ def test_b18_matriz_efectiva_de_runtime(db: psycopg.Connection) -> None:
     """SELECT 80 / INSERT 74 / UPDATE 68 / DELETE 48."""
     # SUCESORA 0320 / D-183: las once hijas y puentes del Bucket A más
     # efecto_cuentas (0286) recuperan DELETE. 36 + 12 = 48.
-    assert _cuenta(db, "gapto_runtime", "SELECT") == 80
-    assert _cuenta(db, "gapto_runtime", "INSERT") == 74
+    # SUCESORA 0357 (L-06-A1, local): +2 tablas con SELECT/INSERT; DELETE sin cambio.
+    assert _cuenta(db, "gapto_runtime", "SELECT") == (82 if head_0357(db) else 80)
+    assert _cuenta(db, "gapto_runtime", "INSERT") == (76 if head_0357(db) else 74)
     assert _cuenta(db, "gapto_runtime", "UPDATE") == 68
     # F06-D002 / 0351 (PB0-09 opcion B): siete tablas sin lifecycle de borrado
     # pierden DELETE; ninguna del Bucket A de B18 cambia. 48 - 7 = 41.
@@ -182,7 +184,7 @@ def test_b18_matriz_efectiva_de_runtime(db: psycopg.Connection) -> None:
 
 def test_b18_no_afecta_a_owner_ni_backup(db: psycopg.Connection) -> None:
     assert _priv(db, "gapto_owner", "hechos_financieros", "DELETE") is True
-    assert _cuenta(db, "gapto_backup", "SELECT") == 80
+    assert _cuenta(db, "gapto_backup", "SELECT") == (82 if head_0357(db) else 80)
     for priv in ("INSERT", "UPDATE", "DELETE"):
         assert _cuenta(db, "gapto_backup", priv) == 0
 

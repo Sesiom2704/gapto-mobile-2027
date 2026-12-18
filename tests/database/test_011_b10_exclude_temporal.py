@@ -13,6 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import psycopg
+from sucesora_0357 import TABLAS_0357, head_0357  # noqa: E402,F401  (L-06-A1)
 
 
 def test_b10_exactly_11_exclude_constraints(db: psycopg.Connection) -> None:
@@ -24,7 +25,8 @@ def test_b10_exactly_11_exclude_constraints(db: psycopg.Connection) -> None:
              WHERE n.nspname='gapto' AND con.contype='x'
         """)
         (count,) = cursor.fetchone()
-    assert count == 11
+    # SUCESORA 0357 (L-06-A1, local): dos EXCLUDE de contrato_topes_renta.
+    assert count == (13 if head_0357(db) else 11)
 
 
 def test_b10_all_exclude_are_deferrable_initially_immediate(db: psycopg.Connection) -> None:
@@ -37,7 +39,7 @@ def test_b10_all_exclude_are_deferrable_initially_immediate(db: psycopg.Connecti
              WHERE n.nspname='gapto' AND con.contype='x'
         """)
         rows = cursor.fetchall()
-    assert len(rows) == 11
+    assert len(rows) == (13 if head_0357(db) else 11)
     for name, deferrable, deferred in rows:
         assert deferrable is True, f"{name}: debe ser DEFERRABLE"
         assert deferred is False, f"{name}: debe ser INITIALLY IMMEDIATE (no DEFERRED)"
@@ -54,7 +56,7 @@ def test_b10_exclude_use_gist_index(db: psycopg.Connection) -> None:
              WHERE n.nspname='gapto' AND con.contype='x' AND am.amname='gist'
         """)
         (count,) = cursor.fetchone()
-    assert count == 11
+    assert count == (13 if head_0357(db) else 11)
 
 
 def test_b10_btree_gist_extension_installed(db: psycopg.Connection) -> None:

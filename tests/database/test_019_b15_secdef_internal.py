@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import psycopg
 import pytest
+from sucesora_0357 import TABLAS_0357, head_0357  # noqa: E402,F401  (L-06-A1)
 
 FN_SIG = "gapto.fn_registrar_auditoria(varchar, uuid, varchar, jsonb, jsonb, text)"
 
@@ -305,7 +306,8 @@ def test_b15_insert_grant_total_es_73(db: psycopg.Connection) -> None:
          WHERE n.nspname='gapto' AND c.relkind='r'
            AND r.rolname='gapto_runtime' AND acl.privilege_type='INSERT'
     """)
-    assert total == 74
+    # SUCESORA 0357 (L-06-A1, local): +2 (renta_revisiones y contrato_topes_renta).
+    assert total == (76 if head_0357(db) else 74)
 
 
 # ============================================================

@@ -24,6 +24,7 @@ import uuid
 
 import psycopg
 import pytest
+from sucesora_0357 import HUELLA_D111_0357_LOCAL, TABLAS_0357, head_0357, retirar_0357  # noqa: E402,F401  (L-06-A1)
 
 OWNER_A = "c0288000-0000-4000-8000-000000000001"
 OWNER_B = "c0288000-0000-4000-8000-000000000002"
@@ -233,7 +234,8 @@ def test_0288_contrato_fisico(db: psycopg.Connection) -> None:
         SELECT count(*) FROM pg_catalog.pg_constraint k
           JOIN pg_catalog.pg_class c ON c.oid = k.conrelid
          WHERE c.relnamespace = 'gapto'::pg_catalog.regnamespace AND k.contype = 'f'""")
-    assert obtenido in FK_TOTALES_AUTORIZADAS, (
+    # SUCESORA 0357 (L-06-A1, local): +6 FK.
+    assert obtenido in ((181,) if head_0357(db) else FK_TOTALES_AUTORIZADAS), (
         f"{obtenido} FK; autorizadas {FK_TOTALES_AUTORIZADAS}")
 
 

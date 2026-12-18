@@ -48,6 +48,7 @@ import uuid
 
 import psycopg
 import pytest
+from sucesora_0357 import HUELLA_D111_0357_LOCAL, TABLAS_0357, head_0357, retirar_0357  # noqa: E402,F401  (L-06-A1)
 
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 MIGRATION = RAIZ / "migrations" / "0353_f06_01_categoria_asociada_vivienda.sql"
@@ -164,7 +165,7 @@ def _como_runtime(db: psycopg.Connection) -> None:
 
 # ------------------------------------------------------------------ huella y desviación
 def test_0353_huella_d111_current(db: psycopg.Connection) -> None:
-    referencia = _runner().HUELLAS_D111_POR_HEAD["0356" if _head_0356(db) else "0355" if _head_0355(db) else ("0354" if _head_0354(db) else "0353")]
+    referencia = HUELLA_D111_0357_LOCAL if head_0357(db) else _runner().HUELLAS_D111_POR_HEAD["0356" if _head_0356(db) else "0355" if _head_0355(db) else ("0354" if _head_0354(db) else "0353")]
     observadas = _huellas(db)
     assert {k: observadas[k] for k in referencia} == referencia
 
@@ -228,14 +229,15 @@ def test_0353_sin_constraint_indice_ni_trigger_nuevos(db: psycopg.Connection) ->
     assert not any(f[1] for f in filas)
     assert _uno(db, "SELECT count(*) FROM pg_catalog.pg_constraint k JOIN pg_catalog.pg_class c "
                     "ON c.oid = k.conrelid WHERE c.relnamespace = 'gapto'::regnamespace AND k.contype <> 'n'") == (
-        655 if _head_0354(db) else 652)
+        685 if head_0357(db) else 655 if _head_0354(db) else 652)  # SUCESORA 0357 (L-06-A1, local)
 
 
 def test_0353_force_rls_restaurado(db: psycopg.Connection) -> None:
     assert _uno(db, "SELECT relrowsecurity AND relforcerowsecurity FROM pg_catalog.pg_class "
                     "WHERE oid = 'gapto.categorias_financieras'::regclass") is True
     assert _uno(db, "SELECT count(*) FROM pg_catalog.pg_class c WHERE c.relnamespace = 'gapto'::regnamespace "
-                    "AND c.relkind = 'r' AND c.relrowsecurity AND c.relforcerowsecurity") == 75
+                    "AND c.relkind = 'r' AND c.relrowsecurity AND c.relforcerowsecurity") == (
+        77 if head_0357(db) else 75)  # SUCESORA 0357 (L-06-A1, local)
 
 
 def test_0353_privilegios_heredados(db: psycopg.Connection) -> None:
@@ -288,6 +290,7 @@ def test_0353_runtime_no_ve_la_marca_ajena(esc: Escenario) -> None:
 
 # ------------------------------------------------------------------ aplicación simulada (filas preexistentes)
 def _retirar_columna(db: psycopg.Connection) -> None:
+    retirar_0357(db)                                       # L-06-A1: primero la 0357 local, si esta
     if _head_0354(db):
         # T3-F06 F06-01H: vuelta al estado de 0352 dentro de la transaccion revertida (sin los objetos de 0354)
         for f in ("fn_guard_cuota_inmutable_no_abierta()", "fn_guard_prevision_cuota_no_reabrible()",

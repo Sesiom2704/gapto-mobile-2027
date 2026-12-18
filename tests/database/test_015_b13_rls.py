@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import psycopg
 import pytest
+from sucesora_0357 import TABLAS_0357, head_0357  # noqa: E402,F401  (L-06-A1)
 
 CATALOG_TABLES_NO_RLS = {
     "paises", "regiones", "localidades", "tipos_hecho", "metricas_definicion",
@@ -33,7 +34,8 @@ def test_b13_exactly_74_tables_with_rls_and_force(db: psycopg.Connection) -> Non
         """)
         (count,) = cursor.fetchone()
     # SUCESORA 0286 / D-146: efecto_cuentas es tenant con ENABLE + FORCE.
-    assert count == 75
+    # SUCESORA 0357 (L-06-A1, local): +2 tablas tenant con ENABLE + FORCE.
+    assert count == (77 if head_0357(db) else 75)
 
 
 def test_b13_exactly_5_catalogs_without_rls(db: psycopg.Connection) -> None:
@@ -53,7 +55,8 @@ def test_b13_exactly_81_policies(db: psycopg.Connection) -> None:
         (count,) = cursor.fetchone()
     # SUCESORA 0286 / D-146: B13 cerró 81 policies; efecto_cuentas añade la
     # suya (tenant_isolation por owner_user_id), así que el contrato pasa a 82.
-    assert count == 82
+    # SUCESORA 0357 (L-06-A1, local): una tenant_isolation por cada tabla nueva.
+    assert count == (84 if head_0357(db) else 82)
 
 
 def test_b13_append_only_tables_have_only_select_and_insert(db: psycopg.Connection) -> None:

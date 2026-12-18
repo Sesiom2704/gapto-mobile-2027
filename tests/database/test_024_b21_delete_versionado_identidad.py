@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import psycopg
 import pytest
+from sucesora_0357 import TABLAS_0357, head_0357  # noqa: E402,F401  (L-06-A1)
 
 # Bucket B — versionado. El pasado se sucede, no se borra.
 VERSIONADO = (
@@ -154,8 +155,9 @@ def test_b21_matriz_efectiva_de_runtime(db: psycopg.Connection) -> None:
     # SUCESORA 0286 / D-146: efecto_cuentas entra en el bucket A de D-093
     # (realidad financiera y sus vinculos): SELECT + INSERT + UPDATE, sin
     # DELETE. La matriz pasa a SELECT 80 / INSERT 74 / UPDATE 68 / DELETE 36.
-    assert _cuenta(db, "gapto_runtime", "SELECT") == 80
-    assert _cuenta(db, "gapto_runtime", "INSERT") == 74
+    # SUCESORA 0357 (L-06-A1, local): +2 tablas con SELECT/INSERT; DELETE sin cambio.
+    assert _cuenta(db, "gapto_runtime", "SELECT") == (82 if head_0357(db) else 80)
+    assert _cuenta(db, "gapto_runtime", "INSERT") == (76 if head_0357(db) else 74)
     assert _cuenta(db, "gapto_runtime", "UPDATE") == 68
     # SUCESORA 0320 / D-183: once hijas/puentes del Bucket A de B18 mas
     # efecto_cuentas recuperan DELETE. 36 + 12 = 48. Ninguna tabla de B21 cambia.
@@ -186,6 +188,6 @@ def test_b21_delete_real_denegado(db: psycopg.Connection) -> None:
 def test_b21_no_afecta_a_owner_ni_backup(db: psycopg.Connection) -> None:
     for tabla in ("usuarios", "regla_versiones", "documentos"):
         assert _priv(db, "gapto_owner", tabla, "DELETE") is True
-    assert _cuenta(db, "gapto_backup", "SELECT") == 80
+    assert _cuenta(db, "gapto_backup", "SELECT") == (82 if head_0357(db) else 80)
     for priv in ("INSERT", "UPDATE", "DELETE"):
         assert _cuenta(db, "gapto_backup", priv) == 0
