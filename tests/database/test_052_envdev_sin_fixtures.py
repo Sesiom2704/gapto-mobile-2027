@@ -17,6 +17,7 @@
 #                  base se borra al final.
 #              El flag no cambia HEAD_AUTORIZADO_ENVDEV (lo fija test_044); el test es independiente del head.
 # Version: 0.1.0 -- cola 1217i R6F (F06-93; T-R6-01 a) del runbook R6).
+# Version: 0.1.2 -- 1217o R6-0356: sin cambio de logica; el head autorizado pasa a 0356 (test_044 0.9.0) y la cadena de la base desechable llega a 0356.
 # Version: 0.1.1 -- 1217n R6-0355: sin cambio de logica; el head autorizado pasa a 0355 (test_044 0.8.0) y este test sigue su valor
 #                   (OK <base> head=<HEAD_AUTORIZADO_ENVDEV>), asi que la cadena de la base desechable llega a 0355.
 # ============================================================
@@ -54,7 +55,7 @@ def _simular(monkeypatch, argv: list[str]) -> list[str]:
     """Ejecuta main() sin base: registra que pasos se llaman."""
     llamadas: list[str] = []
     monkeypatch.setattr(B, "_crear_base", lambda *_a, **_k: llamadas.append("crear") or 5)
-    monkeypatch.setattr(B, "_aplicar_cadena", lambda *_a, **_k: llamadas.append("cadena") or "0355_x.sql")
+    monkeypatch.setattr(B, "_aplicar_cadena", lambda *_a, **_k: llamadas.append("cadena") or "0356_x.sql")
     monkeypatch.setattr(B, "_fixtures", lambda *_a, **_k: llamadas.append("fixtures"))
     monkeypatch.setattr(sys, "argv", ["bootstrap_dev_db.py", "--admin-dsn", "host=127.0.0.1", "--recrear", *argv])
     B.main()
