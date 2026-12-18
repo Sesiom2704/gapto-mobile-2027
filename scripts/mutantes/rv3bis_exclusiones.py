@@ -13,6 +13,7 @@
 # Uso:
 #   python -X utf8 -I scripts/mutantes/rv3bis_exclusiones.py [--journal RUTA] [--salida RUTA.json] [E01 E05 ...]
 # Version: 0.1.0 -- 1217k R5-p4 (CANDIDATO N1, sirve a F06-93; no se integra).
+# Version: 0.4.1 -- 1217n R6-0355: E77 sigue la linea nueva de la precondicion de cargar-envdev (marcas fisicas; antes `if not all(esp)`).
 # Version: 0.4.0 -- 1217n R6-0355: E88..E110 cubren los heads 0354 y 0355 (Paso A marcas fisicas y precondicion de cargar-envdev, P5b, P7, P9,
 #     run_clean_room y bootstrap) con test_rv3_048 y test_044; la linea base incluye test_rv3_048 (los mutantes de SQL_MARCAS_HEAD y de
 #     la precondicion exigen GAPTO_TEST_DATABASE_URL de una replica local desechable en 0355).
@@ -292,7 +293,7 @@ MUTANTES = {
             [('    if ds.hash() != hash_autorizado:\n        raise SystemExit(10)\n    with psycopg.connect(dsn_adm_base', '    if False:\n        raise SystemExit(10)\n    with psycopg.connect(dsn_adm_base')],
             [T47 + "::test_e_hash_distinto_rehusa_con_salida_10_antes_de_crear_roles"]),
     "E77": ("R6-F4", "ENV-DEV no exige las comprobaciones previas", PA,
-            [('    if not all(esp):', '    if False:')],
+            [('    if not (sup and head_de_marcas(marcas) == int(head_envdev()) and sin_usuarios):', '    if False:')],
             [T47 + "::test_e_comprobaciones_previas_rehusan_con_salida_16_antes_de_crear_roles"]),
     "E78": ("R6-F4", "ENV-DEV reutiliza roles RV3 ya presentes", PA,
             [('        if any(c.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (r,)).fetchone() for r in ROLES_RV3):', '        if False:')],
