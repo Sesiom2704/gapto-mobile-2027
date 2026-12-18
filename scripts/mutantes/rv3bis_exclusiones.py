@@ -13,6 +13,9 @@
 # Uso:
 #   python -X utf8 -I scripts/mutantes/rv3bis_exclusiones.py [--journal RUTA] [--salida RUTA.json] [E01 E05 ...]
 # Version: 0.1.0 -- 1217k R5-p4 (CANDIDATO N1, sirve a F06-93; no se integra).
+# Version: 0.5.0 -- 1217o R6-0356 [F06-93]: E94..E97, E99, E101, E102, E108..E110 siguen los textos y tests de 0356 (ENV-DEV autorizado = 0356,
+#     replica 0356); E111..E125 cubren el head 0356 (P5b, P7, P9, run_clean_room, bootstrap, Paso A) con test_rv3_049 y test_044; la linea base
+#     incluye test_rv3_049 (los mutantes de SQL_MARCAS_HEAD exigen GAPTO_TEST_DATABASE_URL de una replica local desechable en 0356).
 # Version: 0.4.1 -- 1217n R6-0355: E77 sigue la linea nueva de la precondicion de cargar-envdev (marcas fisicas; antes `if not all(esp)`).
 # Version: 0.4.0 -- 1217n R6-0355: E88..E110 cubren los heads 0354 y 0355 (Paso A marcas fisicas y precondicion de cargar-envdev, P5b, P7, P9,
 #     run_clean_room y bootstrap) con test_rv3_048 y test_044; la linea base incluye test_rv3_048 (los mutantes de SQL_MARCAS_HEAD y de
@@ -42,6 +45,7 @@ T45 = "tests/migration/test_rv3_045_rv3bis_exclusiones_gexc.py"
 T46 = "tests/migration/test_rv3_046_rv3bis_exclusiones_aplicadas.py"
 T47 = "tests/migration/test_rv3_047_rv3bis_carga_efectiva.py"
 T48 = "tests/migration/test_rv3_048_heads_0354_0355_p7_p5b_p9_paso_a.py"
+T49 = "tests/migration/test_rv3_049_head_0356_p7_p5b_p9_paso_a.py"
 T44 = "tests/database/test_044_envdev_head_autorizado.py"
 P5B = MV3 + "rv3_p5b_rf04015.py"
 P7 = MV3 + "rv3_p7_integridad.py"
@@ -346,31 +350,31 @@ MUTANTES = {
             [T48 + "::test_la_marca_de_cada_head_sale_de_la_migration_real"]),
     "E94": ("R6-0355", "la marca de 0356 ignora los triggers de invalidacion", PA,
             [("     OR EXISTS (SELECT 1 FROM pg_trigger t", "     OR FALSE AND EXISTS (SELECT 1 FROM pg_trigger t")],
-            [T48 + "::test_db_un_trigger_de_invalidacion_de_0356_tambien_da_head_0356"]),
+            [T49 + "::test_db_solo_los_triggers_de_0356_dan_la_marca_de_0356"]),
     "E95": ("R6-0355", "la marca de 0356 ignora la funcion de invalidacion", PA,
             [("p.proname = 'fn_borrar_memo_cuadro_hipoteca')", "p.proname = 'fn_borrar_memo_cuadro_hipotecaX')")],
-            [T48 + "::test_db_un_objeto_real_de_0356_da_head_0356_y_se_revierte"]),
+            [T49 + "::test_db_solo_la_funcion_de_0356_da_la_marca_de_0356"]),
     "E96": ("R6-0355", "la marca de 0353 apunta a otra columna", PA,
             [("column_name = 'asociada_vivienda'),", "column_name = 'asociada_viviendaX'),")],
-            [T48 + "::test_db_la_replica_0355_da_las_marcas_de_0355"]),
+            [T48 + "::test_db_la_replica_0356_da_las_marcas_de_0356"]),
     "E97": ("R6-0355", "la marca de 0354 apunta a otra funcion", PA,
             [("p.proname = 'fn_validar_cuadro_hipoteca'),\n    EXISTS (SELECT 1 FROM pg_constraint k", "p.proname = 'fn_validar_cuadro_hipotecaX'),\n    EXISTS (SELECT 1 FROM pg_constraint k")],
-            [T48 + "::test_db_la_replica_0355_da_las_marcas_de_0355"]),
+            [T48 + "::test_db_la_replica_0356_da_las_marcas_de_0356"]),
     "E98": ("R6-0355", "P7: 0354 con otro recuento de semillas", P7,
             [('"0354": 13, "0355"', '"0354": 12, "0355"')],
             [T48 + "::test_p7_semillas_derivadas_de_la_migration"]),
     "E99": ("R6-0355", "P7: 0355 con otro recuento de semillas", P7,
-            [('"0355": 13}', '"0355": 12}')],
+            [('"0354": 13, "0355": 13,', '"0354": 13, "0355": 12,')],
             [T48 + "::test_p7_semillas_derivadas_de_la_migration"]),
     "E100": ("R6-0355", "P9: 0354 con otra matriz de DELETE", P9,
              [('"0354": {**CONTRATO_ACL, "DELETE": 41},', '"0354": {**CONTRATO_ACL, "DELETE": 48},')],
              [T48 + "::test_p9_acl_derivada_del_contrato_del_runner"]),
     "E101": ("R6-0355", "P9: 0355 con otra matriz de DELETE", P9,
-             [('"0355": {**CONTRATO_ACL, "DELETE": 41}}', '"0355": {**CONTRATO_ACL, "DELETE": 48}}')],
+             [('"0355": {**CONTRATO_ACL, "DELETE": 41},', '"0355": {**CONTRATO_ACL, "DELETE": 48},')],
              [T48 + "::test_p9_acl_derivada_del_contrato_del_runner"]),
     "E102": ("R6-0355", "P5b: 0355 sin mapas declarados", P5B,
-             [('for _h in ("0352", "0353", "0354", "0355"):', 'for _h in ("0352", "0353", "0354"):')],
-             [T48 + "::test_los_heads_estan_declarados_en_p7_p5b_p9_y_runner", T48 + "::test_el_conjunto_de_heads_de_p7_p5b_p9_es_cerrado_y_no_incluye_0356"]),
+             [('for _h in ("0352", "0353", "0354", "0355", "0356"):', 'for _h in ("0352", "0353", "0354", "0356"):')],
+             [T48 + "::test_los_heads_estan_declarados_en_p7_p5b_p9_y_runner", T48 + "::test_el_conjunto_de_heads_de_p7_p5b_p9_es_cerrado_e_incluye_0356"]),
     "E103": ("R6-0355", "P5b: el mapa de 0354 es un alias del de 0351", P5B,
              [('    RUNTIME_SIN_DELETE_POR_HEAD[_h] = set(RUNTIME_SIN_DELETE_POR_HEAD["0351"])', '    RUNTIME_SIN_DELETE_POR_HEAD[_h] = RUNTIME_SIN_DELETE_POR_HEAD["0351"]')],
              [T48 + "::test_p5b_mapas_no_son_alias_del_0351"]),
@@ -384,17 +388,62 @@ MUTANTES = {
              [('"test_049_f06_01h_0354_garantias",\n             "test_050_f06_02_03_0355_roles_participante"),', '"test_049_f06_01h_0354_garantias"),')],
              [T48 + "::test_runner_declara_0354_y_0355_con_su_tests_exigidos"]),
     "E107": ("R6-0355", "runner: la huella h2 de 0355 igual a la de 0354", RCR,
-             [('"h2_constraints": "261c2039f18d373cdb501c39d5a2facb",', '"h2_constraints": "f73b39056ab6c1ccfb1dfce92a40062b",')],
+             [('"0355": {\n        "h1_columnas":    "5139e53d2f4a86e66ce588c7b782bc74",\n        "h2_constraints": "261c2039f18d373cdb501c39d5a2facb",', '"0355": {\n        "h1_columnas":    "5139e53d2f4a86e66ce588c7b782bc74",\n        "h2_constraints": "f73b39056ab6c1ccfb1dfce92a40062b",')],
              [T48 + "::test_runner_huellas_0354_y_0355_solo_cambian_donde_toca"]),
     "E108": ("R6-0355", "runner: 0355 sin referencia D-111 exigida", RCR,
-             [('"0352", "0353", "0354", "0355")\n', '"0352", "0353", "0354")\n')],
+             [('"0353", "0354", "0355", "0356")\n', '"0353", "0354", "0356")\n')],
              [T48 + "::test_los_heads_estan_declarados_en_p7_p5b_p9_y_runner"]),
     "E109": ("R6-0355", "bootstrap: head autorizado 0354", BS,
-             [('HEAD_AUTORIZADO_ENVDEV = "0355"', 'HEAD_AUTORIZADO_ENVDEV = "0354"')],
-             [T44 + "::test_head_autorizado_vigente_es_0355"]),
+             [('HEAD_AUTORIZADO_ENVDEV = "0356"', 'HEAD_AUTORIZADO_ENVDEV = "0354"')],
+             [T44 + "::test_head_autorizado_vigente_es_0356"]),
     "E110": ("R6-0355", "bootstrap: head autorizado 0356", BS,
-             [('HEAD_AUTORIZADO_ENVDEV = "0355"', 'HEAD_AUTORIZADO_ENVDEV = "0356"')],
-             [T44 + "::test_head_autorizado_vigente_es_0355", T44 + "::test_repositorio_real_se_corta_en_el_head_autorizado"]),
+             [('HEAD_AUTORIZADO_ENVDEV = "0356"', 'HEAD_AUTORIZADO_ENVDEV = "0355"')],
+             [T44 + "::test_head_autorizado_vigente_es_0356", T44 + "::test_repositorio_real_se_corta_en_el_head_autorizado"]),
+    "E111": ("R6-0356", "P5b: 0356 sin mapas declarados", P5B,
+             [('for _h in ("0352", "0353", "0354", "0355", "0356"):', 'for _h in ("0352", "0353", "0354", "0355"):')],
+             [T49 + "::test_0356_esta_declarado_en_p7_p5b_p9_runner_y_bootstrap"]),
+    "E112": ("R6-0356", "P7: 0356 con otro recuento de semillas", P7,
+             [('"0356": 13}', '"0356": 12}')],
+             [T49 + "::test_p7_semillas_0356_iguales_a_0355_porque_no_hay_dml"]),
+    "E113": ("R6-0356", "P9: 0356 con otra matriz de DELETE", P9,
+             [('"0356": {**CONTRATO_ACL, "DELETE": 41}}', '"0356": {**CONTRATO_ACL, "DELETE": 48}}')],
+             [T49 + "::test_p9_acl_y_force_rls_0356"]),
+    "E114": ("R6-0356", "runner: CONTRATO_0356 con otro recuento de funciones", RCR,
+             [('"funciones": 35, "triggers_no_internos": 68}', '"funciones": 34, "triggers_no_internos": 68}')],
+             [T49 + "::test_runner_contrato_0356_funciones_y_triggers_derivados_de_la_migration"]),
+    "E115": ("R6-0356", "runner: CONTRATO_0356 con otro recuento de triggers", RCR,
+             [('"funciones": 35, "triggers_no_internos": 68}', '"funciones": 35, "triggers_no_internos": 67}')],
+             [T49 + "::test_runner_contrato_0356_funciones_y_triggers_derivados_de_la_migration"]),
+    "E116": ("R6-0356", "runner: 0356 sin exigir test_051", RCR,
+             [('"test_050_f06_02_03_0355_roles_participante",\n             "test_051_f06_t4_0356_g2_dedup"),', '"test_050_f06_02_03_0355_roles_participante"),')],
+             [T49 + "::test_runner_tests_exigidos_0356_y_defecto_sin_cambio"]),
+    "E117": ("R6-0356", "runner: la huella h5 de 0356 igual a la de 0355", RCR,
+             [('"h5_triggers":    "e3673ef5513224a43985a14d7e696d3b",', '"h5_triggers":    "ec83234794da88cc77d5f9846ef67ae6",')],
+             [T49 + "::test_runner_huellas_0356_solo_cambian_h5_h6_y_recuentos"]),
+    "E118": ("R6-0356", "runner: la huella h6 de 0356 igual a la de 0355", RCR,
+             [('"h6_funciones":   "0226a362fbc13e5130346ec5b0cec19b",', '"h6_funciones":   "8501af31d791fe5cfe5e7fb8c349b407",')],
+             [T49 + "::test_runner_huellas_0356_solo_cambian_h5_h6_y_recuentos"]),
+    "E119": ("R6-0356", "runner: recuentos de 0356 como los de 0355", RCR,
+             [('"recuentos":      "788/655/287/82/68/35/1024/3",', '"recuentos":      "788/655/287/82/65/34/1024/3",')],
+             [T49 + "::test_runner_huellas_0356_solo_cambian_h5_h6_y_recuentos"]),
+    "E120": ("R6-0356", "runner: el contrato por defecto pasa a 0356", RCR,
+             [("CONTRATO_POR_DEFECTO = CONTRATO_0355", "CONTRATO_POR_DEFECTO = CONTRATO_0356")],
+             [T49 + "::test_runner_tests_exigidos_0356_y_defecto_sin_cambio", T48 + "::test_runner_declara_0354_y_0355_con_su_tests_exigidos"]),
+    "E121": ("R6-0356", "la precondicion acepta 0355 (head menor que el autorizado)", PA,
+             [("head_de_marcas(marcas) == int(head_envdev()) and sin_usuarios", "head_de_marcas(marcas) <= int(head_envdev()) and sin_usuarios")],
+             [T47 + "::test_e_comprobaciones_previas_rehusan_con_salida_16_antes_de_crear_roles"]),
+    "E122": ("R6-0356", "la precondicion acepta un head mayor que el autorizado", PA,
+             [("head_de_marcas(marcas) == int(head_envdev()) and sin_usuarios", "head_de_marcas(marcas) >= int(head_envdev()) and sin_usuarios")],
+             [T47 + "::test_e_comprobaciones_previas_rehusan_con_salida_16_antes_de_crear_roles"]),
+    "E123": ("R6-0356", "la marca de 0356 se confunde con una marca de 0355", PA,
+             [("(EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace\n             WHERE n.nspname = 'gapto' AND p.proname = 'fn_borrar_memo_cuadro_hipoteca')", "(EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace\n             WHERE n.nspname = 'gapto' AND p.proname = 'fn_validar_cuadro_hipoteca')")],
+             [T48 + "::test_db_sin_las_marcas_de_0356_da_head_0355_y_se_revierte", T49 + "::test_db_la_replica_0356_da_head_0356_y_la_marca_sale_de_objetos_reales"]),
+    "E125": ("R6-0356", "runner: 0356 sin referencia D-111 exigida", RCR,
+             [('"0353", "0354", "0355", "0356")\n', '"0353", "0354", "0355")\n')],
+             [T49 + "::test_0356_esta_declarado_en_p7_p5b_p9_runner_y_bootstrap"]),
+    "E124": ("R6-0356", "runner: la huella h5 de 0356 no coincide con la replica (test_051 la contrasta)", RCR,
+             [('"h5_triggers":    "e3673ef5513224a43985a14d7e696d3b",\n        "h6_funciones":', '"h5_triggers":    "e3673ef5513224a43985a14d7e696d3c",\n        "h6_funciones":')],
+             ["tests/database/test_051_f06_t4_0356_g2_dedup.py::test_0356_huella_d111_current"]),
 }
 
 
@@ -440,7 +489,7 @@ def main(argv: list) -> int:
         restaurar_desde_journal(JOURNAL)
     base_diff = _git("diff", "--stat", "HEAD", "--", ".")
     t0 = time.time()
-    rc, res = _pytest([T45, T46, T47, T48])
+    rc, res = _pytest([T45, T46, T47, T48, T49])
     print(f"[{time.strftime('%H:%M:%S')}] linea base: {res}", flush=True)
     if rc != 0:
         print("ABORTO: la suite sin mutar no esta verde")
