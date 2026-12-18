@@ -9,6 +9,7 @@
 #   base loopback). Cada mutante es una sustitucion de texto EXACTO (una sola aparicion o INVALIDO).
 # Requisitos: GAPTO_TEST_DATABASE_URL (postgresql://, loopback) con la cadena hasta 0357; --salida fuera del repositorio.
 # Uso: python -X utf8 scripts/mutantes/f06_b1p2_clase_b.py --salida C:/DEV/evidencia_1217k/b1p2_<ts>/mutantes_b [--solo M-...]
+# Version: 0.1.1 (F06-51 B1-P2; referencias a test_054 tras T-P2-05)
 # Version: 0.1.0 (F06-51 B1-P2; matriz de B1 A1-14/15/20/25/26; decision 17j-1)
 # ============================================================
 from __future__ import annotations
@@ -24,7 +25,7 @@ MIG = "migrations/0357_f06_04b_revision_renta.sql"
 T = "tests/api/test_471_f06_b1p2_clase_b_revision.py::"
 T373 = "tests/api/test_373_f06_04b_revision_renta.py::"
 T052 = "tests/database/test_052_f06_04b_0357_revision_renta.py::"
-T060 = "tests/database/test_060_f06_b1p2_mp07_atomicidad_0357.py::"
+T054 = "tests/database/test_054_f06_b1p2_mp07_atomicidad_0357.py::"
 M = base.Mutante
 
 
@@ -90,11 +91,11 @@ CATALOGO = (
     # ---- MP-07 (atomicidad de la 0357): el SQL de la migration se muta en disco, como los demas mutantes de BD
     M("M-MP07-INDICE-CONCURRENTLY", "el ultimo indice se crea CONCURRENTLY (no puede vivir en la transaccion unica)", MIG,
       "CREATE INDEX ix_renta_revisiones__tope ON", "CREATE INDEX CONCURRENTLY ix_renta_revisiones__tope ON",
-      (T060 + "test_mp07_la_colision_con_el_ultimo_objeto_revierte_toda_la_migration_y_la_aplicacion_posterior_es_limpia",
-       T060 + "test_mp07_guarda_estatica_una_sola_transaccion_con_el_ultimo_objeto_dentro")),
+      (T054 + "test_mp07_la_colision_con_el_ultimo_objeto_revierte_toda_la_migration_y_la_aplicacion_posterior_es_limpia",
+       T054 + "test_mp07_guarda_estatica_una_sola_transaccion_con_el_ultimo_objeto_dentro")),
     M("M-MP07-SEGUNDO-BEGIN", "la migration abre una segunda transaccion (un BEGIN; mas)", MIG,
       "COMMENT ON TABLE gapto.renta_revisiones IS", "BEGIN;\nCOMMENT ON TABLE gapto.renta_revisiones IS",
-      (T060 + "test_mp07_guarda_estatica_una_sola_transaccion_con_el_ultimo_objeto_dentro",)),
+      (T054 + "test_mp07_guarda_estatica_una_sola_transaccion_con_el_ultimo_objeto_dentro",)),
 )
 
 if __name__ == "__main__":
