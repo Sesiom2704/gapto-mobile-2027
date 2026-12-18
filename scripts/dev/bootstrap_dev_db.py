@@ -2,6 +2,7 @@
 # GAPTO MOBILE 2027
 # Fichero: bootstrap_dev_db.py
 # Ruta: scripts/dev/bootstrap_dev_db.py
+# Version: 0.12.0 (historial completo mas abajo; 0.12.0 = --sin-fixtures, 1217l R6; la cabecera lo repite arriba por la regla R07 del gate)
 # Descripcion: Crea/recrea la base LOCAL de desarrollo de F05-00-B
 #   (`gapto2027_dev`) aplicando la cadena 0001..HEAD_AUTORIZADO_ENVDEV del
 #   repositorio y
@@ -28,6 +29,13 @@
 #   Uso:
 #     python scripts/dev/bootstrap_dev_db.py --admin-dsn "host=/tmp port=5433 user=postgres" [--recrear]
 #   Imprime GAPTO_DEV_OWNER_USER_ID para configurar el adaptador.
+#
+#   MODO --sin-fixtures (T-R6-01, F06-93): crea la base y aplica la cadena
+#   hasta HEAD_AUTORIZADO_ENVDEV exactamente igual, pero NO siembra los
+#   fixtures sinteticos de VS-01 (usuario, actor, cuenta). La base queda sin
+#   filas de dominio, apta para la comprobacion de virginidad de P6 (RV3).
+#   No cambia el head ni las protecciones; no imprime owner ni cuenta.
+#     python scripts/dev/bootstrap_dev_db.py --admin-dsn "..." --recrear --sin-fixtures
 #
 #   MODO --seed-categorias (F05 §26.4 Q8; AJ-C07-10): catalogo SINTETICO de
 #   categorias de ENV-DEV sobre una `gapto2027_dev` ya creada (no la crea ni
@@ -57,6 +65,9 @@
 #     python scripts/dev/bootstrap_dev_db.py --seed-categorias \
 #       --dev-dsn "host=127.0.0.1 port=5434 dbname=gapto2027_dev user=<rol>" \
 #       --api-url http://192.168.1.10:8027
+# Version: 0.12.0 -- cola 1217l R6 (F06-93; T-R6-01 a) del runbook R6; mismo cambio que cand/1217i-R6F c736678, rehecho
+#                   sobre main 3e316d5 por conflicto): flag --sin-fixtures, que aplica la cadena sin sembrar los
+#                   fixtures sinteticos de VS-01. HEAD_AUTORIZADO_ENVDEV no cambia.
 # Version: 0.11.0 -- T2-F06 · cierre (C7 del tren; autorizacion de Moises del
 #                   2026-11-14, decision 1 de F06-00_Decisiones_Moises_2026-11-14_
 #                   autorizaciones_anticipadas_T2_v1.0.md 4a9d1947…):
@@ -449,10 +460,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--admin-dsn", help="DSN administrativo LOCAL (sin dbname o con postgres)")
     ap.add_argument("--recrear", action="store_true")
+    ap.add_argument("--sin-fixtures", action="store_true",
+                    help="aplica la cadena sin sembrar los fixtures sinteticos de VS-01 (T-R6-01)")
     ap.add_argument("--seed-categorias", action="store_true", help="siembra el catalogo sintetico de categorias (F05 §26.4)")
     ap.add_argument("--dev-dsn", help="DSN LOCAL de gapto2027_dev (solo --seed-categorias)")
     ap.add_argument("--api-url", help="API de ENV-DEV, loopback o red privada (solo --seed-categorias)")
     a = ap.parse_args()
+    if a.sin_fixtures and a.seed_categorias:
+        sys.exit("--sin-fixtures no se combina con --seed-categorias.")
     if a.seed_categorias:
         if not a.dev_dsn or not a.api_url:
             sys.exit("--seed-categorias exige --dev-dsn y --api-url.")
@@ -466,10 +481,14 @@ def main() -> None:
     partes["dbname"] = BASE_DEV
     dsn_dev = make_conninfo(**partes)
     head = _aplicar_cadena(dsn_dev, roles, a_aplicar)
-    _fixtures(dsn_dev)
+    if not a.sin_fixtures:
+        _fixtures(dsn_dev)
     print(f"OK {BASE_DEV} head={head} (autorizado {HEAD_AUTORIZADO_ENVDEV})")
     for f in omitidas:
         print(f"OMITIDA por encima del head autorizado: {f.name}")
+    if a.sin_fixtures:
+        print("SIN FIXTURES: base sin filas de dominio (T-R6-01)")
+        return
     print(f"GAPTO_DEV_OWNER_USER_ID={OWNER}")
     print(f"CUENTA_SINTETICA={CUENTA}")
 
