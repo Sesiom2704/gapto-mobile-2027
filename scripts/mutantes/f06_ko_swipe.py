@@ -16,7 +16,7 @@
 #     python scripts/mutantes/f06_ko_swipe.py --salida C:/DEV/evidencia_ko_swipe/mut/<nombre>_<yyyyMMdd-HHmmss>
 #   Si se modifica una linea protegida por un mutante, hay que actualizar su texto aqui.
 # Version: 0.1.0 (F06-17 KO-SWIPE, decision 17i)
-# Version: 0.1.1 (INTEG 1217i [F06-16]): texto de M-KS-03 (extra) alineado con el codigo: `FILTER (WHERE a.est = 'ACTIVA')`.
+# Version: 0.1.1 (INTEG 1217i [F06-16]): texto de M-KS-03 (extra) alineado con el codigo: `FILTER (WHERE a.est = 'ACTIVA') END AS n_act`.
 # ============================================================
 from __future__ import annotations
 
@@ -89,7 +89,7 @@ CATALOGO: tuple[Mutante, ...] = (
        "(SELECT count(*) FROM acts WHERE est = 'ACTIVA'), (SELECT min(hid::text)",
        "(SELECT count(*) FROM acts), (SELECT min(hid::text)",
        [A460 + "test_s02_la_activa_de_la_cuota_mas_una_cerrada_supera_solo_la_multiplicidad_caso_1"], "KS-S02-DETALLE",
-       extra=(("count(*) FILTER (WHERE a.est = 'ACTIVA') AS n_act", "count(*) AS n_act"),)),
+       extra=(("count(*) FILTER (WHERE a.est = 'ACTIVA') END AS n_act", "count(*) END AS n_act"),)),
     py("M-KS-04", ">= 1 en lugar de == 1", MULT, CONF_ULT,
        "    return n_activas >= 1 and str(unica_activa) == str(financiacion_id)\n",
        [A461 + "test_conforme_solo_con_una_activa_y_es_la_de_la_cuota"], "KS-MAS-DE-UNA"),
