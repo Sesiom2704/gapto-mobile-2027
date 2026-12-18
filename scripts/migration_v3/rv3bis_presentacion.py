@@ -12,7 +12,9 @@
 #       alguna minuscula (ya en estilo 2027, o con capitalizacion significativa) se devuelve IGUAL: no hay
 #       transformacion ciega de valores mixtos.
 #     - Formato: «Primera mayuscula, resto minusculas» (modo FRASE). El modo PALABRAS (cada palabra con inicial en
-#       mayuscula) existe solo para campos declarados en CAMPOS_MODO_PALABRAS (17r: solo terceros.nombre; las palabras de union de PARTICULAS quedan en minuscula salvo la primera).
+#       mayuscula); en la VARIANTE B (17r-2) CAMPOS_MODO_PALABRAS = CAMPOS_PRESENTACION: todos los campos van en modo PALABRAS. Criterio de PARTICULAS (17s): las palabras de union
+#       (articulos, preposiciones y conjunciones de la lista) quedan en minuscula salvo la primera palabra del valor; el resto de tokens, con inicial. Sigue sin tocar siglas, bancos y tokens con digitos;
+#       un token con guion, barra o apostrofo solo lleva la inicial en su primera racha de letras («San-pedro», «EUR/mes.»).
 #     - Excepciones, criterio CONSERVADOR (sin ellas el token pasaria a minusculas):
 #         1) tokens (separados por espacios) que contienen algun digito: codigos, numeros de contrato, matriculas,
 #            referencias catastrales, fechas, IBAN con digitos, ordinales; se conservan tal cual;
@@ -28,6 +30,7 @@
 #   normalizar_dataset(filas) aplica la regla IN SITU sobre un dict {tabla: {id: fila}} y devuelve los agregados por
 #   columna (valores cambiados y residuales); falla cerrado ante una colision en las claves unicas de los
 #   vocabularios (clasificaciones y categorias por (owner, padre, nombre); etiquetas por lower(nombre)).
+# Version: 0.3.0-B -- 1217r2 MAY-B [F06-91, F06-93] (decision 17r-2, VARIANTE B): primera letra de CADA PALABRA en mayuscula en TODOS los campos de presentacion (CAMPOS_MODO_PALABRAS = CAMPOS_PRESENTACION); las palabras de union de PARTICULAS quedan en minuscula salvo la primera palabra del valor (criterio 17s); siglas, bancos y tokens con digitos intactos.
 # Version: 0.2.0 -- 1217r MAY-5 [F06-91, F06-93] (decision 17r): CAMPOS_MODO_PALABRAS = terceros.nombre; PARTICULAS en minuscula salvo al inicio; 17s: se anaden a, o, u, por, para, sin.
 # Version: 0.1.0 -- 1217p MAY-2 [F06-91, F06-93] (decision 17p-2): version inicial.
 # ============================================================
@@ -35,7 +38,8 @@ from __future__ import annotations
 
 import re
 
-VERSION = "0.2.0"
+VERSION = "0.3.0-B"
+VARIANTE = "B"
 
 # token (en mayusculas, sin tildes ni signos propios) -> forma canonica. Criterio: siglas (1), bancos y marcas
 # presentes en la descarga real o habituales en el dominio (2), numerales romanos (3). Ampliar es un cambio de hash.
@@ -70,7 +74,7 @@ CAMPOS_PRESENTACION = (
     ("etiquetas", "nombre"), ("magnitudes", "nombre"), ("metricas_definicion", "nombre"),
     ("presupuesto_lineas", "nombre"), ("presupuesto_lineas", "notas"), ("cierres_mensuales", "notas"),
 )
-CAMPOS_MODO_PALABRAS: tuple = (("terceros", "nombre"),)  # inicial en cada palabra (decision 17r: solo terceros.nombre)
+CAMPOS_MODO_PALABRAS: tuple = CAMPOS_PRESENTACION  # VARIANTE B (17r-2): inicial en cada palabra en TODOS los campos de presentacion
 # palabras de union que en modo PALABRAS quedan en minuscula salvo al inicio del valor (criterio conservador 17r)
 PARTICULAS = frozenset({"de", "del", "la", "las", "el", "los", "y", "e", "o", "u", "a", "al", "en", "con", "por", "para", "sin"})
 

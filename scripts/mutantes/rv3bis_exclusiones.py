@@ -13,6 +13,7 @@
 # Uso:
 #   python -X utf8 -I scripts/mutantes/rv3bis_exclusiones.py [--journal RUTA] [--salida RUTA.json] [E01 E05 ...]
 # Version: 0.1.0 -- 1217k R5-p4 (CANDIDATO N1, sirve a F06-93; no se integra).
+# Version: 0.8.0-B -- 1217r2 MAY-B [F06-91, F06-93] (decision 17r-2, VARIANTE B): E139..E141 siguen la variante B (todos los campos en modo palabras); E144 guarda el criterio de tokens con barra o guion.
 # Version: 0.7.0 -- 1217r MAY-5 [F06-91, F06-93] (decision 17r): E131 sigue la linea nueva del modo palabras; E138..E143 cubren terceros.nombre por palabra y las palabras de union.
 # Version: 0.6.0 -- 1217p MAY-2 [F06-91, F06-93] (decision 17p-2): E126..E137 cubren la regla de capitalizacion de presentacion
 #     (rv3bis_presentacion.py y aplicar_presentacion_17p en P5-RV3BIS) con test_rv3_050; la linea base incluye test_rv3_050.
@@ -489,15 +490,18 @@ MUTANTES = {
     "E138": ("17R-MAY", "modo palabras: las palabras de union tambien llevan inicial", PRE,
              [('inicial or (modo == "palabras" and t.lower() not in PARTICULAS)', 'inicial or modo == "palabras"')],
              [T50 + "::test_modo_palabras_solo_si_se_pide"]),
-    "E139": ("17R-MAY", "alcance: terceros.nombre deja de usar el modo palabras", PRE,
-             [('CAMPOS_MODO_PALABRAS: tuple = (("terceros", "nombre"),)', "CAMPOS_MODO_PALABRAS: tuple = ()")],
-             [T50 + "::test_solo_terceros_nombre_usa_modo_palabras", T50 + "::test_p5_interruptor_y_solo_presentacion"]),
-    "E140": ("17R-MAY", "normalizar_dataset: ignora el modo por columna (todo en modo frase)", PRE,
+    "E139": ("17R2-MAY-B", "variante B: solo terceros.nombre queda en modo palabras", PRE,
+             [('CAMPOS_MODO_PALABRAS: tuple = CAMPOS_PRESENTACION  # VARIANTE B', 'CAMPOS_MODO_PALABRAS: tuple = (("terceros", "nombre"),)  # VARIANTE B')],
+             [T50 + "::test_todos_los_campos_usan_modo_palabras_variante_b"]),
+    "E140": ("17R2-MAY-B", "variante B: normalizar_dataset ignora el modo por columna (todo en modo frase)", PRE,
              [('modo = "palabras" if (tabla, col) in CAMPOS_MODO_PALABRAS else "frase"', 'modo = "frase"')],
-             [T50 + "::test_solo_terceros_nombre_usa_modo_palabras"]),
-    "E141": ("17R-MAY", "alcance: otra columna (localidades.nombre) pasa a modo palabras", PRE,
-             [('(("terceros", "nombre"),)  # inicial', '(("terceros", "nombre"), ("localidades", "nombre"))  # inicial')],
-             [T50 + "::test_solo_terceros_nombre_usa_modo_palabras"]),
+             [T50 + "::test_todos_los_campos_usan_modo_palabras_variante_b"]),
+    "E141": ("17R2-MAY-B", "variante B: las columnas de notas quedan fuera del modo palabras", PRE,
+             [('CAMPOS_MODO_PALABRAS: tuple = CAMPOS_PRESENTACION  # VARIANTE B', 'CAMPOS_MODO_PALABRAS: tuple = tuple(c for c in CAMPOS_PRESENTACION if c[1] != "notas")  # VARIANTE B')],
+             [T50 + "::test_todos_los_campos_usan_modo_palabras_variante_b"]),
+    "E144": ("17R2-MAY-B", "variante B: un token con barra o guion lleva inicial en todas sus rachas", PRE,
+             [("            partes.append(piece[:1].upper() + piece[1:] if (primera and inicial) else piece)", "            partes.append(piece[:1].upper() + piece[1:] if inicial else piece)")],
+             [T50 + "::test_variante_b_guion_barra_y_tokens_especiales"]),
     "E143": ("17S-MAY", "particulas: 'por' sale de las palabras de union (17s)", PRE,
              [('"con", "por", "para", "sin"})', '"con", "para", "sin"})')],
              [T50 + "::test_modo_palabras_solo_si_se_pide"]),
