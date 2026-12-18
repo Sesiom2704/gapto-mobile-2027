@@ -2,7 +2,7 @@
 # GAPTO MOBILE 2027
 # Fichero: bootstrap_dev_db.py
 # Ruta: scripts/dev/bootstrap_dev_db.py
-# Version: 0.12.0 (historial completo mas abajo; 0.12.0 = --sin-fixtures, 1217l R6; la cabecera lo repite arriba por la regla R07 del gate)
+# Version: 0.13.0 (historial completo mas abajo; 0.13.0 = head 0355, 1217n R6-0355; 0.12.0 = --sin-fixtures, 1217l R6; la cabecera lo repite arriba por la regla R07 del gate)
 # Descripcion: Crea/recrea la base LOCAL de desarrollo de F05-00-B
 #   (`gapto2027_dev`) aplicando la cadena 0001..HEAD_AUTORIZADO_ENVDEV del
 #   repositorio y
@@ -65,6 +65,9 @@
 #     python scripts/dev/bootstrap_dev_db.py --seed-categorias \
 #       --dev-dsn "host=127.0.0.1 port=5434 dbname=gapto2027_dev user=<rol>" \
 #       --api-url http://192.168.1.10:8027
+# Version: 0.13.0 -- 1217n R6-0355 [F06-93] (decision 17n de Moises, 2026-12-18, T-17M-02 opcion a): HEAD_AUTORIZADO_ENVDEV pasa de "0353" a
+#                   "0355" en esta linea, igual que el tren T4 (0.13.0 del tren: previo A del C7). ENV-DEV ya esta en 0355; el cambio
+#                   no aplica nada en ENV-DEV. --sin-fixtures se mantiene.
 # Version: 0.12.0 -- cola 1217l R6 (F06-93; T-R6-01 a) del runbook R6; mismo cambio que cand/1217i-R6F c736678, rehecho
 #                   sobre main 3e316d5 por conflicto): flag --sin-fixtures, que aplica la cadena sin sembrar los
 #                   fixtures sinteticos de VS-01. HEAD_AUTORIZADO_ENVDEV no cambia.
@@ -154,7 +157,7 @@ HOSTS_LOCALES = {"localhost", "127.0.0.1", "::1"}
 
 # Head maximo que ENV-DEV puede materializar. Cambiarlo es una decision
 # revisada (commit propio), nunca un efecto lateral de publicar migrations.
-HEAD_AUTORIZADO_ENVDEV = "0353"
+HEAD_AUTORIZADO_ENVDEV = "0355"
 PATRON_MIGRATION = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
 
 
