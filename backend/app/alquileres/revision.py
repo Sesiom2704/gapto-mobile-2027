@@ -28,6 +28,7 @@
 #   Matriz RN-03 (test_230): crear_version, recalcular_futuras y corregir_excepcion.
 #   Este modulo nunca se importa desde app.contratos (test_299).
 # Version: 0.1.0 (F06 0912L A1; mandato 7c343d8b…; contrato 3d743f22…)
+# Version: 0.2.0 (F06 1217r2 INTEG2; 17e-1 T-L3-A y T-L3-B, 17r-2): L3 `tareas_de_revision`: la terminacion registrada no oculta la tarea mientras el aniversario caiga en la vigencia; fin previsto anterior al dia previo al aniversario, sin tarea; existencia segun la clausula vigente en el aniversario.
 # ============================================================
 
 from __future__ import annotations
@@ -757,14 +758,28 @@ def tareas_de_revision(sesion: SesionMotor, contrato_id: uuid.UUID, reloj: Reloj
     en el aniversario, la tarea es una sola y nombra a los dos contratos (REN A6)."""
     hoy = hoy_owner(sesion, reloj)
     c = repo_con.contrato(sesion, contrato_id)
-    if c is None or not _vigente_en_aniversario(c, hoy) or c["fecha_fin_real"] is not None:
+    if c is None or not _vigente_en_aniversario(c, hoy):
         return []
+    # 17e-1 (T-L3-A): un contrato con terminacion registrada sigue mostrando la tarea mientras no este FINALIZADO
+    # (`fecha_fin_real >= hoy`, E2 §6) y el aniversario caiga dentro de su vigencia (R-06; b1).
+    horizonte = mas_meses(hoy, 2)
+    # Los aniversarios se enumeran con la clausula de hoy o, si hoy no hay, con la vigente al fin de la ventana.
     cl = _clausula(sesion, contrato_id, hoy)
     if cl is None or cl["tipo"] == "NINGUNA":
+        cl = _clausula(sesion, contrato_id, horizonte)
+    if cl is None or cl["tipo"] == "NINGUNA":
         return []
+    fin_real, fin_previsto = c["fecha_fin_real"], c["fecha_fin_prevista"]
     salida = []
-    for a in aniversarios(cl, c["fecha_inicio"], mas_meses(hoy, 2)):
+    for a in aniversarios(cl, c["fecha_inicio"], horizonte):
         if mas_meses(a, -2) > hoy:
+            continue
+        if fin_real is not None and fin_real < a:                       # la renta termina antes del aniversario (a1, b2)
+            continue
+        if fin_previsto is not None and fin_previsto < a - dt.timedelta(days=1):
+            continue                                                    # 17e-1 (T-L3-A, c2): la cubre la tarea de fin (E2)
+        cl_a = _clausula(sesion, contrato_id, a)                        # 17e-1 (T-L3-B): la clausula vigente EN el aniversario
+        if cl_a is None or cl_a["tipo"] == "NINGUNA":
             continue
         if sesion.uno("SELECT 1 FROM gapto.renta_revisiones WHERE contrato_entidad_id = %s AND aniversario = %s",
                       (contrato_id, a)) is not None:
@@ -772,7 +787,7 @@ def tareas_de_revision(sesion: SesionMotor, contrato_id: uuid.UUID, reloj: Reloj
         topes = _topes(sesion, contrato_id, a)
         grupo = sorted({topes[0]["topado"], topes[0]["receptor"]}, key=str) if len(topes) == 1 else [contrato_id]
         aviso = "DOS_MESES" if hoy < mas_meses(a, -1) else ("UN_MES" if hoy < a else "VENCIDA")
-        salida.append({"aniversario": a, "aviso": aviso, "contratos": grupo, "tipo": cl["tipo"]})
+        salida.append({"aniversario": a, "aviso": aviso, "contratos": grupo, "tipo": cl_a["tipo"]})
     return salida
 
 

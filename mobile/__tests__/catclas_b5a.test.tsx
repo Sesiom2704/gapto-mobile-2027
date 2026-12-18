@@ -9,6 +9,7 @@
 //   mutante que lo discrimina (arnés scripts/mutantes/f06_catclas_jest.py, M-B5-xx).
 // Versión: 0.1.0 (F06 1217i B5-a CAT-CLAS; sin ejecutar al escribirlo: la primera tirada es de la orden de ejecución del handoff)
 //   0.1.1 (1217i SERIE-2): fs/path con tipos locales (TS2591 sin @types/node).
+//   0.1.2 (1217r2 INTEG2, 17r-2): `leer` del doble captura el valor antes del retardo, para que la doble pulsacion discrimine M-B5-18b.
 // ============================================================
 
 import './tiempos_rn';
@@ -50,9 +51,12 @@ function almacen(inicial: Record<string, string> = {}, opciones: { fallaEscritur
   const a = {
     datos, escrituras: 0, opciones,
     leer: async (k: string) => {
+      // El valor se captura ANTES del retardo (lectura obsoleta): sin la cola de exclusion, dos «Repetir» concurrentes
+      // leen el mismo estado y las dos crean sustituto (M-B5-18b, 17r-2).
+      const valor = datos[k] ?? null;
       if (a.opciones.retardoLectura) await new Promise((r) => setTimeout(r, a.opciones.retardoLectura));
       if (a.opciones.fallaLectura) throw new Error('lectura');
-      return datos[k] ?? null;
+      return valor;
     },
     escribir: async (k: string, v: string) => {
       a.escrituras += 1;
