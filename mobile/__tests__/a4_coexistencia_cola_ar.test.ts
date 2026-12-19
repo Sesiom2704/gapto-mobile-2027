@@ -14,6 +14,7 @@
 //   - recuperación durable: reiniciar las dos instancias restaura cada una lo suyo (BLOQUEADA y RECHAZADA).
 //   El plazo 0 de I2 no existe aún en este árbol (I2 va en commits aparte, AJ-TA-17); se añadirá con I2.
 // Versión: 0.1.0 (F06 0912L tanda A · A4)
+// Versión: 0.2.0 (F06 1219 B4-GUARDA-01 [F06-27]): la fila COBRO_RENTA en la clave de fianzas pasa de «estructura inválida» a «registro ajeno conservado» (contrato B4 v0.4 §2, M-B4-G6).
 // ============================================================
 import type { Respuesta } from '../src/api/cliente';
 import { claveFila, textosCola } from '../src/domain/fianza';
@@ -176,18 +177,20 @@ test('almacenes disjuntos y recuperación durable: cada instancia escribe y rest
   expect(r.historica.intenciones().map((x) => x.ruta)).not.toContain('FIANZA_D');
 });
 
-test('una fila COBRO_RENTA en la clave de fianzas es estructura inválida de ESA partición y no toca la histórica', async () => {
+test('una fila COBRO_RENTA en la clave de fianzas es de otra partición (B4-GUARDA-01): se CONSERVA sin ejecutarse, no bloquea ni toca la histórica', async () => {
   const f = new Fisico();
-  f.datos.set(CLAVE_FIANZAS, JSON.stringify([{ clave: PREV, ruta: 'COBRO_RENTA', estado: 'RECHAZADA' }]));
+  const ajena = JSON.stringify({ clave: PREV, ruta: 'COBRO_RENTA', estado: 'RECHAZADA' });
+  f.datos.set(CLAVE_FIANZAS, '[' + ajena + ']');
   const m = montar(f);
   await m.historica.restaurar();
   await m.fianzas.restaurar();
-  expect(m.fianzas.ilegible()).toBe(true);
-  expect(m.fianzas.lanzar(fianzaD())).toBe(false);
+  expect(m.fianzas.ilegible()).toBe(false);
+  expect(m.fianzas.intenciones()).toEqual([]);
+  expect(m.fianzas.lanzar(fianzaD())).toBe(true);
   expect(m.historica.lanzar(cobroRenta())).toBe(true);
   await m.reloj.avanzar(PLAZO_DESHACER_MS + 1000);
-  expect(m.srv.llamadas.map((x) => x.ruta)).toEqual(['COBRO_RENTA']);
-  expect(f.datos.get(CLAVE_FIANZAS)).toContain('COBRO_RENTA');   // no se sobrescribe lo ilegible
+  expect(m.srv.llamadas.map((x) => x.ruta).sort()).toEqual(['COBRO_RENTA', 'FIANZA_D']);
+  expect(f.datos.get(CLAVE_FIANZAS)).toContain(ajena);   // la fila ajena sigue literal tras varias escrituras
 });
 
 test('exclusión por intención en cada cola: otra intención sobre la misma fila no entra', async () => {

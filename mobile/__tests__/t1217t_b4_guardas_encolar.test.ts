@@ -9,6 +9,7 @@
 //   (G-S4c) `relecturaAcreditaFallo` lee la clave de la partición (`claveAlmacen`) y no la histórica. Ejecutor y almacén
 //   simulados; ningún tiempo real. Los mutantes M-B4S4-a..c (scripts/mutantes/f06_1217t_b4_s4.py) los eligen por el prefijo del título.
 // Versión: 0.1.0 (F06 1217t B4 [F06-27], MUT-B4)
+// Versión: 0.2.0 (F06 1219 B4-GUARDA-01 [F06-27]): G-S4b monta la instancia con una lista de tipos que incluye PAGO_CUOTA (la guarda de partición ya no admite una ruta ajena en `CONFIG_FIANZA`).
 // ============================================================
 
 import type { Respuesta } from '../src/api/cliente';
@@ -127,7 +128,8 @@ test('G-S4a · la LR-KS positiva llega DESPUÉS de retirar(): no se encola, no s
 test('G-S4b · el almacén bloqueante resulta ilegible con la LR-KS en vuelo: no se encola ni se envía (CONFIG_FIANZA)', async () => {
   const al = new Almacen();
   al.leerPendiente = diferido<string | null>();
-  const o = montar(CONFIG_FIANZA, al);
+  // B4-GUARDA-01: PAGO_CUOTA solo se admite si la lista cerrada de la instancia lo incluye (aquí, a propósito, para ejercer la guarda de ilegible).
+  const o = montar({ ...CONFIG_FIANZA, tipos: [...(CONFIG_FIANZA.tipos ?? []), 'PAGO_CUOTA'] }, al);
   void o.cola.restaurar();
   await asentar();
   o.s.lista = diferido<LecturaLista>();
