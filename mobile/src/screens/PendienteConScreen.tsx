@@ -15,6 +15,8 @@
 // Versión: 0.10.0 (F06 T6 · 8b, W1′ de ADENDA_06; D-8b-02, «Me parece bien tu recomendación»): «Cancelar» en el cobro, el pago o el perdón de «Pendiente con…» pregunta con el panel de gasto e ingreso («¿Descartar este cobro/pago/perdón?», «Seguir aquí» / «Salir») solo si se ha cambiado algo; si no, sale sin preguntar.
 // Versión: 0.10.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.11.0 (F06-19 · 1217i A2): botón «Saldar varias deudas» OCULTO tras `SALDAR_EXPUESTO = false` (F-01); con el flag de prueba encendido solo se pinta si el GET de Saldar responde OK con elegibles (F-05: un 404 no pinta nada ni error). Con el flag apagado no hay llamadas a /saldar.
+// Versión: 0.12.0 (F06 T5 · E5 op 8 mínima, parte B, B7; CONTENCION v0.1.3 §4 y PE-V023-05): bloque «Fianzas (no se compensan)» (`FianzasNoCompensables`) con `no_compensables`, sin swipe ni acción; con fianzas y sin compensables no se dice «No tienes nada pendiente» y «Te debe» / «Le debes» son 0,00 €. Subtotales y neto, solo de lo compensable (los del servidor).
+// Versión: 0.13.0 (F06 1217t B4 [F06-27]; rebase de cand/1217i-b4 sobre main 202f333 + C1B): une las historias de main y de la rama B4 (op 8 fianza); sin otro cambio que la union.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -28,6 +30,7 @@ import { FilaDeslizable, accesibilidadLados, propsScrollSwipe, propsZonaSwipe, t
 import { useAccionFinanciera } from '../components/ColaAccionRapida';
 import { textosCobroPago } from '../domain/textosCola';
 import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { FianzasNoCompensables } from '../components/FianzasNoCompensables';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { CampoFecha } from '../components/CampoFecha';
 import { Aviso, CabeceraTarea, Campo, Inicial, s } from '../components/Reparto';
@@ -54,6 +57,7 @@ import {
   textoNeto,
   textoPosicion,
   textoSaldo,
+  fianzasDe,
 } from '../domain/reparto';
 import { esDerechoReembolso, TEXTO_COBRO_NO_INGRESO, textoTrasCobro } from '../domain/reembolso';
 import { useEscala, useTema } from '../theme/tema';
@@ -396,6 +400,7 @@ export function PendienteConScreen(p: {
   };
   // Sin posiciones el servidor no informa importes: es 0,00 €, no «Sin determinar» (que solo vale con un saldo desconocido).
   const sinNada = carga.fase === 'OK' && (carga.p.neto_estado === 'SIN_POSICIONES' || carga.p.posiciones.every((x) => x.estado !== 'ACTIVA'));
+  const fianzas = carga.fase === 'OK' ? fianzasDe(carga.p) : [];
   return (
     <View style={{ flex: 1, backgroundColor: c.background }} {...propsZonaSwipe}>
       <CabeceraTarea titulo={`Pendiente con ${nombre}`} izquierda={<BotonTexto testID="pendiente-atras" titulo="‹ Atrás" onPress={() => p.onCerrar(cambios)} />} />
@@ -421,7 +426,7 @@ export function PendienteConScreen(p: {
                 <Text testID="pendiente-le-debes" style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{sinNada ? formatearEur('0.00') : textoSaldo(carga.p.le_debes)}</Text>
               </View>
             </View>
-            {sinNada ? (
+            {sinNada && fianzas.length > 0 ? null : sinNada ? (
               <Text testID="pendiente-nada" style={[tipo.body, { color: c.textSecondary }]}>{`No tienes nada pendiente con ${nombre}.`}</Text>
             ) : (
               <>
@@ -431,6 +436,7 @@ export function PendienteConScreen(p: {
                 <Text testID="pendiente-neto" style={[tipo.footnote, { color: c.textSecondary }]}>{textoNeto(carga.p)}</Text>
               </>
             )}
+            <FianzasNoCompensables filas={fianzas} testID="pendiente-fianzas" />
             <Text style={[tipo.caption, { color: c.textSecondary }]}>{TEXTO_PAT08}</Text>
           </>
         ) : null}

@@ -11,7 +11,11 @@
 // Versión: 0.6.0 (F06 T4 · D-C7-10, mandato 7041970a…; Q3-Hd v1.2 candidato): ruta `PAGO_CUOTA` (W-HIP-02). Se reconcilia SOLO por identidad: el reenvío con la misma intención y el mismo payload confirma con el 2xx propio (`idempotente: true`); un rechazo (`CUOTA_NO_PENDIENTE`, `VERSION_DESFASADA`…) es RECHAZADA con su texto aunque la cuota conste pagada por otra intención; nunca se lee la previsión para confirmar (AJ-DC710-03).
 // Versión: 0.7.0 (F06-04a M3 (mandato 0e9c3045…, contrato v0.4 cc3e8185…)): ruta `COBRO_RENTA` (W2/W3, cola exclusiva de X-02) que sigue a `PAGO_CUOTA`: misma intención y mismo payload congelados en todo reenvío; se reconcilia SOLO por identidad (un 2xx, también `idempotente: true`, confirma). Un rechazo tipado es la situación A de §9.8: nunca se reenvía ni se crea otra intención; ante `VERSION_DESFASADA`, `ESTADO_PREVISION_INCOMPATIBLE` o `PREVISION_DE_RENTA` se relee la renta y el contrato (`ejecutor.releerRenta`) y el aviso dice lo de §5.4 (B10b SOLO con `CANCELADA_POR_TERMINACION` de esa previsión; si no, «No se ha registrado este cobro» con el estado observado, que nunca confirma la intención; relectura fallida: «Volver a cargar»). `RUTA_NO_DISPONIBLE` (ruta inexistente con el flag apagado, §9.7.5): «No disponible», sin reintento. Un resultado desconocido sigue siendo RESULTADO_DESCONOCIDO («Comprobando el cobro…»), nunca «No se ha registrado».
 // Versión: 0.8.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9, frontera R1): SOLO en la ruta `PAGO_CUOTA`. LR-KS-E (relectura de la misma lista de origen antes de encolar; respuestas de peticiones superadas descartadas, R1-a), LR-KS-T (antes de cruzar la frontera; negativa semántica → RECHAZADA local terminal, fallo técnico → NO_ENVIADA), origen de lista guardado con la intención (`origenLista`), `motivoLocal`, RECHAZADA persistida y restaurada, fallo de persistir ENVIADA = posiblemente enviada salvo almacén que declare `excluyeEscrituraTardia` (R1-12a/b/c), monotonía durable (esperar las escrituras pendientes antes de reclasificar o reconciliar; R1-12d). Las demás rutas conservan su conducta.
+// Versión: 0.7.0-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.8.0] (F06 T5 · E5 op 8 mínima, parte B, B7; CONTRATO_E5_OP8_MIN v0.2.3 §3.6 y decisión C-6; precisiones PE-V023-01..03 del dictamen v023): extensión NOMINAL para las rutas `FIANZA_R`, `FIANZA_D` y `FIANZA_V`, SOLO en una instancia configurada con `CONFIG_FIANZA` (partición propia `gapto.cola_ar.fianza.v1:<identidad>`, clave de fila `<ruta>:<contrato_id>`). En esa partición: (A) estado `BLOQUEADA` durable (se guarda y se restaura con su identidad; `lanzar()` no admite otra intención en la fila; `cerrar()` y `descartar()` no la quitan; solo sale por una respuesta concluyente a un reenvío de la MISMA intención); (B) almacén ilegible bloqueante: un error de lectura, un JSON inválido o un JSON válido con estructura inválida (no es lista, estado desconocido, campos esenciales ausentes o claves de fila duplicadas) no se adopta, no se sobrescribe y no deja enviar nada (`ilegible()`); (C) clasificación de las respuestas: 2xx → CONFIRMADA; rechazo tipado con UN solo envío acreditado (`envios = 1` y sin duda: sin reinicio, restauración ni fallo de persistencia de por medio) → RECHAZADA; tras un resultado desconocido, solo los concluyentes (FIANZA_YA_EXISTE, DEPOSITO_YA_EXISTE, DEPOSITO_LIQUIDADO, RECUPERACION_SUPERA_DEPOSITO, IMPORTE_NO_VALIDO, ENTRADA_INVALIDA) → RECHAZADA y cualquier otro tipado → BLOQUEADA (M-14); FIANZA_INCONSISTENTE e IDENTIDAD_REUTILIZADA_CON_OTRA_INTENCION → BLOQUEADA siempre; sin código tipado → RESULTADO_DESCONOCIDO. PE-V023-01: la persistencia se ESPERA antes de CADA POST, también en los reenvíos de la reconciliación y de «Reintentar» sobre una BLOQUEADA (si falla, ese POST no sale y la intención se conserva en su estado; una ya enviada nunca vuelve a ser descartable) y las escrituras del almacén se serializan (una antigua no pisa una más nueva). La instancia histórica (sin configuración, `gapto.cola_ar.v2`) y sus rutas no cambian; el tratamiento de JSON ilegible de la partición histórica tampoco (riesgo existente fuera de alcance, R-CON-07).
+// Versión: 0.9.0 (F06 1217t B4 [F06-27]; rebase de cand/1217i-b4 sobre main 202f333 + C1B): une KO-SWIPE (0.8.0: LR-KS, RECHAZADA local de PAGO_CUOTA) con la op 8 fianza (0.7.0-OP8 a 0.8.0 de A4: partición nominal, C-6, H-MAP-01, PE-V023); `lanzar` aplica primero las guardas de la partición (retirada, almacén ilegible) y después el encolado de KO-SWIPE; sin otro cambio que la unión.
 // Versión: 0.3.0 (pre-S2, dictamen de la consulta 8 v1.1, AJ-F0507G8-13, BLOQUEANTE; cumplimiento de §70.A.4): corrige la carrera reproducida por la revisora (vence el plazo en primer plano → `enviar()` espera la identidad → la app pasa a segundo plano → la identidad llega → se enviaba igual). Ahora se cuentan las ausencias (`alSegundoPlano`, también «inactive» de iOS en el adaptador) y, tras CADA espera (identidad, guardado de PENDIENTE_DE_ENVIO, guardado de ENVIADA) y justo ANTES del POST, se recomprueban primer plano, que no haya habido ausencia desde que empezó el envío, la vigencia de la intención y la identidad. Si hubo ausencia antes de enviar, la intención se conserva y queda como pregunta «Enviar / Descartar» al volver; nunca se envía en segundo plano. La reconciliación hace lo mismo antes de cada reenvío y, si hubo ausencia, espera a volver a primer plano.
+// Versión: 0.7.1-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.8.0] (F06 T5 · op 8, H-MAP-01; PROPUESTA_HMAP01 v0.1, pendiente de mandato N1): `retirar()` deja la instancia sin autoridad sobre su partición (no envía, no reconcilia, no adopta y no encola escrituras; las ya encoladas terminan y la promesa se resuelve con la cadena vacía) y `esperarAntes(p)` hace que la adopción del almacén de la partición bloqueante espere a `p`. Sin retirar, nada cambia.
+// Versión: 0.8.0 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1 (ac821b5) con la ruta `COBRO_RENTA` de M3. Resolución FUNCIONAL y solo de unión: `RutaCola` reúne `COBRO_RENTA` y `FIANZA_R/D/V`; la partición de fianzas (instancia con `CONFIG_FIANZA`, rama `bloqueante` de `resolver`, evaluada ANTES) y la cola COBRO_RENTA (instancia histórica, `rechazoCobroRenta`) no comparten almacén ni rama de decisión. Coexistencia demostrada en `__tests__/a4_coexistencia_cola_ar.test.ts`. Ninguna lógica de ninguna de las dos cambia.
 // ============================================================
 
 import type { Respuesta } from '../api/cliente';
@@ -56,6 +60,35 @@ export function evaluarLrKs(lec: LecturaLista, previsionId: string, financiacion
 }
 
 export const claveDe = (identidad: string) => `${CLAVE_ALMACEN}:${identidad}`;
+/** C-6: partición propia de las fianzas (op 8). */
+export const CLAVE_ALMACEN_FIANZA = 'gapto.cola_ar.fianza.v1';
+
+/** C-6: configuración de una instancia de la cola. Sin ella, la cola histórica sin cambios. */
+export interface ConfigCola {
+  /** Prefijo de la clave del almacén (la clave lleva además la identidad). */
+  prefijo: string;
+  /** Partición bloqueante (fianzas): BLOQUEADA durable, almacén ilegible bloqueante y clasificación de §3.6 C. */
+  bloqueante: boolean;
+}
+export const CONFIG_FIANZA: ConfigCola = { prefijo: CLAVE_ALMACEN_FIANZA, bloqueante: true };
+
+/** Rutas de la partición de fianzas. */
+export const RUTAS_FIANZA: readonly RutaCola[] = ['FIANZA_R', 'FIANZA_D', 'FIANZA_V'];
+/** §3.6 C: rechazos tipados que, tras un resultado desconocido, prueban que la original ya no puede confirmar. */
+export const CONCLUYENTES_FIANZA: readonly string[] = [
+  'FIANZA_YA_EXISTE', 'DEPOSITO_YA_EXISTE', 'DEPOSITO_LIQUIDADO', 'RECUPERACION_SUPERA_DEPOSITO', 'IMPORTE_NO_VALIDO',
+  'ENTRADA_INVALIDA',
+];
+/** §3.6 C y PE-V023-02: siempre BLOQUEADA, en cualquier envío. */
+export const SIEMPRE_BLOQUEAN_FIANZA: readonly string[] = ['FIANZA_INCONSISTENTE', 'IDENTIDAD_REUTILIZADA_CON_OTRA_INTENCION'];
+/** Códigos tipados de §6.4 (MIN v0.2.3) y del DTO. Cualquier otro código no resuelve: sigue en resultado desconocido. */
+export const TIPADOS_FIANZA: readonly string[] = [
+  ...CONCLUYENTES_FIANZA, ...SIEMPRE_BLOQUEAN_FIANZA, 'CONTRATO_NO_ENCONTRADO', 'CONTRATO_ORIGEN_NO_ADMITIDO',
+  'CONTRATO_NO_ADMITE_FIANZA', 'FECHA_FUERA_DE_CONTRATO', 'FIANZA_INEXISTENTE', 'DEPOSITO_SUPERA_FIANZA',
+  'DEPOSITO_INEXISTENTE', 'SALDO_INDETERMINADO', 'CUENTA_NO_EXCLUSIVA', 'CUENTA_SIN_REPARTO_ACREDITADO',
+  'CUENTA_NO_ADMITIDA', 'CUENTA_SIN_CAPACIDAD', 'PROPIEDAD_NO_EXCLUSIVA', 'TITULARIDAD_CAMBIADA',
+  'CONTINUIDAD_NO_ACREDITADA', 'CONTRAPARTE_NO_VALIDA', 'TERCERO_NO_DISPONIBLE', 'FECHA_NO_ADMITIDA', 'VERSION_DESFASADA',
+];
 
 export type EstadoCola =
   | 'EN_PLAZO'
@@ -65,10 +98,13 @@ export type EstadoCola =
   | 'CONFIRMADA'
   | 'RECHAZADA'
   | 'NO_ENVIADA'
-  | 'RESULTADO_DESCONOCIDO';
+  | 'RESULTADO_DESCONOCIDO'
+  /** C-6 (solo en la partición de fianzas): pendiente y bloqueante, durable; solo la resuelve un reenvío concluyente. */
+  | 'BLOQUEADA';
 
 /** Ruta de escritura de una acción financiera (A.1: F1–F5 del inventario del paso 1). */
-export type RutaCola = 'COBRO_POSICION' | 'PAGO_POSICION' | 'ABONO' | 'GASTO' | 'INGRESO' | 'TRANSFERENCIA' | 'NO_HUBO' | 'PAGO_CUOTA' | 'COBRO_RENTA';
+export type RutaCola = 'COBRO_POSICION' | 'PAGO_POSICION' | 'ABONO' | 'GASTO' | 'INGRESO' | 'TRANSFERENCIA' | 'NO_HUBO' | 'PAGO_CUOTA' | 'COBRO_RENTA'
+  | 'FIANZA_R' | 'FIANZA_D' | 'FIANZA_V';
 
 /** Textos de la intención, fijados al soltar (A.5). */
 export interface TextosCola {
@@ -107,10 +143,14 @@ export interface IntencionCola extends NuevaIntencion {
   intentos: number;
   /** Tras una ausencia con el plazo vencido: se pregunta «Enviar / Descartar». */
   pregunta: boolean;
-  /** Texto final o del motivo (CONFIRMADA, RECHAZADA, NO_ENVIADA). */
+  /** Texto final o del motivo (CONFIRMADA, RECHAZADA, NO_ENVIADA, BLOQUEADA). */
   mensaje: string | null;
   /** Solo `RECHAZADA` local de `PAGO_CUOTA` (R1-19, R1-22); ausente en el rechazo del servidor y en las demás rutas. */
   motivoLocal?: string;
+  /** C-6: código del motivo de una BLOQUEADA. */
+  motivo?: string | null;
+  /** PE-V023-02: no se puede acreditar que hubo UN solo envío (reinicio, restauración o fallo de persistencia). */
+  dudoso?: boolean;
 }
 
 /** Envía cada ruta con el cliente de la app. */
@@ -145,7 +185,25 @@ export interface Temporizadores {
   cancelar(t: unknown): void;
 }
 
-const ACTIVOS: EstadoCola[] = ['EN_PLAZO', 'PENDIENTE_DE_ENVIO', 'ENVIADA', 'RESULTADO_DESCONOCIDO', 'NO_ENVIADA'];
+const ACTIVOS: EstadoCola[] = ['EN_PLAZO', 'PENDIENTE_DE_ENVIO', 'ENVIADA', 'RESULTADO_DESCONOCIDO', 'NO_ENVIADA', 'BLOQUEADA'];
+const ESTADOS: EstadoCola[] = [...ACTIVOS, 'CANCELADA', 'CONFIRMADA', 'RECHAZADA'];
+
+/** PE-V023-03: estructura válida de lo guardado en la partición de fianzas (nunca se adopta otra cosa como vacía). */
+export function estructuraFianzaValida(v: unknown): v is IntencionCola[] {
+  if (!Array.isArray(v)) return false;
+  const claves = new Set<string>();
+  for (const x of v) {
+    const i = x as Partial<IntencionCola> | null;
+    if (!i || typeof i !== 'object') return false;
+    if (typeof i.clave !== 'string' || typeof i.intencionId !== 'string' || typeof i.ruta !== 'string'
+      || !RUTAS_FIANZA.includes(i.ruta as RutaCola) || !ESTADOS.includes(i.estado as EstadoCola)
+      || typeof i.envios !== 'number' || !i.payload || typeof i.payload !== 'object'
+      || (i.payload as { intencion_id?: unknown }).intencion_id !== i.intencionId || !i.textos) return false;
+    if (claves.has(i.clave)) return false;
+    claves.add(i.clave);
+  }
+  return true;
+}
 /** Códigos con los que `omitir` responde 409 a un reintento (estado releído en `detalle`). */
 const CODIGOS_409_OMITIR = ['ESTADO_PREVISION_INCOMPATIBLE', 'VERSION_DESFASADA'];
 
@@ -193,12 +251,32 @@ export class ColaAccionRapida {
   /** KO-SWIPE: escrituras al almacén en vuelo (R1-12d) y RECHAZADAS de `PAGO_CUOTA` aún sin persistencia confirmada. */
   private escrituras = new Set<Promise<void>>();
   private rechazoSinConfirmar = new Set<string>();
+  /** C-6 B: identidad cuya partición no se pudo leer o no tiene estructura válida (no se adopta ni se envía). */
+  private ilegibleDe: string | null = null;
+  /** PE-V023-01: cadena de escrituras del almacén de la partición de fianzas (una antigua no pisa una más nueva). */
+  private cadena: Promise<unknown> = Promise.resolve();
+  /** H-MAP-01: la instancia ya no es la autoridad de su partición (otra la sustituyó): no envía ni escribe nada nuevo. */
+  private retirada = false;
 
   constructor(
     private ejecutor: EjecutorCola,
     private almacen: AlmacenCola,
     private t: Temporizadores,
+    private config: ConfigCola | null = null,
   ) {}
+
+  private get bloqueante(): boolean {
+    return this.config?.bloqueante === true;
+  }
+
+  private claveAlmacen(id: string): string {
+    return this.config ? `${this.config.prefijo}:${id}` : claveDe(id);
+  }
+
+  /** C-6 B: la partición no se pudo leer o no es válida; se muestra y no se registra nada hasta revisarlo. */
+  ilegible(): boolean {
+    return this.ilegibleDe !== null;
+  }
 
   // ---------------------------------------------------------------- lectura
   intenciones(): IntencionCola[] {
@@ -229,6 +307,8 @@ export class ColaAccionRapida {
   // ---------------------------------------------------------------- swipe
   /** Al soltar: nace la intención en EN_PLAZO. Un segundo gesto sobre la misma clave viva no crea otra. */
   lanzar(n: NuevaIntencion): boolean {
+    if (this.retirada) return false; // H-MAP-01
+    if (this.bloqueante && this.ilegibleDe !== null) return false; // C-6 B: almacén ilegible
     if (n.ruta === 'PAGO_CUOTA') return this.lanzarPagoCuota(n);
     return this.encolar(n);
   }
@@ -277,6 +357,8 @@ export class ColaAccionRapida {
 
   /** Nace la intención en EN_PLAZO (cuerpo original de `lanzar`; la cuota llega aquí solo tras LR-KS-E positiva). */
   private encolar(n: NuevaIntencion): boolean {
+    if (this.retirada) return false; // H-MAP-01
+    if (this.bloqueante && this.ilegibleDe !== null) return false; // C-6 B: almacén ilegible
     const previa = this.lista.get(n.clave);
     if (previa && ACTIVOS.includes(previa.estado)) return false;
     const ahora = this.t.ahora();
@@ -319,6 +401,7 @@ export class ColaAccionRapida {
   descartar(clave: string): void {
     const i = this.lista.get(clave);
     if (!i || !((i.estado === 'EN_PLAZO' && i.pregunta) || i.estado === 'NO_ENVIADA')) return;
+    if (this.bloqueante && (i.envios > 0 || i.dudoso)) return; // PE-V023-01: lo que pudo salir nunca es descartable
     this.cancelarPlazo(clave);
     this.lista.delete(clave);
     this.cambio();
@@ -327,6 +410,12 @@ export class ColaAccionRapida {
   /** «Reintentar» tras NO_ENVIADA: la MISMA identidad. */
   reintentar(clave: string): void {
     const i = this.lista.get(clave);
+    if (i && this.bloqueante && i.estado === 'BLOQUEADA') return void this.reenviarBloqueada(clave);
+    if (i && this.bloqueante && i.estado === 'RESULTADO_DESCONOCIDO') {
+      // §7 A6: «Reintentar» reconcilia YA con la misma intención (no espera al temporizador).
+      this.cancelarReconciliacion(clave);
+      return void this.reconciliar(clave, 0);
+    }
     if (!i || i.estado !== 'NO_ENVIADA') return;
     void this.enviar(clave);
   }
@@ -349,6 +438,7 @@ export class ColaAccionRapida {
   }
 
   alPrimerPlano(): void {
+    if (this.retirada) return; // H-MAP-01: una instancia retirada no reanuda ni reescribe el almacén
     this.primerPlano = true;
     for (const i of this.lista.values()) this.reanudar(i);
     this.cambio();
@@ -358,6 +448,25 @@ export class ColaAccionRapida {
   /** Al abrir la app: con la identidad servida se cargan SOLO sus intenciones. Devuelve si se conoce la identidad. */
   async restaurar(): Promise<boolean> {
     return this.revisarIdentidad();
+  }
+
+  /**
+   * H-MAP-01: la instancia deja de ser la autoridad de escritura de su partición. Cancela plazos y reconciliaciones, no
+   * envía, no adopta y no encola escrituras nuevas; las ya encoladas terminan y la promesa se resuelve con la cadena
+   * vacía. Lo guardado no se toca: la sucesora lo restaura y reconcilia con la MISMA intención.
+   */
+  retirar(): Promise<void> {
+    this.retirada = true;
+    for (const c of [...this.plazos.keys()]) this.cancelarPlazo(c);
+    for (const c of [...this.reconciliaciones.keys()]) this.cancelarReconciliacion(c);
+    this.oyentes.clear();
+    this.alConfirmar.clear();
+    return this.cadena.then(() => undefined);
+  }
+
+  /** H-MAP-01: la adopción del almacén (partición bloqueante) espera a `p` (la retirada de la autoridad anterior). */
+  esperarAntes(p: Promise<unknown>): void {
+    this.cadena = this.cadena.then(() => p).catch(() => undefined);
   }
 
   /** Identidad actual (pruebas y diagnóstico). */
@@ -375,6 +484,7 @@ export class ColaAccionRapida {
 
   /** Lee la identidad servida y, si es otra que la de la memoria, cambia de cola. */
   private async revisarIdentidad(): Promise<boolean> {
+    if (this.retirada) return false;
     const id = await this.leerIdentidad();
     if (!id) return this.identidad !== null;
     if (this.identidad === null) return this.adoptar(id);
@@ -388,17 +498,37 @@ export class ColaAccionRapida {
    * siguiente lectura de identidad. Devuelve si la identidad quedó adoptada.
    */
   private async adoptar(id: string): Promise<boolean> {
+    if (this.bloqueante) await this.cadena; // H-MAP-01: nunca leer mientras la autoridad anterior aún escribe
+    if (this.retirada) return false;
     let texto: string | null = null;
     try {
-      texto = await this.almacen.leer(claveDe(id));
+      texto = await this.almacen.leer(this.claveAlmacen(id));
     } catch {
+      if (this.bloqueante) this.marcarIlegible(id);
       return false;
     }
     let guardadas: IntencionCola[] = [];
-    try {
-      guardadas = texto ? (JSON.parse(texto) as IntencionCola[]) : [];
-    } catch {
-      guardadas = [];
+    if (this.bloqueante) {
+      // C-6 B / PE-V023-03: sin contenido = lista vacía legítima; JSON inválido o estructura inválida = ilegible.
+      let valor: unknown = [];
+      try {
+        valor = texto ? JSON.parse(texto) : [];
+      } catch {
+        this.marcarIlegible(id);
+        return false;
+      }
+      if (!estructuraFianzaValida(valor)) {
+        this.marcarIlegible(id);
+        return false;
+      }
+      guardadas = valor;
+      this.ilegibleDe = null;
+    } else {
+      try {
+        guardadas = texto ? (JSON.parse(texto) as IntencionCola[]) : [];
+      } catch {
+        guardadas = [];
+      }
     }
     if (this.identidad !== null) return this.identidad === id; // otra llamada ya la adoptó (o adoptó otra)
     this.identidad = id;
@@ -428,6 +558,8 @@ export class ColaAccionRapida {
         g.mensaje = MENSAJE_GESTO_NO_DISPONIBLE;
         g.pregunta = false;
       }
+      // PE-V023-02: tras un reinicio no se puede acreditar un único envío de lo que pudo salir.
+      if (this.bloqueante && g.envios > 0) g.dudoso = true;
       this.lista.set(g.clave, g);
       if (sinOrigen) void this.confirmarRechazo(g);
       if (this.primerPlano) this.reanudar(g);
@@ -540,7 +672,7 @@ export class ColaAccionRapida {
    * intención dejó de ser la vigente o cambió la identidad.
    */
   private ausente(i: IntencionCola, ausencias0: number, id?: string): boolean {
-    return !this.primerPlano || this.ausencias !== ausencias0 || this.lista.get(i.clave) !== i
+    return this.retirada || !this.primerPlano || this.ausencias !== ausencias0 || this.lista.get(i.clave) !== i
       || (id !== undefined && this.identidad !== id);
   }
 
@@ -570,6 +702,7 @@ export class ColaAccionRapida {
   private async resolver(i: IntencionCola, r: Respuesta<unknown>): Promise<void> {
     if (this.lista.get(i.clave) !== i) return;
     if (r.tipo === 'OK') return this.confirmar(i, r.datos);
+    if (this.bloqueante && r.tipo === 'RECHAZADO') return this.resolverFianza(i, r);
     if (r.tipo === 'INDETERMINADO') {
       // Se envió y no hay respuesta: ni éxito ni fallo hasta reconciliar.
       i.estado = 'RESULTADO_DESCONOCIDO';
@@ -680,6 +813,16 @@ export class ColaAccionRapida {
       }
       // Reenvío con la MISMA identidad: idempotente en F1–F4; en «No hubo», su 409 lleva a la lectura.
       i.envios += 1;
+      if (this.bloqueante) {
+        // PE-V023-01: el reenvío también exige la persistencia HECHA antes del POST; si falla, no sale (se reintenta).
+        if (!(await this.persistir())) {
+          i.envios -= 1;
+          i.dudoso = true;
+          this.cambio();
+          return this.programarReconciliacion(i, paso + 1);
+        }
+        if (this.lista.get(clave) !== i || this.ausente(i, ausencias0, id)) return;
+      }
       this.cambio();
       const r = await this.enviarSeguro(i);
       if (this.lista.get(clave) !== i) return;
@@ -705,6 +848,76 @@ export class ColaAccionRapida {
     this.programarReconciliacion(i, paso);
   }
 
+  // ---------------------------------------------------------------- C-6: partición de fianzas
+  /**
+   * §3.6 C con PE-V023-02. Un rechazo tipado con UN solo envío acreditado es definitivo (no hay otra petición con ese
+   * ID); tras un resultado desconocido solo lo es si la original ya no puede confirmar nunca (concluyentes). El resto de
+   * rechazos tipados bloquea la fila (M-14). La inconsistencia y la colisión de identidad bloquean siempre. Un código no
+   * tipado no resuelve nada.
+   */
+  private async resolverFianza(i: IntencionCola, r: { codigo: string; mensaje: string }): Promise<void> {
+    if (SIEMPRE_BLOQUEAN_FIANZA.includes(r.codigo)) return this.bloquear(i, r);
+    if (!TIPADOS_FIANZA.includes(r.codigo)) {
+      i.estado = 'RESULTADO_DESCONOCIDO';
+      i.mensaje = null;
+      this.cambio();
+      return this.programarReconciliacion(i, 1);
+    }
+    const unico = i.envios === 1 && i.intentos === 1 && !i.dudoso;
+    if (unico || CONCLUYENTES_FIANZA.includes(r.codigo)) {
+      i.estado = 'RECHAZADA';
+      i.mensaje = r.mensaje;
+      i.motivo = r.codigo;
+      this.cambio();
+      return;
+    }
+    return this.bloquear(i, r);
+  }
+
+  private async bloquear(i: IntencionCola, r: { codigo: string; mensaje: string }): Promise<void> {
+    i.estado = 'BLOQUEADA';
+    i.mensaje = r.mensaje;
+    i.motivo = r.codigo;
+    this.notificar();
+    await this.persistir();
+  }
+
+  /** «Reintentar» sobre una BLOQUEADA: la MISMA intención; si falla antes del POST, se conserva BLOQUEADA. */
+  private async reenviarBloqueada(clave: string): Promise<void> {
+    const i = this.lista.get(clave);
+    if (!i || i.estado !== 'BLOQUEADA' || this.enVuelo.has(i) || !this.primerPlano) return;
+    this.enVuelo.add(i);
+    const ausencias0 = this.ausencias;
+    try {
+      const id = await this.leerIdentidad();
+      if (!id || id !== this.identidad || this.ausente(i, ausencias0, id)) return;
+      i.envios += 1;
+      i.intentos += 1;
+      if (!(await this.persistir()) || this.ausente(i, ausencias0, id)) {
+        i.envios -= 1;
+        i.dudoso = true;
+        return this.notificar();
+      }
+      const r = await this.enviarSeguro(i);
+      if (this.lista.get(clave) !== i) return;
+      if (r.tipo === 'OK') return this.confirmar(i, r.datos);
+      if (r.tipo === 'INDETERMINADO') {
+        i.estado = 'RESULTADO_DESCONOCIDO';
+        i.mensaje = null;
+        this.cambio();
+        return this.programarReconciliacion(i, 0);
+      }
+      await this.resolverFianza(i, r);
+    } finally {
+      this.enVuelo.delete(i);
+    }
+  }
+
+  private marcarIlegible(id: string): void {
+    this.ilegibleDe = id;
+    this.notificar();
+  }
+
   // ---------------------------------------------------------------- internos
   private cancelarPlazo(clave: string): void {
     const t = this.plazos.get(clave);
@@ -719,13 +932,24 @@ export class ColaAccionRapida {
 
   /** Guarda las intenciones vivas con la identidad actual; false si no hay identidad o la escritura falla. */
   private async persistir(): Promise<boolean> {
+    if (this.retirada) return false; // H-MAP-01: una retirada no encola escrituras (las ya encoladas terminan)
+    if (this.bloqueante) {
+      // PE-V023-01: en serie; cada escritura toma el estado de SU turno, así que la última es la más nueva.
+      const turno = this.cadena.then(() => this.escribirAhora());
+      this.cadena = turno.catch(() => undefined);
+      return turno;
+    }
+    return this.escribirAhora();
+  }
+
+  private async escribirAhora(): Promise<boolean> {
     const id = this.identidad;
     if (!id) return false;
     // KO-SWIPE: la RECHAZADA de `PAGO_CUOTA` es terminal y se restaura como tal (R1-20); las demás rutas no cambian.
     const vivas = [...this.lista.values()].filter((i) => ACTIVOS.includes(i.estado) || (i.ruta === 'PAGO_CUOTA' && i.estado === 'RECHAZADA'));
     let w: Promise<void> | null = null;
     try {
-      w = this.almacen.escribir(claveDe(id), JSON.stringify(vivas));
+      w = this.almacen.escribir(this.claveAlmacen(id), JSON.stringify(vivas));
       this.escrituras.add(w);
       await w;
       return true;
@@ -767,7 +991,7 @@ export class ColaAccionRapida {
     await this.esperarEscrituras();
     if (this.escrituras.size > 0) return false;
     try {
-      const texto = await this.almacen.leer(claveDe(this.identidad));
+      const texto = await this.almacen.leer(this.claveAlmacen(this.identidad));
       const g = (texto ? JSON.parse(texto) : []) as IntencionCola[];
       if (!Array.isArray(g)) return false;
       const r = g.find((x) => x && x.intencionId === i.intencionId);

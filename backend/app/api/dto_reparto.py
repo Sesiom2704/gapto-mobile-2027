@@ -30,6 +30,9 @@
 #   (dto_propiedad_registro.BloquePropiedadM3) en el gasto compartido. Sin el bloque, nada cambia.
 # Version: 0.6.0 (F06 T3-F06 · F04-R-HIP, subhito F05 S1/S3; D-08): motivo aditivo HECHO_DE_FINANCIACION en
 #   RepartoDeHecho.motivo y ElegibilidadAnulacion.motivos. Ningun valor existente cambia.
+# Version: 0.7.0 (F06 T5 E5 op 8 minima, parte B, B3; CONTENCION v0.1.3 §3): `PendienteConPersona.no_compensables`
+#   OPCIONAL (PosicionNoCompensable: fianza recibida / deposito de fianza, direccion, saldo, moneda, estado SANA /
+#   INCONSISTENTE / NO_FIABLE y motivo). Sin asignarlo, la ruta (exclude_unset) devuelve el JSON de hoy.
 # ============================================================
 
 from __future__ import annotations
@@ -240,6 +243,23 @@ class PendienteConPersona(_Estricto):
     neto_estado: Literal["DETERMINADO", "INDETERMINADO", "SIN_POSICIONES"]
     posiciones: list[PosicionPendiente]
     aviso: str
+    no_compensables: list["PosicionNoCompensable"] | None = None  # CON §3: solo si hay posiciones nominales
+
+
+class PosicionNoCompensable(_Estricto):
+    """CON §3: posicion nominal de la op 8, FUERA de te_debe, le_debes y neto (nunca se compensa)."""
+
+    entidad_id: uuid.UUID
+    contrato_id: uuid.UUID
+    naturaleza: Literal["FIANZA_RECIBIDA", "DEPOSITO_FIANZA"]
+    direccion: Literal["LE_DEBES", "TE_DEBE"]
+    saldo: str | None  # None = indeterminado o no fiable: nunca 0
+    moneda: str
+    estado: Literal["SANA", "INCONSISTENTE", "NO_FIABLE"]
+    motivo: str | None
+
+
+PendienteConPersona.model_rebuild()
 
 
 # ------------------------------------------------------------------ Corregir reparto (§57.1.1)

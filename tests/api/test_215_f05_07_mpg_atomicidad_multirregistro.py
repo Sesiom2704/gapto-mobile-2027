@@ -98,6 +98,14 @@
 #   test_d22_w_e13_fallo_en_la_segunda_prevision: rechazo inducido ANTES del COMMIT entre dos escrituras NO auditadas
 #   -> foto identica (sin estado parcial ni COMMIT intermedio; el savepoint de AJ-TAD-05 no confirma). La definicion
 #   del inventario y la logica del barrido no cambian.
+# Version: 0.6.5-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.6.6] (F06 T5 · E5 op 8 minima, parte B; L-06-T5 v1.1, ficha FICHA_L06_T5_v1.1 (dictamen DICTAMEN_T5_E5_OP8_L06_v1.0, AJ-L06-T5-01..06; ADENDA_31); solo test_inventario_post_cerrado):
+#   las 3 rutas POST de la fianza (MIN v0.2.3 §6.1), NOMINALES, se clasifican como ajenas a F05-06: atomicidad
+#   propia (una transaccion de UnidadDeTrabajo; rechazo por ROLLBACK). Evidencia de rollback tardio: test_317
+#   test_rollback_tardio_cero_filas_y_cero_sellos (R, 5 puntos) y NAT-01 (D, alta del actor); D y V: ver la ficha.
+#   Ninguna otra ruta ni comando cambia; una ruta POST nueva sigue sin clasificar y falla.
+# Version: 0.6.6 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1
+#   (t5-op8-hmap01 @ ac821b5) sobre 49b7048; historiales unidos, sin otro cambio que la unión.
+# Version: 0.7.1 (F06 1217t B4 [F06-27]; rebase de cand/1217i-b4 sobre main 202f333 + C1B): une las historias de main y de la rama B4 (op 8 fianza); sin otro cambio que la union.
 # ============================================================
 
 from __future__ import annotations
@@ -678,6 +686,10 @@ AJENAS_A_F05_06 = {
                     "/v1/clasificaciones-tercero/{clasificacion_id}/reactivar")},
     "/v1/preferencias/ambos": "F06 T6 S5 «Ambos»: atomicidad propia (una transaccion de UnidadDeTrabajo, todas o "
                               "ninguna; test_321 fallo inyectado en la segunda escritura sin filas ni auditoria)",
+    # L-06-T5 v1.1: lista NOMINAL (sin prefijo ni patron)
+    "/v1/contratos/{contrato_id}/fianza": "F06 T5 E5 op 8 R: atomicidad propia (UdT; rollback tardio, test_317)",
+    "/v1/contratos/{contrato_id}/fianza/deposito": "F06 T5 E5 op 8 D: atomicidad propia (UdT; ROLLBACK; ficha L-06-T5)",
+    "/v1/contratos/{contrato_id}/fianza/recuperacion": "F06 T5 E5 op 8 V: atomicidad propia (UdT; ROLLBACK; ficha L-06-T5)",
 }
 
 

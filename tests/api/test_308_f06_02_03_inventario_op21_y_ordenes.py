@@ -16,6 +16,9 @@
 #   Los inventarios de otras fases (test_154 I13a, test_182 CAPA_F05, test_123, test_281...) NO se adaptan aqui: si una
 #   adaptacion fuera necesaria se hara con ficha L-06-T3 cuando haya base (ver NOTAS_PASOS_3_4.md).
 # Version: 0.1.0 (F06 T3-F06 Bloque 3, paso 4; escrito y ejecutable sin base)
+# Version: 0.2.0 (F06 T5 · E5 op 8 minima; L-06-T5 fijacion por huella, ficha FICHA_L06_T5_HUELLA_v1.0 (dictamen DICTAMEN_T5_E5_OP8_L06_v1.3, AJ-L06V13-02/03)): los 3 ficheros de la op 8
+#   (OP8_FICHEROS, lista cerrada y nominal) salen de fuentes() SOLO mientras sus bytes sean los aprobados (guarda
+#   de identidad test_320_l06_huella_op8). Un fichero nuevo del paquete sigue bajo O-20 e INV-ALQ-16.
 # ============================================================
 
 from __future__ import annotations
@@ -44,8 +47,12 @@ TABLAS_ESCRITURA_PERMITIDAS = {"entidades", "contratos", "contrato_participantes
                                "tercero_clasificaciones", "clasificaciones_tercero"}
 
 
+#: L-06-T5 (huella): ficheros de la op 8 minima (nominales); identidad fijada en test_320_l06_huella_op8.
+OP8_FICHEROS = frozenset({"fianza", "fianza_identidad", "dto_fianza"})
+
+
 def fuentes() -> dict[str, str]:
-    return {p.stem: p.read_text(encoding="utf-8") for p in sorted(PAQUETE.glob("*.py"))}
+    return {p.stem: p.read_text(encoding="utf-8") for p in sorted(PAQUETE.glob("*.py")) if p.stem not in OP8_FICHEROS}
 
 
 def _funcion(fuente: str, nombre: str) -> ast.FunctionDef:
@@ -221,3 +228,9 @@ def test_el_unico_cambio_en_codigo_de_otras_fases_es_el_registro_de_rutas():
     assert app.count("rutas_contratos.registrar(") == 1
     # la ruta nueva GET /v1/terceros/{id} se registra DESPUES de /candidatos (la declara create_app)
     assert app.index('"/v1/terceros/candidatos"') < app.index("rutas_contratos.registrar(")
+
+
+# ---------------------------------------------------------------- L-06-T5 (huella): la excepcion es nominal
+def test_op8_un_fichero_nuevo_del_paquete_sigue_en_las_guardas_del_bloque():
+    """Un fichero nuevo del paquete (no en OP8_FICHEROS) lo siguen viendo O-20 e INV-ALQ-16."""
+    assert "fianza_extra" not in OP8_FICHEROS and set(fuentes()) & set(OP8_FICHEROS) == set()
