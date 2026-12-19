@@ -29,6 +29,7 @@
 #   Este modulo nunca se importa desde app.contratos (test_299).
 # Version: 0.1.0 (F06 0912L A1; mandato 7c343d8b…; contrato 3d743f22…)
 # Version: 0.2.0 (F06 1217r2 INTEG2; 17e-1 T-L3-A y T-L3-B, 17r-2): L3 `tareas_de_revision`: la terminacion registrada no oculta la tarea mientras el aniversario caiga en la vigencia; fin previsto anterior al dia previo al aniversario, sin tarea; existencia segun la clausula vigente en el aniversario.
+# Version: 0.3.0 (F06 1219 L3-08; T-P2-01, R-C53-11): consumidor agregado de L3 `tareas_de_revision_agregadas`: una sola tarea visible por (grupo, aniversario) consultando desde uno, varios o todos los contratos; solo lectura.
 # ============================================================
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ import decimal
 import json
 import uuid
 from dataclasses import dataclass, field
+from collections.abc import Iterable
 from typing import Any
 
 from app.alquileres import errores as e
@@ -791,5 +793,34 @@ def tareas_de_revision(sesion: SesionMotor, contrato_id: uuid.UUID, reloj: Reloj
     return salida
 
 
-__all__ = ["aplicar", "rectificar", "no_aplicar", "tareas_de_revision", "rige_desde_contractual", "calculo_individual",
+def contratos_con_renta_del_owner(sesion: SesionMotor) -> list[uuid.UUID]:
+    """Contratos del owner con regla de renta (candidatos a «Toca revisar»), por UUID ascendente. Solo lectura."""
+    with sesion.conexion.cursor() as cur:
+        cur.execute("SELECT c.entidad_id FROM gapto.contratos c JOIN gapto.entidades e ON e.id = c.entidad_id "
+                    "WHERE c.regla_renta_id IS NOT NULL AND e.tipo_entidad = 'CONTRATO' "
+                    "AND e.owner_user_id = current_setting('gapto.owner_user_id')::uuid ORDER BY c.entidad_id")
+        return [f[0] for f in cur.fetchall()]
+
+
+def tareas_de_revision_agregadas(sesion: SesionMotor, contrato_ids: Iterable[uuid.UUID] | None = None,
+                                 reloj: Reloj = reloj_sistema) -> list[dict[str, Any]]:
+    """Consumidor agregado de L3 (L3-08, R-C53-11, T-P2-01). Une `tareas_de_revision` de los contratos consultados
+    (`None`: todos los contratos con renta del owner) y devuelve UNA sola tarea por (aniversario, grupo), aunque se
+    consulte desde varios contratos del mismo grupo con tope (REN A6). Cada tarea lleva `consultada_desde`: los contratos
+    consultados cuya lectura la produjo (orden estable por UUID). `tipo` es el del primero de ellos. Orden de salida:
+    aniversario y grupo. Sin estado propio y sin escritura (A-2): cada contrato se lee con L3, que no escribe."""
+    ids = contratos_con_renta_del_owner(sesion) if contrato_ids is None else sorted(set(contrato_ids), key=str)
+    agregadas: dict[tuple[dt.date, tuple[str, ...]], dict[str, Any]] = {}
+    for cid in ids:
+        for t in tareas_de_revision(sesion, cid, reloj):
+            grupo = sorted(t["contratos"], key=str)
+            clave = (t["aniversario"], tuple(str(g) for g in grupo))
+            if clave not in agregadas:
+                agregadas[clave] = {**t, "contratos": grupo, "consultada_desde": []}
+            agregadas[clave]["consultada_desde"].append(cid)
+    return [agregadas[k] for k in sorted(agregadas)]
+
+
+__all__ = ["aplicar", "rectificar", "no_aplicar", "tareas_de_revision", "tareas_de_revision_agregadas",
+           "contratos_con_renta_del_owner", "rige_desde_contractual", "calculo_individual",
            "calculo_grupo", "DatosRevision", "DatosNoAplicar", "Rechazo", "ResultadoRevision"]
