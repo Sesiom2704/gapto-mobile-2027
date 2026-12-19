@@ -21,6 +21,7 @@
 //   pestaña (sin `onAtras`) usa la cabecera de «Día a día»: título `titleLarge` alineado a la izquierda, sin la línea inferior de
 //   `CabeceraNavegacion`. Con `onAtras` (abierto desde Propiedades) conserva la cabecera de navegación con «‹ Propiedades». Sin
 //   cambio de lógica ni de datos.
+// Versión: 0.2.1 (F06 1219 PATv2 · integración local sobre main 202f333, decisión 17af; F06-33): une 0.1.1 (PAT500 de main: clave «sin-contraparte») con la UI v2 (0.2.0); el arreglo del 500 ya estaba en main, sin cambio de código.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
