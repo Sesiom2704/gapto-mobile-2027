@@ -13,6 +13,7 @@
 #   auditoria y huella de previsiones antes y despues. Fixtures declarados directos como owner (igual que test_373): topes.
 #   NO ACREDITATIVOS hasta el registro de R-A1-01 en el D-200 de P4a (T-RA101-01).
 # Version: 0.1.0 (F06-51 B1-P2; contrato B1 v0.5 §5.3; decisiones 17e-1, 17j-1)
+# Version: 0.2.0 (F06 1219 L3-08; T-P2-01): retirado el skip del consumidor agregado, que pasa a test_472.
 # ============================================================
 
 from __future__ import annotations
@@ -115,7 +116,7 @@ def test_l3_07_otro_aniversario_no_queda_oculto_por_una_resolucion_anterior():
 # ------------------------------------------------------------------ L3-08 (parte alcanzable) y L3-09
 def test_l3_08_grupo_vivienda_garaje_misma_tarea_desde_ambos_contratos_en_las_tres_fechas():
     """Parte alcanzable de L3-08: la lectura por contrato nombra el mismo grupo desde ambos. El consumidor agregado
-    (R-C53-11) no existe: su parte esta en `test_l3_08_consumidor_agregado_por_crear`."""
+    (R-C53-11) se acredita en test_472 (`tareas_de_revision_agregadas`)."""
     v, g, _ = saav()
     for hoy, aviso in (("2027-01-01", "DOS_MESES"), ("2027-02-01", "UN_MES"), ("2027-03-01", "VENCIDA")):
         tv, tg = lee(v, hoy), lee(g, hoy)
@@ -123,9 +124,7 @@ def test_l3_08_grupo_vivienda_garaje_misma_tarea_desde_ambos_contratos_en_las_tr
         assert grupo(tv[0]) == grupo(tg[0]) == sorted([v.kid, g.kid], key=str)
 
 
-def test_l3_08_consumidor_agregado_por_crear():
-    pytest.skip("L3-08 (resultado agregado, una sola tarea visible consultando desde cualquiera de los contratos): el "
-                "consumidor agregado NO existe en la candidata (R-C53-11, F7 de E3). Tarjeta T-P2-01. No se crea codigo de producto.")
+# El consumidor agregado de L3-08 (R-C53-11, T-P2-01) se acredita en tests/api/test_472_f06_l308_consumidor_agregado.py.
 
 
 def test_l3_09_otro_owner_no_ve_tareas_de_un_contrato_ajeno():
