@@ -17,6 +17,9 @@
 #   Si se modifica una linea protegida por un mutante, hay que actualizar su texto aqui.
 # Version: 0.1.0 (F06-17 KO-SWIPE, decision 17i)
 # Version: 0.1.1 (INTEG 1217i [F06-16]): texto de M-KS-03 (extra) alineado con el codigo: `FILTER (WHERE a.est = 'ACTIVA') END AS n_act`.
+# Version: 0.1.2 (F06 1217t B4 [F06-27], MUT-B4): Jest se lanza con node (node_modules/jest/bin/jest.js), no con npx.cmd: en Windows
+#   cmd.exe tomaba el «|» del patron -t (varios oraculos) como tuberia y los mutantes de 2 o mas prefijos morian sin ejecutar Jest
+#   (MUERTO_POR_OTRO espurio en M-KS-12, 13, 14a y 18). Motor identico al de mutantes_t5_op8_hmap01.py 0.1.1.
 # ============================================================
 from __future__ import annotations
 
@@ -240,8 +243,8 @@ def correr_jest(archivo: str, prefijos: list[str], salida: pathlib.Path) -> tupl
     estados: dict[str, str] = {}
     TEXTOS.clear()
     patron = "^(" + "|".join(re.escape(p) for p in prefijos) + ")"
-    npx = "npx.cmd" if os.name == "nt" else "npx"
-    cmd = [npx, "jest", f"__tests__/{archivo}", "-t", patron, "--json", f"--outputFile={salida}", "--runInBand"]
+    cmd = ["node", "node_modules/jest/bin/jest.js", f"__tests__/{archivo}", "-t", patron, "--json", f"--outputFile={salida}",
+           "--runInBand"]
     r = subprocess.run(cmd, cwd=RAIZ / "mobile", timeout=TIMEOUT, capture_output=True, text=True)
     salida.with_suffix(".log").write_text(r.stdout[-20000:] + "\n" + r.stderr[-20000:], encoding="utf-8")
     if salida.exists():

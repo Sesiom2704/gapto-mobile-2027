@@ -21,6 +21,8 @@
 # Version: 0.1.0 (F06 T5 E5 op 8 minima, parte B, B6)
 # Version: 0.2.0 (F06 T5 E5 op 8 minima, parte B, B8): M-MOV-1..7 (cliente, Jest) y M-08-f2 redefinido (la v0.1 quedo
 #   VIVA porque el lock del contrato tambien serializa: ahora lee la existencia fuera de los locks).
+# Version: 0.2.1 (F06 1217t B4 [F06-27], MUT-B4): textos de M-MOV-1 (2.a sustitucion: rama PAGO_CUOTA de KO-SWIPE en el bloque ENVIADA) y
+#   M-MOV-5 (anclado en `encolar`: la union con KO-SWIPE deja dos guardas ACTIVOS, en lanzarPagoCuota y en encolar) alineados con la union.
 # ============================================================
 
 from __future__ import annotations
@@ -208,7 +210,7 @@ MUTANTES = [
     # ---------------------------------------------------------------- MIN §8.2 bis (cliente, C-6)
     ("M-MOV-1", "envia antes de persistir (las dos esperas de la persistencia se quitan)",
      [(COLA, "      if (!(await this.persistir())) return this.noEnviada(i);\n", "      void this.persistir();\n"),
-      (COLA, "      if (!(await this.persistir())) {\n        i.envios -= 1;\n        return this.noEnviada(i);\n      }\n",
+      (COLA, "      if (!(await this.persistir())) {\n        if (i.ruta === 'PAGO_CUOTA') return this.fallaEnviada(i);\n        i.envios -= 1;\n        return this.noEnviada(i);\n      }\n",
        "      void this.persistir();\n")],
      [JF + "MOV-01"], None),
     ("M-MOV-2", "permite descartar una intencion que pudo salir (resultado desconocido)",
@@ -227,8 +229,8 @@ MUTANTES = [
        "    i.motivo = r.codigo;\n    this.notificar();\n  }\n")],
      [JF + "MOV-09"], None),
     ("M-MOV-5", "permite sustituir una BLOQUEADA por otra intencion",
-     [(COLA, "    if (previa && ACTIVOS.includes(previa.estado)) return false;\n",
-       "    if (previa && ACTIVOS.includes(previa.estado) && previa.estado !== 'BLOQUEADA') return false;\n")],
+     [(COLA, "    if (this.bloqueante && this.ilegibleDe !== null) return false; // C-6 B: almacén ilegible\n    const previa = this.lista.get(n.clave);\n    if (previa && ACTIVOS.includes(previa.estado)) return false;\n    const ahora",
+       "    if (this.bloqueante && this.ilegibleDe !== null) return false; // C-6 B: almacén ilegible\n    const previa = this.lista.get(n.clave);\n    if (previa && ACTIVOS.includes(previa.estado)) && previa.estado !== 'BLOQUEADA') return false;\n    const ahora")],
      [JF + "MOV-09"], None),
     ("M-MOV-6", "convierte el almacen ilegible en lista vacia",
      [(COLA, "        valor = texto ? JSON.parse(texto) : [];\n      } catch {\n        this.marcarIlegible(id);\n        return false;\n      }\n",
