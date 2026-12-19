@@ -43,6 +43,9 @@
 #   ese fichero ponga T-C1-40g en rojo (14c-1.3 y mutante obligatorio 14c-1.5) se compara el blob en HEAD Y el del
 #   arbol de trabajo (git hash-object), como ya hace T-C1-40f con el arnes 01h. En una rama sin B2 esta prueba queda
 #   ROJA por diseño (14c). Version anterior en evidencia_saud1/B7/f6/oraculo_previo/ (fuera del repo).
+# Version: 0.4.0 (F06 1217u B4-S5 [F06-27]; decision 17u; N1, WM 13.3): CAMBIO DE ORACULO por decision. El pin de
+#   [40g-estatico-reparto] pasa del blob a38d5523... (0.8.0 de B2, main 202f333) al 6ca43589... (0.9.0 de B4: op 8 fianza,
+#   guarda M3 y no_compensables sobre a38d5523..., + union de historias). Sin otro cambio. Pin y nombre BLOB_REPARTO_B2 se mantienen.
 # ============================================================
 from __future__ import annotations
 
@@ -231,7 +234,7 @@ S10 = ("backend/app/api/guarda_financiacion.py", "backend/app/api/ejecucion_gast
 
 #: 14c-1 (STOP-ADENDA1-01; S-F4-B2-01): ejecucion_reparto.py se congela en su blob 0.8.0 de B2 (2aadf05 / 46082d9).
 REPARTO = "backend/app/api/ejecucion_reparto.py"
-BLOB_REPARTO_B2 = "a38d5523a107758c353835bbe9c5e1cbee138374"
+BLOB_REPARTO_B2 = "6ca435892fb4b03754b77862ff754db207802443"
 
 
 def _blob_arbol(ruta: str) -> str:
