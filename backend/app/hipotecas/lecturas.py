@@ -53,6 +53,11 @@
 #   REALIZADA) NO es pagable: OMITIDA, CANCELADA, sin prevision u otro estado no ABIERTO. Con la bloqueante ABIERTA
 #   (PENDIENTE o VENCIDA, cuadro normal) ninguna cuota lleva `bloqueada_por`. `pago_admitido` no cambia (predicado
 #   de W-HIP-02: solo la proxima pagable).
+# Version: 0.8.0 (F06 1217t C1B [F06-18], STOP-1 y STOP-2 de C1B, recomendada 17r-2 a): campo ADITIVO `prevision_id` en cada
+#   cuota (y en `proxima_cuota`): la identidad de la prevision de la cuota, para que el cliente abra su detalle (E-6 de
+#   F06-01H). FAIL-CLOSED (Paso 0 b/e): solo se emite si la prevision existe y es referida por EXACTAMENTE UNA fila de
+#   `financiacion_cuotas` (la misma identidad que exige boton_cuota: «dos filas para la misma prevision» y prevision
+#   compartida con otra financiacion -> null). Sin DDL; `_cuotas` no cambia de forma (la usan otras vistas).
 # ============================================================
 
 from __future__ import annotations
@@ -111,6 +116,16 @@ def _cuotas(sesion: SesionMotor, fid: uuid.UUID) -> list[tuple]:
         "(SELECT v.hecho_id FROM gapto.prevision_hechos v WHERE v.prevision_id = p.id ORDER BY v.created_at, v.id "
         "LIMIT 1) FROM gapto.financiacion_cuotas q LEFT JOIN gapto.previsiones p ON p.id = q.prevision_id "
         "WHERE q.financiacion_entidad_id = %s ORDER BY q.numero_cuota", (fid,))
+
+
+def _previsiones_de_identidad_unica(sesion: SesionMotor, fid: uuid.UUID) -> set[uuid.UUID]:
+    """C1B Paso 0 b/e: previsiones de la financiacion referidas por UNA sola fila de cuota en todo el owner (RLS).
+    Una prevision repetida en dos cuotas, de la misma o de otra financiacion, no tiene identidad acreditable."""
+    return {f[0] for f in _filas(
+        sesion,
+        "SELECT q.prevision_id FROM gapto.financiacion_cuotas q JOIN gapto.previsiones p ON p.id = q.prevision_id "
+        "WHERE q.financiacion_entidad_id = %s AND (SELECT count(*) FROM gapto.financiacion_cuotas x "
+        "WHERE x.prevision_id = q.prevision_id) = 1", (fid,))}
 
 
 def _estado_cuota(estado_prevision: str | None, vencimiento: dt.date, hoy: dt.date) -> str:
@@ -220,6 +235,7 @@ def leer(sesion: SesionMotor, fid: uuid.UUID, hoy: dt.date) -> dict[str, Any] | 
     desembolso = _desembolso(sesion, fid, None if alta is None else alta["hecho_causa_id"])
     capital_p = None if capital is None else Decimal(capital)
     acumulado, filas = Decimal(0), []
+    identidad_unica = _previsiones_de_identidad_unica(sesion, fid)
     for numero, venc, total, interes, cap, version_id, prevision_id, estado_prev, cuenta, hecho_pago in _cuotas(
             sesion, fid):
         acumulado += Decimal(cap or 0)
@@ -227,6 +243,7 @@ def leer(sesion: SesionMotor, fid: uuid.UUID, hoy: dt.date) -> dict[str, Any] | 
                       "capital": _importe(cap),
                       "pendiente": None if capital_p is None else _importe(capital_p - acumulado),
                       "estado": _estado_cuota(estado_prev, venc, hoy), "version_id": version_id,
+                      "prevision_id": prevision_id if prevision_id in identidad_unica else None,
                       "hecho_pago_id": hecho_pago if estado_prev == "REALIZADA" else None,
                       "_cuenta": cuenta})
     # 13q-3: bloqueo D14 servido (mismo predicado que pago.py: prevision IS DISTINCT FROM 'REALIZADA').

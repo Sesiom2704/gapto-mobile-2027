@@ -19,6 +19,9 @@
 // Versión: 0.11.0 (F06 0912K CAT-CLAS; lámina v0.6 B0): entrada «Clasificaciones» arriba de la lista (Ajustes › Terceros › Clasificaciones) que abre
 //   ClasificacionesAjustesScreen; no es una tarea inmersiva. Sin recuento en la fila (no se añade ninguna lectura a esta pantalla).
 // Versión: 0.12.0 (F06 1217i B5-a CAT-CLAS, contrato B5 v0.5 O-B5-09): la fila «Clasificaciones» muestra el recuento de las clasificaciones EFECTIVAMENTE activas tras una lectura correcta y exhaustiva de GET /v1/clasificaciones-tercero; si la lectura falla o la jerarquía no es verificable, sin número (neutro). Se relee al volver a la lista y al cambiar el árbol (U-10).
+// Versión: 0.10.0-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.11.0] (F06 T5 · E5 op 8 mínima, parte B, B7; CONTENCION v0.1.3 §4): el acceso «Pendiente con X» de la ficha también aparece con solo fianzas (`hayPendiente` las cuenta), con «Te debe» / «Le debes» de lo compensable (0,00 € sin compensables) y el bloque de fianzas con su nota debajo.
+// Versión: 0.11.0 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1 (ac821b5) con el historial de integ-tren-b @ 49b7048; historiales unidos, sin otro cambio que la unión.
+// Versión: 0.13.0 (F06 1217t B4 [F06-27]; rebase de cand/1217i-b4 sobre main 202f333 + C1B): une las historias de main y de la rama B4 (op 8 fianza); sin otro cambio que la union.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -43,7 +46,8 @@ import { BotonSecundario, CargaArbol, SelectorCategorias } from '../components/S
 import { construirArbol } from '../domain/categoria';
 import { diaMesIso, isoLocal } from '../domain/fechas';
 import { detalleTercero, filtrar, NATURALEZAS } from '../domain/maestros';
-import { hayPendiente, PendienteConPersona, textoSaldo } from '../domain/reparto';
+import { conTotalesCompensables, fianzasDe, hayPendiente, PendienteConPersona, textoSaldo } from '../domain/reparto';
+import { FianzasNoCompensables } from '../components/FianzasNoCompensables';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, TACTIL_MIN } from '../theme/tokens';
 
@@ -353,8 +357,9 @@ export function TercerosAjustesScreen(p: {
                   style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
                   <Text style={[tipo.body, { color: c.accentText }]}>{`Pendiente con ${actual.nombre} ›`}</Text>
                   <Text testID="ajter-pendiente-texto" style={[tipo.footnote, { color: c.textSecondary }]}>
-                    {`Te debe ${textoSaldo(pendiente.te_debe)} · Le debes ${textoSaldo(pendiente.le_debes)}`}
+                    {`Te debe ${textoSaldo(conTotalesCompensables(pendiente).te_debe)} · Le debes ${textoSaldo(conTotalesCompensables(pendiente).le_debes)}`}
                   </Text>
+                  <FianzasNoCompensables filas={fianzasDe(pendiente)} testID="ajter-fianzas" compacto />
                 </Pressable>
               ) : null}
               {p.onVerRegistros ? (

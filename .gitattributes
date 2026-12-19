@@ -1,0 +1,5 @@
+# L-06-T5 (fijacion por huella): los 3 modulos nominales de la op 8 se extraen BYTE A BYTE (sin conversion de
+# finales de linea, sea cual sea core.autocrlf). Su identidad la fija tests/api/test_320_l06_huella_op8.py.
+backend/app/contratos/fianza.py -text
+backend/app/contratos/fianza_identidad.py -text
+backend/app/contratos/dto_fianza.py -text

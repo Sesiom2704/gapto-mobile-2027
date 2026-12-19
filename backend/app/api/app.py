@@ -334,6 +334,16 @@
 # Version: 0.47.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.46.0 del ensayo (cuentas_ux4 + B6 f2) y la 0.45.0-A2 (saldar_a2); sin otro cambio que la union.
 # Version: 0.45.0 (F06 0912L tanda A · A3, contrato §A3): UNA llamada a app.patrimonio.vistas.rutas.registrar (L-PAT-A, F, B, C, E, resumen, L-FIN-LIST/ID, W-E11 y W-E13) con el flag rentas_04a; ninguna ruta existente cambia.
 # Version: 0.48.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.47.0 del ensayo (cuentas_ux4 + B6 f2 + saldar_a2) con la 0.45.0 de A3 (vistas patrimoniales); sin otro cambio que la union.
+# Version: 0.41.0-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.45.0] (F06 T5 E5 op 8 minima, parte B; CONTRATO_E5_OP8_MIN v0.2.3 §6.1 y CONTENCION v0.1.3 §3):
+#   - Rutas nuevas de la fianza: POST /v1/contratos/{id}/fianza (R), /fianza/deposito (D), /fianza/recuperacion (V)
+#     y GET /v1/contratos/{id}/fianza (solo_lectura). Un rechazo sale de la UdT con ROLLBACK (excepcion interna):
+#     ninguna transaccion se confirma al rechazar, de modo que la lista cerrada RECHAZOS_TRAS_COMMIT_PREVISTOS no
+#     cambia. Mapa de errores propio (contratos/errores.py, RECHAZOS_FIANZA).
+#   - GET /v1/terceros/{id}/pendiente con `response_model_exclude_unset=True` SOLO en esa ruta (equivalencia HTTP:
+#     sin posiciones nominales el JSON es byte a byte el de hoy). Ninguna otra ruta cambia.
+# Version: 0.45.0 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1
+#   (t5-op8-hmap01 @ ac821b5) sobre 49b7048; historiales unidos, sin otro cambio que la unión.
+# Version: 0.49.0 (F06 1217t B4 [F06-27]; rebase de cand/1217i-b4 sobre main 202f333 + C1B): une las historias de main y de la rama B4 (op 8 fianza); sin otro cambio que la union.
 # ============================================================
 
 from __future__ import annotations
@@ -545,6 +555,9 @@ from app.patrimonio import rutas_pag as rutas_patrimonio_pag
 from app.hipotecas import rutas as rutas_hipotecas
 from app.patrimonio.vistas import rutas as rutas_vistas_pat
 from app.contratos import rutas as rutas_contratos
+from app.contratos import dto_fianza
+from app.contratos import errores as errores_contratos
+from app.contratos import fianza as fianza_op8
 from app.terceros import lecturas as lect_ter
 from app.terceros import servicio as serv_ter
 from app.comun import elegibilidad_cuentas as eleg
@@ -1564,8 +1577,54 @@ def create_app(
     def perdon_posicion(entidad_id: uuid.UUID, intencion: IntencionPerdon):
         return _reduccion(rep.perdonar, entidad_id, intencion)
 
+    # ------------------------------------------------ F06 T5 op 8 minima: fianza real (R, D, V, GET)
+    class _RechazoFianza(Exception):
+        """Sale de la UdT con ROLLBACK: un rechazo de la fianza no confirma ninguna transaccion (0 escrituras)."""
+
+        def __init__(self, rechazo) -> None:
+            super().__init__(rechazo.codigo)
+            self.rechazo = rechazo
+
+    def _fianza(op: str, contrato_id: uuid.UUID, peticion):
+        def operacion(sesion):
+            salida = fianza_op8.ejecutar(sesion, op, contrato_id, peticion, reloj)
+            if isinstance(salida, fianza_op8.Rechazo):
+                raise _RechazoFianza(salida)
+            return salida
+
+        ctx = ContextoOperacion.de_usuario(cfg.owner_user_id, request_id=peticion.intencion_id)
+        try:
+            return unidad.ejecutar(ctx, operacion, nombre=f"F06 T5 op 8 {op}")
+        except ErrorMotor as exc:  # la UdT reclasifica la excepcion interna (causa) tras el ROLLBACK
+            if not isinstance(exc.__cause__, _RechazoFianza):
+                raise
+            rechazo = exc.__cause__.rechazo
+            status, cuerpo = errores_contratos.rechazo_http_fianza(rechazo.codigo, rechazo.detalle)
+            return JSONResponse(cuerpo, status_code=status)
+
+    @app.post("/v1/contratos/{contrato_id}/fianza", dependencies=[Depends(autorizar)])
+    def fianza_recepcion(contrato_id: uuid.UUID, peticion: dto_fianza.PeticionFianza):
+        return _fianza("FIANZA_R", contrato_id, peticion)
+
+    @app.post("/v1/contratos/{contrato_id}/fianza/deposito", dependencies=[Depends(autorizar)])
+    def fianza_deposito(contrato_id: uuid.UUID, peticion: dto_fianza.PeticionDeposito):
+        return _fianza("FIANZA_D", contrato_id, peticion)
+
+    @app.post("/v1/contratos/{contrato_id}/fianza/recuperacion", dependencies=[Depends(autorizar)])
+    def fianza_recuperacion(contrato_id: uuid.UUID, peticion: dto_fianza.PeticionRecuperacion):
+        return _fianza("FIANZA_V", contrato_id, peticion)
+
+    @app.get("/v1/contratos/{contrato_id}/fianza", dependencies=[Depends(autorizar)])
+    def fianza_ficha(contrato_id: uuid.UUID):
+        salida = unidad.ejecutar(contexto(), lambda s: fianza_op8.ficha(s, contrato_id, reloj),
+                                 nombre="F06 T5 op 8 ficha", solo_lectura=True)
+        if salida is None:
+            status, cuerpo = errores_contratos.rechazo_http_fianza(errores_contratos.CONTRATO_NO_ENCONTRADO)
+            return JSONResponse(cuerpo, status_code=status)
+        return salida
+
     @app.get("/v1/terceros/{tercero_id}/pendiente", response_model=PendienteConPersona,
-             dependencies=[Depends(autorizar)])
+             response_model_exclude_unset=True, dependencies=[Depends(autorizar)])
     def pendiente_con(tercero_id: uuid.UUID):
         ctx = contexto()
         salida = unidad.ejecutar(ctx, lambda s: rep.pendiente_con(s, ctx, tercero_id),
