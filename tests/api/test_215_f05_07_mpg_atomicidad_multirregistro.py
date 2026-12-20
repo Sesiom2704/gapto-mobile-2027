@@ -106,6 +106,8 @@
 # Version: 0.6.6 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1
 #   (t5-op8-hmap01 @ ac821b5) sobre 49b7048; historiales unidos, sin otro cambio que la unión.
 # Version: 0.7.1 (F06 1217t B4 [F06-27]; rebase de cand/1217i-b4 sobre main 202f333 + C1B): une las historias de main y de la rama B4 (op 8 fianza); sin otro cambio que la union.
+# Version: 0.7.2 (F06 1220 SRV-1 · 17y; solo test_inventario_post_cerrado): la ruta POST nueva /v1/categorias/{categoria_id}/vivienda-rama se
+#   clasifica como ajena a F05-06 (una escritura de catalogo bajo advisory y un savepoint, test_474). Ninguna otra ruta cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -657,6 +659,7 @@ AJENAS_A_F05_06 = {
     "/v1/acciones-rapidas": "F05-03", "/v1/acciones-rapidas/reordenar": "F05-03",
     "/v1/acciones-rapidas/{accion_id}/editar": "F05-03", "/v1/acciones-rapidas/{accion_id}/desactivar": "F05-03",
     "/v1/afinidades": "F05-05", "/v1/afinidades/{afinidad_id}/retirar": "F05-05",
+    "/v1/categorias/{categoria_id}/vivienda-rama": "F06 1220 SRV-1 17y: cascada del SI en una transaccion (test_474)",
     "/v1/categorias/{categoria_id}/vivienda": "F06 T2-F06 CAT-VIV C-CAT-VIV-01: una escritura de catalogo (test_280 "
                                               "O-CV-02)",
     "/v1/propiedades/{propiedad_id}/titularidad/inicio": "F06 T2-F06 B1-R C-PROP-03bis: atomicidad propia (savepoint "

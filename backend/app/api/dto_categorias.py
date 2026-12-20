@@ -34,7 +34,9 @@
 #   `ViviendaCategoria` ({asociada_vivienda, row_version}) de POST /v1/categorias/{id}/vivienda.
 #   v0.8.0 (F06-04a M2 B1; RN-14, G-13-h): `ResultadoComandoCategoria.aviso` (opcional, aditivo): texto del aviso al
 #   mover una categoria dentro o fuera de la rama ALQUILER; None en el resto de comandos.
-# Version: 0.8.0
+#   v0.9.0 (F06 1220 SRV-1; 17y): DTO `ViviendaRama` ({row_version}) de POST /v1/categorias/{id}/vivienda-rama (cascada
+#   del padre = SI a las subcategorias existentes). Aditivo: ningun DTO previo cambia.
+# Version: 0.9.0
 # ============================================================
 
 from __future__ import annotations
@@ -162,6 +164,10 @@ class IconoCategoria(_ConVersion):
 class ViviendaCategoria(_ConVersion):
     """C-CAT-VIV-01: «Asociada a vivienda» (solo GASTO y AMBOS; Q-CV-11)."""
     asociada_vivienda: bool
+
+
+class ViviendaRama(_ConVersion):
+    """17y: marca el padre como «asociada a vivienda» y propaga el SI a sus subcategorias existentes (una transaccion)."""
 
 
 class ResultadoComandoCategoria(_Estricto):

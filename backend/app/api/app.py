@@ -344,6 +344,8 @@
 # Version: 0.45.0 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1
 #   (t5-op8-hmap01 @ ac821b5) sobre 49b7048; historiales unidos, sin otro cambio que la unión.
 # Version: 0.49.0 (F06 1217t B4 [F06-27]; rebase de cand/1217i-b4 sobre main 202f333 + C1B): une las historias de main y de la rama B4 (op 8 fianza); sin otro cambio que la union.
+# Version: 0.50.0 (F06 1220 SRV-1 · 17y): ruta POST /v1/categorias/{categoria_id}/vivienda-rama (cascada del SI a las subcategorias
+#   existentes, una transaccion; serv_cat.marcar_vivienda_en_rama). Ninguna ruta previa cambia.
 # ============================================================
 
 from __future__ import annotations
@@ -389,6 +391,7 @@ from app.api.dto_categorias import (
     DesactivarCategoria,
     IconoCategoria,
     ViviendaCategoria,
+    ViviendaRama,
     MoverCategoria,
     OrdenCategoria,
     ReactivarCategoria,
@@ -863,6 +866,11 @@ def create_app(
     def vivienda_categoria(categoria_id: uuid.UUID, c: ViviendaCategoria):  # T2-F06 CAT-VIV, C-CAT-VIV-01
         return _comando("vivienda", lambda s: serv_cat.marcar_vivienda(
             s, categoria_id=categoria_id, asociada=c.asociada_vivienda, row_version=c.row_version))
+
+    @app.post("/v1/categorias/{categoria_id}/vivienda-rama", **_R)
+    def vivienda_rama_categoria(categoria_id: uuid.UUID, c: ViviendaRama):  # F06 1220 SRV-1, 17y (cascada del SI)
+        return _comando("vivienda_rama", lambda s: serv_cat.marcar_vivienda_en_rama(
+            s, categoria_id=categoria_id, row_version=c.row_version))
 
     @app.post("/v1/categorias/{categoria_id}/icono", **_R)
     def icono_categoria(categoria_id: uuid.UUID, c: IconoCategoria):

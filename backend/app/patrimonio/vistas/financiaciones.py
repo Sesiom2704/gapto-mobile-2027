@@ -22,6 +22,10 @@
 #     DESCONOCIDO si no hay base. No se construye un 0 con pagos de cobertura desconocida.
 #   - Terminadas (E5): estado CERRADA. Vivienda vinculada (E6): «Mas adelante» (PAT-D, tren 2).
 # Version: 0.1.0 (F06 0912L tanda A · A3)
+# Version: 0.3.0 (F06 1220 SRV-1 · decision 17ae): `listar` y `ficha` anaden `cuotas_pagadas` ({pagadas, total} o None) por
+#   `cuotas_pagadas()`: cuotas del cuadro con prevision REALIZADA + pagos legacy V3 (hecho ACTIVO con vinculo de HECHO
+#   RELACIONADO_CON la financiacion y efecto GASTO de intereses) que no cuelgan de una cuota 2027. Sin cuadro de cuotas y
+#   sin pagos: None (el cliente pinta «—» con su causa; nunca 0 inventado). ADITIVO: ninguna clave anterior cambia.
 # Version: 0.2.0 (F06 1217i PAT · fichas 01, 09 y 11; contrato de lectores PAT v0.9): `listar` anade `cuota_proxima` y el
 #   orden E4; `ficha` anade `actividad[].importe_hecho` y `componentes[]` (atribucion del efecto) y `condiciones` /
 #   `revisar_tipo`. Todo ADITIVO: ninguna clave anterior cambia. Calculo puro en `financiaciones_v2.py`.
@@ -116,6 +120,28 @@ def intereses_12m(sesion, fid: uuid.UUID, hoy: dt.date, yo: uuid.UUID | None) ->
             "pagos": n, "ventana": [str(primer_dia), str(hoy)]}
 
 
+def cuotas_pagadas(sesion, fid: uuid.UUID) -> dict[str, int | None] | None:
+    """17ae: {pagadas, total} de la financiacion o None si no hay dato (sin cuadro de cuotas y sin pagos conocidos).
+    pagadas = cuotas del cuadro con prevision REALIZADA + pagos legacy V3 no ligados a una cuota 2027 (cada cuota V3
+    pagada con interes > 0 deja un hecho de intereses; una cuota legacy sin interes no deja hecho y no se cuenta).
+    total = cuotas del cuadro (None si no hay cuadro). Sin frontera de seguimiento: es un contador historico."""
+    total, realizadas = sesion.uno(
+        "SELECT count(*), count(*) FILTER (WHERE p.estado = 'REALIZADA') FROM gapto.financiacion_cuotas q "
+        "LEFT JOIN gapto.previsiones p ON p.id = q.prevision_id WHERE q.financiacion_entidad_id = %s", (fid,))
+    legacy = sesion.uno(
+        "SELECT count(DISTINCT v.hecho_id) FROM gapto.hecho_entidades v "
+        "JOIN gapto.hechos_financieros h ON h.id = v.hecho_id AND h.estado = 'ACTIVO' "
+        "WHERE v.entidad_id = %s AND v.efecto_id IS NULL AND v.tipo_relacion = 'RELACIONADO_CON' "
+        "AND EXISTS (SELECT 1 FROM gapto.hecho_efectos e WHERE e.hecho_id = h.id AND e.tipo_efecto = 'GASTO') "
+        "AND NOT EXISTS (SELECT 1 FROM gapto.financiacion_cuotas q JOIN gapto.prevision_hechos ph "
+        "ON ph.prevision_id = q.prevision_id WHERE q.financiacion_entidad_id = %s AND ph.hecho_id = h.id)",
+        (fid, fid))[0]
+    pagadas = int(realizadas) + int(legacy)
+    if int(total) == 0 and pagadas == 0:
+        return None
+    return {"pagadas": pagadas, "total": int(total) if int(total) > 0 else None}
+
+
 def _resumen(sesion, fila: tuple, hoy: dt.date, yo: uuid.UUID | None, parts: list[tuple]) -> dict[str, Any]:
     fid, nombre, row_version, tipo, estado, capital, inicio, fin, financiador, moneda = fila
     est, deuda, motivo = stocks.deuda_en(sesion, fid, hoy)
@@ -137,6 +163,7 @@ def _resumen(sesion, fila: tuple, hoy: dt.date, yo: uuid.UUID | None, parts: lis
                                "motivos": ([motivo] if motivo else []) + ([] if pct is not None
                                                                           else [c.PARTICIPACION_DESCONOCIDA])}},
         "intereses_12m": intereses_12m(sesion, fid, hoy, yo),
+        "cuotas_pagadas": cuotas_pagadas(sesion, fid),
         "vivienda": {"estado": c.MAS_ADELANTE, "motivo": VIVIENDA_PAT_D},
     }
 

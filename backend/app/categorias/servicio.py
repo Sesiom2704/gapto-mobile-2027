@@ -96,6 +96,12 @@
 #   - `mover` devuelve un aviso cuando la categoria entra o sale de la rama ALQUILER (G-13-h; efecto solo
 #     prospectivo: no reclasifica la historia). Campo aditivo `aviso` del Resultado (None en el resto).
 #   Sin DDL ni REVOKE (D-7q-23). La rama se identifica por codigo (lecturas.en_rama_alquiler), nunca por nombre.
+# Version: 0.10.0 (F06 1220 SRV-1 · decision 17y): comando `marcar_vivienda_en_rama` (cascada de «asociada a vivienda»
+#   del padre = SI a sus subcategorias EXISTENTES, en UNA transaccion: advisory primero, un unico savepoint de comando,
+#   cualquier rechazo revierte padre e hijas con cero mutaciones). Compone `marcar_vivienda`, que sigue siendo el UNICO
+#   escritor de la marca (una auditoria por nodo cambiado, mismo request_id). Solo SI: no hay cascada del NO ni
+#   herencia a subcategorias futuras (la pregunta al volver el padre a NO es de cliente). Las subcategorias de ambito
+#   INGRESO no admiten la marca (Q-CV-11): se omiten y el aviso lo dice. Sin DDL.
 # Version: 0.9.0 (F06-04a M2 B5; A2-02): solo cabecera, excepcion nominal de F05-01-R11 para el ingreso
 #   cobrado. Ningun comando cambia.
 # Version: 0.8.0
@@ -156,6 +162,7 @@ CODIGO_YA_ASIGNADO = "CODIGO_YA_ASIGNADO"
 EN_CONFLICTO = "CATEGORIA_EN_CONFLICTO"
 #: Candidata sin ambito con INGRESO, sin marca de vivienda o deshabilitada (propuesta de Code, M2 B1).
 ALQUILER_NO_ADMITIDA = "CATEGORIA_ALQUILER_NO_ADMITIDA"
+AVISO_CASCADA_OMITIDAS = ("{n} subcategorias de ambito Ingreso no admiten la marca de vivienda y se han omitido.")
 AVISO_ENTRA_EN_RAMA = ("Los ingresos que registres en esta categoría a partir de ahora contarán como renta de "
                        "alquiler.")
 AVISO_SALE_DE_RAMA = ("Los ingresos que registres en esta categoría a partir de ahora dejarán de contar como renta "
@@ -531,6 +538,35 @@ def marcar_vivienda(sesion: SesionMotor, *, categoria_id, asociada: bool, row_ve
         return rechazo
     _auditar(sesion, categoria_id, "VIVIENDA", antes)
     return _resultado(sesion, categoria_id, modificadas=(categoria_id,))
+
+
+# 17y: «asociada a vivienda = SI» en una categoria principal se propaga a TODAS sus subcategorias existentes
+# (descendientes a cualquier profundidad, habilitadas o no) en una sola transaccion. El padre se marca con la
+# row_version del cliente; las hijas se leen bajo FOR NO KEY UPDATE y se marcan con su version vigente. Las hijas ya
+# marcadas son idempotentes (sin escritura ni auditoria).
+def marcar_vivienda_en_rama(sesion: SesionMotor, *, categoria_id, row_version: int) -> Resultado | Rechazo:
+    repo.tomar_advisory(sesion)
+    omitidas = 0
+    modificadas: list[uuid.UUID] = []
+    try:
+        with sesion.conexion.transaction():  # savepoint de alcance de comando: todo o nada
+            padre = marcar_vivienda(sesion, categoria_id=categoria_id, asociada=True, row_version=row_version)
+            if isinstance(padre, Rechazo):
+                raise _AbortarComando(padre)
+            modificadas.extend(padre.modificadas)
+            for cid, _habilitada in repo.bloquear(sesion, repo.subarbol(sesion, categoria_id)):
+                hija = repo.leer(sesion, cid, bloquear=True)
+                if hija["ambito"] == "INGRESO":
+                    omitidas += 1
+                    continue
+                marcada = marcar_vivienda(sesion, categoria_id=cid, asociada=True, row_version=hija["row_version"])
+                if isinstance(marcada, Rechazo):
+                    raise _AbortarComando(marcada)
+                modificadas.extend(marcada.modificadas)
+    except _AbortarComando as abortado:
+        return abortado.rechazo
+    aviso = None if not omitidas else AVISO_CASCADA_OMITIDAS.format(n=omitidas)
+    return _resultado(sesion, categoria_id, idempotente=not modificadas, modificadas=tuple(modificadas), aviso=aviso)
 
 
 # F06-04a M2 B1 (RN-14; T5 op 13): escritor NOMINAL del codigo ALQUILER. Consumidor: W1 (app.alquileres.alta), en la

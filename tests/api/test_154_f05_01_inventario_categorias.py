@@ -503,6 +503,8 @@
 #     altas de app.alquileres.revision (04b W8/W10): la categoria de la version nueva de la regla de renta es COPIA de la
 #     vigente (sin eleccion). I3-REGLAS se revalida sin cambio propio (fuente unica: la matriz de test_230 0.8.0) y gana
 #     controles de revision.py (crear_version permitido solo alli). Ninguna otra regla ni entrada cambia.
+# Version: 0.56.0 (F06 1220 SRV-1 · 17y; solo inventario): altas aditivas `marcar_vivienda_en_rama` (CATALOGO, compone
+#   marcar_vivienda bajo advisory y un savepoint) y su ruta; COMANDOS la admite. marcar_vivienda sigue siendo el unico escritor.
 # ============================================================
 
 from __future__ import annotations
@@ -703,6 +705,10 @@ REGISTRO.update({
         "GUARDA", "OBL-VIV-01", "lee asociada_vivienda bajo el FOR SHARE de C-a; invocada tras C-a y antes de componer"),
     ("backend/app/categorias/servicio.py", "marcar_vivienda"): (
         "CATALOGO", "C-CAT-VIV-01", "comando del arbol bajo advisory (I8); unico escritor de asociada_vivienda"),
+    ("backend/app/categorias/servicio.py", "marcar_vivienda_en_rama"): (
+        "CATALOGO", "17y SRV-1", "cascada del SI a las subcategorias; compone marcar_vivienda (unico escritor), advisory primero"),
+    ("backend/app/api/app.py", "create_app.vivienda_rama_categoria"): (
+        "CATALOGO", "ruta 17y SRV-1", "parametro de ruta de la cascada"),
     ("backend/app/api/app.py", "create_app.vivienda_categoria"): (
         "CATALOGO", "ruta C-CAT-VIV-01", "parametro de ruta del comando"),
     ("backend/app/actividad/lecturas.py", "aviso_vivienda_sin_propiedad"): (
@@ -878,7 +884,7 @@ ESCRITORES_CATALOGO: dict[tuple[str, str], str] = {
 SERVICIO = "backend/app/categorias/servicio.py"
 PRIMITIVAS_ESCRITURA = {"insertar", "actualizar"}
 COMANDOS = ("alta", "renombrar", "mover", "ordenar", "cambiar_ambito", "desactivar", "reactivar", "cambiar_icono",
-            "reordenar", "marcar_vivienda",  # v0.40.0: T2-F06 CAT-VIV (C-CAT-VIV-01)
+            "reordenar", "marcar_vivienda", "marcar_vivienda_en_rama",  # v0.40.0; 0.56.0 (SRV-1, 17y): T2-F06 CAT-VIV (C-CAT-VIV-01)
             "marcar_alquiler")  # v0.47.0: F06-04a M2 B1 (RN-14, escritor nominal del codigo ALQUILER)
 ICONOS = "backend/app/categorias/iconos.py"
 
