@@ -8,17 +8,19 @@
 //   para etiquetas largas; sin ninguna de las dos, la rejilla 2x2 de R5 no cambia. Las pestañas de la ficha de vivienda y de
 //   deuda y los «Decimales» usan `unaLinea`; «Se aplica a» y «Recordar para» usan `vertical`; `CampoFecha` no cambia (T3).
 // Versión: 0.1.0 (F06 1220 UI3)
+// Versión: 0.2.0 (F06 1220 UI4, decisión 17av): `unaLinea` = fila única con letra normal; con letra grande (la etiqueta más larga no cabe a ESCALA_LEGIBLE_SEGMENTADO, 0,75) pasa a rejilla 2x2 (2 filas de 2). Casos: x1,00, x1,15, x1,35 (máximo de la app), 320 pt, targets táctiles y función pura.
 // ============================================================
 
 import './tiempos_rn';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Segmentado } from '../src/components/Basicos';
-import { ESCALA_MINIMA_CHIP } from '../src/domain/fila_chips';
+import { ESCALA_LEGIBLE_SEGMENTADO, unaFilaLegible } from '../src/domain/fila_chips';
 import { ProveedorTema } from '../src/theme/tema';
+import { FACTOR_TAMANO, TACTIL_MIN } from '../src/theme/tokens';
 import { METRICAS } from './contratos_fixtures';
 
 declare const __dirname: string;
@@ -28,7 +30,7 @@ const fuente = (...r: string[]) => fs.readFileSync(path.join(__dirname, '..', 's
 
 const PESTANAS = [{ valor: 'R', etiqueta: 'Resumen' }, { valor: 'N', etiqueta: 'Rendim.' }, { valor: 'A', etiqueta: 'Actividad' }, { valor: 'M', etiqueta: 'Más' }];
 
-function pintar(extra: { unaLinea?: boolean; vertical?: boolean }, tamano: 'NORMAL' | 'MUY_GRANDE' = 'NORMAL') {
+function pintar(extra: { unaLinea?: boolean; vertical?: boolean }, tamano: 'NORMAL' | 'GRANDE' | 'MUY_GRANDE' = 'NORMAL') {
   return render(
     <SafeAreaProvider initialMetrics={METRICAS}>
       <ProveedorTema inicial={{ tema: 'CLARO', acento: 'VERDE', tamano }}>
@@ -40,26 +42,55 @@ function pintar(extra: { unaLinea?: boolean; vertical?: boolean }, tamano: 'NORM
 const estilo = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style);
 const contenedor = () => StyleSheet.flatten(screen.getByLabelText('Pestañas').props.style);
 
-describe.each([['NORMAL' as const], ['MUY_GRANDE' as const]])('unaLinea con letra %s', (tam) => {
-  test('4 opciones en una sola fila: sin flexWrap, segmentos flex 1 sin base porcentual, texto en una línea hasta 0,6', () => {
+const ANCHO_390 = 390 - 2 * 16;   // ancho del segmentado en un teléfono de 390 pt (márgenes de pantalla de 16)
+const medir = (ancho: number) => fireEvent(screen.getByLabelText('Pestañas'), 'layout', { nativeEvent: { layout: { width: ancho, height: 52, x: 0, y: 0 } } });
+
+describe('unaLinea con letra normal: una sola fila de 4', () => {
+  test.each([['NORMAL' as const], ['GRANDE' as const]])('letra %s: sin flexWrap, segmentos flex 1, texto en una línea hasta 0,75', (tam) => {
     pintar({ unaLinea: true }, tam);
+    medir(ANCHO_390);
     expect(contenedor().flexDirection).toBe('row');
     expect(contenedor().flexWrap).toBeUndefined();
     for (const v of ['R', 'N', 'A', 'M']) {
       const st = estilo(`s-${v}`);
       expect([st.flex, st.flexBasis, st.width, st.minWidth]).toEqual([1, undefined, undefined, 0]);
+      expect(st.minHeight).toBeGreaterThanOrEqual(TACTIL_MIN);
     }
     const textos = screen.UNSAFE_getAllByType(Text);
     expect(textos).toHaveLength(4);
-    for (const t of textos) expect([t.props.numberOfLines, t.props.adjustsFontSizeToFit, t.props.minimumFontScale]).toEqual([1, true, ESCALA_MINIMA_CHIP]);
+    for (const t of textos) expect([t.props.numberOfLines, t.props.adjustsFontSizeToFit, t.props.minimumFontScale]).toEqual([1, true, ESCALA_LEGIBLE_SEGMENTADO]);
   });
 });
 
-test('«Actividad» a x1,35 cabe en el segmento de 390 pt con el mínimo 0,6 (estimación DS: 9 car. x 0,55 x 17 x 1,35 x 0,6)', () => {
-  const util = 390 - 2 * 16 - 8 - 3 * 4;                 // ancho del segmentado menos relleno y huecos = 338
-  const segmento = util / 4 - 2 * 4 - 2;                  // menos relleno horizontal y borde
-  const texto = 9 * 0.55 * 17 * 1.35 * ESCALA_MINIMA_CHIP;
-  expect(texto).toBeLessThanOrEqual(segmento);
+describe('unaLinea con letra grande: rejilla 2x2 (dos filas de dos)', () => {
+  test('x1,35 (máximo de la app) en 390 pt: flexWrap con segmentos del 48 % (2 por fila), sin encoger por debajo de 0,75, targets >= 44', () => {
+    expect(FACTOR_TAMANO.MUY_GRANDE).toBe(1.35);
+    pintar({ unaLinea: true }, 'MUY_GRANDE');
+    medir(ANCHO_390);
+    expect(contenedor().flexWrap).toBe('wrap');
+    const anchos = ['R', 'N', 'A', 'M'].map((v) => { const st = estilo(`s-${v}`); expect(st.minHeight).toBeGreaterThanOrEqual(TACTIL_MIN); return [st.flexBasis, st.width, st.flexGrow]; });
+    expect(anchos).toEqual(Array(4).fill(['48%', '48%', 0]));         // 48 % + 48 % + huecos = 2 por fila: 4 opciones = 2 filas
+    for (const t of screen.UNSAFE_getAllByType(Text)) expect(t.props.minimumFontScale).toBe(ESCALA_LEGIBLE_SEGMENTADO);
+  });
+  test('x1,35 con 320 pt medidos: 2x2', () => {
+    pintar({ unaLinea: true }, 'MUY_GRANDE');
+    medir(320);
+    expect(contenedor().flexWrap).toBe('wrap');
+  });
+});
+
+describe('unaFilaLegible (criterio declarado: ESCALA_LEGIBLE_SEGMENTADO = 0,75)', () => {
+  const E = PESTANAS.map((p) => p.etiqueta);
+  test('«Actividad» en 358 pt: x1,00 y x1,15 caben en una fila; x1,35 no', () => {
+    expect(ESCALA_LEGIBLE_SEGMENTADO).toBe(0.75);
+    expect(unaFilaLegible(E, ANCHO_390, 17 * 1.0)).toBe(true);
+    expect(unaFilaLegible(E, ANCHO_390, 17 * FACTOR_TAMANO.GRANDE)).toBe(true);
+    expect(unaFilaLegible(E, ANCHO_390, 17 * FACTOR_TAMANO.MUY_GRANDE)).toBe(false);
+  });
+  test('«Decimales» (0 a 6, un carácter) cabe siempre; una etiqueta larga no cabe ni con letra normal en 320 pt', () => {
+    expect(unaFilaLegible(['0', '1', '2', '3', '4', '5', '6'], 320, 17 * 1.35)).toBe(true);
+    expect(unaFilaLegible(['Resumen financiero', 'Rendimientos', 'Actividad', 'Más'], 320, 17)).toBe(false);
+  });
 });
 
 test('sin unaLinea ni vertical, 4 opciones siguen en rejilla 2x2 (R5 intacto) y con 0,75', () => {

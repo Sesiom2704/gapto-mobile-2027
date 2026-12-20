@@ -10,6 +10,7 @@
 //   pura, sin React.
 // Versión: 0.1.0 (F06 T6/T4 · inserción en la cola larga, punto 7a)
 // Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.2.0 (F06 1220 UI4 · decisión 17av): `unaFilaLegible` y `ESCALA_LEGIBLE_SEGMENTADO` (0,75): un `Segmentado unaLinea` solo va en una fila si el texto cabe a esa escala; si no (letra grande), rejilla 2x2.
 // ============================================================
 
 import { espacio, tamanoBase } from '../theme/tokens';
@@ -35,4 +36,21 @@ export function anchoFilaChips(etiquetas: readonly string[], relleno: number, es
 export function rellenoFilaChips(etiquetas: readonly string[], ancho: number): number {
   for (const r of RELLENOS_CHIP) if (anchoFilaChips(etiquetas, r) <= ancho) return r;
   return RELLENOS_CHIP[RELLENOS_CHIP.length - 1];
+}
+
+/** Escala mínima de legibilidad de un `Segmentado unaLinea` (UI4, decisión 17av): una sola fila solo si la etiqueta más larga
+ *  cabe en su segmento reduciendo la letra, como mucho, a 0,75 de su tamaño (la misma escala mínima de la rejilla 2x2 de R5;
+ *  con letra normal, 17 pt pasan a 12,75 pt, por encima del mínimo de 11 pt de la guía iOS). Si no cabe, rejilla 2x2. */
+export const ESCALA_LEGIBLE_SEGMENTADO = 0.75;
+const RELLENO_SEGMENTADO = 4;   // espacio.xs: relleno del contenedor, hueco entre segmentos y relleno horizontal del segmento
+const BORDE_SEGMENTO = 1;
+
+/** ¿Caben `etiquetas` en una sola fila de `ancho` pt con letra de `tamanoLetra` pt (ya escalada) sin bajar de
+ *  ESCALA_LEGIBLE_SEGMENTADO? Estimación conservadora (ANCHO_CARACTER); lógica pura. */
+export function unaFilaLegible(etiquetas: readonly string[], ancho: number, tamanoLetra: number): boolean {
+  const n = etiquetas.length;
+  if (n === 0) return true;
+  const segmento = (ancho - 2 * RELLENO_SEGMENTADO - (n - 1) * RELLENO_SEGMENTADO) / n - 2 * RELLENO_SEGMENTADO - 2 * BORDE_SEGMENTO;
+  const mayor = Math.max(...etiquetas.map((e) => Array.from(e).length));
+  return mayor * tamanoLetra * ANCHO_CARACTER * ESCALA_LEGIBLE_SEGMENTADO <= segmento;
 }

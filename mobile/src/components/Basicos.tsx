@@ -24,6 +24,7 @@
 // Versión: 0.12.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // Versión: 0.13.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra N3 D3–D5 (t6-n3-d3d5) con el historial ya integrado; sin otro cambio que la unión.
 // Versión: 0.14.0 (F06 1220 UI3 · T1/T2 de MOCK2, decisión 17as, regla 17ao): `Segmentado` admite `unaLinea` (fila única con 4 o más opciones, sin rejilla, minimumFontScale 0,6 = ESCALA_MINIMA_CHIP) y `vertical` (lista vertical para etiquetas largas); sin ellas, sin cambios.
+// Versión: 0.15.0 (F06 1220 UI4 · decisión 17av): `Segmentado unaLinea` ya no encoge hasta 0,6: con letra normal, fila única; si la etiqueta más larga no cabe a ESCALA_LEGIBLE_SEGMENTADO (0,75) (letra grande), pasa a rejilla 2x2 (2 filas de 2).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -31,7 +32,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ESCALA_MINIMA_CHIP, rellenoFilaChips } from '../domain/fila_chips';
+import { ESCALA_LEGIBLE_SEGMENTADO, ESCALA_MINIMA_CHIP, rellenoFilaChips, unaFilaLegible } from '../domain/fila_chips';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 
@@ -259,7 +260,7 @@ export function Segmentado<T extends string | boolean>(p: {
   onCambiar: (v: T) => void;
   testIDBase: string;
   etiquetaGrupo: string;
-  /** UI3 T1 (17as): fila ÚNICA aunque haya 4 o más opciones (sin rejilla ni salto); el texto reduce la letra hasta ESCALA_MINIMA_CHIP. */
+  /** UI3 T1 (17as): fila ÚNICA con 4 o más opciones mientras quepa a ESCALA_LEGIBLE_SEGMENTADO (UI4, 17av); con letra grande, rejilla 2x2. */
   unaLinea?: boolean;
   /** UI3 T2 (17as): lista vertical (una opción por línea, ancho completo) para etiquetas largas que no caben en una línea. */
   vertical?: boolean;
@@ -270,12 +271,19 @@ export function Segmentado<T extends string | boolean>(p: {
   // una sola línea (se reduce la letra si no cabe; nunca se parte ni se corta de forma irregular).
   // UI3: `unaLinea` y `vertical` (opt-in) sustituyen la rejilla; sin ellos, igual que antes.
   const vertical = p.vertical === true;
-  const unaLinea = !vertical && p.unaLinea === true;
+  // UI4 (17av): `unaLinea` es fila única mientras la etiqueta más larga quepa a ESCALA_LEGIBLE_SEGMENTADO; si no, rejilla 2x2.
+  const [anchoMedido, setAnchoMedido] = useState<number | null>(null);
+  const { width: anchoVentana, fontScale } = useWindowDimensions();
+  // Tamaño REAL de la letra: `tipo` ya compensa fontScale (base x factor / fontScale) y RN lo reaplica al pintar.
+  const letraPintada = ((tipo.body.fontSize as number) ?? 17) * (Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1);
+  const pideUnaLinea = !vertical && p.unaLinea === true;
+  const cabeUnaLinea = pideUnaLinea && unaFilaLegible(p.opciones.map((o) => o.etiqueta), anchoMedido ?? anchoVentana - 2 * espacio.l, letraPintada);
+  const unaLinea = pideUnaLinea && cabeUnaLinea;
   const rejilla = !vertical && !unaLinea && p.opciones.length >= 4;
   // N3 D5 = (b): el borde fino de la opción no elegida, SOLO con exactamente dos opciones (con 3 o más, como siempre).
   const dos = p.opciones.length === 2;
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={p.etiquetaGrupo} style={[s.segmentado, rejilla && s.segmentadoRejilla, vertical && s.segmentadoVertical, { backgroundColor: c.surfaceSecondary }]}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={p.etiquetaGrupo} onLayout={pideUnaLinea ? (e) => setAnchoMedido(e.nativeEvent.layout.width) : undefined} style={[s.segmentado, rejilla && s.segmentadoRejilla, vertical && s.segmentadoVertical, { backgroundColor: c.surfaceSecondary }]}>
       {p.opciones.map((o) => {
         const sel = p.valor === o.valor;
         return (
@@ -288,7 +296,7 @@ export function Segmentado<T extends string | boolean>(p: {
             onPress={() => p.onCambiar(o.valor)}
             style={[s.segmento, rejilla && s.segmentoRejilla, unaLinea && s.segmentoUnaLinea, vertical && s.segmentoVertical, dos && !sel && { borderColor: c.borderStandard }, sel && { backgroundColor: c.surfacePrimary, borderColor: c.accent, borderWidth: 1.5 }]}
           >
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={unaLinea ? ESCALA_MINIMA_CHIP : 0.75}
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={ESCALA_LEGIBLE_SEGMENTADO}
               style={[tipo.body, { color: sel ? c.accentText : c.textPrimary, fontWeight: sel ? '600' : '400', textAlign: 'center' }]}>{o.etiqueta}</Text>
           </Pressable>
         );
