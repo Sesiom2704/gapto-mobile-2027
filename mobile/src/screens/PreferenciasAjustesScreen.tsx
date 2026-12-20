@@ -11,6 +11,7 @@
 // Versión: 0.5.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): salir del formulario con cambios por «Cancelar» pregunta «¿Descartar cambios?» (Descartar / Seguir editando, `salir` de `usarCambiosSinGuardar`); sin cambios sale sin preguntar.
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.5.2 (F06 1220 UI3 · MOCK2, decisión 17as, regla 17ao): «Se aplica a» en lista vertical (`Segmentado vertical`): las etiquetas largas no caben en una línea.
+// Versión: 0.5.3 (F06 1220 PREF, decisión 17ba, revoca MOCK2 T2 de 17ao): «Se aplica a» deja de usar `vertical`; vuelve a `Segmentado` y rige la regla de fila (una fila con letra normal si cabe, 2x2 si no o con letra grande).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -368,7 +369,6 @@ export function PreferenciasAjustesScreen(p: {
               <Campo etiqueta="Se aplica a">
                 <Segmentado<AmbitoFormulario>
                   testIDBase="ajpref-ambito"
-                  vertical
                   etiquetaGrupo="Se aplica a"
                   opciones={[
                     { valor: 'GENERAL', etiqueta: 'Todos los gastos' },
