@@ -135,6 +135,7 @@ def test_c_fuente_incoherente_con_los_ajustes_no_supera(monkeypatch, tmp_path):
     f = T55._fuente_b0()                                        # sin alta en la fuente...
     ev = _correr(monkeypatch, tmp_path, f, {"altas": {GA: 1}, "bajas": {}, "apartadas": {}})   # ...pero se declara una
     assert ev["coherencia_ef01"]["estado"] == "FAIL" and ev["veredicto"] == "NO_SUPERADO"
+    assert any(r["id"] == "EF-01" and r["estado"] == "FAIL" for r in ev["resultados"])   # cuenta como una regla mas
 
 
 def test_c_ef01_en_pass_no_basta_si_hay_fail_de_otra_regla(monkeypatch, tmp_path):
