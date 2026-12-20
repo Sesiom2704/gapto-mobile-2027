@@ -2,6 +2,7 @@
 # GAPTO MOBILE 2027
 # Fichero: test_rv3_049_head_0356_p7_p5b_p9_paso_a.py
 # Ruta: tests/migration/test_rv3_049_head_0356_p7_p5b_p9_paso_a.py
+# Version: 0.1.1 -- 1219 INTEG4 [F06-93]: el contraste de recuentos con base admite la replica con la 0357 local (36/70/44, FORCE 77); sin cambio con la replica 0356.
 # Version: 0.1.0 -- 1217o R6-0356 [F06-93] (decision 17o, T-17N-01 opcion a; CANDIDATO N1, sirve a F06-93; no se integra).
 # Descripcion: RV3 · 1217o R6-0356. Declaracion del head 0356 (ENV-DEV autorizado = 0356) en P7 (semillas y referencia
 #              R25/D-111), P5b (mapas FK/ACL), P9 (matriz ACL y FORCE RLS), runner (contrato, tests exigidos, huellas D-111)
@@ -161,8 +162,12 @@ def test_db_recuentos_del_contrato_0356_sobre_la_replica(con):
                      "WHERE k.relnamespace = 'gapto'::regnamespace AND NOT t.tgisinternal AND t.tgconstraint <> 0").fetchone()[0]
     nr = con.execute("SELECT count(*) FROM pg_class WHERE relnamespace = 'gapto'::regnamespace AND relkind = 'r' "
                      "AND relforcerowsecurity").fetchone()[0]
-    assert (nf, nt, nc) == (c["funciones"], c["triggers_no_internos"], c["constraint_triggers"]) == (35, 68, 44)
-    assert nr == P9.CONTRATO_FORCE_RLS == 75
+    assert (c["funciones"], c["triggers_no_internos"], c["constraint_triggers"]) == (35, 68, 44)
+    assert P9.CONTRATO_FORCE_RLS == 75
+    # 1219 INTEG4: con la 0357 LOCAL en la replica (renta_revisiones) valen los recuentos de 0357 (36 funciones, 70 triggers, FORCE 77)
+    hay_0357 = con.execute("SELECT to_regclass('gapto.renta_revisiones') IS NOT NULL").fetchone()[0]
+    assert (nf, nt, nc) == ((36, 70, 44) if hay_0357 else (35, 68, 44))
+    assert nr == (77 if hay_0357 else 75)
 
 
 @pytestmark_db

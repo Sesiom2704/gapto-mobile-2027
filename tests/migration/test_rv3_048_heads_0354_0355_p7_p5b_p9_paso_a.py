@@ -2,6 +2,7 @@
 # GAPTO MOBILE 2027
 # Fichero: test_rv3_048_heads_0354_0355_p7_p5b_p9_paso_a.py
 # Ruta: tests/migration/test_rv3_048_heads_0354_0355_p7_p5b_p9_paso_a.py
+# Version: 0.2.1 -- 1219 INTEG4 [F06-93]: el conjunto cerrado de P9 admite 0357 (declarado por P7P9); sin otro cambio.
 # Version: 0.2.0 -- 1217o R6-0356: el conjunto cerrado de heads de P7/P5b/P9 incluye 0356 y la replica de las pruebas con base es 0356 (las marcas
 #                    de 0356 se retiran DENTRO de una transaccion que se revierte para ejercitar 0353..0355).
 # Version: 0.1.0 -- 1217n R6-0355 [F06-93] (decision 17n, T-17M-02 opcion a; CANDIDATO N1, sirve a F06-93; no se integra).
@@ -67,7 +68,8 @@ def test_el_conjunto_de_heads_de_p7_p5b_p9_es_cerrado_e_incluye_0356():
     esperado = {"0330", "0351", "0352", "0353", "0354", "0355", "0356"}
     assert set(P5B.RUNTIME_SIN_DELETE_POR_HEAD) == set(P5B.RUNTIME_UPDATE_FK_POR_HEAD) == esperado
     assert set(P7.SEMILLAS_SISTEMA_POR_HEAD) >= esperado - {"0330"}
-    assert set(P9.CONTRATO_ACL_POR_HEAD) == esperado
+    # 1219 INTEG4: P9 (0.1.5) declara ademas 0357 por P7P9 (T-P2-07); P5b y el runner siguen sin 0357 (solo local, 10e)
+    assert set(P9.CONTRATO_ACL_POR_HEAD) == esperado | {"0357"}
 
 
 # ------------------------------------------------------------------ P7 · semillas
