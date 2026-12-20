@@ -1,7 +1,7 @@
 # ============================================================
 # GAPTO MOBILE 2027
-# Fichero: test_rv3_047_heads_0354_0357_p7_p9.py
-# Ruta: tests/migration/test_rv3_047_heads_0354_0357_p7_p9.py
+# Fichero: test_rv3_050_heads_0354_0357_p7_p9.py
+# Ruta: tests/migration/test_rv3_050_heads_0354_0357_p7_p9.py
 # Descripcion: RV3 / 1219 P7P9 (T-P2-07). P7 y P9 dejan de estar fijados a 0330..0353: declaran los heads 0354..0357.
 #              Cada valor esperado se DERIVA del SQL de las migrations y del contrato del runner, no se copia del
 #              codigo bajo prueba: sin DML de semillas (P7: 13 como 0351), sin GRANT/CREATE TABLE en 0354..0356 y
@@ -35,7 +35,7 @@ def _carga(nombre, ruta):
 
 P7 = _carga("rv3_p7_integridad", MV3 / "rv3_p7_integridad.py")
 P9 = _carga("rv3_p9_runtime", MV3 / "rv3_p9_runtime.py")
-RUNNER = _carga("rcr_047", RAIZ / "scripts" / "postgres" / "run_clean_room.py")
+RUNNER = _carga("rcr_050", RAIZ / "scripts" / "postgres" / "run_clean_room.py")
 
 
 def _sql(h: str) -> str:

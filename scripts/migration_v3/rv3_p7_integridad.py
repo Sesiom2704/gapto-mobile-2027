@@ -13,7 +13,7 @@
 #              esquema para poder discriminarse con esquemas sinteticos en tests.
 # Versión: 0.3.3  -- 1219 P7P9 (T-P2-07, F06-51/F06-93; CANDIDATO N1, sin push): SEMILLAS_SISTEMA_POR_HEAD
 #     declara 0354, 0355, 0356 y 0357: 13 cada uno, igual que 0351..0353. Derivacion: ninguna de las cuatro
-#     migrations inserta, actualiza ni borra tipos_hecho ni metricas_definicion (test_rv3_047 lo comprueba sobre el
+#     migrations inserta, actualiza ni borra tipos_hecho ni metricas_definicion (test_rv3_050 lo comprueba sobre el
 #     SQL). main() falla cerrado (salida 2) si el runner no declara la referencia D-111 del head (0357 solo local,
 #     decision 10e), en lugar de abortar con KeyError. Por defecto sigue "0330".
 # Versión: 0.3.1  -- F06-01 B0 (F06-D002) / 0351. SEMILLAS_SISTEMA_POR_HEAD declara 0351: 13
@@ -270,7 +270,7 @@ SEMILLAS_SISTEMA_POR_HEAD = {"0330": 10, "0340": 10, "0350": 11,
                              # 1217e T3-R2: 0352 (columnas y CHECK en propiedades) y 0353 (columna en
                              # categorias_financieras) no siembran: mismo recuento que 0351.
                              "0352": 13, "0353": 13,
-                             # 1219 P7P9 (T-P2-07): 0354..0357 tampoco tocan las semillas (test_rv3_047).
+                             # 1219 P7P9 (T-P2-07): 0354..0357 tampoco tocan las semillas (test_rv3_050).
                              "0354": 13, "0355": 13, "0356": 13, "0357": 13}
 
 
