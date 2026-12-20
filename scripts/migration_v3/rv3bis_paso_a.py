@@ -434,9 +434,9 @@ def preparar_efectiva(decisiones_hoja) -> tuple:
         xlsx = descarga_xlsx()
         wb = openpyxl.load_workbook(io.BytesIO(xlsx.read_bytes()), read_only=True, data_only=True)
         EXC.exigir_misma_fuente(resultado, P1B.hash_semantico(P1B.estado_semantico(wb)))
+        fuente_b0 = fu.cargar_b0(RUN06)
         deltas = [d for d in json.loads((INF_B / "b2_delta.json").read_text(encoding="utf-8"))["deltas"]
                   if d["tipo"] in ("MODIFICADA", "SOLO_SHEET", "SOLO_SNAPSHOT")]
-        fuente_b0 = fu.cargar_b0(RUN06)
         comb, clases = S1M.fuente_efectiva(fu, fuente_b0, fu.cargar_s1(xlsx), deltas)
         ds, fuente, r = EXC.dataset_efectivo(P5, comb, clases, fu.p1.sha256_fichero(RUN06),
                                              P5.cargar_decisiones(S20), excl, resultado)
@@ -487,12 +487,12 @@ def ejecutar_p8_efectivo(P8M, P8, P5, dsn: str, run06, ds, fuente: dict, hash_au
                             if i and any(v not in (None, "") for v in row))
               for ws in wb.worksheets if not ws.title.startswith("00_")}
     res = P8.reconciliar(P5, dm, fuente, conteo)
-    coh = None
     if p8_ajustes is not None:  # 0.15.0: variante efectiva (T-P8V-02): esperados derivados de la fuente efectiva
         VAR = _mod("rv3_p8_variante_efectiva", MV3 / "rv3_p8_variante_efectiva.py")
         var = VAR.reconciliar_efectiva(P5, dm, fuente, conteo, fuente_b0=p8_ajustes["fuente_b0"], ds_p5=ds,
                                        ajustes=p8_ajustes["ajustes"], r25=r25)
-        res, coh = var["resultados"], var["coherencia"]
+        coh = var["coherencia"]
+        res = var["resultados"] + [coh]  # EF-01 cuenta como una regla mas: un FAIL suyo impide SUPERADO
         ev.update(variante_p8=var["variante"], coherencia_ef01=coh, esperados_origen=var["esperados_origen"],
                   aceptaciones_p8={"R10": "T-P8V-01: esperado derivado del dataset P5 efectivo (no independiente de P5); "
                                           "lo protege la igualdad material BD = dataset",
@@ -508,7 +508,7 @@ def ejecutar_p8_efectivo(P8M, P8, P5, dsn: str, run06, ds, fuente: dict, hash_au
     ev["resultados"] = res
     ev["resumen"] = {e: sum(1 for r in res if r["estado"] == e) for e in (P8.PASS, P8.DELTA, P8.FAIL, P8.PEND)}
     ok = (not ev["igualdad_material"] and ev["xid_asignado"] is None and ev["resumen"][P8.FAIL] == 0
-          and ev["resumen"][P8.PEND] == 0 and (coh is None or coh["estado"] == "PASS"))
+          and ev["resumen"][P8.PEND] == 0)
     ev["veredicto"] = "SUPERADO" if ok else "NO_SUPERADO"
     return ev
 
