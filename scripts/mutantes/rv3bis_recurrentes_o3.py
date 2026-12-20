@@ -15,6 +15,8 @@
 #   laboratorio; GAPTO_RV3_IMPORT_URL no hace falta).
 # Uso:
 #   python -X utf8 -I scripts/mutantes/rv3bis_recurrentes_o3.py [--journal RUTA] [--salida RUTA.json] [N01 P05 ...]
+# Version: 0.1.1 -- F06 1220 RECON [SIN-ID] (hallazgo I8-01): el mutante P05 anclaba una linea que RENT (y RECON) repiten en P5 y quedaba NO APLICABLE
+#   (3 coincidencias); ahora ancla la linea de O3 con su comentario final y la sentencia `raise` de S9_O3_OCURRENCIA_FUERA_DE_VENTANA (1 coincidencia).
 # Version: 0.1.0 -- F06 1220 O3 F3 (RV3-D007).
 # ============================================================
 from __future__ import annotations
@@ -113,7 +115,10 @@ MUTANTES = {
             [('f"ESTIMADO; sin tesoreria.")', 'f"sin tesoreria.")')],
             [B + "test_marca_de_inferido_en_el_100_por_100_de_los_hechos_creados"]),
     "P05": ("corte", "se desactiva la guarda de corte y seguimiento", P5F,
-            [("            if fecha > CORTE_D or fecha >= FECHA_INICIO_LEDGER:", "            if False:")],
+            [("            if fecha > CORTE_D or fecha >= FECHA_INICIO_LEDGER:  # nunca posterior al corte ni dentro del seguimiento\n"
+              "                raise ErrorP5(\"S9_O3_OCURRENCIA_FUERA_DE_VENTANA\"",
+              "            if False:  # nunca posterior al corte ni dentro del seguimiento\n"
+              "                raise ErrorP5(\"S9_O3_OCURRENCIA_FUERA_DE_VENTANA\"")],
             [B + "test_guarda_defensiva_aborta_si_el_corte_invadiera_el_seguimiento"]),
     "P06": ("unicidad", "se desactiva la guarda (regla, fecha) duplicada", P5F,
             [("            if (rid, fecha) in vistos:", "            if False:")],

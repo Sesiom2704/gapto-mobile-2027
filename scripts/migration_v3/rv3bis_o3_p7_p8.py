@@ -17,6 +17,7 @@
 #     O3-R29   contraste INFORMATIVO de los totales mensuales de gasto inferido con LEGACY_V3_GASTOS_REALES_TOTAL de
 #              cierre_mensual (DELTA admisible, nunca FAIL: es una ventaja de validacion, no un criterio de paso).
 #   Solo agregados en las salidas (17f-2): recuentos, nunca nombres ni importes.
+# Version: 0.1.1 (F06 1220 RECON: R27 no cuenta como suyos los hechos de RECON_OBS, nota «Reconstruido V3 (17az,»)
 # Version: 0.1.0 (F06 1220 O3 F3, RV3-D007)
 # ============================================================
 from __future__ import annotations
@@ -29,7 +30,7 @@ from decimal import Decimal
 from pathlib import Path
 
 _AQUI = Path(__file__).resolve().parent
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 PASS, DELTA, FAIL = "PASS", "DELTA_CLASIFICADO", "FAIL"
 TOLERANCIA_DIAS = 3
 CONTENEDORES_REALES_DOBLE_CONTEO = {"public.gastos_cotidianos": "gasto", "public.prestamo_cuota": "intereses"}
@@ -100,7 +101,9 @@ def r27(filas: dict, corte: str, inicio_ledger: str, tipos_hecho: dict) -> dict:
     etq = {e["id"] for e in filas["etiquetas"].values() if e["nombre"] == O3.ETIQUETA}
     con_etq = {str(x["hecho_id"]) for x in filas["hecho_etiquetas"].values() if x["etiqueta_id"] in etq}
     con_mov = {str(x["hecho_id"]) for x in filas["hecho_movimientos_tesoreria"].values()}
-    con_nota = {h for h, x in H.items() if x["notas"] and "Reconstruido V3" in str(x["notas"])}
+    # 1220 RECON: los hechos de RECON_OBS (marca 17AZ, nota «Reconstruido V3 (17az,») los vigilan las reglas RC-*, no estas
+    con_nota = {h for h, x in H.items() if x["notas"] and "Reconstruido V3" in str(x["notas"])
+                and "Reconstruido V3 (17az," not in str(x["notas"])}
     versiones_mapeo = collections.Counter(
         m["transformacion_version"] for m in filas["mapeos_importacion"].values()
         if str(m["transformacion_codigo"] or "").startswith(O3.CODIGO_TRANSFORMACION))
