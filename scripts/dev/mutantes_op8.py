@@ -23,6 +23,8 @@
 #   VIVA porque el lock del contrato tambien serializa: ahora lee la existencia fuera de los locks).
 # Version: 0.2.1 (F06 1217t B4 [F06-27], MUT-B4): textos de M-MOV-1 (2.a sustitucion: rama PAGO_CUOTA de KO-SWIPE en el bloque ENVIADA) y
 #   M-MOV-5 (anclado en `encolar`: la union con KO-SWIPE deja dos guardas ACTIVOS, en lanzarPagoCuota y en encolar) alineados con la union.
+# Version: 0.2.2 (F06 1220 INTEG5 [F06-27], T-G-08 aprobada por Moises; cambio de arnes N1): M-MOV-6 reanclado en colaParticion.ts (`estado: 4` -> `estado: 2`)
+#   porque la integracion B4 sustituyo el catch de colaAccionRapida.ts al que estaba anclado; lo cubren MOV-11 y M-B4-G7.
 # ============================================================
 
 from __future__ import annotations
@@ -48,6 +50,7 @@ T318 = "tests/api/test_318_t5_op8_contencion.py::"
 T319 = "tests/api/test_319_t5_op8_concurrencia_serial.py::"
 COLA = "mobile/src/state/colaAccionRapida.ts"
 COLAF = "mobile/src/state/colaFianza.ts"
+COLAP = "mobile/src/state/colaParticion.ts"
 JF = "jest:__tests__/t5_op8_fianza.test.tsx::"
 JP = "jest:__tests__/t5_op8_pendiente.test.tsx::"
 
@@ -232,9 +235,9 @@ MUTANTES = [
      [(COLA, "    if (this.bloqueante && this.ilegibleDe !== null) return false; // C-6 B: almacén ilegible\n    const previa = this.lista.get(n.clave);\n    if (previa && ACTIVOS.includes(previa.estado)) return false;\n    const ahora",
        "    if (this.bloqueante && this.ilegibleDe !== null) return false; // C-6 B: almacén ilegible\n    const previa = this.lista.get(n.clave);\n    if (previa && ACTIVOS.includes(previa.estado)) && previa.estado !== 'BLOQUEADA') return false;\n    const ahora")],
      [JF + "MOV-09"], None),
-    ("M-MOV-6", "convierte el almacen ilegible en lista vacia",
-     [(COLA, "        valor = texto ? JSON.parse(texto) : [];\n      } catch {\n        this.marcarIlegible(id);\n        return false;\n      }\n",
-       "        valor = texto ? JSON.parse(texto) : [];\n      } catch {\n        valor = [];\n      }\n")],
+    ("M-MOV-6", "convierte el almacen ilegible en lista vacia (JSON.parse que falla se clasifica como estado 2)",
+     [(COLAP, "  } catch {\n    return { estado: 4, propios: [], conservados: [] };\n  }\n",
+       "  } catch {\n    return { estado: 2, propios: [], conservados: [] };\n  }\n")],
      [JF + "MOV-11"], None),
     ("M-MOV-7", "libera una intencion desconocida ante cualquier rechazo tipado reversible",
      [(COLA, "    const unico = i.envios === 1 && i.intentos === 1 && !i.dudoso;\n", "    const unico = true;\n")],
