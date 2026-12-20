@@ -12,6 +12,7 @@
 // Versión: 0.2.0 (F06 1217i B5-a CAT-CLAS, contrato B5 v0.5 O-B5-05 y O-B5-09): el texto de rama dice «subclasificaciones» (contrato, no lámina;
 //   supuesto: el literal exacto de CAT-CLAS U-08 no estaba en el material leído) y `contarClasificacionesActivas` da el recuento de las
 //   EFECTIVAMENTE activas (enabled y sin ancestro desactivado), o NEUTRO si la jerarquía no es verificable (parent inexistente o ciclo).
+// Versión: 0.3.0 (F06 1220 UI2, decision 17ak U-08): `TEXTO_U08_SUBCATEGORIAS`, rotulo literal de la seccion de subcategorias de la ficha (la frase de Moises tal cual; los textos de rama «subclasificaciones» no cambian).
 // ============================================================
 
 import { normalizarNombre } from './maestros';
@@ -137,6 +138,8 @@ export function subtituloEtiqueta(x: AsignacionFicha): string | null {
 
 export const TEXTO_ETIQUETAS_FIJAS = 'Una clasificación asignada no se puede quitar. Desactivarla en Clasificaciones afecta a todos los terceros.';
 export const TEXTO_RAMA_CLASIF = 'Desactivar también todas sus subclasificaciones activas';
+/** U-08 (17ak): literal de Moises, sin parafrasear ni corregir tipografia. */
+export const TEXTO_U08_SUBCATEGORIAS = '«Subcategorías»: por ejemplo, Vivienda › Comunidad.';
 export const TEXTO_RAMA_TERCEROS = 'Los terceros que las tienen las conservan, pero no podrás asignarlas a nadie más. No se borra nada y se puede reactivar.';
 
 export function textoDentroActivas(n: number): string {
