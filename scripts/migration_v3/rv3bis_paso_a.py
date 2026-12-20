@@ -2,6 +2,7 @@
 # GAPTO MOBILE 2027
 # Fichero: rv3bis_paso_a.py
 # Ruta: scripts/migration_v3/rv3bis_paso_a.py
+# Version: 0.15.0 (historial completo mas abajo; 0.15.0 = gancho de la variante P8 efectiva, 1219 P8GAN; repetida arriba por la regla R07 del gate)
 # Descripcion: RV3-bis v1.2 §3 (Paso A, regresion diferencial local NO certificante). Orquesta, sobre replicas
 #   desechables locales (<GAPTO_RV3_DATA_DIR>\replicas, 127.0.0.1), el pipeline RV3 SIN cambiarlo: replay de la
 #   cadena hasta el head pedido (run_clean_room.py), P5 (transformacion), P6 (COMMIT real, perfil RV3_IMPORT:
@@ -48,6 +49,39 @@
 #     contra la exploracion vigente (G-EXC-1..3) o si el resultado de la exploracion con decisiones
 #     (r1_exploracion_con_decisiones.json) falta, es de otra hoja o deja algun bloqueo (G-EXC-5). Sin la opcion el
 #     comportamiento no cambia. La carga de esta funcion sigue siendo la de B0 (no consume exclusiones de S1).
+# Version: 0.11.0 -- 1217l R6-F1 [F06-93] (T-R5-01, aprobada en 17l; CANDIDATO N1, no se integra):
+#     - con --decisiones-hoja «cargar» carga la fuente EFECTIVA S1 (B0 + filas no equivalentes de la descarga, sin las
+#       bajas) transformada con P5-RV3BIS y las exclusiones de la hoja (rv3bis_exclusiones.dataset_efectivo): el MISMO
+#       calculo de la exploracion con decisiones; P6, P7, P9 y P11 reciben ESE dataset y P8 reconcilia contra la fuente
+#       efectiva sin apartadas (ejecutar_p8_efectivo; rv3_p8_material.py no se modifica). Siguen todos los fallos
+#       cerrados de R5 (salida 14) y se anaden: la descarga debe tener el mismo hash semantico que la exploracion con
+#       decisiones (S4_GEXC5_FUENTE_DISTINTA) y el recuento de exclusiones debe coincidir (S4_GEXC5_RESULTADO_DISTINTO);
+#       hash del dataset distinto del autorizado -> salida 10 antes de abrir P6.
+#     - corrige la ruta de la exploracion y del resultado de G-EXC-5: viven en informes\paso_b (Paso B), no en paso_a.
+#     - nueva accion «p5-efectiva» (sin base de datos): calcula el hash autorizado del dataset efectivo (solo agregados).
+#     Sin --decisiones-hoja el comportamiento es el de 0.10.0 (regresion B0).
+# Version: 0.12.0 -- 1217l R6-F4 [F06-93]: nueva accion «cargar-envdev» (la MISMA carga efectiva por DSN sobre
+#     gapto2027_dev, local y de puerto declarado; la prepara el guion EJECUTAR_R6_ENVDEV_MOISES.ps1 que lanza Moises):
+#     DSN administrativo solo de GAPTO_ENVDEV_ADMIN_DSN (salida 15 si no es local, de otro puerto, sin usuario),
+#     comprobaciones previas (superusuario, 0353 presente y 0354 ausente, sin usuarios; salida 16), roles RV3 creados con
+#     claves aleatorias solo en memoria y RETIRADOS al terminar (DROP OWNED + DROP ROLE, o NOLOGIN sin clave);
+#     «--ensayo» = P6 en ROLLBACK (cargar y cargar-envdev). crear_roles_rv3() se extrae de preparar() (mismas sentencias).
+# Version: 0.15.0 -- 1219 P8GAN [F06-93] (T-P8V-02, decision 17u; CANDIDATO N1, no se integra): la carga EFECTIVA reconcilia P8 con la
+#     variante rv3_p8_variante_efectiva.py (esperados R03/R04/R09/R10/R11/R15/R16 derivados de la fuente efectiva, EF-01, R26 condicionado)
+#     en lugar de las constantes de B0. preparar_efectiva deja en r["_p8"] la fuente B0 y los ajustes (altas = SOLO_SHEET, bajas =
+#     SOLO_SNAPSHOT, apartadas = filas de la fuente efectiva apartadas, por contenedor) y cargar se los pasa a ejecutar_p8_efectivo
+#     (parametro p8_ajustes; sin el, el camino es el de 0.14.0 y P8.reconciliar). R10 se ACEPTA y se declara (T-P8V-01: no independiente
+#     de P5; lo protege la igualdad material BD = dataset) y R26 de inversion queda INFORMATIVO (T-P8V-03); ambos constan en
+#     ev8["aceptaciones_p8"]. rv3_p8_reconciliacion.py y rv3_p8_material.py no se modifican (la variante usa una copia privada).
+# Version: 0.14.0 -- 1217o R6-0356 [F06-93] (decision 17o, T-17N-01 opcion a; CANDIDATO N1, no se integra): ENV-DEV esta fisicamente en 0356 y el
+#     HEAD_AUTORIZADO_ENVDEV del arbol pasa a 0356. La precondicion de cargar-envdev (head fisico EXACTAMENTE el autorizado, por marcas
+#     0353..0356) no cambia de codigo: acepta 0356 y rechaza 0355 o inferior (salida 16); test_rv3_049 lo contrasta con objetos reales.
+# Version: 0.13.0 -- 1217n R6-0355 [F06-93] (decision 17n, T-17M-02 opcion a; CANDIDATO N1, no se integra): ENV-DEV esta en el head 0355. La
+#     precondicion de cargar-envdev deja de ser «0353 presente y 0354 ausente» y pasa a las MARCAS FISICAS de los heads 0353..0356
+#     (SQL_MARCAS_HEAD: columna asociada_vivienda de 0353, fn_validar_cuadro_hipoteca de 0354, ck_contrato_participantes__rol con
+#     AGENCIA y ADMINISTRADOR de 0355, fn_borrar_memo_cuadro_hipoteca o triggers *__borrar_memo_g2 de 0356). head_de_marcas() exige
+#     un prefijo coherente (cada marca implica las anteriores) y la carga solo se admite si el head fisico es EXACTAMENTE el
+#     HEAD_AUTORIZADO_ENVDEV del bootstrap del arbol (salida 16 si ENV-DEV esta en 0353 o en 0356, o es incoherente). Sin literales de head.
 # ============================================================
 from __future__ import annotations
 
@@ -69,7 +103,7 @@ RAIZ = pathlib.Path(__file__).resolve().parents[2]
 MV3 = RAIZ / "scripts" / "migration_v3"
 # 0.9.0 (17h-9): las carpetas se fijan en configurar() (argumento o entorno) y se validan antes de usarlas;
 # al importar no se resuelve ninguna
-V = PRIV = INF = COMP = RUN06 = S20 = None
+V = PRIV = INF = COMP = RUN06 = S20 = INF_B = FUENTE = None
 PG = pathlib.Path(os.environ.get("GAPTO_PG_BIN") or "")  # 0.8.0: binarios de PostgreSQL de la replica
 # SHA de las entradas de la fuente del 08-12 (solo referencia: se informa si coinciden, no se exige)
 SHA_RUN06 = "26210cb7b950f61c7876c9a6a15bbfbd2a557475698c53ba1d056ff4c52f8556"
@@ -77,6 +111,29 @@ SHA_S20 = "854d57f196076a64032d9bdedcabdd187423af55fab7856acad6f4a42626aa25"
 B0 = "bff68a637d83ce0d8278ffad7a16b378ea195db692028f69adc25454fd05d824"
 COMMIT_P5_CERT = "5f33fd1"
 HEAD_MINIMO_HIPOTECAS = "0354"  # contrato fisico de §3.5 (fn_validar_cuadro_hipoteca, INV-0354-*)
+# 0.13.0: marcas fisicas de los heads 0353..0356 en una base viva (en este orden); se evaluan con una sola consulta
+SQL_MARCAS_HEAD = """SELECT
+    EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'gapto'
+            AND table_name = 'categorias_financieras' AND column_name = 'asociada_vivienda'),
+    EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+            WHERE n.nspname = 'gapto' AND p.proname = 'fn_validar_cuadro_hipoteca'),
+    EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = 'gapto.contrato_participantes'::regclass
+            AND k.conname = 'ck_contrato_participantes__rol'
+            AND pg_get_constraintdef(k.oid) LIKE '%AGENCIA%' AND pg_get_constraintdef(k.oid) LIKE '%ADMINISTRADOR%'),
+    (EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+             WHERE n.nspname = 'gapto' AND p.proname = 'fn_borrar_memo_cuadro_hipoteca')
+     OR EXISTS (SELECT 1 FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgname LIKE '%\\_\\_borrar\\_memo\\_g2'))"""
+NUM_HEAD_PRIMERA_MARCA = 353  # la primera marca es la de este head
+
+
+def head_de_marcas(marcas) -> int | None:
+    """0.13.0: head fisico (numero) que declaran las marcas de SQL_MARCAS_HEAD, o None si no hay un prefijo coherente
+    (una marca presente sin la anterior, o ninguna: la base no es de la cadena esperada)."""
+    m = [bool(x) for x in marcas]
+    n = sum(m)
+    if n == 0 or m != [True] * n + [False] * (len(m) - n):
+        return None
+    return NUM_HEAD_PRIMERA_MARCA - 1 + n
 AUDITOR_P7P8 = "postgres"  # P7 lee pg_statistic (solo superusuario); P7/P8 abren READ ONLY. La CARGA nunca es superusuario
 SHA_P5_CERT = "0299505e330654c0c8a2e1006007fcb420c44f6ea2a63a26f42ad273405b1902"
 
@@ -96,11 +153,13 @@ CD = _mod("rv3bis_carpeta_datos", MV3 / "rv3bis_carpeta_datos.py")
 def configurar(datos=None, evidencia=None) -> None:
     """0.9.0 (17h-9): carpeta de datos = --datos o GAPTO_RV3_DATA_DIR; evidencia = --evidencia o
     GAPTO_RV3BIS_EVIDENCIA_DIR. Falla cerrado (CD.CarpetaNoValida) si la de datos esta en Drive o en el repo."""
-    global V, PRIV, INF, COMP, RUN06, S20
+    global V, PRIV, INF, COMP, RUN06, S20, INF_B, FUENTE
     v = CD.validar_carpeta_datos(datos or os.environ.get("GAPTO_RV3_DATA_DIR"))
     comp = CD.validar_carpeta_evidencia(evidencia or os.environ.get("GAPTO_RV3BIS_EVIDENCIA_DIR"))
     V = PRIV = v
     INF = PRIV / "informes" / "paso_a"
+    INF_B = PRIV / "informes" / "paso_b"  # 0.11.0: exploracion, resultado con decisiones y b2_delta (Paso B)
+    FUENTE = PRIV / "fuente"
     COMP = comp
     RUN06 = PRIV / "entradas" / "RUN06.xlsx"
     S20 = PRIV / "entradas" / "S20.json"
@@ -236,6 +295,47 @@ def preflight() -> list:
 
 
 # ------------------------------------------------------------------ replicas
+ROLES_RV3 = ("rv3bis_import", "rv3bis_auditor", "rv3bis_probe")
+
+
+def crear_roles_rv3(c, base: str, claves: dict) -> dict:
+    """Roles de la carga RV3 (RV3_IMPORT, auditoria sin RLS, sonda de runtime) con las concesiones de siempre; devuelve
+    {rol: rolsuper}. 0.12.0: extraido de preparar() para que replica y ENV-DEV usen exactamente las mismas sentencias."""
+    from psycopg import sql
+    for rol, extra in (("rv3bis_import", "NOBYPASSRLS"), ("rv3bis_auditor", "BYPASSRLS"), ("rv3bis_probe", "BYPASSRLS")):
+        c.execute(sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE " + extra + " PASSWORD {}")
+                  .format(sql.Identifier(rol), sql.Literal(claves[rol])))
+        c.execute(sql.SQL("GRANT pg_read_all_settings, pg_monitor TO {}").format(sql.Identifier(rol)))
+    c.execute("GRANT gapto_migrator TO rv3bis_import WITH INHERIT FALSE, SET TRUE")
+    c.execute("GRANT USAGE ON SCHEMA gapto TO rv3bis_auditor, rv3bis_probe")
+    c.execute("GRANT SELECT ON ALL TABLES IN SCHEMA gapto TO rv3bis_auditor, rv3bis_probe")
+    c.execute("GRANT gapto_runtime TO rv3bis_probe WITH INHERIT FALSE, SET TRUE")
+    c.execute(f"GRANT CONNECT ON DATABASE {base} TO rv3bis_import, rv3bis_auditor, rv3bis_probe")
+    return {r: c.execute("SELECT rolsuper FROM pg_roles WHERE rolname=%s", (r,)).fetchone()[0] for r in ROLES_RV3}
+
+
+def retirar_roles_rv3(dsn_admin_base: str) -> dict:
+    """ENV-DEV: tras la carga los roles de RV3 no se quedan en el cluster. Con el administrador, en la base de la carga:
+    DROP OWNED (quita sus concesiones) y DROP ROLE; si alguno no se puede borrar, queda NOLOGIN sin clave. Devuelve
+    {rol: 'BORRADO' | 'NOLOGIN' | 'AUSENTE'} (solo codigos)."""
+    import psycopg
+    from psycopg import sql
+    out = {}
+    with psycopg.connect(dsn_admin_base, autocommit=True) as c:
+        for rol in ROLES_RV3:
+            if c.execute("SELECT 1 FROM pg_roles WHERE rolname=%s", (rol,)).fetchone() is None:
+                out[rol] = "AUSENTE"
+                continue
+            try:
+                c.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(rol)))
+                c.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(rol)))
+                out[rol] = "BORRADO"
+            except Exception:  # noqa: BLE001 - se deja inutilizable en vez de borrado
+                c.execute(sql.SQL("ALTER ROLE {} NOLOGIN PASSWORD NULL").format(sql.Identifier(rol)))
+                out[rol] = "NOLOGIN"
+    return out
+
+
 def preparar(nombre: str, puerto: int, head: str, raiz_cadena: pathlib.Path = RAIZ) -> list:
     d = V / "replicas" / nombre
     dp = INF / nombre
@@ -278,23 +378,11 @@ def preparar(nombre: str, puerto: int, head: str, raiz_cadena: pathlib.Path = RA
         raise SystemExit(8)
     # roles de la replica (credenciales solo de esta replica, en privado)
     cl = {}
-    for rol in ("rv3bis_import", "rv3bis_auditor", "rv3bis_probe"):
+    for rol in ROLES_RV3:
         cl[rol] = secrets.token_urlsafe(24)
         pgpass_add(puerto, rol, cl[rol])
     with psycopg.connect(dsn(puerto, base, "postgres"), autocommit=True) as c:
-        from psycopg import sql
-        for rol, extra in (("rv3bis_import", "NOBYPASSRLS"), ("rv3bis_auditor", "BYPASSRLS"),
-                           ("rv3bis_probe", "BYPASSRLS")):
-            c.execute(sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE " + extra + " PASSWORD {}")
-                      .format(sql.Identifier(rol), sql.Literal(cl[rol])))
-            c.execute(sql.SQL("GRANT pg_read_all_settings, pg_monitor TO {}").format(sql.Identifier(rol)))
-        c.execute("GRANT gapto_migrator TO rv3bis_import WITH INHERIT FALSE, SET TRUE")
-        c.execute("GRANT USAGE ON SCHEMA gapto TO rv3bis_auditor, rv3bis_probe")
-        c.execute("GRANT SELECT ON ALL TABLES IN SCHEMA gapto TO rv3bis_auditor, rv3bis_probe")
-        c.execute("GRANT gapto_runtime TO rv3bis_probe WITH INHERIT FALSE, SET TRUE")
-        c.execute(f"GRANT CONNECT ON DATABASE {base} TO rv3bis_import, rv3bis_auditor, rv3bis_probe")
-        sup = {r: c.execute("SELECT rolsuper FROM pg_roles WHERE rolname=%s", (r,)).fetchone()[0]
-               for r in ("rv3bis_import", "rv3bis_auditor", "rv3bis_probe")}
+        sup = crear_roles_rv3(c, base, cl)
     return [(f"{nombre}.head", "head", head), (f"{nombre}.puerto", "entero", puerto),
             (f"{nombre}.replay_rc", "entero", rc), (f"{nombre}.cadena.sha256", "hash", cadena),
             (f"{nombre}.cadena.n", "entero", len(migs)), (f"{nombre}.oid_base", "entero", esperado["oid_base"]),
@@ -302,39 +390,167 @@ def preparar(nombre: str, puerto: int, head: str, raiz_cadena: pathlib.Path = RA
             (f"{nombre}.utc", "utc", utc())]
 
 
+ENVDEV_BASE = "gapto2027_dev"
+_DSN_ENVDEV: dict = {}  # solo en memoria del proceso: DSN por rol de la carga en ENV-DEV (nunca a disco ni a consola)
+
+
+def es_envdev(nombre: str) -> bool:
+    return nombre.startswith("envdev_")
+
+
 def _esperado(nombre: str) -> tuple[dict, int, str]:
+    if es_envdev(nombre):
+        return {"base": ENVDEV_BASE}, _DSN_ENVDEV["puerto"], head_envdev()
     j = json.loads((PRIV / "clusters" / f"{nombre}.json").read_text(encoding="utf-8"))
     return j["esperado"], j["puerto"], j["head"]
 
 
 def _guarda(nombre: str, rol: str) -> str:
     """0.8.0 (17f-1): solo compone el DSN local de la replica; sin la verificacion de destino SB-13."""
+    if es_envdev(nombre):
+        return _DSN_ENVDEV[rol]
     esp, puerto, _ = _esperado(nombre)
     return dsn(puerto, esp["base"], rol)
 
 
-def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None) -> list:
-    if decisiones_hoja is not None:  # G-EXC-5: antes de transformar, cargar o abrir ninguna replica
-        EXC = _mod("rv3bis_exclusiones", MV3 / "rv3bis_exclusiones.py")
-        try:
-            EXC.exigir_resultado_limpio(INF / EXC.NOMBRE_RESULTADO, pathlib.Path(decisiones_hoja),
-                                        INF / "r1_exploracion.json")
-        except EXC.ErrorExclusion:
-            raise SystemExit(14) from None
+def descarga_xlsx() -> pathlib.Path:
+    """0.11.0: la descarga S1 de la que sale la fuente efectiva (misma eleccion que Paso B)."""
+    fs = sorted(p for p in FUENTE.iterdir() if p.is_file())
+    if len(fs) != 2:
+        raise SystemExit(20)
+    return next(f for f in fs if f.suffix.lower() == ".xlsx")
+
+
+def preparar_efectiva(decisiones_hoja) -> tuple:
+    """0.11.0 (T-R5-01): G-EXC-1..5 y dataset de la carga EFECTIVA, antes de abrir ninguna replica. Cualquier fallo
+    cerrado -> salida 14. Devuelve (P5, dataset, fuente de P8, exclusiones, resultado de la exploracion)."""
+    EXC = _mod("rv3bis_exclusiones", MV3 / "rv3bis_exclusiones.py")
+    hoja = pathlib.Path(decisiones_hoja)
+    try:
+        excl = EXC.exigir_resultado_limpio(INF_B / EXC.NOMBRE_RESULTADO, hoja, INF_B / "r1_exploracion.json")
+        resultado = json.loads((INF_B / EXC.NOMBRE_RESULTADO).read_text(encoding="utf-8"))
+        import io
+        import openpyxl
+        P1B = _mod("rv3_p1b_manifest_s1", MV3 / "rv3_p1b_manifest_s1.py")
+        S1M = _mod("rv3_s1_suplementario", MV3 / "rv3_s1_suplementario.py")
+        P5 = _mod("rv3bis_p5_transformacion", MV3 / "rv3bis_p5_transformacion.py")
+        fu = P5.fu
+        xlsx = descarga_xlsx()
+        wb = openpyxl.load_workbook(io.BytesIO(xlsx.read_bytes()), read_only=True, data_only=True)
+        EXC.exigir_misma_fuente(resultado, P1B.hash_semantico(P1B.estado_semantico(wb)))
+        fuente_b0 = fu.cargar_b0(RUN06)
+        deltas = [d for d in json.loads((INF_B / "b2_delta.json").read_text(encoding="utf-8"))["deltas"]
+                  if d["tipo"] in ("MODIFICADA", "SOLO_SHEET", "SOLO_SNAPSHOT")]
+        comb, clases = S1M.fuente_efectiva(fu, fuente_b0, fu.cargar_s1(xlsx), deltas)
+        ds, fuente, r = EXC.dataset_efectivo(P5, comb, clases, fu.p1.sha256_fichero(RUN06),
+                                             P5.cargar_decisiones(S20), excl, resultado)
+        r["_p8"] = ajustes_p8(fuente_b0, comb, deltas, r["apartadas"])  # 0.15.0: insumos de la variante P8
+    except EXC.ErrorExclusion:
+        raise SystemExit(14) from None
+    return P5, ds, fuente, excl, r
+
+
+def ajustes_p8(fuente_b0: dict, comb: dict, deltas: list, apartadas) -> dict:
+    """0.15.0: ajustes de la variante P8 por contenedor: altas (SOLO_SHEET), bajas (SOLO_SNAPSHOT) y apartadas (filas de la
+    fuente efectiva que no llegan a la BD; el mismo criterio que rv3bis_exclusiones.fuente_sin_apartadas)."""
+    altas, bajas, apart = {}, {}, {}
+    for d in deltas:
+        destino = altas if d["tipo"] == "SOLO_SHEET" else bajas if d["tipo"] == "SOLO_SNAPSHOT" else None
+        if destino is not None:
+            destino[d["contenedor"]] = destino.get(d["contenedor"], 0) + 1
+    ap = set(apartadas)
+    for c, regs in comb.items():
+        n = sum(1 for k in regs if f"{c}/{k}" in ap)
+        if n:
+            apart[c] = n
+    return {"fuente_b0": fuente_b0, "ajustes": {"altas": altas, "bajas": bajas, "apartadas": apart}}
+
+
+def ejecutar_p8_efectivo(P8M, P8, P5, dsn: str, run06, ds, fuente: dict, hash_autorizado: str, r25, p8_ajustes=None) -> dict:
+    """0.11.0: P8 material de la carga efectiva. Igual que rv3_p8_material.ejecutar (que no se modifica) salvo que el
+    dataset regenerado y la fuente de R01..R26 son los de la fuente EFECTIVA con exclusiones, no los de B0."""
+    import openpyxl
+    import psycopg
+    ev = {"p5_version": P5.VERSION, "hash_dataset": ds.hash(), "hash_autorizado": hash_autorizado,
+          "fuente": "S1_EFECTIVA"}
+    if ev["hash_dataset"] != hash_autorizado:
+        ev.update(veredicto="NO_SUPERADO", motivo="S7_HASH_DATASET_DISTINTO")
+        return ev
+    with psycopg.connect(dsn) as c:
+        c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        material = P8M.leer_material(P5, c)
+        ev["xid_asignado"] = c.execute("SELECT pg_current_xact_id_if_assigned()").fetchone()[0]
+        c.rollback()
+    ev["filas_materiales"] = sum(len(v) for v in material.values())
+    cuant = {}
+    ev["igualdad_material"] = P8M.comparar_celdas(P5, material, ds, cuant)
+    ev["cuantizacion_numeric_fisica"] = cuant
+    dm = P8M.dataset_material(P5, material, ds)
+    wb = openpyxl.load_workbook(run06, read_only=True)
+    conteo = {ws.title: sum(1 for i, row in enumerate(ws.iter_rows(values_only=True))
+                            if i and any(v not in (None, "") for v in row))
+              for ws in wb.worksheets if not ws.title.startswith("00_")}
+    res = P8.reconciliar(P5, dm, fuente, conteo)
+    if p8_ajustes is not None:  # 0.15.0: variante efectiva (T-P8V-02): esperados derivados de la fuente efectiva
+        VAR = _mod("rv3_p8_variante_efectiva", MV3 / "rv3_p8_variante_efectiva.py")
+        var = VAR.reconciliar_efectiva(P5, dm, fuente, conteo, fuente_b0=p8_ajustes["fuente_b0"], ds_p5=ds,
+                                       ajustes=p8_ajustes["ajustes"], r25=r25)
+        coh = var["coherencia"]
+        res = var["resultados"] + [coh]  # EF-01 cuenta como una regla mas: un FAIL suyo impide SUPERADO
+        ev.update(variante_p8=var["variante"], coherencia_ef01=coh, esperados_origen=var["esperados_origen"],
+                  aceptaciones_p8={"R10": "T-P8V-01: esperado derivado del dataset P5 efectivo (no independiente de P5); "
+                                          "lo protege la igualdad material BD = dataset",
+                                   "R26": "T-P8V-03: informativo; las tablas de inversion solo se clasifican con "
+                                          "SIN_INVERSIONES_17F del P5 efectivo y 0 filas en la BD"})
+    r26 = next(r for r in res if r["id"] == "R26")
+    if isinstance(r26.get("obtenido"), dict):
+        r26["obtenido"]["evidencia_por_origen"] = P8._por_origen(wb, dm)
+    if r25 is not None:
+        i = next(n for n, r in enumerate(res) if r["id"] == "R25")
+        res[i] = P8._r("R25", "huellas D-111 identicas pre/post", "identicas", r25,
+                       P8.PASS if not r25.get("diferencias") else P8.FAIL, "certificado por P7 sobre la carga P6")
+    ev["resultados"] = res
+    ev["resumen"] = {e: sum(1 for r in res if r["estado"] == e) for e in (P8.PASS, P8.DELTA, P8.FAIL, P8.PEND)}
+    ok = (not ev["igualdad_material"] and ev["xid_asignado"] is None and ev["resumen"][P8.FAIL] == 0
+          and ev["resumen"][P8.PEND] == 0)
+    ev["veredicto"] = "SUPERADO" if ok else "NO_SUPERADO"
+    return ev
+
+
+def p5_efectiva(decisiones_hoja) -> list:
+    """0.11.0: hash autorizado del dataset de la carga efectiva (sin base de datos). Solo agregados."""
+    EXC = _mod("rv3bis_exclusiones", MV3 / "rv3bis_exclusiones.py")
+    P5, ds, _fuente, excl, r = preparar_efectiva(decisiones_hoja)
+    guardar(INF / "05_p5_efectiva.json", {"version": P5.VERSION, "hash_dataset": ds.hash(), "recuentos": ds.recuentos(),
+                                           "pendientes": ds.pendientes})
+    return [("p5.efectiva.version", "version", P5.VERSION), ("p5.efectiva.hash_dataset", "hash", ds.hash()),
+            ("p5.efectiva.pendientes", "entero", len(ds.pendientes)),
+            ("p5.efectiva.filas", "entero", sum(len(f) for f in ds.filas.values()))
+            ] + EXC.campos_compartibles(excl, r, pathlib.Path(decisiones_hoja), INF_B / "r1_exploracion.json")
+
+
+def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None, ensayo: bool = False) -> list:
+    efectiva = None
+    if decisiones_hoja is not None:  # G-EXC-5 y dataset efectivo: antes de transformar, cargar o abrir ninguna replica
+        efectiva = preparar_efectiva(decisiones_hoja)
     esp, puerto, head = _esperado(nombre)
     dp = INF / nombre
-    P5 = _mod("rv3_p5_transformacion", MV3 / "rv3_p5_transformacion.py")
     P6 = _mod("rv3_p6_carga", MV3 / "rv3_p6_carga.py")
     P7 = _mod("rv3_p7_integridad", MV3 / "rv3_p7_integridad.py")
     P8M = _mod("rv3_p8_material", MV3 / "rv3_p8_material.py")
     P9 = _mod("rv3_p9_runtime", MV3 / "rv3_p9_runtime.py")
     t0 = time.time()
-    b0 = P5.fu.cargar_b0(RUN06)
-    dec = P5.cargar_decisiones(S20)
-    ds = P5.transformar(b0, P5.fu.p1.sha256_fichero(RUN06), modo_lab=False, decisiones=dec)
+    if efectiva is not None:
+        P5, ds, fuente_p8, excl, rexp = efectiva
+    else:
+        P5 = _mod("rv3_p5_transformacion", MV3 / "rv3_p5_transformacion.py")
+        b0 = P5.fu.cargar_b0(RUN06)
+        dec = P5.cargar_decisiones(S20)
+        ds = P5.transformar(b0, P5.fu.p1.sha256_fichero(RUN06), modo_lab=False, decisiones=dec)
     h = ds.hash()
     guardar(dp / "10_p5.json", {"version": P5.VERSION, "hash_dataset": h, "recuentos": ds.recuentos(),
-                                "pendientes": ds.pendientes, "ledger": ds.ledger})
+                                "pendientes": ds.pendientes, "ledger": ds.ledger,
+                                "fuente": "S1_EFECTIVA" if efectiva is not None else "B0"})
     if h != hash_autorizado:
         raise SystemExit(10)
     previo = dp / "11_p6.json"
@@ -345,8 +561,16 @@ def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None) -> list:
     else:
         d_imp = _guarda(nombre, "rv3bis_import")
         d_aud = _guarda(nombre, "rv3bis_auditor")
-        ev6 = P6.ejecutar(P5, ds, d_imp, True, d_aud)
+        ev6 = P6.ejecutar(P5, ds, d_imp, not ensayo, d_aud)
+        if ensayo:  # 0.12.0: ensayo de P6 (ROLLBACK): se comprueba virginidad, carga y comprobaciones previas al COMMIT
+            return [(f"{nombre}.carga.ensayo", "booleano", True),
+                    (f"{nombre}.p6.ensayo_rollback", "booleano", str(ev6.get("commit", "")).startswith("ROLLBACK")),
+                    (f"{nombre}.p5.hash_dataset", "hash", h), (f"{nombre}.p5.pendientes", "entero", len(ds.pendientes)),
+                    (f"{nombre}.p6.filas_insertadas", "entero", int(ev6.get("filas_insertadas") or 0)),
+                    (f"{nombre}.segundos", "entero", int(time.time() - t0)), (f"{nombre}.utc", "utc", utc())]
         guardar(previo, ev6)
+        if es_envdev(nombre):  # el owner de la carga es un UUID sintetico de la carga: queda en la carpeta privada
+            (dp / "owner_cargado.txt").write_text(str(ds.owner), encoding="utf-8")
     esperado7 = {"mapeos": len(ds.filas["mapeos_importacion"]), "hechos": len(ds.filas["hechos_financieros"]),
                  "registros_origen": len(ds.filas["registros_origen_importacion"])}
     ev7 = P7.auditar(_guarda(nombre, AUDITOR_P7P8), "gapto", ev6["txid"], esperado7,
@@ -361,7 +585,12 @@ def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None) -> list:
         c.rollback()
     guardar(dp / "12b_p7_complemento_semillas_0351.json", comp)
     solo_decl = ev7.get("fallos") == ["sin_cambios"] and         list((ev7.get("sin_cambios") or {}).get("violaciones") or {}) == ["head_sin_semillas_declaradas"]
-    ev8 = P8M.ejecutar(_guarda(nombre, AUDITOR_P7P8), RUN06, S20, hash_autorizado, ev7.get("R25"))
+    if efectiva is not None:
+        P8 = _mod("rv3_p8_reconciliacion", MV3 / "rv3_p8_reconciliacion.py")
+        ev8 = ejecutar_p8_efectivo(P8M, P8, P5, _guarda(nombre, AUDITOR_P7P8), RUN06, ds, fuente_p8, hash_autorizado,
+                                   ev7.get("R25"), rexp.get("_p8"))
+    else:
+        ev8 = P8M.ejecutar(_guarda(nombre, AUDITOR_P7P8), RUN06, S20, hash_autorizado, ev7.get("R25"))
     guardar(dp / "13_p8.json", ev8)
     d_pr = _guarda(nombre, "rv3bis_probe")
     ev9 = P9.ejecutar(d_pr, ds.owner)
@@ -372,7 +601,12 @@ def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None) -> list:
     guardar(dp / "15_p11.json", ev11)
     r = ev8.get("resumen") or {}
     rep = (ev11.get("replay") or {}).get("resultado")
-    return [(f"{nombre}.head", "head", head), (f"{nombre}.p5.hash_dataset", "hash", h),
+    extra = []
+    if efectiva is not None:
+        EXC = _mod("rv3bis_exclusiones", MV3 / "rv3bis_exclusiones.py")
+        extra = [(f"{nombre}.carga.fuente_s1_efectiva", "booleano", True)] + EXC.campos_compartibles(
+            excl, rexp, pathlib.Path(decisiones_hoja), INF_B / "r1_exploracion.json")
+    return extra + [(f"{nombre}.head", "head", head), (f"{nombre}.p5.hash_dataset", "hash", h),
             (f"{nombre}.p6.reanudada", "booleano", previo.exists() and "reanudada" in ev6),
             (f"{nombre}.p5.pendientes", "entero", len(ds.pendientes)),
             (f"{nombre}.p6.commit", "codigo", "PASS" if ev6.get("commit") == "COMMIT"
@@ -397,6 +631,64 @@ def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None) -> list:
             (f"{nombre}.p11", "codigo", rep if rep == "YA_APLICADA_SIN_CAMBIOS" else "FAIL"),
             (f"{nombre}.p11.sin_xid", "booleano", ev11.get("xid_asignado") is None),
             (f"{nombre}.segundos", "entero", int(time.time() - t0)), (f"{nombre}.utc", "utc", utc())]
+
+
+def _admin_envdev(puerto: int) -> dict:
+    """ENV-DEV: el DSN administrativo sale SOLO de GAPTO_ENVDEV_ADMIN_DSN (clave=valor) y falla cerrado (salida 15) si no es
+    local (127.0.0.1, ::1 o localhost), si el puerto no es el declarado, si falta el usuario o si no es superusuario
+    (P7 lee pg_statistic). Devuelve los parametros sin dbname; nunca se imprime."""
+    from psycopg.conninfo import conninfo_to_dict
+    crudo = os.environ.get("GAPTO_ENVDEV_ADMIN_DSN")
+    if not crudo:
+        raise SystemExit(15)
+    try:
+        d = conninfo_to_dict(crudo)
+    except Exception:  # noqa: BLE001
+        raise SystemExit(15) from None
+    if d.get("host") not in ("127.0.0.1", "::1", "localhost") or str(d.get("port")) != str(puerto) or not d.get("user"):
+        raise SystemExit(15)
+    d.pop("dbname", None)
+    return d
+
+
+def cargar_envdev(nombre: str, hash_autorizado: str, decisiones_hoja, puerto: int = 5434, ensayo: bool = False) -> list:
+    """0.12.0 (R6, runbook paso 4-8): la MISMA carga efectiva de «cargar» sobre gapto2027_dev (recreada virgen con
+    bootstrap_dev_db --sin-fixtures), por DSN y no por replica. Crea los roles RV3 con claves aleatorias solo en memoria,
+    los retira al terminar (con exito o no) y deja el owner de la carga en la carpeta privada. Sin DSN en consola."""
+    import psycopg
+    from psycopg.conninfo import make_conninfo
+    if not es_envdev(nombre):
+        raise SystemExit(15)
+    adm = _admin_envdev(puerto)
+    dsn_adm_base = make_conninfo(**adm, dbname=ENVDEV_BASE)
+    P5, ds, _fuente, _excl, _r = preparar_efectiva(decisiones_hoja)  # G-EXC-1..5 antes de tocar roles
+    if ds.hash() != hash_autorizado:
+        raise SystemExit(10)
+    with psycopg.connect(dsn_adm_base, autocommit=True) as c:
+        sup = c.execute("SELECT rolsuper FROM pg_roles WHERE rolname = current_user").fetchone()[0]
+        marcas = c.execute(SQL_MARCAS_HEAD).fetchone()
+        sin_usuarios = c.execute("SELECT count(*) = 0 FROM gapto.usuarios").fetchone()[0]
+    # superusuario, head fisico EXACTAMENTE el autorizado del bootstrap de este arbol (marcas 0353..0356) y base virgen de usuarios
+    if not (sup and head_de_marcas(marcas) == int(head_envdev()) and sin_usuarios):
+        raise SystemExit(16)
+    claves = {r: secrets.token_urlsafe(24) for r in ROLES_RV3}
+    with psycopg.connect(dsn_adm_base, autocommit=True) as c:
+        if any(c.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (r,)).fetchone() for r in ROLES_RV3):
+            raise SystemExit(16)  # roles de RV3 ya presentes: no se reutilizan
+    try:  # desde aqui, cualquier salida (fallo incluido) retira los roles
+        with psycopg.connect(dsn_adm_base, autocommit=True) as c:
+            crear_roles_rv3(c, ENVDEV_BASE, claves)
+        _DSN_ENVDEV.clear()
+        _DSN_ENVDEV.update({"puerto": puerto, AUDITOR_P7P8: dsn_adm_base,
+                            **{r: make_conninfo(**{**adm, "dbname": ENVDEV_BASE, "user": r, "password": claves[r]})
+                               for r in ROLES_RV3}})
+        campos = cargar(nombre, hash_autorizado, decisiones_hoja, ensayo)
+    finally:
+        retirados = retirar_roles_rv3(dsn_adm_base)
+        _DSN_ENVDEV.clear()
+    return campos + [(f"{nombre}.roles_rv3.borrados", "entero", sum(1 for v in retirados.values() if v == "BORRADO")),
+                     (f"{nombre}.roles_rv3.nologin_sin_clave", "entero", sum(1 for v in retirados.values() if v == "NOLOGIN")),
+                     (f"{nombre}.roles_rv3.ausentes", "entero", sum(1 for v in retirados.values() if v == "AUSENTE"))]
 
 
 def _h(o) -> str:
@@ -627,11 +919,14 @@ def p5_hashes() -> list:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("accion", choices=["comprobar-entradas", "preflight", "p5-hashes", "preparar", "cargar", "comparar", "hipotecas", "g2"])
+    ap.add_argument("accion", choices=["comprobar-entradas", "preflight", "p5-hashes", "p5-efectiva", "preparar", "cargar", "cargar-envdev",
+                                     "comparar", "hipotecas", "g2"])
+    ap.add_argument("--puerto-envdev", type=int, default=5434, help="0.12.0: puerto LOCAL de ENV-DEV (solo cargar-envdev)")
+    ap.add_argument("--ensayo", action="store_true", help="0.12.0: P6 en ROLLBACK (solo cargar y cargar-envdev)")
     ap.add_argument("--nombre"); ap.add_argument("--puerto", type=int); ap.add_argument("--head"); ap.add_argument("--raiz")
     ap.add_argument("--nombre-b")
     ap.add_argument("--hash-autorizado"); ap.add_argument("--compartible", required=True)
-    ap.add_argument("--decisiones-hoja", help="0.10.0 (R5): hoja decidida; solo con cargar (G-EXC-5)")
+    ap.add_argument("--decisiones-hoja", help="0.10.0 (R5): hoja decidida; solo con cargar y p5-efectiva (G-EXC-5; 0.11.0: carga efectiva)")
     ap.add_argument("--datos", help="carpeta local de datos (si falta, GAPTO_RV3_DATA_DIR)")
     ap.add_argument("--evidencia", help="carpeta del compartible (si falta, GAPTO_RV3BIS_EVIDENCIA_DIR)")
     a = ap.parse_args(argv)
@@ -647,8 +942,14 @@ def main(argv=None) -> int:
         print("compartible no valido: debe ser un nombre de fichero", file=sys.stderr)
         return 3
     destino = COMP / a.compartible
-    if a.decisiones_hoja and a.accion != "cargar":
-        print("--decisiones-hoja solo se admite con cargar", file=sys.stderr)
+    if a.decisiones_hoja and a.accion not in ("cargar", "p5-efectiva", "cargar-envdev"):
+        print("--decisiones-hoja solo se admite con cargar, p5-efectiva y cargar-envdev", file=sys.stderr)
+        return 3
+    if a.accion in ("p5-efectiva", "cargar-envdev") and not a.decisiones_hoja:
+        print(f"{a.accion} exige --decisiones-hoja", file=sys.stderr)
+        return 3
+    if a.ensayo and a.accion not in ("cargar", "cargar-envdev"):
+        print("--ensayo solo se admite con cargar y cargar-envdev", file=sys.stderr)
         return 3
     try:
         if a.accion == "comprobar-entradas":
@@ -657,6 +958,8 @@ def main(argv=None) -> int:
             campos = preflight()
         elif a.accion == "p5-hashes":
             campos = p5_hashes()
+        elif a.accion == "p5-efectiva":
+            campos = p5_efectiva(a.decisiones_hoja)
         elif a.accion == "preparar":
             campos = preparar(a.nombre, a.puerto, a.head, pathlib.Path(a.raiz) if a.raiz else RAIZ)
         elif a.accion == "g2":
@@ -667,8 +970,10 @@ def main(argv=None) -> int:
             if not (a.nombre and a.nombre_b):
                 raise SystemExit(13)
             campos = comparar(a.nombre, a.nombre_b)
+        elif a.accion == "cargar-envdev":
+            campos = cargar_envdev(a.nombre, a.hash_autorizado, a.decisiones_hoja, a.puerto_envdev, a.ensayo)
         else:
-            campos = cargar(a.nombre, a.hash_autorizado, a.decisiones_hoja)
+            campos = cargar(a.nombre, a.hash_autorizado, a.decisiones_hoja, a.ensayo)
         SER.emitir(campos + [("accion.resultado", "codigo", "PASS")], destino, RAIZ)
         return 0
     except BaseException as e:  # noqa: BLE001 - el detalle solo a privado

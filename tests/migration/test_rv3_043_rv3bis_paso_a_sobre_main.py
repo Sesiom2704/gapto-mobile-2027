@@ -14,6 +14,7 @@
 #                (por nombre o por etiqueta de volumen) o dentro del repositorio; el error no lleva la ruta.
 # Version: 0.1.1 (F06 1217r2 INTEG2): el head 0357 (solo local, 10e) no declara huellas en el preflight; la guarda de migrations superiores al head fisico sustituye a «sin 0356».
 # Version: 0.1.0  -- 1217e R4-a (CANDIDATO N1, sirve a F06-93; no se integra).
+# Version: 0.2.0  -- 1217o R6-0356: con ENV-DEV autorizado = 0356 el preflight SI declara el head 0356; el control negativo pasa a 0357.
 # ============================================================
 from __future__ import annotations
 

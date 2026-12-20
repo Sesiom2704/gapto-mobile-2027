@@ -11,8 +11,13 @@
 #              de modo que una auditoria sobre 0351 no puede certificarse con
 #              el mapa historico en silencio. Corpus SINTETICO sin PII.
 # Versión: 0.3.0  -- CANDIDATO B0 v0.3 (pendiente de dictamen y decision).
+# Version: 0.6.0 (historial completo mas abajo; 0.6.0 = head 0356, 1217o R6-0356; repetida arriba por la regla R07 del gate)
 # Versión: 0.4.0  -- 1217e T3-R2 (CANDIDATO N1): P5b 0.2.1 declara 0352 y 0353; el conjunto cerrado de heads
 #     declarados pasa a {0330, 0351, 0352, 0353} y el ejemplo de head sin mapa 0352 se sustituye por 0354.
+# Versión: 0.5.0  -- 1217n R6-0355: P5b 0.2.2 declara tambien 0354 y 0355: el conjunto cerrado pasa a {0330, 0351..0355} y los
+#     ejemplos de head sin mapa pasan a 0356 y 0357.
+# Versión: 0.6.0  -- 1217o R6-0356: P5b 0.2.3 declara tambien 0356: el conjunto cerrado pasa a {0330, 0351..0356} y los
+#     ejemplos de head sin mapa pasan a 0357 y 0358.
 # ============================================================
 from __future__ import annotations
 
@@ -56,7 +61,7 @@ def test_sin_head_no_audita():
         P5B.auditar(_ds())  # noqa: el head es obligatorio por contrato (PB0I-03)
 
 
-@pytest.mark.parametrize("head", ["0340", "0350", "0354", "", None])
+@pytest.mark.parametrize("head", ["0340", "0350", "0357", "0358", "", None])
 def test_head_sin_mapa_declarado_falla_cerrado(head):
     with pytest.raises(ValueError):
         P5B.auditar(_ds(), head=head)
@@ -81,7 +86,7 @@ def test_head_0351_aplica_sus_mapas():
 
 
 def test_los_mapas_declarados_son_los_mismos_heads():
-    assert set(P5B.RUNTIME_SIN_DELETE_POR_HEAD) == set(P5B.RUNTIME_UPDATE_FK_POR_HEAD) == {"0330", "0351", "0352", "0353"}
+    assert set(P5B.RUNTIME_SIN_DELETE_POR_HEAD) == set(P5B.RUNTIME_UPDATE_FK_POR_HEAD) == {"0330", "0351", "0352", "0353", "0354", "0355", "0356"}
     assert P5B.RUNTIME_SIN_DELETE_POR_HEAD["0330"] is P5B.RUNTIME_SIN_DELETE
     assert P5B.RUNTIME_UPDATE_FK_POR_HEAD["0330"] is P5B.RUNTIME_UPDATE_FK
 

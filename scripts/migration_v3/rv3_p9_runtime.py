@@ -12,12 +12,19 @@
 #                  SET CONSTRAINTS ALL IMMEDIATE, ejecutada de verdad, clasificando EVADIDA / BLOQUEADA(paso,
 #                  SQLSTATE). Los mapas de protectores proceden de P5b (rv3_p5b_rf04015).
 #              Tras cada sonda se verifica que la carga no cambio (recuentos). No hay COMMIT.
+# Version: 0.1.4 (historial completo mas abajo; 0.1.4 = head 0356, 1217o R6-0356; repetida arriba por la regla R07 del gate)
 # Versión: 0.1.0
 # Versión: 0.1.1  -- F06-01 B0 (F06-D002): sonda_acl(c, head) con CONTRATO_ACL_POR_HEAD (0330: 48;
 #     0351: 41). Por defecto 0330: las llamadas actuales no cambian.
 # Versión: 0.1.2  -- 1217e T3-R2 (CANDIDATO N1, sirve a F06-93; no se integra): CONTRATO_ACL_POR_HEAD declara
 #     0352 y 0353 (ENV-DEV autorizado = 0353) con la matriz 80/74/68/41 que fijan sus postchecks y run_clean_room
 #     (CONTRATO_0352 = CONTRATO_0353 = CONTRATO_0351).
+# Versión: 0.1.4  -- 1217o R6-0356 [F06-93] (decision 17o, T-17N-01 opcion a; CANDIDATO N1, no se integra): CONTRATO_ACL_POR_HEAD declara 0356 con la misma
+#     matriz 80/74/68/41 (run_clean_room: CONTRATO_0356 con los mismos runtime_*). CONTRATO_FORCE_RLS sigue en 75: 0356 no crea tablas
+#     (test_rv3_049 lo contrasta con el replay).
+# Versión: 0.1.3  -- 1217n R6-0355 [F06-93] (decision 17n; CANDIDATO N1, no se integra): CONTRATO_ACL_POR_HEAD declara 0354 y 0355
+#     (ENV-DEV autorizado = 0355) con la misma matriz 80/74/68/41 (run_clean_room: CONTRATO_0354 = CONTRATO_0355 con los mismos
+#     runtime_*). CONTRATO_FORCE_RLS sigue en 75: ni 0354 ni 0355 crean tablas (test_rv3_048 lo contrasta con el replay).
 # ============================================================
 from __future__ import annotations
 
@@ -35,7 +42,11 @@ CONTRATO_ACL = {"SELECT": 80, "INSERT": 74, "UPDATE": 68, "DELETE": 48}
 # el contrato es el de 0330 (comportamiento historico).
 CONTRATO_ACL_POR_HEAD = {"0330": CONTRATO_ACL, "0351": {**CONTRATO_ACL, "DELETE": 41},
                          # 1217e T3-R2: 0352 y 0353 no tocan privilegios (postcheck 80/74/68/41)
-                         "0352": {**CONTRATO_ACL, "DELETE": 41}, "0353": {**CONTRATO_ACL, "DELETE": 41}}
+                         "0352": {**CONTRATO_ACL, "DELETE": 41}, "0353": {**CONTRATO_ACL, "DELETE": 41},
+                         # 1217n R6-0355: 0354 y 0355 tampoco tocan privilegios
+                         "0354": {**CONTRATO_ACL, "DELETE": 41}, "0355": {**CONTRATO_ACL, "DELETE": 41},
+                         # 1217o R6-0356: 0356 (funcion y triggers) tampoco toca privilegios
+                         "0356": {**CONTRATO_ACL, "DELETE": 41}}
 CONTRATO_FORCE_RLS = 75
 FINANCIERAS = ("FINANCIACION", "DERECHO_OBLIGACION", "INVERSION")
 

@@ -10,7 +10,11 @@
 #              postcheck de 0352) y el contrato del runner (CONTRATOS_POR_HEAD, HUELLAS_D111_POR_HEAD,
 #              HEAD_AUTORIZADO_ENVDEV de bootstrap_dev_db). Sin base de datos.
 # Versión: 0.1.1  -- 1217r2 INTEG2: ENV-DEV autorizado = 0355 tras integrar el tren (test_044).
+# Version: 0.2.1 (historial completo mas abajo; 0.2.1 = sin cambio de logica, 1217o R6-0356; repetida arriba por la regla R07 del gate)
 # Versión: 0.1.0  -- 1217e T3-R2 (CANDIDATO N1, sirve a F06-93; no se integra).
+# Versión: 0.2.0  -- 1217n R6-0355: el head autorizado de ENV-DEV pasa a 0355 (test_rv3_048 lo fija y declara 0354 y 0355); aqui el
+#     test solo exige que el head autorizado este cubierto en P7, P5b y P9 y que 0352 y 0353 sigan declarados.
+# Versión: 0.2.1  -- 1217o R6-0356: sin cambio de logica; el head autorizado pasa a 0356 (test_rv3_049 lo fija y declara 0356).
 # ============================================================
 from __future__ import annotations
 
@@ -55,8 +59,9 @@ def _head_envdev() -> str:
     raise AssertionError("HEAD_AUTORIZADO_ENVDEV no encontrado")
 
 
-def test_envdev_autorizado_es_0355_y_esta_cubierto():
-    assert _head_envdev() == "0355"       # el tren T4 sube HEAD_AUTORIZADO_ENVDEV a 0355 (con test_044); antes 0353
+def test_envdev_autorizado_esta_cubierto_y_0352_0353_siguen_declarados():
+    assert _head_envdev() in P7.SEMILLAS_SISTEMA_POR_HEAD and _head_envdev() in P9.CONTRATO_ACL_POR_HEAD
+    assert _head_envdev() in P5B.RUNTIME_SIN_DELETE_POR_HEAD and _head_envdev() >= "0353"
     for h in HEADS:
         assert h in P7.SEMILLAS_SISTEMA_POR_HEAD and h in P5B.RUNTIME_SIN_DELETE_POR_HEAD
         assert h in P5B.RUNTIME_UPDATE_FK_POR_HEAD and h in P9.CONTRATO_ACL_POR_HEAD

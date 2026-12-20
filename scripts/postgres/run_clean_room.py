@@ -3,6 +3,7 @@
 # GAPTO MOBILE 2027
 # Fichero: run_clean_room.py
 # Ruta: scripts/postgres/run_clean_room.py
+# Version: 0.19.2 (historial completo mas abajo; la cabecera lo repite arriba por la regla R07 del gate)
 # Descripción: F03-GATE-01, criterio G4. Reconstruye el baseline completo
 #              desde cero aplicando en orden las migrations del repositorio
 #              sobre una base virgen, y despues compara el contrato fisico

@@ -23,6 +23,9 @@
 #   hechos con fecha_hecho > D (via mapeos_importacion) y se registran como POSTERIOR_AL_CORTE.
 #   Sin acceso a datos: solo lee los ficheros que se le indican, en modo lectura.
 # Version: 0.1.0 -- 1217k R5-p1 (CANDIDATO N1, sirve a F06-93; no se integra).
+# Version: 0.2.0 -- 1217l R6-F1 [F06-93] (T-R5-01, aprobada 17l): dataset_efectivo() construye el dataset de la carga
+#     EFECTIVA (fuente S1 + exclusiones de la hoja) y fuente_efectiva_sin_apartadas() la fuente que P8 reconcilia; ambos
+#     exigen G-EXC-5 y que el recuento de exclusiones coincida con el del resultado de la exploracion con decisiones.
 # ============================================================
 from __future__ import annotations
 
@@ -34,7 +37,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 _AQUI = Path(__file__).resolve().parent
 REGLA_LEDGER = "17K-EXCLUSION"
 EXCLUIR = "EXCLUIR_CON_MOTIVO"
@@ -219,6 +222,33 @@ def explorar_con_exclusiones(p5, comb: dict, sha_run06: str, decisiones, ausente
     r["exclusiones"] = {"filas": len(filas), "columnas": len(excl.columnas), "posteriores": posteriores}
     r["gexc5"] = r["final"] == "COMPLETA" and not r["bloqueos"]
     return r
+
+
+def exigir_misma_fuente(resultado: dict, semhash_descarga: str) -> None:
+    """T-R5-01: la descarga S1 que se va a cargar debe ser la que exploro la exploracion con decisiones (mismo hash
+    semantico); si no, la hoja y su resultado no valen para esta fuente."""
+    if not semhash_descarga or resultado.get("semhash") != semhash_descarga:
+        raise ErrorExclusion("S4_GEXC5_FUENTE_DISTINTA")
+
+
+def fuente_sin_apartadas(comb: dict, apartadas) -> dict:
+    """Fuente de P8 de la carga efectiva: la fuente efectiva sin las filas apartadas (excluidas y dependientes)."""
+    ap = set(apartadas)
+    return {c: {k: reg.datos for k, reg in regs.items() if f"{c}/{k}" not in ap} for c, regs in comb.items()}
+
+
+def dataset_efectivo(p5, comb: dict, clases: dict, sha_run06: str, decisiones, excl: Exclusiones, resultado: dict) -> tuple:
+    """T-R5-01 (17l): dataset de la carga EFECTIVA = fuente S1 (`comb`, con las filas apartadas de la hoja) transformada
+    con las exclusiones. Es el MISMO calculo que la exploracion con decisiones; si no queda limpio (G-EXC-5), si no
+    produce dataset o si su recuento de exclusiones difiere del que guardo la exploracion (resultado) -> fallo
+    cerrado. Devuelve (dataset, fuente de P8, resultado de la exploracion)."""
+    r = explorar_con_exclusiones(p5, comb, sha_run06, decisiones, frozenset(clases["SOLO_SNAPSHOT"]), excl)
+    exigir_gexc5(r)
+    if r.get("dataset") is None:
+        raise ErrorExclusion("S4_GEXC5_SIN_DATASET")
+    if resultado.get("exclusiones") != r["exclusiones"]:
+        raise ErrorExclusion("S4_GEXC5_RESULTADO_DISTINTO")
+    return r["dataset"], fuente_sin_apartadas(comb, r["apartadas"]), r
 
 
 def exigir_gexc5(r: dict) -> None:
