@@ -18,6 +18,7 @@
 #      Control positivo: un modulo sintetico con esos caminos SI se detecta (la guarda no es vacia).
 #   Mutantes diferenciados (scripts/mutantes/f06_0912n_cuentas.py): M-G15-DIRECTO, M-G15-INDIRECTO,
 #   M-G15-REVERTIR y M-G15-OPS.
+# Version: 0.1.1 (1219 INTEG4, I3-01, decision 17an): EXCEPCIONES_TESTS admite tests/api/test_320_l06_huella_op8.py (3).
 # Version: 0.1.0 (F06 0912N, rama ta-cuentas-o1o3)
 # ============================================================
 from __future__ import annotations
@@ -40,6 +41,8 @@ EXCEPCIONES_TESTS = {
     "tests/database/test_025_b22_participacion_y_alcances.py": 3,
     "tests/database/test_027_concurrencia.py": 2,
     "tests/database/test_029_f03_02_0260_fail_closed_y_cambio_de_padre.py": 4,
+    # I3-01 (decision 17an de Moises): fixtures de mutacion L-06 de B4/op 8 (3 cadenas de DELETE sobre cuentas)
+    "tests/api/test_320_l06_huella_op8.py": 3,
 }
 #: Excepcion nominal de DELETE dinamico (contrato §4).
 EXCEPCIONES_DINAMICAS = {("scripts/migration_v3/rv3_p9_runtime.py", "probe_b")}
