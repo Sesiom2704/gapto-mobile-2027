@@ -15,6 +15,7 @@
 #   python scripts/mutantes/f06_srv1_servidor.py              # todos
 #   python scripts/mutantes/f06_srv1_servidor.py M-SRV-01     # subconjunto
 # Version: 0.1.0 (F06 1220 SRV-1)
+# Version: 0.1.1 (F06 1220 INTERESES · 17ay-a): M-SRV-02, M-SRV-04 y M-SRV-05 reanclados al nuevo texto de `cuotas_pagadas` (SQL compartido SQL_HECHOS_CUOTA_LEGACY y recuento por fecha); mismos discriminantes.
 # ============================================================
 from __future__ import annotations
 
@@ -55,18 +56,20 @@ MUTANTES: tuple[Mutante, ...] = (
     Mutante("M-SRV-02", "17ae: el pago 2027 con vinculo legacy no se cuenta dos veces", FIN,
             "AND NOT EXISTS (SELECT 1 FROM gapto.financiacion_cuotas q JOIN gapto.prevision_hechos ph \"\n"
             "        \"ON ph.prevision_id = q.prevision_id WHERE q.financiacion_entidad_id = %s AND ph.hecho_id = h.id)\",\n"
-            "        (fid, fid))[0]",
-            "\",\n        (fid,))[0]",
+            "        (fid, fid, fid))[0]",
+            "\",\n        (fid, fid))[0]",
             (n(T473, "test_o_17ae_03_el_pago_2027_con_vinculo_legacy_no_se_cuenta_dos_veces"),)),
     Mutante("M-SRV-03", "17ae: sin cuadro ni pagos es None, no 0", FIN,
             "if int(total) == 0 and pagadas == 0:", "if False:",
             (n(T473, "test_o_17ae_05_sin_cuadro_ni_pagos_es_null_no_cero"),)),
-    Mutante("M-SRV-04", "17ae: el pago legacy exige efecto GASTO (intereses)", FIN,
-            "\"AND EXISTS (SELECT 1 FROM gapto.hecho_efectos e WHERE e.hecho_id = h.id AND e.tipo_efecto = 'GASTO') \"\n", "",
+    Mutante("M-SRV-04", "17ae: el pago legacy de intereses exige efecto GASTO", FIN,
+            "\"AND v.tipo_relacion = 'RELACIONADO_CON' AND EXISTS (SELECT 1 FROM gapto.hecho_efectos e \"\n"
+            "    \"WHERE e.hecho_id = v.hecho_id AND e.tipo_efecto = 'GASTO') \"\n",
+            "\"AND v.tipo_relacion = 'RELACIONADO_CON' \"\n",
             (n(T473, "test_o_17ae_04_legacy_sin_cuadro_cuenta_solo_pagos_validos"),)),
     Mutante("M-SRV-05", "17ae: el pago legacy exige hecho ACTIVO", FIN,
-            "JOIN gapto.hechos_financieros h ON h.id = v.hecho_id AND h.estado = 'ACTIVO' \"\n        \"WHERE v.entidad_id",
-            "JOIN gapto.hechos_financieros h ON h.id = v.hecho_id \"\n        \"WHERE v.entidad_id",
+            "\"SELECT count(DISTINCT h.fecha_hecho) FROM gapto.hechos_financieros h WHERE h.estado = 'ACTIVO' \"",
+            "\"SELECT count(DISTINCT h.fecha_hecho) FROM gapto.hechos_financieros h WHERE TRUE \"",
             (n(T473, "test_o_17ae_04_legacy_sin_cuadro_cuenta_solo_pagos_validos"),)),
     Mutante("M-SRV-06", "17ae: total null sin cuadro", FIN,
             "\"total\": int(total) if int(total) > 0 else None}", "\"total\": int(total)}",

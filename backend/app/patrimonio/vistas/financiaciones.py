@@ -22,6 +22,17 @@
 #     DESCONOCIDO si no hay base. No se construye un 0 con pagos de cobertura desconocida.
 #   - Terminadas (E5): estado CERRADA. Vivienda vinculada (E6): «Mas adelante» (PAT-D, tren 2).
 # Version: 0.1.0 (F06 0912L tanda A · A3)
+# Version: 0.4.0 (F06 1220 INTERESES · decision 17ay-a; sin DDL): «Intereses 12 m» sale del cuadro de amortizacion V3 ya
+#   cargado. (1) `pagos_de_intereses` devuelve el ORIGEN de cada pago (2027 / LEGACY_V3). (2) La frontera de seguimiento
+#   (04i, AJ-TAD2-02) se quita SOLO para pagos legacy V3 de financiaciones con CUADRO que cubre la ventana
+#   (`cuadro_legacy`): ahi la historia es completa porque V3 marca cada cuota pagada o no. (3) Cobertura por cuota: cada
+#   cuota del cuadro vencida en la ventana y anterior al seguimiento, con interes previsto > 0, debe tener su pago legacy
+#   (hecho de capital o de intereses con fecha_hecho = vencimiento); si falta, PARCIAL con el motivo nuevo
+#   CUOTA_VENCIDA_SIN_PAGO_REGISTRADO (DESCONOCIDO si no hay ningun pago conocido), nunca un 0 inventado. Sin cuadro
+#   (o cuadro que no cubre el inicio de la ventana) se mantiene el comportamiento anterior (HISTORIA_INCOMPLETA...). La
+#   fecha del pago legacy es la del vencimiento (la fecha de pago real solo vive en el ledger de P5): aproximacion
+#   documentada. (4) `cuotas_pagadas` cuenta tambien el capital hecho: una cuota legacy pagada se cuenta una vez por su
+#   fecha (hecho de intereses o de capital), de modo que las cuotas sin interes ya cuentan (59 de 96 -> 96 de 96).
 # Version: 0.3.0 (F06 1220 SRV-1 · decision 17ae): `listar` y `ficha` anaden `cuotas_pagadas` ({pagadas, total} o None) por
 #   `cuotas_pagadas()`: cuotas del cuadro con prevision REALIZADA + pagos legacy V3 (hecho ACTIVO con vinculo de HECHO
 #   RELACIONADO_CON la financiacion y efecto GASTO de intereses) que no cuelgan de una cuota 2027. Sin cuadro de cuotas y
@@ -61,8 +72,26 @@ def _filas(sesion, sql: str, params: tuple = ()) -> list[tuple]:
         return cur.fetchall()
 
 
-def pagos_de_intereses(sesion, fid: uuid.UUID) -> list[tuple[dt.date, Decimal, uuid.UUID]]:
-    """[(fecha_pago, interes, hecho_id)] de los pagos REALES de la financiacion (2027 y legacy), sin duplicar hecho."""
+LEGACY_V3 = "LEGACY_V3"
+ORIGEN_2027 = "2027"
+CUOTA_SIN_PAGO = "CUOTA_VENCIDA_SIN_PAGO_REGISTRADO"
+
+# Hechos legacy V3 de una financiacion (P5, R02-Q1), parametro %s = financiacion: pago de intereses (vinculo de HECHO
+# RELACIONADO_CON y efecto GASTO) o pago de capital (GENERACION_DERECHO_OBLIGACION, vinculo AFECTA_A a su efecto DEUDA
+# negativo). Una cuota pagada deja uno o los dos, ambos con fecha_hecho = vencimiento de la cuota.
+SQL_HECHOS_CUOTA_LEGACY = (
+    "SELECT v.hecho_id FROM gapto.hecho_entidades v WHERE v.entidad_id = %s AND v.efecto_id IS NULL "
+    "AND v.tipo_relacion = 'RELACIONADO_CON' AND EXISTS (SELECT 1 FROM gapto.hecho_efectos e "
+    "WHERE e.hecho_id = v.hecho_id AND e.tipo_efecto = 'GASTO') "
+    "UNION SELECT v.hecho_id FROM gapto.hecho_entidades v JOIN gapto.hecho_efectos e ON e.id = v.efecto_id "
+    "JOIN gapto.hechos_financieros hc ON hc.id = v.hecho_id JOIN gapto.tipos_hecho t ON t.id = hc.tipo_hecho_id "
+    "WHERE v.entidad_id = %s AND v.tipo_relacion = 'AFECTA_A' AND e.tipo_efecto = 'DEUDA' AND e.importe_delta < 0 "
+    "AND t.codigo = 'GENERACION_DERECHO_OBLIGACION'")
+
+
+def pagos_de_intereses(sesion, fid: uuid.UUID) -> list[tuple[dt.date, Decimal, uuid.UUID, str]]:
+    """[(fecha_pago, interes, hecho_id, origen)] de los pagos REALES de la financiacion (2027 y legacy), sin duplicar
+    hecho. origen = '2027' si el hecho cuelga de una cuota por su prevision; si no, 'LEGACY_V3'."""
     filas = _filas(
         sesion,
         "WITH h2027 AS (SELECT DISTINCT ph.hecho_id FROM gapto.financiacion_cuotas q "
@@ -73,10 +102,34 @@ def pagos_de_intereses(sesion, fid: uuid.UUID) -> list[tuple[dt.date, Decimal, u
         "SELECT h.id, coalesce((SELECT min(m.fecha_movimiento) FROM gapto.hecho_movimientos_tesoreria x "
         "  JOIN gapto.movimientos_tesoreria m ON m.id = x.movimiento_tesoreria_id AND m.estado = 'ACTIVO' "
         "  WHERE x.hecho_id = h.id), h.fecha_hecho), "
-        "  (SELECT sum(e.importe_delta) FROM gapto.hecho_efectos e WHERE e.hecho_id = h.id AND e.tipo_efecto = 'GASTO') "
+        "  (SELECT sum(e.importe_delta) FROM gapto.hecho_efectos e WHERE e.hecho_id = h.id AND e.tipo_efecto = 'GASTO'), "
+        "  CASE WHEN h.id IN (SELECT hecho_id FROM h2027) THEN '2027' ELSE 'LEGACY_V3' END "
         "FROM todos t JOIN gapto.hechos_financieros h ON h.id = t.hecho_id AND h.estado = 'ACTIVO' ORDER BY 2, 1",
         (fid, fid))
-    return [(f[1], Decimal(f[2]), f[0]) for f in filas if f[2] is not None]
+    return [(f[1], Decimal(f[2]), f[0], f[3]) for f in filas if f[2] is not None]
+
+
+def cuadro_legacy(sesion, fid: uuid.UUID, desde_excl: dt.date, hoy: dt.date, seguimiento: dt.date,
+                  inicio: dt.date | None) -> int | None:
+    """17ay-a: None si la financiacion NO tiene un cuadro que cubra el inicio de la ventana (sin cuadro, o cuadro cuya
+    primera cuota es posterior al primer dia de la ventana siendo el prestamo anterior a ella: historia incompleta).
+    Si lo tiene: numero de cuotas del cuadro vencidas en (desde_excl, hoy], anteriores al seguimiento, con interes
+    previsto > 0 y SIN pago registrado (ni hecho legacy de capital o de intereses con fecha_hecho = vencimiento, ni
+    prevision REALIZADA). 0 = cobertura completa."""
+    primer_dia = desde_excl + dt.timedelta(days=1)
+    n, primera = sesion.uno("SELECT count(*), min(fecha_vencimiento) FROM gapto.financiacion_cuotas "
+                            "WHERE financiacion_entidad_id = %s", (fid,))
+    if int(n) == 0 or not (primera <= primer_dia or (inicio is not None and inicio >= primer_dia)):
+        return None
+    sin_pago = sesion.uno(
+        "SELECT count(*) FROM gapto.financiacion_cuotas q WHERE q.financiacion_entidad_id = %s "
+        "AND q.fecha_vencimiento > %s AND q.fecha_vencimiento <= %s AND q.fecha_vencimiento < %s "
+        "AND coalesce(q.interes_previsto, 0) > 0 "
+        "AND NOT EXISTS (SELECT 1 FROM gapto.previsiones p WHERE p.id = q.prevision_id AND p.estado = 'REALIZADA') "
+        "AND NOT EXISTS (SELECT 1 FROM gapto.hechos_financieros h WHERE h.estado = 'ACTIVO' "
+        f"AND h.fecha_hecho = q.fecha_vencimiento AND h.id IN ({SQL_HECHOS_CUOTA_LEGACY}))",
+        (fid, desde_excl, hoy, seguimiento, fid, fid))[0]
+    return int(sin_pago)
 
 
 def intereses_12m(sesion, fid: uuid.UUID, hoy: dt.date, yo: uuid.UUID | None) -> dict[str, Any]:
@@ -90,13 +143,19 @@ def intereses_12m(sesion, fid: uuid.UUID, hoy: dt.date, yo: uuid.UUID | None) ->
     if moneda != c.EUR:
         return {"estado": c.NO_APLICA, "total": None, "mi_parte": None, "motivos": [c.MONEDA_DISTINTA],
                 "ventana": [str(primer_dia), str(hoy)]}
+    cuadro: int | None = None                        # cuotas vencidas sin pago registrado; None = sin cuadro util
     if seguimiento is None:
         motivos.append(SEGUIMIENTO_DESCONOCIDO)
     elif seguimiento > primer_dia and (inicio is None or inicio < seguimiento):
-        motivos.append(FALTA_HISTORIA)
+        cuadro = cuadro_legacy(sesion, fid, desde_excl, hoy, seguimiento, inicio)
+        if cuadro is None:
+            motivos.append(FALTA_HISTORIA)
+        elif cuadro > 0:
+            motivos.append(CUOTA_SIN_PAGO)
     total, mia, n, n_mia = c.CERO, c.CERO, 0, 0
-    for fecha, interes, _h in pagos_de_intereses(sesion, fid):
-        if not (desde_excl < fecha <= hoy) or (seguimiento is not None and fecha < seguimiento):
+    for fecha, interes, _h, origen in pagos_de_intereses(sesion, fid):
+        antes_de_seguimiento = seguimiento is not None and fecha < seguimiento
+        if not (desde_excl < fecha <= hoy) or (antes_de_seguimiento and not (cuadro is not None and origen == LEGACY_V3)):
             continue
         n += 1
         total += interes
@@ -122,20 +181,19 @@ def intereses_12m(sesion, fid: uuid.UUID, hoy: dt.date, yo: uuid.UUID | None) ->
 
 def cuotas_pagadas(sesion, fid: uuid.UUID) -> dict[str, int | None] | None:
     """17ae: {pagadas, total} de la financiacion o None si no hay dato (sin cuadro de cuotas y sin pagos conocidos).
-    pagadas = cuotas del cuadro con prevision REALIZADA + pagos legacy V3 no ligados a una cuota 2027 (cada cuota V3
-    pagada con interes > 0 deja un hecho de intereses; una cuota legacy sin interes no deja hecho y no se cuenta).
+    pagadas = cuotas del cuadro con prevision REALIZADA + cuotas legacy V3 pagadas no ligadas a una cuota 2027 (cada
+    cuota V3 pagada deja un hecho de capital y/o uno de intereses con fecha_hecho = su vencimiento: se cuenta una vez por
+    fecha, de modo que una cuota sin interes tambien cuenta; 17ay-a).
     total = cuotas del cuadro (None si no hay cuadro). Sin frontera de seguimiento: es un contador historico."""
     total, realizadas = sesion.uno(
         "SELECT count(*), count(*) FILTER (WHERE p.estado = 'REALIZADA') FROM gapto.financiacion_cuotas q "
         "LEFT JOIN gapto.previsiones p ON p.id = q.prevision_id WHERE q.financiacion_entidad_id = %s", (fid,))
     legacy = sesion.uno(
-        "SELECT count(DISTINCT v.hecho_id) FROM gapto.hecho_entidades v "
-        "JOIN gapto.hechos_financieros h ON h.id = v.hecho_id AND h.estado = 'ACTIVO' "
-        "WHERE v.entidad_id = %s AND v.efecto_id IS NULL AND v.tipo_relacion = 'RELACIONADO_CON' "
-        "AND EXISTS (SELECT 1 FROM gapto.hecho_efectos e WHERE e.hecho_id = h.id AND e.tipo_efecto = 'GASTO') "
+        "SELECT count(DISTINCT h.fecha_hecho) FROM gapto.hechos_financieros h WHERE h.estado = 'ACTIVO' "
+        f"AND h.id IN ({SQL_HECHOS_CUOTA_LEGACY}) "
         "AND NOT EXISTS (SELECT 1 FROM gapto.financiacion_cuotas q JOIN gapto.prevision_hechos ph "
         "ON ph.prevision_id = q.prevision_id WHERE q.financiacion_entidad_id = %s AND ph.hecho_id = h.id)",
-        (fid, fid))[0]
+        (fid, fid, fid))[0]
     pagadas = int(realizadas) + int(legacy)
     if int(total) == 0 and pagadas == 0:
         return None

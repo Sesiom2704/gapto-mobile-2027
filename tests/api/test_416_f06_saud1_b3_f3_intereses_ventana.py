@@ -13,6 +13,9 @@
 #   Helpers reutilizados por test_422.
 # Version: 0.1.0 (F06 S-AUD-1 cierre · adenda 1 · 14b-4 · B3-0912L-A3-14)
 # Version: 0.1.1 (14b-4, antes de la tirada de evidencia): import de vs01_api_helpers (backend/ en sys.path) antes de app.
+# Version: 0.2.0 (F06 1220 INTERESES · 17ay-a): `pagos_de_intereses` devuelve 4 campos (origen) y `intereses_12m` consulta
+#   `cuadro_legacy`: el helper acepta pagos (fecha, interes[, origen]) y `cuadro` (None = sin cuadro util: comportamiento
+#   anterior; N = cuotas vencidas sin pago registrado). Los casos de test_416/test_422 no cambian de resultado.
 # ============================================================
 from __future__ import annotations
 
@@ -41,11 +44,12 @@ class SesionFila:
         return self.fila
 
 
-def intereses(monkeypatch, *, pagos: list[tuple[str, str]], seguimiento="2025-01-01", inicio="2025-01-01",
-              participaciones=(("2020-01-01", "60"),), hoy: dt.date = HOY, moneda: str = "EUR") -> dict:
-    lista = [(D(f), Decimal(i), uuid.uuid4()) for f, i in pagos]
+def intereses(monkeypatch, *, pagos: list[tuple], seguimiento="2025-01-01", inicio="2025-01-01",
+              participaciones=(("2020-01-01", "60"),), hoy: dt.date = HOY, moneda: str = "EUR", cuadro=None) -> dict:
+    lista = [(D(p[0]), Decimal(p[1]), uuid.uuid4(), p[2] if len(p) > 2 else fin.ORIGEN_2027) for p in pagos]
     parts = [(YO, Decimal(p), D(desde), None) for desde, p in participaciones]
     monkeypatch.setattr(fin, "pagos_de_intereses", lambda s, fid: lista)
+    monkeypatch.setattr(fin, "cuadro_legacy", lambda *a, **k: cuadro)
     monkeypatch.setattr(c, "participaciones", lambda s, t, col, ids: {ids[0]: parts})
     return fin.intereses_12m(SesionFila(seguimiento and D(seguimiento), inicio and D(inicio), moneda), FID, hoy, YO)
 

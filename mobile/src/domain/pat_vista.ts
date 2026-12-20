@@ -17,6 +17,7 @@
 // Versión: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decisión 13p-3): la causa de «no exhaustivo» es genérica (SALDOS_NO_EXPUESTOS, «Hay saldos que aún no se muestran.»): el texto ya no dice que son de rentas y se retira OCULTA_POR_EXPOSICION_DE_RENTAS, que el servidor ya no envía.
 // Versión: 0.3.0 (F06 1220 UI · diagnóstico 17z): `textoMotivo`/`causa`/`queFalta` aceptan la fecha de la foto y sustituyen «en esa fecha» por «el dd-mm-aaaa» (el mensaje decía «esa fecha» sin decir cuál).
 // Versión: 0.3.1 (F06 1220 UI · decisión 17ae): `cuotasPagadasDeuda`.
+// Versión: 0.3.2 (F06 1220 INTERESES · decisión 17ay-a): causa CUOTA_VENCIDA_SIN_PAGO_REGISTRADO de «Intereses 12 m».
 // ============================================================
 
 import type {
@@ -56,6 +57,7 @@ export const TEXTO_MOTIVO: Record<string, string> = {
   CUENTA_CERRADA_CON_SALDO: 'Cuenta cerrada con saldo.',
   CRITERIO_DE_INCLUSION_ACTUAL_APLICADO_AL_PASADO: 'Se usa el criterio de hoy para el pasado.',
   HISTORIA_INCOMPLETA_EN_LA_VENTANA: 'Falta historia de pagos en los últimos 12 meses.',
+  CUOTA_VENCIDA_SIN_PAGO_REGISTRADO: 'Hay una cuota vencida de la que no consta el pago.',
   SEGUIMIENTO_DESCONOCIDO: 'No se sabe desde cuándo se sigue esta deuda.',
   PAT_D_TREN_2: 'La vivienda de cada deuda llegará más adelante.',
   IMPUTACION_A_VARIAS_VIVIENDAS_SIN_REPARTO: 'Hay un gasto de varias viviendas sin repartir.',

@@ -12,6 +12,10 @@
 #   (un hecho ANULADO y uno sin efecto GASTO no cuentan); O-17AE-05 sin cuadro ni pagos = null; O-17AE-06 las claves
 #   previas de la financiacion no cambian (aditivo).
 # Version: 0.1.0 (F06 1220 SRV-1 · 17ae)
+# Version: 0.2.0 (F06 1220 INTERESES · 17ay-a): el contador cuenta tambien el hecho de CAPITAL de una cuota legacy (hecho
+#   GENERACION_DERECHO_OBLIGACION con vinculo AFECTA_A a su efecto DEUDA negativo), una vez por fecha de cuota: una cuota
+#   sin interes ya no se pierde (59 de 96 -> 96 de 96). Oraculos nuevos: O-17AE-07 cuota con capital e intereses = 1;
+#   O-17AE-08 cuota solo de capital = 1 y un capital positivo (disposicion) o sin vinculo AFECTA_A no cuenta.
 # ============================================================
 from __future__ import annotations
 
@@ -96,3 +100,26 @@ def test_o_17ae_06_claves_previas_intactas(lab):
     f = _ficha(lab)
     for clave in ("financiacion_id", "nombre", "deuda", "intereses_12m", "fecha_fin_prevista", "vivienda", "cuotas"):
         assert clave in f
+
+
+def _capital(lab, fid, fecha: str, *, importe: str = "-400.00", vinculo: str = "AFECTA_A"):
+    return hecho(lab.owner, fecha, [{"tipo": "DEUDA", "importe": importe, "atribucion": [(lab.actor, importe)],
+                                     "vinculos": [(fid, vinculo)]}], tipo="GENERACION_DERECHO_OBLIGACION")
+
+
+def test_o_17ae_07_cuota_legacy_con_capital_e_intereses_cuenta_una_vez(lab):
+    fid = prestamo(lab.owner, [(lab.actor, 100)], apertura_="5000.00", desde="2026-06-01", nombre="Cap+int 17ay")
+    _legacy(lab, fid, "2025-01-10")
+    _capital(lab, fid, "2025-01-10")
+    _capital(lab, fid, "2025-02-10")
+    assert _ficha(lab, fid)["cuotas_pagadas"] == {"pagadas": 2, "total": None}
+
+
+def test_o_17ae_08_solo_el_capital_pagado_de_una_cuota_cuenta(lab):
+    fid = prestamo(lab.owner, [(lab.actor, 100)], apertura_="5000.00", desde="2026-06-01", nombre="Cap solo 17ay")
+    _capital(lab, fid, "2025-01-10")                                          # cuota sin interes: cuenta
+    _capital(lab, fid, "2025-02-10", importe="400.00")                        # disposicion (delta positivo): no
+    _capital(lab, fid, "2025-03-10", vinculo="RELACIONADO_CON")               # sin AFECTA_A: no
+    hecho(lab.owner, "2025-04-10", [{"tipo": "DEUDA", "importe": "-400.00", "atribucion": [(lab.actor, "-400.00")],
+                                     "vinculos": [(fid, "AFECTA_A")]}], tipo="GASTO")   # no es un hecho de capital: no
+    assert _ficha(lab, fid)["cuotas_pagadas"] == {"pagadas": 1, "total": None}
