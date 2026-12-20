@@ -2,7 +2,7 @@
 # GAPTO MOBILE 2027
 # Fichero: rv3bis_paso_a.py
 # Ruta: scripts/migration_v3/rv3bis_paso_a.py
-# Version: 0.16.0 (1220 O3 T-O3-01: ejecutar_p8_efectivo anade las reglas O3-R17D/R27/R28/R29 y O3-P7; antes 0.15.0 = gancho de la variante P8 efectiva, 1219 P8GAN; repetida arriba por la regla R07 del gate)
+# Version: 0.17.0 (1220 RENT: ejecutar_p8_efectivo anade las reglas RS-R17D/R27/R28/NOI y RS-P7 de las rentas sinteticas; antes 0.16.0 = reglas O3 de 1220 O3 T-O3-01; 0.15.0 = gancho de la variante P8 efectiva, 1219 P8GAN; repetida arriba por la regla R07 del gate)
 # Descripcion: RV3-bis v1.2 §3 (Paso A, regresion diferencial local NO certificante). Orquesta, sobre replicas
 #   desechables locales (<GAPTO_RV3_DATA_DIR>\replicas, 127.0.0.1), el pipeline RV3 SIN cambiarlo: replay de la
 #   cadena hasta el head pedido (run_clean_room.py), P5 (transformacion), P6 (COMMIT real, perfil RV3_IMPORT:
@@ -66,6 +66,8 @@
 #     comprobaciones previas (superusuario, 0353 presente y 0354 ausente, sin usuarios; salida 16), roles RV3 creados con
 #     claves aleatorias solo en memoria y RETIRADOS al terminar (DROP OWNED + DROP ROLE, o NOLOGIN sin clave);
 #     «--ensayo» = P6 en ROLLBACK (cargar y cargar-envdev). crear_roles_rv3() se extrae de preparar() (mismas sentencias).
+# Version: 0.17.0 -- 1220 RENT [SIN-ID] (decisiones 17aw/17ax/17ao): ejecutar_p8_efectivo llama a rv3bis_rentas_p7_p8 (reglas_p8 y p7_integridad) sobre las filas de la BD y las
+#     anade como reglas (RS-R17D, RS-R27, RS-R28, RS-NOI y RS-P7); un FAIL suyo impide SUPERADO. Solo actua si el dataset trae trazabilidad["rentas_sint"]. Sin DDL.
 # Version: 0.16.0 -- 1220 O3 [F06-93] (T-O3-01, regla 17ao): ejecutar_p8_efectivo llama a rv3bis_o3_p7_p8 (reglas_p8 y p7_integridad) sobre las filas de la BD y las anade a los
 #   resultados (cada una cuenta como regla; FAIL impide SUPERADO). Cambio N1 minimo; el resto de Paso A no cambia.
 # Version: 0.15.0 -- 1219 P8GAN [F06-93] (T-P8V-02, decision 17u; CANDIDATO N1, no se integra): la carga EFECTIVA reconcilia P8 con la
@@ -507,6 +509,12 @@ def ejecutar_p8_efectivo(P8M, P8, P5, dsn: str, run06, ds, fuente: dict, hash_au
             p7o3 = O3.p7_integridad(dm.filas)
             res = res + [P8._r("O3-P7", "integridad de vinculos de los hechos inferidos", {}, p7o3.get("fallos"),
                                P8.PASS if not p7o3.get("fallos") else P8.FAIL, "RV3-D007: sobre la BD cargada")]
+        if "rentas_sint" in ds.trazabilidad:  # 0.17.0 (1220 RENT, RENTAS_SINT): reglas de las rentas sinteticas sobre las filas de la BD
+            RSR = _mod("rv3bis_rentas_p7_p8", MV3 / "rv3bis_rentas_p7_p8.py")
+            res = res + RSR.reglas_p8(dm.filas, P5.CORTE_D, P5.FECHA_INICIO_LEDGER, P5.TIPOS_HECHO_SEED)
+            p7rs = RSR.p7_integridad(dm.filas)
+            res = res + [P8._r("RS-P7", "integridad de vinculos de las rentas sinteticas", {}, p7rs.get("fallos"),
+                               P8.PASS if not p7rs.get("fallos") else P8.FAIL, "RENTAS_SINT: sobre la BD cargada")]
         ev.update(variante_p8=var["variante"], coherencia_ef01=coh, esperados_origen=var["esperados_origen"],
                   aceptaciones_p8={"R10": "T-P8V-01: esperado derivado del dataset P5 efectivo (no independiente de P5); "
                                           "lo protege la igualdad material BD = dataset",

@@ -10,6 +10,7 @@
 #              fila y una entrada de ledger con su recuento; un valor previo distinto del defecto o un efecto
 #              VALOR_ACTIVO fallan cerrado (no se inventa ni se pisa nada). Con laboratorio RV3_IMPORT (0353) el
 #              contrato fisico admite el dataset y rechaza los valores que la regla impide.
+# Versión: 0.1.1  -- 1220 RENT [SIN-ID]: el cfg apaga RENTAS_SINTETICAS_ACTIVA (este modulo no prueba las rentas; evita la marca 17aw-1 en los mapeos).
 # Versión: 0.1.0  -- 1217e T3-R3 (CANDIDATO N1, sirve a F06-93; no se integra).
 # ============================================================
 from __future__ import annotations
@@ -49,7 +50,8 @@ def cfg(monkeypatch):
                  ("CUENTAS_DERIVADAS", {}), ("CONDICIONES_DECIDIDAS", {}), ("PARTICIPACION_FIN_SELF", {}),
                  ("FECHA_INICIO_CONTRATO_VALIDADA", {}), ("PARTICIPANTE_DUPLICADO_CAPTURA", {}),
                  ("SERVICIOS_REPERCUTIDOS", {}), ("ISA_TIPO_HECHO_DECIDIDO", None),
-                 ("DOMINIO_5_ACTIVO", True), ("DOMINIO_6_ACTIVO", True), ("CATEGORIAS_ACTIVAS", True)):
+                 ("DOMINIO_5_ACTIVO", True), ("DOMINIO_6_ACTIVO", True), ("CATEGORIAS_ACTIVAS", True),
+                 ("RENTAS_SINTETICAS_ACTIVA", False)):  # 1220 RENT: este modulo no prueba las rentas sinteticas
         monkeypatch.setattr(P5, k, v)
     monkeypatch.setattr(P5, "CATEGORIA_POR_TIPO_V3", {**P5.CATEGORIA_POR_TIPO_V3, **T17.NAT})
 
