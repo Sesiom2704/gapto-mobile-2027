@@ -12,6 +12,7 @@
 // Versión: 0.2.0 (F06 1217i B5-a CAT-CLAS, contrato B5 v0.5 O-B5-06 y O-B5-08, DB5-2 = a): se retira «Asociada a vivienda» de la hoja de edición
 // Versión: 0.2.1 (F06 1217r2 INTEG2): el aviso de resultado se pinta sobre surfacePrimary (positiveText claro solo es legible sobre background o surfacePrimary, PT-04); antes partialSurface.
 //   (el 4.º paso desaparece; la fila de la ficha CAT-VIV no cambia) y el «✓ …» del guardado a medias usa `positiveText` (PT-04) en lugar de textPrimary 600.
+// Versión: 0.3.0 (F06 1220 UI2, 17y): `HojaConfirmarViviendaRama` (confirmación previa a marcar «Asociada a vivienda» = Sí en un padre con subcategorías).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -145,6 +146,20 @@ export function HojaConfirmarAmbito(p: {
       {p.usoCambiado ? <Text testID="ambito-uso-cambiado" style={[tipo.subheadline, { color: c.warningText }]}>El uso ha cambiado. Revísalo y confirma de nuevo.</Text> : null}
       <Text testID="ambito-uso-texto" style={[tipo.body, { color: c.textPrimary }]}>{textoUsoAmbito(p.efectos, p.desde, p.hacia)}</Text>
       <BotonPrimario testID="ambito-confirmar" titulo="Confirmar y guardar" cargando={p.guardando} deshabilitado={p.guardando} onPress={p.onConfirmar} />
+    </Hoja>
+  );
+}
+
+/** 17y: confirmación previa a marcar «Asociada a vivienda» = Sí en un padre con subcategorías (cascada atómica). */
+export function HojaConfirmarViviendaRama(p: { nombre: string; n: number; guardando: boolean; onConfirmar: () => void; onCerrar: () => void }) {
+  const { tipo } = useEscala();
+  const { c } = useTema();
+  return (
+    <Hoja titulo={`Asociar «${p.nombre}» a vivienda`} testID="hoja-vivienda-rama" onCerrar={p.onCerrar}>
+      <Text testID="vivienda-rama-texto" style={[tipo.body, { color: c.textPrimary }]}>
+        {`Se marcarán también las subcategorías (${p.n}) como asociadas a vivienda, todas o ninguna. Las de ingreso no se marcan. Lo ya registrado no cambia.`}
+      </Text>
+      <BotonPrimario testID="vivienda-rama-confirmar" titulo="Confirmar y marcar" cargando={p.guardando} deshabilitado={p.guardando} onPress={p.onConfirmar} />
     </Hoja>
   );
 }

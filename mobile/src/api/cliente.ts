@@ -46,6 +46,7 @@
 // Versión: 0.34.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
 // Versión: 0.35.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §4 C1-C1, §14.1): tipos aditivos OPCIONALES del detalle de una previsión de cuota, `acciones.pagar_cuota?` (`AccionPagarCuota`) y `cuota_ref?` (`CuotaRef`, posiblemente null). Ninguna llamada ni clasificación cambia; la ordinaria no lleva ninguno de los dos.
 // Versión: 0.35.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12, decisión 13p-4): SOLO aditivo: un 5xx cuyo cuerpo trae `estado_operacion` válido (CONFIRMADA, NO_CONFIRMADA o INDETERMINADA; hoy solo lo envían C-COMPRA-01 y C-COMPRA-03) sigue siendo INDETERMINADO y lleva además `estado`. La clasificación, los textos y el resto de respuestas no cambian.
+// Versión: 0.37.0 (F06 1220 UI2, 17y): `viviendaRamaCategoria` (POST /v1/categorias/{id}/vivienda-rama, cuerpo {row_version}; cascada del SI a las subcategorías en una transacción; devuelve `aviso`). OPCIONAL en `ClienteApi`. Un 404 sin código (la ruta aún no existe en ese servidor) se devuelve como RECHAZADO `RUTA_NO_DISPONIBLE`, nunca como INDETERMINADO: no se repite ni se hace un segundo POST.
 // Versión: 0.36.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.35.0 de B7 (UXF C1 · P11) y la 0.35.0 de B6 (S-AUD-1 fase 2, STOP-17, decisión 13p-4); sin otro cambio que la unión.
 // Versión: 0.34.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9): `inicioPrevisiones` y `pendientesPrevisiones` aceptan `{ fresco: true }` (cabecera `Cache-Control: no-store`); `llamar` fusiona las cabeceras de `init` (las propias de la llamada ganan solo si son nuevas).
 // ============================================================
@@ -101,6 +102,8 @@ export interface ResultadoComandoCategoria {
   categoria: CategoriaComando;
   idempotente: boolean;
   modificadas: string[];
+  /** 17y: la cascada de vivienda lo trae cuando omite subcategorías de ingreso (aditivo). */
+  aviso?: string | null;
 }
 
 export interface ResultadoReordenar {
@@ -948,6 +951,8 @@ export interface ClienteApi {
   iconoCategoria(id: string, c: { row_version: number; icon_key: string | null }): Promise<Respuesta<ResultadoComandoCategoria>>;
   /** T2-F06 CAT-VIV (C-CAT-VIV-01): «Asociada a vivienda: sí/no». Opcional en los dobles de test. */
   viviendaCategoria?(id: string, c: { row_version: number; asociada_vivienda: boolean }): Promise<Respuesta<ResultadoComandoCategoria>>;
+  /** 17y (SRV-1): «Asociada a vivienda» = Sí en el padre y en sus subcategorías, en una sola transacción. Opcional: puede no existir en el servidor. */
+  viviendaRamaCategoria?(id: string, c: { row_version: number }): Promise<Respuesta<ResultadoComandoCategoria>>;
   renombrarCategoria(id: string, c: { row_version: number; nombre: string }): Promise<Respuesta<ResultadoComandoCategoria>>;
   moverCategoria(id: string, c: { row_version: number; parent_id: string | null }): Promise<Respuesta<ResultadoComandoCategoria>>;
   desactivarCategoria(
@@ -1188,6 +1193,15 @@ export function crearCliente(cfg: ConfigApi, fetchImpl: typeof fetch = fetch): C
     crearCategoria: (alta) => llamar(CAT, post(alta), 'CAMBIO'),
     iconoCategoria: (id, c) => llamar(`${CAT}/${encodeURIComponent(id)}/icono`, post(c), 'CAMBIO'),
     viviendaCategoria: (id, c) => llamar(`${CAT}/${encodeURIComponent(id)}/vivienda`, post(c), 'CAMBIO'),
+    viviendaRamaCategoria: async (id, c) => {
+      // Un 404 sin código es «esa ruta no existe en este servidor»: se distingue del 5xx y se dice claro, sin reintento.
+      let sinRuta = false;
+      const f: typeof fetch = async (...a) => { const r = await fetchImpl(...a); if (r.status === 404) sinRuta = true; return r; };
+      const r = await crearLlamada(cfg, f)<ResultadoComandoCategoria>(`${CAT}/${encodeURIComponent(id)}/vivienda-rama`, post(c), 'CAMBIO');
+      return r.tipo === 'INDETERMINADO' && sinRuta
+        ? { tipo: 'RECHAZADO', codigo: 'RUTA_NO_DISPONIBLE', mensaje: 'Este servidor todavía no admite marcar la vivienda en una categoría con sus subcategorías.' }
+        : r;
+    },
     renombrarCategoria: (id, c) => llamar(`${CAT}/${encodeURIComponent(id)}/renombrar`, post(c), 'CAMBIO'),
     moverCategoria: (id, c) => llamar(`${CAT}/${encodeURIComponent(id)}/mover`, post(c), 'CAMBIO'),
     desactivarCategoria: (id, c) => llamar(`${CAT}/${encodeURIComponent(id)}/desactivar`, post(c), 'CAMBIO'),

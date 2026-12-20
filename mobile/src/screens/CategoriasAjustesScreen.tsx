@@ -22,6 +22,7 @@
 //   INDETERMINADO cierra y relee). El ámbito se confirma con el uso leído antes (A8); cancelar esa confirmación deja guardado lo
 //   anterior (U-04). Desactivar (A10) con el texto de rama «todas las que haya»; Reactivar (A11) solo esta, sin cascada. Al abrir la
 //   pantalla se recupera un alta con vivienda a medias (U-11): se relee por id y nunca se repite el alta por su cuenta.
+// Versión: 0.13.0 (F06 1220 UI2, 17y): padre con subcategorías a «Asociada a vivienda» = Sí → hoja de confirmación («se marcarán también las subcategorías…») y, tras confirmar, UNA llamada a POST /v1/categorias/{id}/vivienda-rama (con su `aviso`; si la ruta no existe, mensaje claro y ningún segundo POST). Padre a «No»: solo el padre, con aviso si sus subcategorías siguen en Sí (sin cascada). Subcategoría sola y padre sin subcategorías: como siempre (POST …/vivienda).
 // Versión: 0.12.0 (F06 1217i B5-a CAT-CLAS, contrato B5 v0.5 O-B5-06, DB5-2 = a): «Guardar» de «Editar» ya no tiene el paso de vivienda (mover → renombrar → ámbito).
 // ============================================================
 
@@ -36,7 +37,7 @@ import type { ClienteApi } from '../api/cliente';
 import type { Respuesta } from '../api/cliente';
 import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato, Segmentado } from '../components/Basicos';
 import { HojaDesactivar } from '../components/HojasCategoria';
-import { type EdicionCategoria, HojaConfirmarAmbito, HojaEditarCategoria } from '../components/HojaEditarCategoria';
+import { type EdicionCategoria, HojaConfirmarAmbito, HojaConfirmarViviendaRama, HojaEditarCategoria } from '../components/HojaEditarCategoria';
 import { ejecutarEdicion, planEdicion, type ResultadoEdicion, type RespuestaPaso, textoGuardadoAMedias } from '../domain/edicionSecuencial';
 import {
   type Almacen, almacenLocal, descartarAltaCategoria, flujoPendiente, recuperarAltaCategoria, reintentarAltaCategoria, type ResultadoAlta,
@@ -123,6 +124,8 @@ export function CategoriasAjustesScreen(p: {
   const [altaNoConsta, setAltaNoConsta] = useState(false);
   const [desdeCero, setDesdeCero] = useState(false);
   /** CAT-VIV VP-1: valor de «Asociada a vivienda» mostrado mientras se guarda (solo cambia la fila). */
+  /** 17y: confirmación previa de la cascada del SÍ (n = subcategorías que se marcarían). */
+  const [confRama, setConfRama] = useState<{ nombre: string; n: number; resolver: (confirmado: boolean) => void } | null>(null);
   const [viviendaEnCurso, setViviendaEnCurso] = useState<{ id: string; valor: boolean } | null>(null);
 
   /** Devuelve si la lectura fue OK: en silencio, un fallo conserva el árbol mostrado y quien recarga lo comunica (AJ-S7MAGUI-02). */
@@ -196,10 +199,27 @@ export function CategoriasAjustesScreen(p: {
   const guardarVivienda = async (valor: boolean) => {
     if (!detalle || guardando || !p.cliente.viviendaCategoria) return;
     const id = detalle.id;
+    const hijas = arbol ? descendientes(arbol, id) : [];
+    // 17y: padre con subcategorías a «Sí» → confirmación y ruta de rama (si el cliente la tiene); a «No» → solo el padre.
+    const rama = valor && hijas.length > 0 && !!p.cliente.viviendaRamaCategoria;
+    if (rama) {
+      const n = hijas.filter((h) => h.ambito !== 'INGRESO').length;
+      setGuardando(true);
+      const ok = await new Promise<boolean>((resolver) => setConfRama({ nombre: detalle.nombre, n, resolver }));
+      setConfRama(null);
+      setGuardando(false);
+      if (!ok) return;
+    }
+    const quedanSi = !valor ? hijas.filter((h) => h.asociada_vivienda === true).length : 0;
     setGuardando(true);
     setViviendaEnCurso({ id, valor });
-    const r = await p.cliente.viviendaCategoria(id, { row_version: detalle.row_version, asociada_vivienda: valor });
-    if (r.tipo === 'OK') setAviso(null);
+    const r = rama
+      ? await p.cliente.viviendaRamaCategoria!(id, { row_version: detalle.row_version })
+      : await p.cliente.viviendaCategoria(id, { row_version: detalle.row_version, asociada_vivienda: valor });
+    if (r.tipo === 'OK') {
+      const av = (r.datos as { aviso?: string | null }).aviso;
+      setAviso(av ? av : quedanSi === 1 ? `Solo se ha cambiado «${detalle.nombre}». Su subcategoría sigue asociada a vivienda; cámbiala por separado si hace falta.` : quedanSi > 1 ? `Solo se ha cambiado «${detalle.nombre}». Sus ${quedanSi} subcategorías siguen asociadas a vivienda; cámbialas por separado si hace falta.` : null);
+    } else if (rama && r.tipo === 'RECHAZADO' && r.codigo === 'RUTA_NO_DISPONIBLE') setAviso(r.mensaje);
     else if (r.tipo === 'INDETERMINADO') setAviso(MSG_INDETERMINADO);
     else if (r.codigo === 'VERSION_DESFASADA') setAviso(MSG_VERSION);
     else setAviso(r.mensaje || 'No se ha podido guardar «Asociada a vivienda».');
@@ -486,6 +506,10 @@ export function CategoriasAjustesScreen(p: {
             onCerrar={() => setSelUbicacion(false)}
             onReintentar={() => void cargar()}
           />
+        ) : null}
+        {confRama ? (
+          <HojaConfirmarViviendaRama nombre={confRama.nombre} n={confRama.n} guardando={false}
+            onConfirmar={() => confRama.resolver(true)} onCerrar={() => confRama.resolver(false)} />
         ) : null}
         {confAmbito ? (
           <HojaConfirmarAmbito
