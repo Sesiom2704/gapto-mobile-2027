@@ -16,6 +16,7 @@
 // Versión: 0.3.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-05 / BINT-V21-14): la ficha y el selector solo instalan la respuesta de su ÚLTIMA lectura y si no hubo invalidación desde que salió (`lectorVigente`).
 // Versión: 0.4.0 (F06 1217i B5-a CAT-CLAS, contrato B5 v0.5 O-B5-07, U-10): la ficha relee al GANAR EL FOCO y no solo al montarse: (1) AppState pasa a `active` con la ficha visible, (2) se vuelve a la ficha desde una sub-vista (roles o clasificación) y (3) el montaje (ya existía). Siempre por `lectorFicha` (BINT-V21-14: una respuesta tardía no se instala). Sin librería de navegación (F11).
 // Versión: 0.4.1 (F06 1217r2 INTEG2): tras guardar roles o clasificaciones la lectura la hace la vuelta a la ficha (O-B5-07); se retira la relectura duplicada (contratos_terceros E2: 2 lecturas).
+// Versión: 0.5.0 (F06 1220 TERC · decisión 17bd): la hoja C2 «Clasificaciones de <tercero>» y las etiquetas anchas se extraen a components/ClasificarTercero.tsx (`HojaClasificarTercero`, `EtiquetasClasificacion`) para reutilizarlas en la pestaña «Clasificaciones» de Ajustes › Terceros; sin cambios de comportamiento ni de testID aquí.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -24,19 +25,15 @@ import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClasificacionTercero, ClienteContratos, FichaTercero, RolTercero } from '../api/contratos';
-import { Pressable } from 'react-native';
 import { BotonPrimario, BotonTexto, CabeceraNavegacion, Chip, EstadoDato } from '../components/Basicos';
 import { AvisoCaja, CabeceraTarea, Caja, estilosFormulario as ef, FilaLista, RotuloGrupo } from '../components/Formulario';
 import { FilaInfo, OpcionFila } from '../components/OpcionesContrato';
 import {
   NOMBRE_ROL_MIN, NOMBRE_ROL_TERCERO, ROLES_TERCERO, textoErrorContrato, textoNaturaleza, TEXTO_ROL_NO_SE_QUITA, TEXTO_ROLES_FIJOS,
 } from '../domain/contratos';
-import {
-  type ArbolClasificaciones, cadenaActivaClasificacion, construirArbolClasificaciones, elegibleComoPrincipal, hijosClasificacion, rutaClasificacion,
-  subtituloEtiqueta, TEXTO_ETIQUETAS_FIJAS, textoAnadir,
-} from '../domain/clasificaciones';
+import { type ArbolClasificaciones, construirArbolClasificaciones, elegibleComoPrincipal, TEXTO_ETIQUETAS_FIJAS } from '../domain/clasificaciones';
 import { diaMesAnioIso } from '../domain/fechas';
-import { Hoja } from '../components/HojasCategoria';
+import { EtiquetasClasificacion, HojaClasificarTercero } from '../components/ClasificarTercero';
 import { lectorVigente, useGeneracionClasificaciones } from '../state/invalidacionClasificaciones';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio } from '../theme/tokens';
@@ -59,8 +56,6 @@ export function TerceroFichaScreen(p: {
   const [vista, setVista] = useState<'FICHA' | 'ROLES' | 'CLASIFICACION'>('FICHA');
   const [rolesElegidos, setRolesElegidos] = useState<RolTercero[]>([]);
   const [lista, setLista] = useState<ClasificacionTercero[] | null>(null);
-  const [clasifElegidas, setClasifElegidas] = useState<string[]>([]);
-  const [nivelAsignar, setNivelAsignar] = useState<string | null>(null);
   const [optimista, setOptimista] = useState<string | null>(null);
   const enVuelo = useRef(false);
   const generacion = useGeneracionClasificaciones();
@@ -133,7 +128,7 @@ export function TerceroFichaScreen(p: {
     const r = await hacer(intencion.current[clave]);
     setOcupado(false);
     if (r.tipo === 'OK') {
-      setRolesElegidos([]); setClasifElegidas([]);
+      setRolesElegidos([]);
       return volver();                                                  // la vuelta a la ficha relee (O-B5-07): una sola lectura
     }
     if (r.tipo === 'INDETERMINADO') return setAviso({ tipo: 'AVISO', texto: TEXTO_INDETERMINADO });
@@ -174,50 +169,13 @@ export function TerceroFichaScreen(p: {
     );
   }
 
-  // ---------------- C2 · asignar clasificaciones (casillas por niveles; la principal no se elige aquí)
+  // ---------------- C2 · asignar clasificaciones (casillas por niveles; la principal no se elige aquí): componente común
   const hojaAsignar = () => {
     if (!f || vista !== 'CLASIFICACION') return null;
-    const asignadas = new Set(f.clasificaciones.map((x) => x.clasificacion_id));
-    const filas = arbol ? hijosClasificacion(arbol, nivelAsignar).filter((x) => cadenaActivaClasificacion(arbol, x.clasificacion_id)) : [];
-    const nombres = clasifElegidas.map((id) => arbol?.porId.get(id)?.nombre ?? id);
-    const migas = arbol && nivelAsignar ? rutaClasificacion(arbol, nivelAsignar) : null;
     return (
-      <Hoja titulo={`Clasificaciones de ${f.tercero.nombre}`} testID="tercero-clasificacion" onCerrar={volver} etiquetaCerrar="Cerrar sin guardar">
-        {aviso ? <Caja testID="tercero-aviso" aviso={aviso} /> : null}
-        {migas ? (
-          <Pressable testID="tercero-clasificacion-subir" accessibilityRole="button" onPress={() => setNivelAsignar(arbol?.porId.get(nivelAsignar!)?.padre_id ?? null)}>
-            <Text style={[tipo.footnote, { color: c.accentText }]}>{`Clasificaciones › ${migas}`}</Text>
-          </Pressable>
-        ) : null}
-        {lista === null ? <EstadoDato estado="CARGANDO" /> : null}
-        <ScrollView style={{ maxHeight: 360 }}>
-          {filas.map((x) => {
-            const tiene = asignadas.has(x.clasificacion_id);
-            const marcada = tiene || clasifElegidas.includes(x.clasificacion_id);
-            const dentro = arbol ? hijosClasificacion(arbol, x.clasificacion_id).filter((h) => h.enabled).length : 0;
-            return (
-              <View key={x.clasificacion_id} style={s.casilla}>
-                <Pressable testID={`tercero-clasificacion-${x.clasificacion_id}`} accessibilityRole="checkbox" accessibilityState={{ checked: marcada, disabled: tiene }} disabled={tiene}
-                  onPress={() => setClasifElegidas((l) => (l.includes(x.clasificacion_id) ? l.filter((q) => q !== x.clasificacion_id) : [...l, x.clasificacion_id]))}
-                  style={s.casillaToque}>
-                  <Ionicons name={marcada ? 'checkbox' : 'square-outline'} size={22} color={tiene ? c.textSecondary : c.accentText} />
-                  <Text style={[tipo.body, { color: tiene ? c.textSecondary : c.textPrimary, flex: 1 }]}>{x.nombre}</Text>
-                  {tiene ? <Text testID={`tercero-clasificacion-${x.clasificacion_id}-tiene`} style={[tipo.caption, { color: c.textSecondary }]}>Ya la tiene</Text> : null}
-                </Pressable>
-                {dentro > 0 ? (
-                  <Pressable testID={`tercero-clasificacion-entrar-${x.clasificacion_id}`} accessibilityRole="button" accessibilityLabel={`Entrar en ${x.nombre}`} hitSlop={8} onPress={() => setNivelAsignar(x.clasificacion_id)}>
-                    <Ionicons name="chevron-forward" size={18} color={c.textSecondary} />
-                  </Pressable>
-                ) : null}
-              </View>
-            );
-          })}
-        </ScrollView>
-        {lista !== null && filas.length === 0 ? <Text testID="tercero-clasificacion-vacia" style={[tipo.footnote, { color: c.textSecondary }]}>No hay clasificaciones activas aquí.</Text> : null}
-        {clasifElegidas.length > 0 ? <Text testID="tercero-clasificacion-ayuda" style={[tipo.footnote, { color: c.warningText }]}>{textoAnadir(nombres)}</Text> : null}
-        <BotonPrimario testID="tercero-clasificacion-guardar" titulo="Guardar" cargando={ocupado} deshabilitado={clasifElegidas.length === 0}
-          onPress={() => void enviar(`clasif|${[...clasifElegidas].sort().join(',')}`, (id) => p.contratos.anadirClasificacion(f.tercero.id, { intencion_id: id, row_version_esperada: f.tercero.row_version, anadir: clasifElegidas }))} />
-      </Hoja>
+      <HojaClasificarTercero nombreTercero={f.tercero.nombre} lista={lista} asignadas={f.clasificaciones.map((x) => x.clasificacion_id)}
+        aviso={aviso} ocupado={ocupado} onCerrar={volver}
+        onGuardar={(ids) => void enviar(`clasif|${[...ids].sort().join(',')}`, (id) => p.contratos.anadirClasificacion(f.tercero.id, { intencion_id: id, row_version_esperada: f.tercero.row_version, anadir: ids }))} />
     );
   };
 
@@ -249,30 +207,11 @@ export function TerceroFichaScreen(p: {
             <View style={s.cabRoles}>
               <RotuloGrupo texto="Clasificaciones" />
               <BotonTexto testID="tercero-clasificacion-abrir" titulo="Editar" onPress={() => {
-                setAviso(null); setClasifElegidas([]); setNivelAsignar(null); setVista('CLASIFICACION');
+                setAviso(null); setVista('CLASIFICACION');
               }} />
             </View>
             {vista === 'FICHA' && aviso ? <Caja testID="tercero-aviso" aviso={aviso} /> : null}
-            <View testID="tercero-etiquetas" style={ef.chips}>
-              {[...f.clasificaciones]
-                .map((x) => ({ ...x, principal: optimista ? x.clasificacion_id === optimista : x.principal }))
-                .sort((a, b) => Number(b.principal) - Number(a.principal))
-                .map((x) => {
-                  const sub = subtituloEtiqueta(x);
-                  const apagada = !elegibleComoPrincipal(x);
-                  return (
-                    <Pressable key={x.clasificacion_id} testID={`tercero-clasif-${x.clasificacion_id}`} accessibilityRole="button"
-                      accessibilityLabel={[x.nombre, sub].filter(Boolean).join('. ')} accessibilityState={{ selected: x.principal, disabled: apagada }}
-                      onPress={() => void hacerPrincipal(x.clasificacion_id)}
-                      style={[s.etiqueta, { backgroundColor: c.surfaceSecondary, opacity: apagada ? 0.55 : 1 }]}>
-                      <Text testID={`tercero-clasif-${x.clasificacion_id}-titulo`} style={[tipo.subheadline, { color: apagada ? c.textSecondary : c.textPrimary }]}>
-                        {`${x.principal ? '★ ' : ''}${arbol?.porId.has(x.clasificacion_id) ? rutaClasificacion(arbol, x.clasificacion_id) : x.nombre}`}
-                      </Text>
-                      {sub ? <Text testID={`tercero-clasif-${x.clasificacion_id}-valor`} style={{ fontSize: 12.5, color: x.principal && !apagada ? c.accentText : c.textSecondary }}>{sub}</Text> : null}
-                    </Pressable>
-                  );
-                })}
-            </View>
+            <EtiquetasClasificacion clasificaciones={f.clasificaciones} arbol={arbol} optimista={optimista} onTocar={(id) => void hacerPrincipal(id)} />
             {f.clasificaciones.length === 0 ? <Text testID="tercero-sin-clasif" style={[tipo.footnote, { color: c.textSecondary }]}>Sin clasificaciones todavía.</Text> : null}
             <Text testID="tercero-clasificacion-nota" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_ETIQUETAS_FIJAS}</Text>
 
@@ -292,9 +231,6 @@ export function TerceroFichaScreen(p: {
 }
 
 const s = StyleSheet.create({
-  etiqueta: { borderRadius: 12, paddingHorizontal: espacio.m, paddingVertical: espacio.s, minHeight: 40, justifyContent: 'center', gap: 2 },
-  casilla: { flexDirection: 'row', alignItems: 'center', gap: espacio.s, minHeight: 44 },
-  casillaToque: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: espacio.s, minHeight: 44 },
   fijo: { flexDirection: 'row', alignItems: 'center', gap: espacio.s, paddingVertical: espacio.xs },
   cabRoles: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rolFijo: { borderRadius: 999, paddingHorizontal: espacio.m, paddingVertical: espacio.xs, minHeight: 32, justifyContent: 'center' },

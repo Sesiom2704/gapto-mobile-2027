@@ -12,6 +12,7 @@
 // Versión: 0.7.0 (F06 T6 · cola del 27-11, 8b): «Filtros» es un icono dentro del buscador; «Filtros · N» pasa a ser su nombre accesible y el número se pinta junto al icono (`actividad-filtros-n`).
 // Versión: 0.7.1 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (N3-Q7 a; contrato v0.4 §5): migración del `testID` del «Cancelar»/«Cerrar» retirado al ✕ de la hoja, con la MISMA expectativa sobre el efecto.
 // Versión: 0.8.0 (F06 1220 UI · 17v): «Día a día» abre sin mes seleccionado (todo el historial); el mes se aplica al tocar y se quita al volver a tocar; separadores de mes; carga automática de la página siguiente al acercarse al final; el filtro se recuerda al cambiar de pestaña. Se corrigen las aserciones que daban por hecho «Este mes» inicial.
+// Versión: 0.9.0 (F06 1220 TERC · decisión 17bd): la ficha de tercero tiene pestañas; los casos de «Uso en Gapto», «Ver sus registros» y habituales abren primero la pestaña «Registros» o «Categorías» (`ajter-pestana-*`); sin otro cambio de aserciones.
 // ============================================================
 
 import './tiempos_rn';
@@ -245,21 +246,27 @@ test('B5 / B8: filtros por tipo y cuenta; «Ver N resultados»; «Filtros · 2»
 });
 
 // ------------------------------------------------------------------ Ajustes › Terceros (C1–C4)
-async function abrirAldi(c: ClienteApi) {
+async function abrirAldi(c: ClienteApi, pestana: 'REGISTROS' | 'CATEGORIAS' = 'CATEGORIAS') {
   await montar(c);
   await pulsar('tab-MAS');
   await pulsar('mas-ajustes');
   await pulsar('ajustes-terceros');
   await waitFor(() => expect(screen.getByTestId('ajter-fila-ter-aldi')).toBeTruthy());
   await pulsar('ajter-fila-ter-aldi');
-  await waitFor(() => expect(screen.getByTestId('ajter-habituales')).toBeTruthy());
-  await waitFor(() => expect(screen.getByTestId('habitual-super')).toBeTruthy());
+  // 17bd: la ficha abre en «General»; «Registros» y «Categorías» son pestañas
+  await pulsar(`ajter-pestana-${pestana}`);
+  if (pestana === 'CATEGORIAS') {
+    await waitFor(() => expect(screen.getByTestId('ajter-habituales')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('habitual-super')).toBeTruthy());
+  }
 }
 
 test('C1 / C3: «Uso en Gapto», habituales con «Quitar» (confirmación) y «No disponible»; «Según tu historial» con «Guardar»', async () => {
   const c = fake();
-  await abrirAldi(c);
+  await abrirAldi(c, 'REGISTROS');
   expect(screen.getByTestId('ajter-uso-texto').props.children).toBe('41 registros · último 10 oct');
+  await pulsar('ajter-pestana-CATEGORIAS');
+  await waitFor(() => expect(screen.getByTestId('habitual-super')).toBeTruthy());
   expect(screen.getByTestId('habitual-no-disponible-limp')).toBeTruthy();
   expect(screen.queryByTestId('habitual-quitar-limp')).toBeNull();
   expect(within(screen.getByTestId('historial-drog')).getByText('7 de tus 41 gastos en ALDI')).toBeTruthy();
@@ -287,7 +294,7 @@ test('C2: «Añadir categoría» marca la ya habitual «Ya es habitual» y no la
 
 test('caso 22 / C4: «Ver sus registros» abre la Actividad del tercero con todo el historial; «Limpiar» deja la Actividad normal', async () => {
   const c = fake();
-  await abrirAldi(c);
+  await abrirAldi(c, 'REGISTROS');
   await pulsar('ajter-ver-registros');
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ terceroId: 'ter-aldi', desde: null, hasta: null })));
   expect(screen.getByText('Registros de ALDI')).toBeTruthy();
