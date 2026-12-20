@@ -13,6 +13,11 @@
 # Uso:
 #   python -X utf8 -I scripts/mutantes/rv3bis_exclusiones.py [--journal RUTA] [--salida RUTA.json] [E01 E05 ...]
 # Version: 0.1.0 -- 1217k R5-p4 (CANDIDATO N1, sirve a F06-93; no se integra).
+# Version: 0.9.0-B2 -- 1217t MAYB2 [F06-91, F06-93] (decision 17t, T-MAYVAR-02): E141 sigue la variante B2 (concepto en vez de notas); E145..E150 prueban que las columnas de texto libre NO se tocan.
+# Version: 0.8.0-B -- 1217r2 MAY-B [F06-91, F06-93] (decision 17r-2, VARIANTE B): E139..E141 siguen la variante B (todos los campos en modo palabras); E144 guarda el criterio de tokens con barra o guion.
+# Version: 0.7.0 -- 1217r MAY-5 [F06-91, F06-93] (decision 17r): E131 sigue la linea nueva del modo palabras; E138..E143 cubren terceros.nombre por palabra y las palabras de union.
+# Version: 0.6.0 -- 1217p MAY-2 [F06-91, F06-93] (decision 17p-2): E126..E137 cubren la regla de capitalizacion de presentacion
+#     (rv3bis_presentacion.py y aplicar_presentacion_17p en P5-RV3BIS) con test_rv3_050; la linea base incluye test_rv3_050.
 # Version: 0.5.0 -- 1217o R6-0356 [F06-93]: E94..E97, E99, E101, E102, E108..E110 siguen los textos y tests de 0356 (ENV-DEV autorizado = 0356,
 #     replica 0356); E111..E125 cubren el head 0356 (P5b, P7, P9, run_clean_room, bootstrap, Paso A) con test_rv3_049 y test_044; la linea base
 #     incluye test_rv3_049 (los mutantes de SQL_MARCAS_HEAD exigen GAPTO_TEST_DATABASE_URL de una replica local desechable en 0356).
@@ -46,6 +51,8 @@ T46 = "tests/migration/test_rv3_046_rv3bis_exclusiones_aplicadas.py"
 T47 = "tests/migration/test_rv3_047_rv3bis_carga_efectiva.py"
 T48 = "tests/migration/test_rv3_048_heads_0354_0355_p7_p5b_p9_paso_a.py"
 T49 = "tests/migration/test_rv3_049_head_0356_p7_p5b_p9_paso_a.py"
+T50 = "tests/migration/test_rv3_050_presentacion_17p.py"
+PRE = MV3 + "rv3bis_presentacion.py"
 T44 = "tests/database/test_044_envdev_head_autorizado.py"
 P5B = MV3 + "rv3_p5b_rf04015.py"
 P7 = MV3 + "rv3_p7_integridad.py"
@@ -444,6 +451,83 @@ MUTANTES = {
     "E124": ("R6-0356", "runner: la huella h5 de 0356 no coincide con la replica (test_051 la contrasta)", RCR,
              [('"h5_triggers":    "e3673ef5513224a43985a14d7e696d3b",\n        "h6_funciones":', '"h5_triggers":    "e3673ef5513224a43985a14d7e696d3c",\n        "h6_funciones":')],
              ["tests/database/test_051_f06_t4_0356_g2_dedup.py::test_0356_huella_d111_current"]),
+    # 1217p MAY-2: regla de capitalizacion de presentacion (17p-2)
+    "E126": ("17P-MAY", "regla: tambien normaliza valores mixtos (deja de exigir entero en mayusculas)", PRE,
+             [("    return sum(1 for c in v if c.isalpha()) >= 2 and v == v.upper()", "    return sum(1 for c in v if c.isalpha()) >= 2")],
+             [T50 + "::test_valores_no_enteros_en_mayusculas_quedan_iguales"]),
+    "E127": ("17P-MAY", "regla: los tokens con digitos pasan a minusculas (claves, contratos, matriculas)", PRE,
+             [("    if any(c.isdigit() for c in tok):\n        return tok", "    if False:\n        return tok")],
+             [T50 + "::test_formato_y_excepciones"]),
+    "E128": ("17P-MAY", "regla: la tabla de excepciones se ignora (siglas y bancos a minusculas)", PRE,
+             [("        canon = EXCEPCIONES.get(_clave_excepcion(r))", "        canon = None")],
+             [T50 + "::test_formato_y_excepciones"]),
+    "E129": ("17P-MAY", "regla: la sigla BBVA pierde su forma canonica", PRE,
+             [('"BBVA": "BBVA", "ING"', '"BBVA": "Bbva", "ING"')],
+             [T50 + "::test_formato_y_excepciones"]),
+    "E130": ("17P-MAY", "regla: la primera palabra no recibe la inicial en mayuscula", PRE,
+             [("partes.append(piece[:1].upper() + piece[1:] if (primera and inicial) else piece)", "partes.append(piece)")],
+             [T50 + "::test_formato_y_excepciones", T50 + "::test_idempotente"]),
+    "E131": ("17P-MAY", "regla: el modo palabras no capitaliza cada palabra", PRE,
+             [('salida.append(_token(t, inicial or (modo == "palabras" and t.lower() not in PARTICULAS)))', "salida.append(_token(t, inicial))")],
+             [T50 + "::test_modo_palabras_solo_si_se_pide"]),
+    "E132": ("17P-MAY", "normalizar_dataset: no detecta colision de claves unicas", PRE,
+             [("            if kk in vistas and vistas[kk] != fid:", "            if False:")],
+             [T50 + "::test_colision_en_clave_unica_falla_cerrado"]),
+    "E133": ("17P-MAY", "alcance: cuentas.nombre sale de las columnas de presentacion", PRE,
+             [('("terceros", "notas"), ("cuentas", "nombre"),', '("terceros", "notas"),')],
+             [T50 + "::test_columnas_de_presentacion_sin_claves_ni_enumerados"]),
+    "E134": ("17P-MAY", "P5: la regla no se aplica al dataset (interruptor ignorado)", P5,
+             [("    if NORMALIZAR_PRESENTACION_17P:\n        ds.trazabilidad", "    if False:\n        ds.trazabilidad")],
+             [T50 + "::test_p5_interruptor_y_solo_presentacion"]),
+    "E135": ("17P-MAY", "P5: un residual en mayusculas no justificado no falla cerrado", P5,
+             [("    if malos:\n        raise ErrorP5(\"S10_PRESENTACION_RESIDUAL\"", "    if False:\n        raise ErrorP5(\"S10_PRESENTACION_RESIDUAL\"")],
+             [T50 + "::test_p5_residual_no_justificado_falla_cerrado"]),
+    "E136": ("17P-MAY", "normalizar_dataset: calcula el valor pero no lo escribe en la fila", PRE,
+             [("                f[col] = n\n", "                f[col] = v\n")],
+             [T50 + "::test_normalizar_dataset_agregados_in_situ_e_idempotente", T50 + "::test_p5_interruptor_y_solo_presentacion"]),
+    "E137": ("17P-MAY", "alcance: un enumerado (hechos_financieros.estado) entra en las columnas de presentacion", PRE,
+             [('("hechos_financieros", "notas"), ("hecho_efectos", "descripcion"),', '("hechos_financieros", "notas"), ("hechos_financieros", "estado"), ("hecho_efectos", "descripcion"),')],
+             [T50 + "::test_columnas_de_presentacion_sin_claves_ni_enumerados"]),
+    "E138": ("17R-MAY", "modo palabras: las palabras de union tambien llevan inicial", PRE,
+             [('inicial or (modo == "palabras" and t.lower() not in PARTICULAS)', 'inicial or modo == "palabras"')],
+             [T50 + "::test_modo_palabras_solo_si_se_pide"]),
+    "E139": ("17R2-MAY-B", "variante B: solo terceros.nombre queda en modo palabras", PRE,
+             [('CAMPOS_MODO_PALABRAS: tuple = CAMPOS_PRESENTACION  # VARIANTE B', 'CAMPOS_MODO_PALABRAS: tuple = (("terceros", "nombre"),)  # VARIANTE B')],
+             [T50 + "::test_todos_los_campos_usan_modo_palabras_variante_b"]),
+    "E140": ("17R2-MAY-B", "variante B: normalizar_dataset ignora el modo por columna (todo en modo frase)", PRE,
+             [('modo = "palabras" if (tabla, col) in CAMPOS_MODO_PALABRAS else "frase"', 'modo = "frase"')],
+             [T50 + "::test_todos_los_campos_usan_modo_palabras_variante_b"]),
+    "E141": ("17R2-MAY-B", "variante B: las columnas de concepto quedan fuera del modo palabras", PRE,
+             [('CAMPOS_MODO_PALABRAS: tuple = CAMPOS_PRESENTACION  # VARIANTE B', 'CAMPOS_MODO_PALABRAS: tuple = tuple(c for c in CAMPOS_PRESENTACION if c[1] != "concepto")  # VARIANTE B')],
+             [T50 + "::test_todos_los_campos_usan_modo_palabras_variante_b"]),
+    "E145": ("17T-MAYB2", "B2: el filtro de texto libre no se aplica (las notas entran en las columnas de presentacion)", PRE,
+             [("CAMPOS_PRESENTACION = tuple(c for c in _CAMPOS_CANDIDATOS if c not in COLUMNAS_TEXTO_LIBRE)", "CAMPOS_PRESENTACION = _CAMPOS_CANDIDATOS")],
+             [T50 + "::test_b2_columnas_de_texto_libre_no_se_tocan_y_resto_si", T50 + "::test_todos_los_campos_usan_modo_palabras_variante_b"]),
+    "E146": ("17T-MAYB2", "B2: hechos_financieros.notas sale de las columnas de texto libre (se capitaliza)", PRE,
+             [('("contextos", "notas"), ("hechos_financieros", "notas"),\n    ("hecho_efectos", "descripcion"),', '("contextos", "notas"),\n    ("hecho_efectos", "descripcion"),')],
+             [T50 + "::test_b2_columnas_de_texto_libre_no_se_tocan_y_resto_si"]),
+    "E147": ("17T-MAYB2", "B2: movimientos_tesoreria.descripcion sale de las columnas de texto libre", PRE,
+             [('("movimientos_tesoreria", "descripcion"),\n    ("transferencias", "notas"),', '("transferencias", "notas"),')],
+             [T50 + "::test_b2_columnas_de_texto_libre_no_se_tocan_y_resto_si"]),
+    "E148": ("17T-MAYB2", "B2: terceros.notas sale de las columnas de texto libre", PRE,
+             [('COLUMNAS_TEXTO_LIBRE = (\n    ("terceros", "notas"), ', 'COLUMNAS_TEXTO_LIBRE = (\n    ')],
+             [T50 + "::test_b2_columnas_de_texto_libre_no_se_tocan_y_resto_si", T50 + "::test_todos_los_campos_usan_modo_palabras_variante_b"]),
+    "E149": ("17T-MAYB2", "B2: direcciones.observaciones sale de las columnas de texto libre", PRE,
+             [('("direcciones", "observaciones"), ("propiedades", "notas"), ("financiaciones", "notas"),\n    ("derechos', '("propiedades", "notas"), ("financiaciones", "notas"),\n    ("derechos')],
+             [T50 + "::test_b2_columnas_de_texto_libre_no_se_tocan_y_resto_si"]),
+    "E150": ("17T-MAYB2", "B2: hecho_efectos.descripcion y cierres_mensuales.notas salen de las columnas de texto libre", PRE,
+             [('("hecho_efectos", "descripcion"), ("hecho_relaciones", "notas"), ("movimientos', '("hecho_relaciones", "notas"), ("movimientos'),
+              ('("presupuesto_lineas", "notas"), ("cierres_mensuales", "notas"),\n)\nCAMPOS_PRESENTACION', '("presupuesto_lineas", "notas"),\n)\nCAMPOS_PRESENTACION')],
+             [T50 + "::test_b2_columnas_de_texto_libre_no_se_tocan_y_resto_si"]),
+    "E144": ("17R2-MAY-B", "variante B: un token con barra o guion lleva inicial en todas sus rachas", PRE,
+             [("            partes.append(piece[:1].upper() + piece[1:] if (primera and inicial) else piece)", "            partes.append(piece[:1].upper() + piece[1:] if inicial else piece)")],
+             [T50 + "::test_variante_b_guion_barra_y_tokens_especiales"]),
+    "E143": ("17S-MAY", "particulas: 'por' sale de las palabras de union (17s)", PRE,
+             [('"con", "por", "para", "sin"})', '"con", "para", "sin"})')],
+             [T50 + "::test_modo_palabras_solo_si_se_pide"]),
+    "E142": ("17R-MAY", "particulas: 'de' sale de las palabras de union", PRE,
+             [('frozenset({"de", "del",', 'frozenset({"del",')],
+             [T50 + "::test_modo_palabras_solo_si_se_pide"]),
 }
 
 
@@ -489,7 +573,7 @@ def main(argv: list) -> int:
         restaurar_desde_journal(JOURNAL)
     base_diff = _git("diff", "--stat", "HEAD", "--", ".")
     t0 = time.time()
-    rc, res = _pytest([T45, T46, T47, T48, T49])
+    rc, res = _pytest([T45, T46, T47, T48, T49, T50])
     print(f"[{time.strftime('%H:%M:%S')}] linea base: {res}", flush=True)
     if rc != 0:
         print("ABORTO: la suite sin mutar no esta verde")
