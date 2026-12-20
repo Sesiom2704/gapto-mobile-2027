@@ -12,13 +12,14 @@
 #                  SET CONSTRAINTS ALL IMMEDIATE, ejecutada de verdad, clasificando EVADIDA / BLOQUEADA(paso,
 #                  SQLSTATE). Los mapas de protectores proceden de P5b (rv3_p5b_rf04015).
 #              Tras cada sonda se verifica que la carga no cambio (recuentos). No hay COMMIT.
-# Version: 0.1.5 (historial completo mas abajo; 0.1.5 = integracion INTEG4 con 0357, 1219; 0.1.4 = head 0356, 1217o R6-0356; repetida arriba por la regla R07 del gate)
+# Version: 0.1.6 (historial completo mas abajo; 0.1.6 = sin duplicar 0354..0356, INTEG4; 0.1.5 = integracion INTEG4 con 0357, 1219; 0.1.4 = head 0356, 1217o R6-0356; repetida arriba por la regla R07 del gate)
 # Versión: 0.1.0
 # Versión: 0.1.1  -- F06-01 B0 (F06-D002): sonda_acl(c, head) con CONTRATO_ACL_POR_HEAD (0330: 48;
 #     0351: 41). Por defecto 0330: las llamadas actuales no cambian.
 # Versión: 0.1.2  -- 1217e T3-R2 (CANDIDATO N1, sirve a F06-93; no se integra): CONTRATO_ACL_POR_HEAD declara
 #     0352 y 0353 (ENV-DEV autorizado = 0353) con la matriz 80/74/68/41 que fijan sus postchecks y run_clean_room
 #     (CONTRATO_0352 = CONTRATO_0353 = CONTRATO_0351).
+# Versión: 0.1.6  -- 1219 INTEG4 [F06-93]: sin duplicar 0354..0356 (el literal de R6 queda como unica declaracion, que los mutantes E100/E101/E113 mutan); 0357 se anade aparte. Sin cambio de comportamiento.
 # Versión: 0.1.5  -- 1219 INTEG4 [F06-51, F06-93]: integra P7P9 (0.1.3 de P7P9) sobre R6 (0.1.4): CONTRATO_ACL_POR_HEAD 0354..0356 (80/74/68/41, de R6) y 0357 (82/76/68/41, de P7P9); FORCE RLS por head (75; 77 en 0357). Ambas lineas de historial conservadas (numeracion repetida 0.1.3).
 # Versión: 0.1.3  -- 1219 P7P9 (T-P2-07, F06-51/F06-93; CANDIDATO N1, sin push): CONTRATO_ACL_POR_HEAD declara
 #     0354, 0355 y 0356 (80/74/68/41, igual que 0351..0353: sin tablas ni GRANT nuevos) y 0357 (82/76/68/41: dos
@@ -53,10 +54,8 @@ CONTRATO_ACL_POR_HEAD = {"0330": CONTRATO_ACL, "0351": {**CONTRATO_ACL, "DELETE"
                          # 1217o R6-0356: 0356 (funcion y triggers) tampoco toca privilegios
                          "0356": {**CONTRATO_ACL, "DELETE": 41}}
 CONTRATO_FORCE_RLS = 75
-# 1219 P7P9: 0354..0356 no crean tablas; 0357 crea renta_revisiones y contrato_topes_renta (82 tablas, 77 con FORCE).
-CONTRATO_ACL_POR_HEAD.update({"0354": {**CONTRATO_ACL, "DELETE": 41}, "0355": {**CONTRATO_ACL, "DELETE": 41},
-                              "0356": {**CONTRATO_ACL, "DELETE": 41},
-                              "0357": {"SELECT": 82, "INSERT": 76, "UPDATE": 68, "DELETE": 41}})
+# 1219 P7P9 (INTEG4: 0354..0356 solo en el literal de R6, sin duplicar): 0354..0356 no crean tablas; 0357 crea renta_revisiones y contrato_topes_renta (82 tablas, 77 con FORCE).
+CONTRATO_ACL_POR_HEAD["0357"] = {"SELECT": 82, "INSERT": 76, "UPDATE": 68, "DELETE": 41}
 CONTRATO_FORCE_RLS_POR_HEAD = {"0357": 77}
 FINANCIERAS = ("FINANCIACION", "DERECHO_OBLIGACION", "INVERSION")
 

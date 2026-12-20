@@ -11,6 +11,7 @@
 #              P7-C huerfanos (FK + referencias uuid sin FK); P7-D destinos polimorficos; P7-E trazabilidad de
 #              importacion. Fail-closed: cualquier violacion o deriva -> veredicto NO_SUPERADO. Parametrizable por
 #              esquema para poder discriminarse con esquemas sinteticos en tests.
+# Versión: 0.3.6  -- 1219 INTEG4 [F06-93]: 0354..0356 recuperan el literal de R6 (que los mutantes E112 mutan) y 0357 se anade aparte; sin cambio de comportamiento.
 # Versión: 0.3.5  -- 1219 INTEG4 [F06-51, F06-93]: integra P7P9 (0.3.3 de P7P9) sobre R6 (0.3.4): SEMILLAS_SISTEMA_POR_HEAD declara 0354..0357 (13 cada uno); la 0357 sale de P7P9, 0354..0356 coinciden con R6. R-1 de P7P9: se toma R6 y se anade solo 0357. Sin cambio de logica mas alla.
 # Versión: 0.3.3  -- 1219 P7P9 (T-P2-07, F06-51/F06-93; CANDIDATO N1, sin push): SEMILLAS_SISTEMA_POR_HEAD
 #     declara 0354, 0355, 0356 y 0357: 13 cada uno, igual que 0351..0353. Derivacion: ninguna de las cuatro
@@ -33,7 +34,7 @@
 #                   check_sin_cambios y auditar reciben el head (por defecto
 #                   "0330", igual que main): las llamadas actuales no cambian
 #                   de comportamiento. La semantica RV3 no cambia.
-# Version: 0.3.5 (historial completo mas abajo; 0.3.5 = integracion INTEG4 con 0357, 1219; 0.3.4 = head 0356, 1217o R6-0356; repetida arriba por la regla R07 del gate)
+# Version: 0.3.6 (historial completo mas abajo; 0.3.6 = literal de R6 recuperado, INTEG4; 0.3.5 = integracion INTEG4 con 0357, 1219; 0.3.4 = head 0356, 1217o R6-0356; repetida arriba por la regla R07 del gate)
 # Versión: 0.1.0
 # Versión: 0.3.2  -- 1217e T3-R2 (CANDIDATO N1, sirve a F06-93; no se integra): SEMILLAS_SISTEMA_POR_HEAD
 #     declara 0352 y 0353 (ENV-DEV autorizado = 0353): 13 cada uno, igual que 0351. Derivacion: ni 0352 ni 0353
@@ -278,8 +279,12 @@ SEMILLAS_SISTEMA_POR_HEAD = {"0330": 10, "0340": 10, "0350": 11,
                              # 1217e T3-R2: 0352 (columnas y CHECK en propiedades) y 0353 (columna en
                              # categorias_financieras) no siembran: mismo recuento que 0351.
                              "0352": 13, "0353": 13,
-                             # 1219 P7P9 (T-P2-07): 0354..0357 tampoco tocan las semillas (test_rv3_050).
-                             "0354": 13, "0355": 13, "0356": 13, "0357": 13}
+                             # 1217n R6-0355: 0354 (funciones y triggers) y 0355 (una CHECK) tampoco siembran.
+                             "0354": 13, "0355": 13,
+                             # 1217o R6-0356: una funcion, tres triggers y un despachador; tampoco siembra.
+                             "0356": 13}
+# 1219 P7P9 (T-P2-07): la 0357 (solo local) tampoco toca las semillas (test_rv3_050); aparte para conservar el literal de R6.
+SEMILLAS_SISTEMA_POR_HEAD["0357"] = 13
 
 
 def check_sin_cambios(c, esq, xid_carga: int, head: str = "0330") -> dict:
