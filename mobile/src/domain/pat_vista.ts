@@ -15,6 +15,7 @@
 // `backend/app/patrimonio/vistas/*.py`; un código no previsto se dice «Falta un dato» (nunca se oculta).
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
 // Versión: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decisión 13p-3): la causa de «no exhaustivo» es genérica (SALDOS_NO_EXPUESTOS, «Hay saldos que aún no se muestran.»): el texto ya no dice que son de rentas y se retira OCULTA_POR_EXPOSICION_DE_RENTAS, que el servidor ya no envía.
+// Versión: 0.3.0 (F06 1220 UI · diagnóstico 17z): `textoMotivo`/`causa`/`queFalta` aceptan la fecha de la foto y sustituyen «en esa fecha» por «el dd-mm-aaaa» (el mensaje decía «esa fecha» sin decir cuál).
 // ============================================================
 
 import type {
@@ -74,13 +75,20 @@ export const TEXTO_MOTIVO: Record<string, string> = {
   NO_LLEGA_EN_ESTA_LECTURA: 'Esta pantalla aún no lo recibe.',
 };
 
-export function textoMotivo(codigo: string): string {
-  return TEXTO_MOTIVO[codigo] ?? 'Falta un dato.';
+/** 17z: «2026-12-20» → «20-12-2026» (el formato del pie del Resumen). */
+export function fechaCorta(iso: string): string {
+  return iso.split('-').reverse().join('-');
 }
 
-export function causa(motivos: readonly string[] | undefined | null): string | null {
+/** 17z: con la fecha de la foto, «en esa fecha» pasa a «el dd-mm-aaaa»; sin ella, el texto no cambia. */
+export function textoMotivo(codigo: string, fecha?: string | null): string {
+  const t = TEXTO_MOTIVO[codigo] ?? 'Falta un dato.';
+  return fecha ? t.replace(' en esa fecha', ` el ${fechaCorta(fecha)}`) : t;
+}
+
+export function causa(motivos: readonly string[] | undefined | null, fecha?: string | null): string | null {
   const lista = Array.from(new Set(motivos ?? []));
-  return lista.length === 0 ? null : lista.map(textoMotivo).join(' ');
+  return lista.length === 0 ? null : lista.map((m) => textoMotivo(m, fecha)).join(' ');
 }
 
 export type Etiqueta = 'parcial' | 'sin dato' | 'no aplica' | 'más adelante' | 'no incluida' | null;
@@ -323,11 +331,11 @@ export function cuentasDe(neto: NetoPat, base: BasePat): { incluidas: { k: Compo
 }
 
 /** A4 «Qué falta»: lo que deja el neto parcial (con su causa) y lo que no se incluye todavía. */
-export function queFalta(neto: NetoPat, base: BasePat): { nombre: string; causa: string }[] {
+export function queFalta(neto: NetoPat, base: BasePat, fecha?: string | null): { nombre: string; causa: string }[] {
   const b = neto.bases?.[base];
   if (!b) return [];
-  const faltan = b.neto.faltan.map((x) => ({ nombre: x.nombre ?? SIN_DATO, causa: causa(x.motivos.length ? x.motivos : ['PARTICIPACION_DESCONOCIDA']) ?? '' }));
-  const fuera = b.neto.no_incluidos.map((k) => ({ nombre: `${k.nombre ?? SIN_DATO} · ${TEXTO_NO_INCLUIDA.toLowerCase()}`, causa: causa(k.motivos) ?? '' }));
+  const faltan = b.neto.faltan.map((x) => ({ nombre: x.nombre ?? SIN_DATO, causa: causa(x.motivos.length ? x.motivos : ['PARTICIPACION_DESCONOCIDA'], fecha) ?? '' }));
+  const fuera = b.neto.no_incluidos.map((k) => ({ nombre: `${k.nombre ?? SIN_DATO} · ${TEXTO_NO_INCLUIDA.toLowerCase()}`, causa: causa(k.motivos, fecha) ?? '' }));
   return [...faltan, ...fuera];
 }
 

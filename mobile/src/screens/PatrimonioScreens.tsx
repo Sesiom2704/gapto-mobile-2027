@@ -22,6 +22,7 @@
 //   `CabeceraNavegacion`. Con `onAtras` (abierto desde Propiedades) conserva la cabecera de navegación con «‹ Propiedades». Sin
 //   cambio de lógica ni de datos.
 // Versión: 0.2.1 (F06 1219 PATv2 · integración local sobre main 202f333, decisión 17af; F06-33): une 0.1.1 (PAT500 de main: clave «sin-contraparte») con la UI v2 (0.2.0); el arreglo del 500 ya estaba en main, sin cambio de código.
+// Versión: 0.2.2 (F06 1220 UI · diagnóstico 17z, prueba iPhone PAT-02): el pie «A dd-mm-aaaa · calculado al abrir.» sale SIEMPRE que hay lectura (antes solo con neto calculable: con el neto «no aplica» no había fecha) y las causas del Resumen («No se sabe de quién es el dd-mm-aaaa.») dicen la fecha en lugar de «esa fecha».
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -38,6 +39,7 @@ import { BarrasSerie, CifraVista, FilaCifra, FilaNav, HojaPat, SelectorBase, Tab
 import { isoLocal } from '../domain/fechas';
 import {
   causa,
+  fechaCorta,
   cifra,
   cifraAgregado,
   cifraSuma,
@@ -219,7 +221,7 @@ export function ResumenPatrimonioScreen(p: {
           </Tarjeta>
         ) : null}
         {datos && datos.neto.estado === 'NO_APLICA' ? (
-          <EstadoDato testID="pat-resumen-no-aplica" estado="NO_DISPONIBLE" detalle={textoMotivo(datos.neto.motivo ?? 'NO_OBSERVADO')} />
+          <EstadoDato testID="pat-resumen-no-aplica" estado="NO_DISPONIBLE" detalle={textoMotivo(datos.neto.motivo ?? 'NO_OBSERVADO', datos.hoy)} />
         ) : null}
         {datos && b ? (
           <>
@@ -243,22 +245,24 @@ export function ResumenPatrimonioScreen(p: {
             </Tarjeta>
             {b.neto.no_incluidos.length > 0 ? (
               <Text testID="pat-no-incluidas" style={[tipo.caption, { color: c.textSecondary }]}>
-                No incluidas: {b.neto.no_incluidos.map((k) => k.nombre ?? SIN_DATO).join(', ')}. {causa(b.neto.no_incluidos.flatMap((k) => k.motivos))}
+                No incluidas: {b.neto.no_incluidos.map((k) => k.nombre ?? SIN_DATO).join(', ')}. {causa(b.neto.no_incluidos.flatMap((k) => k.motivos), datos.hoy)}
               </Text>
             ) : null}
             <Tarjeta>
               <FilaNav testID="pat-evolucion" titulo="Evolución" icono="trending-up-outline" onPress={p.onEvolucion} ultima />
             </Tarjeta>
-            <Text style={[tipo.caption, { color: c.textSecondary, textAlign: 'center' }]}>A {datos.hoy.split('-').reverse().join('-')} · calculado al abrir.</Text>
           </>
+        ) : null}
+        {datos ? (
+          <Text testID="pat-resumen-pie" style={[tipo.caption, { color: c.textSecondary, textAlign: 'center' }]}>A {fechaCorta(datos.hoy)} · calculado al abrir.</Text>
         ) : null}
       </ScrollView>
       {hoja === 'QUE_FALTA' && datos ? (
         <HojaPat titulo="Qué falta" testID="hoja-que-falta" onCerrar={() => setHoja(null)}>
-          {queFalta(datos.neto, p.base).length === 0 ? (
+          {queFalta(datos.neto, p.base, datos.hoy).length === 0 ? (
             <Text style={[tipo.body, { color: c.textSecondary }]}>No falta nada: el neto está completo.</Text>
           ) : (
-            queFalta(datos.neto, p.base).map((x, i) => (
+            queFalta(datos.neto, p.base, datos.hoy).map((x, i) => (
               <View key={`${x.nombre}-${i}`} testID={`que-falta-${i}`} style={{ gap: 2 }}>
                 <Text style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{x.nombre}</Text>
                 <Text style={[tipo.footnote, { color: c.textSecondary }]}>{x.causa}</Text>
@@ -307,7 +311,7 @@ function HojaTeDeben(p: { datos: ResumenPat; base: BasePat; onCerrar: () => void
       <FilaCifra testID="te-deben-total" etiqueta="Te deben" cifra={cifraAgregado(t.te_deben[p.base])} />
       <FilaCifra testID="debes-total" etiqueta="Debes" cifra={cifraAgregado(t.debes[p.base])} ultima />
       {!t.exhaustivo ? (
-        <Text testID="te-deben-no-exhaustivo" style={[tipo.caption, { color: c.textSecondary }]}>No están todos. {causa(t.motivos_no_exhaustivo)}</Text>
+        <Text testID="te-deben-no-exhaustivo" style={[tipo.caption, { color: c.textSecondary }]}>No están todos. {causa(t.motivos_no_exhaustivo, p.datos.hoy)}</Text>
       ) : null}
       {t.contrapartes.map((x) => (
         <View key={x.actor_id ?? 'sin-contraparte'} testID={`contraparte-${x.actor_id ?? 'sin-contraparte'}`} style={{ gap: espacio.xs }}>

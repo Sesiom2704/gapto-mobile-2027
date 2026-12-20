@@ -7,6 +7,7 @@
 // Versión: 0.1.1 (F06 TU-F06 B3-UI): solo tipos del doble `cliPat` (mapa de jest.Mock) y `as const` en el neto NO_APLICA, para tsc 0; ninguna aserción cambia.
 // Versión: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01; decisión 13p-3, cambio de oráculo LEGÍTIMO POR DECISIÓN): D4 espera la causa genérica «Hay saldos que aún no se muestran.» y, además, que el texto no diga «rentas» ni muestre un recuento.
 // Versión: 0.2.1 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-1/14t-2): la pantalla monta la lista antigua en su modo
+// Versión: 0.3.0 (F06 1220 UI · diagnóstico 17z): con el neto «no aplica» el pie con la fecha sale igualmente; las causas dicen «el dd-mm-aaaa» en lugar de «esa fecha». Datos sintéticos.
 //   RETIRADO (`inicio="LISTA"`): la app ya abre el Resumen de patrimonio y estas pruebas siguen cubriendo las tareas, que la nueva ficha
 //   reutiliza. Ninguna aserción cambia.
 // ============================================================
@@ -128,6 +129,20 @@ describe('A1/A2 · Resumen de patrimonio', () => {
     montar(cliPat({ resumen: jest.fn(async () => ok({ ...resumen(), neto: { fecha: HOY, hoy: HOY, reglas: 'x', estado: 'NO_APLICA' as const, motivo: 'NO_OBSERVADO' } })) }));
     expect(await screen.findByTestId('pat-resumen-no-aplica')).toBeTruthy();
     expect(screen.queryByTestId('pat-neto')).toBeNull();
+  });
+  test('17z: con el neto «no aplica» el pie dice la fecha y la causa no dice «esa fecha» sin decir cuál', async () => {
+    montar(cliPat({ resumen: jest.fn(async () => ok({ ...resumen(), neto: { fecha: HOY, hoy: HOY, reglas: 'x', estado: 'NO_APLICA' as const, motivo: 'PARTICIPACION_DESCONOCIDA' } })) }));
+    expect(await screen.findByTestId('pat-resumen-no-aplica')).toBeTruthy();
+    const f = HOY.split('-').reverse().join('-');
+    expect(screen.getByTestId('pat-resumen-pie')).toHaveTextContent(`A ${f} · calculado al abrir.`);
+    expect(screen.getByTestId('pat-resumen-no-aplica')).toHaveTextContent(`No se sabe de quién es el ${f}.`, { exact: false });
+    expect(screen.queryByText(/esa fecha/)).toBeNull();
+  });
+  test('17z: con el neto calculado el pie con la fecha sigue saliendo (una sola vez)', async () => {
+    montar(cliPat());
+    await screen.findByTestId('pat-neto');
+    expect(screen.getAllByTestId('pat-resumen-pie')).toHaveLength(1);
+    expect(screen.getByTestId('pat-resumen-pie')).toHaveTextContent(`A ${HOY.split('-').reverse().join('-')} · calculado al abrir.`);
   });
   test('el selector cambia la base', async () => {
     const { onBase } = montar(cliPat());
