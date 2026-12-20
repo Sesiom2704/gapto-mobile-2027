@@ -11,6 +11,7 @@
 // Versión: 0.6.0 (F06 T6 · tandas 2-3, DAY-MES v0.2 + BUS-PER v0.4): el periodo se elige con los chips comunes (`actividad-bp-*`): «Mes anterior» y «Todo» (tercero) son atajos, «Mes ▾» abre SEL-MES (sin recuentos) y «Fechas ▾» la hoja de fechas con calendario; la búsqueda se abre desde la línea 1. Mismas consultas (desde/hasta, «hasta» inclusivo como día siguiente).
 // Versión: 0.7.0 (F06 T6 · cola del 27-11, 8b): «Filtros» es un icono dentro del buscador; «Filtros · N» pasa a ser su nombre accesible y el número se pinta junto al icono (`actividad-filtros-n`).
 // Versión: 0.7.1 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (N3-Q7 a; contrato v0.4 §5): migración del `testID` del «Cancelar»/«Cerrar» retirado al ✕ de la hoja, con la MISMA expectativa sobre el efecto.
+// Versión: 0.8.0 (F06 1220 UI · 17v): «Día a día» abre sin mes seleccionado (todo el historial); el mes se aplica al tocar y se quita al volver a tocar; separadores de mes; carga automática de la página siguiente al acercarse al final; el filtro se recuerda al cambiar de pestaña. Se corrigen las aserciones que daban por hecho «Este mes» inicial.
 // ============================================================
 
 import './tiempos_rn';
@@ -22,7 +23,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Raiz } from '../App';
 import type { ClienteApi, DetalleActividad, FilaActividad } from '../src/api/cliente';
-import { consulta, importeDeBusqueda, SIN_FILTROS, tituloFila } from '../src/domain/actividad';
+import { cercaDelFinal, consulta, conSeparadoresMes, importeDeBusqueda, SIN_FILTROS, tituloFila } from '../src/domain/actividad';
 import { textoSinIndicar } from '../src/domain/inicio';
 import { categoriaIconoFallback, glifoDe } from '../src/theme/iconosCategoria';
 import { ProveedorTema } from '../src/theme/tema';
@@ -132,8 +133,9 @@ test('caso 12 / B1: Día a día monta la Actividad; grupos por día, título, si
   const c = fake();
   await irADia(c);
   expect(screen.getByTestId('pestana-estadisticas').props.accessibilityState).toEqual({ disabled: true, selected: false });
-  expect(screen.getByTestId('actividad-bp-atajo-ESTE_MES').props.accessibilityState.checked).toBe(true); // tandas 2-3: chips BUS-PER
-  expect(c.actividad).toHaveBeenCalledWith(expect.objectContaining({ desde: '2026-10-01', hasta: '2026-11-01' }));
+  // 17v: se abre SIN mes seleccionado (todo el historial); el mes se aplica al tocarlo.
+  expect(screen.getByTestId('actividad-bp-atajo-ESTE_MES').props.accessibilityState.checked).toBe(false);
+  expect(c.actividad).toHaveBeenCalledWith(expect.objectContaining({ desde: null, hasta: null }));
   expect(within(screen.getByTestId('grupo-2026-10-10')).getByText('Hoy · 10 oct 2026')).toBeTruthy();
   expect(within(screen.getByTestId('grupo-2026-10-09')).getByText('Ayer · 9 oct 2026')).toBeTruthy();
   expect(screen.getByTestId('fila-g1').props.accessibilityLabel).toBe('Compra semanal. ALDI · Supermercados · Tarjeta BBVA. −48,72 €');
@@ -194,6 +196,7 @@ test('B6: mes vacío «No hay registros en octubre» con «Registrar»', async (
   const c = fake({ actividad: () => ({ tipo: 'OK', datos: { filas: [], siguiente: null, total: 0 } }) });
   await montar(c);
   await pulsar('tab-DIA');
+  await pulsar('actividad-bp-atajo-ESTE_MES');
   await waitFor(() => expect(screen.getByTestId('actividad-vacio')).toBeTruthy());
   expect(screen.getByText('No hay registros en octubre')).toBeTruthy();
   expect(screen.getByTestId('actividad-registrar')).toBeTruthy();
@@ -232,7 +235,7 @@ test('B5 / B8: filtros por tipo y cuenta; «Ver N resultados»; «Filtros · 2»
   await pulsar('lista-cta');
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ tipos: ['GASTO'], cuentaId: 'cta', limite: 1 })));
   await pulsar('filtros-ver');
-  await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ tipos: ['GASTO'], cuentaId: 'cta', desde: '2026-10-01' })));
+  await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ tipos: ['GASTO'], cuentaId: 'cta', desde: null })));
   expect(screen.getByTestId('actividad-filtros').props.accessibilityLabel).toBe('Filtros · 2');
   expect(within(screen.getByTestId('actividad-filtros')).getByTestId('actividad-filtros-n')).toHaveTextContent('2');
   expect(within(screen.getByTestId('actividad-linea-filtros')).getByText('Gasto · Tarjeta BBVA')).toBeTruthy();
@@ -383,8 +386,8 @@ test('A7 periodo (tandas 2-3: SEL-MES y «Fechas ▾»): el mes elegido se consu
   await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ desde: '2026-09-05', hasta: '2026-10-01' })));
   expect(screen.getByTestId('actividad-bp-fechas').props.accessibilityLabel).toBe('5–30 sep 2026. Quitar las fechas');
   expect(screen.getByTestId('actividad-bp-mes').props.accessibilityLabel).toBe('Mes ▾');
-  await pulsar('actividad-bp-fechas');                                             // la ✕ vuelve a «Este mes»
-  await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ desde: '2026-10-01', hasta: '2026-11-01' })));
+  await pulsar('actividad-bp-fechas');                                             // la ✕ vuelve al periodo inicial (17v: todo el historial)
+  await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ desde: null, hasta: null })));
 });
 
 test('A7 filtros: categoría padre (con subcategorías), tercero y contexto llegan a la consulta', async () => {
@@ -405,7 +408,7 @@ test('A7 filtros: categoría padre (con subcategorías), tercero y contexto lleg
   await waitFor(() => expect(screen.getByTestId('lista-ctx1')).toBeTruthy());
   await pulsar('lista-ctx1');
   await pulsar('filtros-ver');
-  await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ categoriaId: 'alim', terceroId: 'ter-aldi', contextoId: 'ctx1', desde: '2026-10-01' })));
+  await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ categoriaId: 'alim', terceroId: 'ter-aldi', contextoId: 'ctx1', desde: null })));
   const q = (c.actividad as jest.Mock).mock.calls.at(-1)![0];
   expect(q.incluirSubcategorias).not.toBe(false); // el cliente HTTP solo envía incluir_subcategorias=false si se pide
   expect(screen.getByTestId('actividad-filtros').props.accessibilityLabel).toBe('Filtros · 3');
@@ -452,3 +455,70 @@ test('K-7: la fila y el detalle muestran el icono de su categoría; transferenci
 });
 
 declare const __dirname: string;
+
+// ------------------------------------------------------------------ 17v: Día a día sin mes seleccionado
+test('17v dominio: separadores de mes solo con varios meses y solo si se piden; cercaDelFinal con contenido medido', () => {
+  const g = (clave: string) => ({ clave, titulo: clave, filas: [] });
+  const tres = [g('2026-10-09'), g('2026-10-02'), g('2026-09-30')];
+  expect(conSeparadoresMes(tres, true).map((x) => x.separadorMes)).toEqual(['Octubre 2026', undefined, 'Septiembre 2026']);
+  expect(conSeparadoresMes(tres, false).map((x: any) => x.separadorMes)).toEqual([undefined, undefined, undefined]);
+  expect(conSeparadoresMes(tres.slice(0, 2), true).map((x: any) => x.separadorMes)).toEqual([undefined, undefined]); // un solo mes: sin separador
+  expect(cercaDelFinal(0, 800, 5000)).toBe(false);
+  expect(cercaDelFinal(3700, 800, 5000)).toBe(true);
+  expect(cercaDelFinal(0, 0, 0)).toBe(false);
+  expect(cercaDelFinal(0, 800, 0)).toBe(false);
+});
+
+test('17v: se abre sin mes (todo el historial, más recientes primero); tocar «Este mes» filtra y volver a tocarlo lo quita', async () => {
+  const c = fake();
+  await irADia(c);
+  expect(screen.getByTestId('actividad-bp-atajo-ESTE_MES').props.accessibilityState.checked).toBe(false);
+  expect(screen.getByTestId('actividad-bp-atajo-MES_ANTERIOR').props.accessibilityState.checked).toBe(false);
+  expect(screen.getByTestId('actividad-bp-resumen')).toHaveTextContent('Todo el historial · 6 registros');
+  await pulsar('actividad-bp-atajo-ESTE_MES');
+  await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ desde: '2026-10-01', hasta: '2026-11-01' })));
+  expect(screen.getByTestId('actividad-bp-atajo-ESTE_MES').props.accessibilityState.checked).toBe(true);
+  await pulsar('actividad-bp-atajo-ESTE_MES');
+  await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ desde: null, hasta: null })));
+  expect(screen.getByTestId('actividad-bp-atajo-ESTE_MES').props.accessibilityState.checked).toBe(false);
+});
+
+test('17v: el mes elegido se recuerda al cambiar de pestaña y volver (pantalla persistente)', async () => {
+  const c = fake();
+  await irADia(c);
+  await pulsar('actividad-bp-atajo-MES_ANTERIOR');
+  await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ desde: '2026-09-01' })));
+  await pulsar('tab-INICIO');
+  await pulsar('tab-DIA');
+  expect(screen.getByTestId('actividad-bp-atajo-MES_ANTERIOR').props.accessibilityState.checked).toBe(true);
+});
+
+test('17v: separadores de mes en el historial y página siguiente sola al acercarse al final del scroll', async () => {
+  const sep = [fila({ id: 'o1', fecha_hecho: '2026-10-09' }), fila({ id: 's1', fecha_hecho: '2026-09-30' }), fila({ id: 's2', fecha_hecho: '2026-09-02' })];
+  const c = fake({ actividad: (q: any) => (q.cursor ? { tipo: 'OK', datos: { filas: [fila({ id: 'a1', fecha_hecho: '2026-08-15' })], siguiente: null, total: 4 } }
+    : { tipo: 'OK', datos: { filas: sep, siguiente: 'cur1', total: 4 } }) });
+  await montar(c);
+  await pulsar('tab-DIA');
+  await waitFor(() => expect(screen.getByTestId('fila-o1')).toBeTruthy());
+  expect(screen.getByTestId('separador-mes-2026-10')).toHaveTextContent('Octubre 2026');
+  expect(screen.getByTestId('separador-mes-2026-09')).toHaveTextContent('Septiembre 2026');
+  expect(c.actividad).toHaveBeenCalledTimes(1);
+  const lista = screen.getByTestId('actividad-lista');
+  // lejos del final: no se pide nada
+  await act(async () => fireEvent.scroll(lista, { nativeEvent: { contentOffset: { y: 0 }, layoutMeasurement: { height: 800 }, contentSize: { height: 6000 } } }));
+  expect(c.actividad).toHaveBeenCalledTimes(1);
+  // cerca del final: se pide la página siguiente con su cursor, una sola vez
+  await act(async () => fireEvent.scroll(lista, { nativeEvent: { contentOffset: { y: 5000 }, layoutMeasurement: { height: 800 }, contentSize: { height: 6000 } } }));
+  await waitFor(() => expect(screen.getByTestId('fila-a1')).toBeTruthy());
+  expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'cur1' }));
+  expect(screen.getByTestId('separador-mes-2026-08')).toHaveTextContent('Agosto 2026');
+  expect(screen.queryByTestId('actividad-mas')).toBeNull();
+});
+
+test('17v: con un mes elegido no hay separadores de mes', async () => {
+  const c = fake();
+  await irADia(c);
+  await pulsar('actividad-bp-atajo-ESTE_MES');
+  await waitFor(() => expect(c.actividad).toHaveBeenLastCalledWith(expect.objectContaining({ desde: '2026-10-01' })));
+  expect(screen.queryByTestId('separador-mes-2026-10')).toBeNull();
+});

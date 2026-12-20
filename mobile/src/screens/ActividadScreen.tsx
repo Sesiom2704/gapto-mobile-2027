@@ -28,6 +28,7 @@
 // Versión: 0.20.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-09 / OBS-03): la «Nota» del detalle presenta el concepto del desembolso como «Préstamo recibido» (`conceptoPresentado`).
 // Versión: 0.21.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): B2/B3 «Parte de ‹persona›» (D-M3-08). Si el detalle de un cobro trae `actores` (L-ACT, solo en cobros de renta y con el flag), muestra «Tu parte» y «Parte de ‹cotitular›» y, con las obligaciones activas del reparto del hecho, «Le debes a ‹persona› ‹saldo› ›», que abre «Pendiente con». Solo lectura y navegación; sin `actores` el detalle no cambia.
 // Versión: 0.22.0 (F06-04a M3 · rebase sobre integ-m2-h4-pc (reanudacion 0808, mandato 7fea013a…; decision 08a, N3)): B3: «Parte de ‹persona›» con el mismo espacio que las demás líneas del detalle (tras «Nota»).
+// Versión: 0.23.0 (F06 1220 UI · decisión 17v de Moisés del 2026-12-19, prueba iPhone V-03; tarjeta aplicada por 17ao): «Día a día» se abre SIN mes seleccionado (periodo `TODO`): todos los registros en scroll, más recientes primero, y el filtro de mes se aplica al tocarlo; tocar de nuevo el atajo marcado lo quita. Resueltos con la recomendada: (1) rendimiento: se mantiene la paginación del servidor y la lista carga la página siguiente sola al acercarse al final (el botón «Cargar más» queda de respaldo); (2) el filtro se recuerda mientras la app está abierta porque la pantalla es persistente (no se guarda en disco: al reabrir la app vuelve a todo); (3) separadores de mes entre los grupos de día cuando el periodo abarca varios meses (`conSeparadoresMes`).
 // Versión: 0.21.0 (F06 T6 · Retoques 2 R8, «Mejoras» punto 8): el valor de cada magnitud del detalle se presenta con `textoValorMagnitud` («12.000000 €» → «12,00 €»); solo presentación.
 // Versión: 0.22.0 (F06 T6 · tandas 2-3, DAY-MES v0.2 + BUS-PER v0.4): el desplegable de periodo («Este mes», «Mes anterior», «Otro mes», «Entre fechas») pasa a la fila común `BuscadorPeriodo`: buscador (abre la búsqueda de siempre, en todo el historial, con «Cancelar») y «Filtros» a la derecha; chips «Este mes» (por defecto), «Mes anterior», «Mes ▾» (SEL-MES por fecha del registro, SIN recuentos: no hay lectura que los dé sin backend nuevo; meses hasta el actual) y «Fechas ▾» (desde/hasta con calendario); resumen «<periodo> · N registros». Se conservan las cuatro opciones; lista, filas, filtros, búsqueda y «Cancelar» no cambian.
 // Versión: 0.22.1 (F06 T6/T4 · inserción en la cola larga, punto 7a; acta del iPhone del 2026-11-26, punto 19): la fila de periodo (vía `BuscadorPeriodo`) y la fila de filtro «Tipo» de la hoja de filtros van en `FilaChips`: una sola línea siempre, sin salto ni scroll horizontal.
@@ -57,6 +58,8 @@ import { CampoFecha } from '../components/CampoFecha';
 import { Hoja } from '../components/HojasCategoria';
 import { BotonSecundario, CargaArbol, IconoCategoriaVista, SelectorCategorias } from '../components/SelectorCategorias';
 import {
+  cercaDelFinal,
+  conSeparadoresMes,
   agrupar,
   consulta,
   etiquetasFiltros,
@@ -183,7 +186,7 @@ export function ActividadScreen(p: {
   const hoyIso = isoLocal(hoy);
   const ayerIso = isoLocal(ayer(hoy));
   const inicialFiltros: Filtros = p.tercero ? { ...SIN_FILTROS, tercero: { id: p.tercero.id, nombre: p.tercero.nombre } } : SIN_FILTROS;
-  const inicialPeriodo: Periodo = p.tercero ? { tipo: 'TODO' } : { tipo: 'ESTE_MES' };
+  const inicialPeriodo: Periodo = { tipo: 'TODO' };
   // El primer atajo es el periodo inicial: la ✕ del mes o de las fechas vuelve a él.
   const atajosActividad = [
     ...(p.tercero ? [{ clave: 'TODO', etiqueta: 'Todo' }] : []),
@@ -527,7 +530,7 @@ export function ActividadScreen(p: {
             filtros={{ testID: 'actividad-filtros', activo: nGrupos > 0, onPress: () => void abrirFiltros(),
               etiqueta: nGrupos + (p.tercero ? 1 : 0) > 0 ? `Filtros · ${nGrupos + (p.tercero ? 1 : 0)}` : 'Filtros', numero: nGrupos + (p.tercero ? 1 : 0) }}
             atajos={atajosActividad} seleccion={seleccionDe(periodo, hoyIso)}
-            onAtajo={(k) => setPeriodo({ tipo: k as 'ESTE_MES' | 'MES_ANTERIOR' | 'TODO' })}
+            onAtajo={(k) => setPeriodo(periodo.tipo === k ? inicialPeriodo : { tipo: k as 'ESTE_MES' | 'MES_ANTERIOR' | 'TODO' })}
             onAbrirMes={() => setHoja({ h: 'SEL_MES' })} onAbrirFechas={() => setHoja({ h: 'FECHAS' })}
             onQuitar={() => setPeriodo(inicialPeriodo)}
             resumen={carga.fase === 'OK' ? `${resumenPeriodo(periodo, hoyIso)} · ${carga.total} ${carga.total === 1 ? 'registro' : 'registros'}` : resumenPeriodo(periodo, hoyIso)} />
@@ -551,6 +554,9 @@ export function ActividadScreen(p: {
         {...propsScrollSwipe}
         onScroll={(e) => {
           desplazamiento.current = e.nativeEvent.contentOffset.y;
+          const m = e.nativeEvent;
+          // 17v: la página siguiente se pide sola al acercarse al final (el botón «Cargar más» queda de respaldo).
+          if (cercaDelFinal(m.contentOffset.y, m.layoutMeasurement?.height ?? 0, m.contentSize?.height ?? 0)) void cargarMas();
         }}
         scrollEventThrottle={64}
         onContentSizeChange={restaurarDesplazamiento}
@@ -594,8 +600,11 @@ export function ActividadScreen(p: {
             )}
           </View>
         ) : null}
-        {grupos.map((g) => (
+        {conSeparadoresMes(grupos, !buscando && periodo.tipo !== 'ESTE_MES' && periodo.tipo !== 'MES_ANTERIOR' && periodo.tipo !== 'OTRO_MES').map((g) => (
           <View key={g.clave} testID={`grupo-${g.clave}`} style={{ gap: espacio.xs }}>
+            {g.separadorMes ? (
+              <Text testID={`separador-mes-${g.clave.slice(0, 7)}`} accessibilityRole="header" style={[tipo.subheadline, { color: c.textPrimary, fontWeight: '700', marginTop: espacio.s }]}>{g.separadorMes}</Text>
+            ) : null}
             <Text accessibilityRole="header" style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>{g.titulo}</Text>
             <View style={{ gap: espacio.s }}>
               {g.filas.map((f) => (

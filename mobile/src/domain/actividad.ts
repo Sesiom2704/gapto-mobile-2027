@@ -8,6 +8,7 @@
 // Versión: 0.3.0 (F06 T1-F06 B3 · fila patrimonial de Actividad, R1 v0.8 §II.5 y lámina L-6; autorizada en lista cerrada por la decisión de Moisés afaac92d…, solo presentación): para los hechos ADQUISICION_PATRIMONIAL y MEJORA_PATRIMONIAL (por el tipo del HECHO, HF-14) el importe va con signo «−» (sale de la cuenta) y la línea secundaria dice «Coste de la compra · no es gasto del mes» o «Mejora · no es gasto del mes» y la cuenta. Ni el periodo, ni los filtros, ni la búsqueda, ni el reparto, ni ningún otro tipo cambian.
 // Versión: 0.4.0 (F06 T2-F06 PAG, §1.5 del mandato; lista cerrada de F05 autorizada por el párrafo 3 del literal de PAG (decisión 3 del lote 35, bfbba1e6…); Q-VP-03): en una reforma (MEJORA_PATRIMONIAL) el importe principal es «tu parte» cuando el servidor la trae (sin ella, el total como antes) y `lineasReforma` da las líneas adicionales: «Salió de tu cuenta: −N €» solo si difiere de tu parte, y cada posición real en su sentido («<X> te debe N €» / «Le debes N € a <X>»), nunca inferida. Ningún otro tipo cambia.
 // Versión: 0.5.0 (F06 T3-F06 bloque 2 F06-01H; literal F05 Q3-Hd v1.1): HD-C3: línea secundaria «Préstamo recibido · <cuenta>» para el rol `PRESTAMO_RECIBIDO`, sin «Sin categoría».
+// Versión: 0.6.0 (F06 1220 UI · decisión 17v): `conSeparadoresMes` (cabecera de mes antes del primer día de cada mes cuando la lista abarca varios) y `cercaDelFinal` (carga de la página siguiente al acercarse al final del scroll).
 // ============================================================
 
 import type { ConsultaActividad, FilaActividad, TipoActividad } from '../api/cliente';
@@ -237,6 +238,32 @@ export interface Grupo {
   clave: string;
   titulo: string;
   filas: FilaActividad[];
+}
+
+export interface GrupoConMes extends Grupo {
+  /** Título del mes («Diciembre 2026») en el primer grupo de cada mes; ausente en los demás. */
+  separadorMes?: string;
+}
+
+/** 17v: separadores de mes. Con `activo` y más de un mes en la lista, el primer grupo de cada mes lleva su título. */
+export function conSeparadoresMes(grupos: Grupo[], activo: boolean): GrupoConMes[] {
+  if (!activo) return grupos;
+  const meses = new Set(grupos.map((g) => g.clave.slice(0, 7)));
+  if (meses.size < 2) return grupos;
+  let anterior = '';
+  return grupos.map((g) => {
+    const mes = g.clave.slice(0, 7);
+    if (mes === anterior) return g;
+    anterior = mes;
+    const t = mesAnioIso(`${mes}-01`);
+    return { ...g, separadorMes: t ? t[0].toUpperCase() + t.slice(1) : mes };
+  });
+}
+
+/** 17v: true cuando faltan menos de `margen` px para el final del contenido (nunca con contenido sin medir). */
+export function cercaDelFinal(y: number, alturaVista: number, alturaContenido: number, margen = 600): boolean {
+  if (alturaContenido <= 0 || alturaVista <= 0) return false;
+  return y + alturaVista >= alturaContenido - margen;
 }
 
 /** Agrupa por día (periodo) o por mes (búsqueda), conservando el orden del servidor. */
