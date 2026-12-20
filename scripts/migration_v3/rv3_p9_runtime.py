@@ -18,6 +18,10 @@
 # Versión: 0.1.2  -- 1217e T3-R2 (CANDIDATO N1, sirve a F06-93; no se integra): CONTRATO_ACL_POR_HEAD declara
 #     0352 y 0353 (ENV-DEV autorizado = 0353) con la matriz 80/74/68/41 que fijan sus postchecks y run_clean_room
 #     (CONTRATO_0352 = CONTRATO_0353 = CONTRATO_0351).
+# Versión: 0.1.3  -- 1219 P7P9 (T-P2-07, F06-51/F06-93; CANDIDATO N1, sin push): CONTRATO_ACL_POR_HEAD declara
+#     0354, 0355 y 0356 (80/74/68/41, igual que 0351..0353: sin tablas ni GRANT nuevos) y 0357 (82/76/68/41: dos
+#     tablas nuevas con GRANT SELECT,INSERT y UPDATE solo de columna, que has_table_privilege no cuenta). FORCE RLS
+#     pasa a CONTRATO_FORCE_RLS_POR_HEAD (75 hasta 0356; 77 en 0357); sin head declarado vale 75 como antes.
 # ============================================================
 from __future__ import annotations
 
@@ -37,6 +41,11 @@ CONTRATO_ACL_POR_HEAD = {"0330": CONTRATO_ACL, "0351": {**CONTRATO_ACL, "DELETE"
                          # 1217e T3-R2: 0352 y 0353 no tocan privilegios (postcheck 80/74/68/41)
                          "0352": {**CONTRATO_ACL, "DELETE": 41}, "0353": {**CONTRATO_ACL, "DELETE": 41}}
 CONTRATO_FORCE_RLS = 75
+# 1219 P7P9: 0354..0356 no crean tablas; 0357 crea renta_revisiones y contrato_topes_renta (82 tablas, 77 con FORCE).
+CONTRATO_ACL_POR_HEAD.update({"0354": {**CONTRATO_ACL, "DELETE": 41}, "0355": {**CONTRATO_ACL, "DELETE": 41},
+                              "0356": {**CONTRATO_ACL, "DELETE": 41},
+                              "0357": {"SELECT": 82, "INSERT": 76, "UPDATE": 68, "DELETE": 41}})
+CONTRATO_FORCE_RLS_POR_HEAD = {"0357": 77}
 FINANCIERAS = ("FINANCIACION", "DERECHO_OBLIGACION", "INVERSION")
 
 
@@ -70,7 +79,7 @@ def sonda_acl(c, head: str = "0330") -> dict:
     obt = dict(zip(("SELECT", "INSERT", "UPDATE", "DELETE"), fila[:4]))
     rol = c.execute("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'gapto_runtime'").fetchone()
     contrato = CONTRATO_ACL_POR_HEAD.get(head)  # head no declarado -> FAIL (fail-closed)
-    ok = contrato is not None and obt == contrato and fila[4] == CONTRATO_FORCE_RLS and rol == (False, False)
+    ok = contrato is not None and obt == contrato and fila[4] == CONTRATO_FORCE_RLS_POR_HEAD.get(head, CONTRATO_FORCE_RLS) and rol == (False, False)
     return {"matriz": obt, "head": head, "force_rls": fila[4], "runtime_super_bypassrls": rol,
             "resultado": "PASS" if ok else "FAIL"}
 
