@@ -36,6 +36,7 @@
 // Versión: 0.27.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-1; integración PAT v2, decisión 17af): la pestaña Patrimonio abre el Resumen de
 //   patrimonio (lo decide PropiedadesScreen 0.11.0). SOLO aditivo aquí: prop opcional `pat` (cliente de las vistas patrimoniales,
 //   para las pruebas de la raíz), que se pasa a Patrimonio.
+// Versión: 0.28.0 (F06 1219 T-B4INV-01 [F06-26, F06-27]; contrato B5 v0.4 §2.4): entrada SOLO de desarrollo (`__DEV__`) del inventario de solo lectura del almacén (`dev/InventarioAlmacenDev`): botón «INV» y panel con contadores y booleanos; en producción no se monta. Nada más cambia.
 // ============================================================
 
 import * as Crypto from 'expo-crypto';
@@ -55,6 +56,7 @@ import { configApi, proveedorCredencial } from './src/api/config';
 import type { ProveedorCredencial } from './src/api/credencial';
 import { ConectarScreen } from './src/screens/ConectarScreen';
 import { g1Abrir, g1Fetch, g1Suscribir, g1Traza } from './src/dev/g1';
+import { InventarioAlmacenDev } from './src/dev/InventarioAlmacenDev';
 import { BarraInferior, Destino } from './src/components/BarraInferior';
 import { accionBarra, HojaDescartarCambios } from './src/components/CambiosSinGuardar';
 import { AvisosCola, colaDe } from './src/components/ColaAccionRapida';
@@ -523,6 +525,8 @@ export function Raiz(p: {
         ) : null}
         {/* COLA-AR: aviso global de las acciones rápidas financieras, encima de todo (§70.A.4). */}
         <AvisosCola cola={colaDe(p.cliente)} global />
+        {/* T-B4INV-01: inventario de SOLO LECTURA del almacén, solo en desarrollo; en producción no se monta. */}
+        {__DEV__ ? <InventarioAlmacenDev /> : null}
       </View>
       {tarea === null && devolucionDe === null && pendienteDe === null && corregirDe === null && corregirHecho === null && !pendientes && prevision === null && rentaApp === null && !hojaTipos && !(destino === 'MAS' && inmersivaMas) && !(destino === 'DIA' && inmersivaDia) && !(destino === 'PATRIMONIO' && inmersivaPat) ? <BarraInferior actual={destino} onCambiar={pulsarBarra} /> : null}
     </View>
