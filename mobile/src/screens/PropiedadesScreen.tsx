@@ -23,6 +23,7 @@
 //   R15: la pila de PatrimonioFlujo vive aquí (`pilaPat`), así que las tareas y los niveles de gestión (titularidad, historial)
 //   vuelven a la misma ficha, en la pestaña Más. La lista y la ficha antiguas quedan RETIRADAS: no se alcanzan desde la app y
 //   su código se conserva (modo `inicio` = 'LISTA', solo para las pruebas de las tareas que ya existían). Sin lecturas nuevas.
+// Versión: 0.12.0 (F06 1220 PROP · decisión 17bf; lámina 17be v0.1 bloque PROPIEDAD): «Editar datos», «Titularidad», «Revisar valor», «Histórico de valoraciones» y «Contratos» abren UNA ficha con pestañas Datos · Titularidad · Valor · Contratos (PropiedadEditarScreen, tarea inmersiva `FICHA` con su pestaña inicial) en lugar de cinco pantallas; cada guardado de la ficha devuelve la vista nueva del servidor (`onActualizada`: ficha, lista y coste se releen sin cerrarla). Los niveles TITULARIDAD e HISTORICO y las tareas EDITAR, REPARTO y VALOR sueltas ya no se alcanzan desde la app (sus pantallas se conservan). Sin lecturas nuevas.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -59,7 +60,8 @@ import { AccionGestion, NivelPat, PatrimonioFlujo } from './PatrimonioScreens';
 type Lista = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; filas: FilaPropiedad[] };
 type Ficha = { fase: 'CARGANDO'; id: string } | { fase: 'ERROR'; id: string } | { fase: 'OK'; vista: VistaPropiedad };
 type Nivel = 'LISTA' | 'FICHA' | 'TITULARIDAD' | 'HISTORICO' | 'PAT';
-type Tarea = { t: 'ALTA' } | { t: 'EDITAR' } | { t: 'REPARTO' } | { t: 'VALOR' } | { t: 'COMPRA' } | { t: 'GASTO_COMPRA' } | { t: 'GASTOS' } | { t: 'INICIO' } | { t: 'HIPOTECA' } | { t: 'CONTRATOS' };
+type PestanaFicha = import('../domain/fichaPropiedad').PestanaPropiedad;
+type Tarea = { t: 'ALTA' } | { t: 'FICHA'; pestana: PestanaFicha } | { t: 'EDITAR' } | { t: 'REPARTO' } | { t: 'VALOR' } | { t: 'COMPRA' } | { t: 'GASTO_COMPRA' } | { t: 'GASTOS' } | { t: 'INICIO' } | { t: 'HIPOTECA' } | { t: 'CONTRATOS' };
 
 /** Detalle de la fila de la lista: «Vivienda · Compartida · 245.000,00 €». */
 export function detalleFila(f: FilaPropiedad): string {
@@ -191,11 +193,10 @@ export function PropiedadesScreen(p: {
     if (!accionPendiente || ficha?.fase !== 'OK') return;
     const a = accionPendiente;
     setAccionPendiente(null);
-    if (a === 'EDITAR') setTarea({ t: 'EDITAR' });
-    else if (a === 'VALOR') setTarea({ t: 'VALOR' });
-    else if (a === 'CONTRATOS') setTarea({ t: 'CONTRATOS' });
-    else if (a === 'TITULARIDAD') setNivel('TITULARIDAD');
-    else if (a === 'HISTORICO') setNivel('HISTORICO');
+    if (a === 'EDITAR') setTarea({ t: 'FICHA', pestana: 'DATOS' });
+    else if (a === 'VALOR' || a === 'HISTORICO') setTarea({ t: 'FICHA', pestana: 'VALOR' });
+    else if (a === 'CONTRATOS') setTarea({ t: 'FICHA', pestana: 'CONTRATOS' });
+    else if (a === 'TITULARIDAD') setTarea({ t: 'FICHA', pestana: 'TITULARIDAD' });
     // LO_INVERTIDO y FINANCIACION: la ficha de gestión muestra el coste y la fila «Hipoteca» (si la hay).
   }, [accionPendiente, ficha]);
   /** Cierre de una tarea: con la vista nueva del servidor, la ficha la muestra y la lista se relee. */
@@ -229,10 +230,10 @@ export function PropiedadesScreen(p: {
         vista={ficha.vista}
         rotuloDatos="Datos de la propiedad"
         rotuloAcciones="Gestión"
-        onRevisarValor={enMas(() => setTarea({ t: 'VALOR' }))}
-        onHistorico={enMas(() => setNivel('HISTORICO'))}
-        onTitularidad={enMas(() => setNivel('TITULARIDAD'))}
-        onEditar={enMas(() => setTarea({ t: 'EDITAR' }))}
+        onRevisarValor={enMas(() => setTarea({ t: 'FICHA', pestana: 'VALOR' }))}
+        onHistorico={enMas(() => setTarea({ t: 'FICHA', pestana: 'VALOR' }))}
+        onTitularidad={enMas(() => setTarea({ t: 'FICHA', pestana: 'TITULARIDAD' }))}
+        onEditar={enMas(() => setTarea({ t: 'FICHA', pestana: 'DATOS' }))}
         coste={coste}
         onRegistrarCompra={enMas(() => setTarea({ t: 'COMPRA' }))}
         onGastoCompra={enMas(() => setTarea({ t: 'GASTO_COMPRA' }))}
@@ -240,7 +241,7 @@ export function PropiedadesScreen(p: {
         onCorregirInicio={enMas(() => setTarea({ t: 'INICIO' }))}
         hipoteca={hipoteca}
         onHipoteca={enMas(() => setTarea({ t: 'HIPOTECA' }))}
-        onContratos={enMas(() => setTarea({ t: 'CONTRATOS' }))}
+        onContratos={enMas(() => setTarea({ t: 'FICHA', pestana: 'CONTRATOS' }))}
       />
     );
   };
@@ -264,7 +265,17 @@ export function PropiedadesScreen(p: {
       />
     );
   } else if (tarea && vista) {
-    if (tarea.t === 'EDITAR') tareaVista = <PropiedadEditarScreen propiedades={p.propiedades} vista={vista} nuevoId={p.nuevoId} onCerrar={cerrarTarea} onRecargar={recargar} />;
+    if (tarea.t === 'FICHA')
+      tareaVista = (
+        <PropiedadEditarScreen propiedades={p.propiedades} cliente={p.cliente} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} pestanaInicial={tarea.pestana}
+          onActualizada={(a) => { setFicha({ fase: 'OK', vista: a }); void cargarLista(true); void cargarCoste(a.id); }}
+          onCerrar={() => setTarea(null)}
+          renderContratos={(salir) => (
+            <ContratosFlujo cliente={p.cliente} contratos={contratos} propiedad={vista}
+              propiedades={lista.fase === 'OK' ? lista.filas.map((f) => ({ id: f.id, nombre: f.nombre, enabled: f.enabled, tipo_propiedad: f.tipo_propiedad })) : undefined} nuevoId={p.nuevoId} ahora={p.ahora} etiquetaAtras={vista.nombre} onSalir={salir} />
+          )} />
+      );
+    if (tarea.t === 'EDITAR') tareaVista = <PropiedadEditarScreen propiedades={p.propiedades} cliente={p.cliente} vista={vista} nuevoId={p.nuevoId} ahora={p.ahora} onCerrar={cerrarTarea} />;
     if (tarea.t === 'REPARTO')
       tareaVista = <CambioTitularidadScreen cliente={p.cliente} propiedades={p.propiedades} vista={vista} nuevoId={p.nuevoId} onCerrar={cerrarTarea} onRecargar={recargar} />;
     if (tarea.t === 'VALOR')
@@ -329,10 +340,10 @@ export function PropiedadesScreen(p: {
       <PropiedadFichaScreen
         vista={vista}
         onAtras={() => setNivel('LISTA')}
-        onRevisarValor={() => setTarea({ t: 'VALOR' })}
-        onHistorico={() => setNivel('HISTORICO')}
-        onTitularidad={() => setNivel('TITULARIDAD')}
-        onEditar={() => setTarea({ t: 'EDITAR' })}
+        onRevisarValor={() => setTarea({ t: 'FICHA', pestana: 'VALOR' })}
+        onHistorico={() => setTarea({ t: 'FICHA', pestana: 'VALOR' })}
+        onTitularidad={() => setTarea({ t: 'FICHA', pestana: 'TITULARIDAD' })}
+        onEditar={() => setTarea({ t: 'FICHA', pestana: 'DATOS' })}
         coste={coste}
         onRegistrarCompra={() => setTarea({ t: 'COMPRA' })}
         onGastoCompra={() => setTarea({ t: 'GASTO_COMPRA' })}
@@ -340,7 +351,7 @@ export function PropiedadesScreen(p: {
         onCorregirInicio={() => setTarea({ t: 'INICIO' })}
         hipoteca={hipoteca}
         onHipoteca={() => setTarea({ t: 'HIPOTECA' })}
-        onContratos={() => setTarea({ t: 'CONTRATOS' })}
+        onContratos={() => setTarea({ t: 'FICHA', pestana: 'CONTRATOS' })}
       />
     );
   if (vista && nivel === 'TITULARIDAD') return <PropiedadTitularidadScreen vista={vista} etiquetaAtras={raiz === 'PAT' ? vista.nombre : undefined} onAtras={volverDeGestion} onCambiar={() => setTarea({ t: 'REPARTO' })} />;

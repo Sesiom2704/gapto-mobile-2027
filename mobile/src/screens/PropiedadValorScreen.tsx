@@ -12,6 +12,7 @@
 // Versión: 0.6.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.7.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-2/R15): SOLO aditivo: prop opcional `etiquetaAtras` (desde la ficha
 //   de vivienda, su nombre); sin ella, «Resumen» como antes.
+// Versión: 0.8.0 (F06 1220 PROP · decisión 17bf): el cuerpo del histórico (lista, notas y «Añadir valoración») se extrae a `CuerpoHistorico`, que reutiliza la pestaña «Valor» de la ficha de propiedad; `HistoricoValoracionesScreen` (retirada de la navegación) lo sigue usando sin cambios de comportamiento ni de testID.
 // ============================================================
 
 import React, { useRef, useState } from 'react';
@@ -170,35 +171,44 @@ export function ValoracionFormScreen(p: {
 
 /** B2 Histórico (solo lectura). */
 export function HistoricoValoracionesScreen(p: { vista: VistaPropiedad; onAtras: () => void; onNueva: () => void; etiquetaAtras?: string }) {
-  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
-  const lista = ordenHistorico(p.vista.valoraciones);
-  const haySinFecha = lista.some((v) => !v.fecha_valoracion);
-
   return (
     <View testID="prop-val-historico" style={{ flex: 1, backgroundColor: c.background }}>
       <CabeceraNavegacion titulo="Histórico de valoraciones" atras={{ etiqueta: p.etiquetaAtras ?? 'Resumen', onPress: p.onAtras }} testIDAtras="prop-val-historico-atras" />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
-        {lista.length === 0 ? <EstadoDato testID="prop-val-historico-vacio" estado="NO_DISPONIBLE" detalle="Aún no hay valoraciones" /> : null}
-        {lista.length > 0 ? (
-          <Tarjeta>
-            {lista.map((v, i) => (
-              <View key={v.id} testID={`prop-val-fila-${v.id}`}
-                style={[s.fila, i < lista.length - 1 && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{formatearEur(v.valor_total)}</Text>
-                  <Text style={[tipo.caption, { color: c.textSecondary }]}>{detalleValoracion(v, diaMesAnioIso)}</Text>
-                </View>
-              </View>
-            ))}
-          </Tarjeta>
-        ) : null}
-        {haySinFecha ? <Text testID="prop-val-sin-fecha" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_SIN_FECHA}</Text> : null}
-        <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_CAMBIO_VALOR}</Text>
-        <BotonPrimario testID="prop-val-historico-nueva" titulo="Añadir valoración" onPress={p.onNueva} />
+        <CuerpoHistorico vista={p.vista} onNueva={p.onNueva} />
       </ScrollView>
     </View>
+  );
+}
+
+/** Cuerpo de B2: histórico del más reciente al más antiguo y «Añadir valoración» (lo comparten la pantalla retirada y la pestaña «Valor»). */
+export function CuerpoHistorico(p: { vista: VistaPropiedad; onNueva: () => void }) {
+  const { tipo } = useEscala();
+  const { c } = useTema();
+  const lista = ordenHistorico(p.vista.valoraciones);
+  const haySinFecha = lista.some((v) => !v.fecha_valoracion);
+  return (
+    <>
+      {lista.length === 0 ? <EstadoDato testID="prop-val-historico-vacio" estado="NO_DISPONIBLE" detalle="Aún no hay valoraciones" /> : null}
+      {lista.length > 0 ? (
+        <Tarjeta>
+          {lista.map((v, i) => (
+            <View key={v.id} testID={`prop-val-fila-${v.id}`}
+              style={[s.fila, i < lista.length - 1 && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{formatearEur(v.valor_total)}</Text>
+                <Text style={[tipo.caption, { color: c.textSecondary }]}>{detalleValoracion(v, diaMesAnioIso)}</Text>
+              </View>
+            </View>
+          ))}
+        </Tarjeta>
+      ) : null}
+      {haySinFecha ? <Text testID="prop-val-sin-fecha" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_SIN_FECHA}</Text> : null}
+      <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_CAMBIO_VALOR}</Text>
+      <BotonPrimario testID="prop-val-historico-nueva" titulo="Añadir valoración" onPress={p.onNueva} />
+    </>
   );
 }
 

@@ -13,6 +13,7 @@
 //     módulo, todo texto debe tener, sumando el relleno y el margen horizontal de sus antepasados hasta la Tarjeta, al menos
 //     `espacio.m` (el relleno de FilaLista / ef.filaTarjeta). Así ningún texto ni icono toca el borde del cuadro.
 // Versión: 0.1.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno)
+// Versión: 0.1.1 (F06 1220 PROP · decisión 17bf): R15 pasa por la ficha con pestañas (`prop-editar-cancelar` en lugar de los «atrás» de Titularidad e Histórico).
 // ============================================================
 
 import './tiempos_rn';
@@ -175,8 +176,8 @@ describe('R15 · las acciones de gestión vuelven a la misma ficha, pestaña Má
     montarPatrimonio();
     await abrirMasDeBeta();
     await pulsar('prop-accion-historico');
-    expect(await screen.findByTestId('prop-val-historico-atras')).toHaveTextContent('BETA', { exact: false });
-    await pulsar('prop-val-historico-atras');
+    expect(await screen.findByTestId('prop-pestana-VALOR')).toBeTruthy();   // 17bf: el histórico es la pestaña Valor de la ficha
+    await pulsar('prop-editar-cancelar');
     expect(await screen.findByTestId('pat-ficha-mas')).toBeTruthy();
     expect(screen.queryByTestId('prop-ficha')).toBeNull();
     expect(screen.queryByTestId('pantalla-propiedades')).toBeNull();
@@ -186,7 +187,7 @@ describe('R15 · las acciones de gestión vuelven a la misma ficha, pestaña Má
     expect(await screen.findByTestId('pat-resumen')).toBeTruthy();
   });
   test.each([
-    ['prop-accion-valor', 'prop-val-cancelar'],
+    ['prop-accion-valor', 'prop-editar-cancelar'],
     ['prop-accion-editar', 'prop-editar-cancelar'],
     ['prop-accion-inicio', 'prop-inicio-cancelar'],
   ])('%s › cancelar: vuelve a la ficha de BETA en Más', async (accion, cancelar) => {
@@ -201,7 +202,7 @@ describe('R15 · las acciones de gestión vuelven a la misma ficha, pestaña Má
     montarPatrimonio();
     await abrirMasDeBeta();
     await pulsar('prop-accion-titularidad');
-    await pulsar('prop-tit-atras');
+    await pulsar('prop-editar-cancelar');
     expect(await screen.findByTestId('pat-ficha-mas')).toBeTruthy();
   });
 });
