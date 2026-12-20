@@ -28,6 +28,7 @@ import time
 RAIZ = pathlib.Path(__file__).resolve().parents[2]
 DOM = RAIZ / "mobile" / "src" / "domain" / "fichaTercero.ts"
 PANT = RAIZ / "mobile" / "src" / "screens" / "TercerosAjustesScreen.tsx"
+COMUN = RAIZ / "mobile" / "src" / "components" / "FichaPestanas.tsx"
 HOOK = RAIZ / "mobile" / "src" / "state" / "useClasificacionesTercero.ts"
 SUITE = ["npx", "jest", "__tests__/terceros_ficha_pestanas.test.tsx", "--silent"]
 
@@ -53,7 +54,7 @@ MUTANTES = [
     ("M-TERC-09", PANT, "17bd la hoja de clasificaciones se cierra aunque el alta no se confirme",
      "void clasif.anadir(ids).then((ok) => { if (ok) setHojaClasif(false); })", "void clasif.anadir(ids).then(() => { setHojaClasif(false); })"),
     ("M-TERC-10", PANT, "17bd las pestañas no se muestran con el punto ambar",
-     "              {puntoGeneral ? (", "              {false ? ("),
+     "            punto={puntoGeneral} />", "            punto={false} />"),
     ("M-TERC-11", PANT, "17bd sin la nota de cambios sin guardar en las demás pestañas",
      "          {mostrarNotaSinGuardar(salida.hay, pest) ? (", "          {false ? ("),
     ("M-TERC-12", PANT, "17bd al volver de «Registros de» se reabre en General",
@@ -68,8 +69,8 @@ MUTANTES = [
      "if (r.codigo === 'CLASIFICACION_PRINCIPAL_NO_ELEGIBLE') await refrescar();"),
     ("M-TERC-16", HOOK, "17bd ★ principal: tocar la principal envia una orden",
      "if (!x || id === actual || !elegibleComoPrincipal(x)) return;", "if (!x || !elegibleComoPrincipal(x)) return;"),
-    ("M-TERC-17", PANT, "17bd el selector de pestañas deja de ser unaLinea (17av)",
-     'etiquetaGrupo="Secciones del tercero" unaLinea opciones', 'etiquetaGrupo="Secciones del tercero" opciones'),
+    ("M-TERC-17", COMUN, "17bd el selector de pestañas deja de ser unaLinea (17av)",
+     'etiquetaGrupo={p.etiquetaGrupo} unaLinea pestanas', 'etiquetaGrupo={p.etiquetaGrupo} pestanas'),
     ("M-TERC-18", HOOK, "17bd el cambio de ★ no manda el id de la principal",
      "anadir: [], principal: id }", "anadir: [] }"),
 ]

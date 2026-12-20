@@ -11,6 +11,7 @@
 // Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar.
 // Versión: 0.7.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta propiedad?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.8.0 (F06 1220 INTEG11 · decisión 17bf punto 2): los botones del asistente pasan a un pie fijo (`PieFijo` de components/FichaPestanas): «Continuar: ¿De quién es?» en el paso 1 y «‹ Atrás» + «Crear» (antes «Guardar») en el paso 2; mismos testID, mismas reglas y payload; el contenido deja de margen el alto medido del pie. Sin selector de pestañas (la propiedad nueva no existe todavía).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -26,6 +27,7 @@ import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as
 import { BarraPasos, BotonesPaso, estadosPasos, tituloAvance } from '../components/FormAgil';
 import { EditorTitularidad } from '../components/Titularidad';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
+import { PieFijo, usarAltoPie } from '../components/FichaPestanas';
 import { ddmmaaaaAIso, isoLocal } from '../domain/fechas';
 import { avisoA1, avisoA2, desdeFuturo, TEXTO_DESDE_FUTURO } from '../domain/inicio_titularidad';
 import {
@@ -77,6 +79,7 @@ export function PropiedadAltaScreen(p: {
   const claves = useRef(0);
   const nuevaClave = () => `p${++claves.current}`;
   // 8b: datos del alta (no el paso ni los avisos) para «¿Descartar cambios?».
+  const pie = usarAltoPie();
   const salida = usarCambiosSinGuardar(paso !== 'GUARDADA', { datos, tit }, undefined, 'esta propiedad');
 
   const faltasDatos = faltaDatos(datos);
@@ -163,7 +166,7 @@ export function PropiedadAltaScreen(p: {
       ) : (
         <CabeceraAtras titulo="Nueva propiedad" onAtras={() => setPaso('DATOS')} />
       )}
-      <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: Math.max(pie.alto, espacio.xl) }]} keyboardShouldPersistTaps="handled">
         {/* Tandas 2-3 (REG-PASOS A4): la barra común sustituye al texto «Paso 1 de 2 · Datos»; la pantalla final no es paso. */}
         <BarraPasos testID="prop-alta-paso" nombres={PASOS_ALTA_PROPIEDAD}
           estados={estadosPasos(2, enDatos ? 0 : 1, enDatos ? 0 : 1, [faltasDatos.length === 0, faltasTit.length === 0 && !futuro])}
@@ -172,8 +175,6 @@ export function PropiedadAltaScreen(p: {
         {enDatos ? (
           <>
             <CamposDatos f={datos} onCambiar={setDatos} masDatos={masDatos} onMasDatos={() => setMasDatos(!masDatos)} prefijo="prop-alta" />
-            <BotonesPaso testIDAvance="prop-alta-continuar" titulo={tituloAvance('¿De quién es?', 'Guardar')} deshabilitado={faltasDatos.length > 0}
-              onAvance={continuarDatos} testIDFaltas="prop-alta-falta" textoFalta={faltasDatos.length > 0 ? `Falta: ${faltasDatos.join(', ')}` : null} />
           </>
         ) : (
           <>
@@ -186,13 +187,21 @@ export function PropiedadAltaScreen(p: {
             ) : null}
             {textoA2 ? <Text testID="prop-alta-aviso-a2" style={[tipo.footnote, { color: c.textSecondary }]}>{textoA2}</Text> : null}
             {futuro ? <Text testID="prop-alta-desde-futuro" style={[tipo.footnote, { color: c.warningText }]}>{TEXTO_DESDE_FUTURO}</Text> : null}
-            <BotonesPaso testIDAvance="prop-alta-guardar" titulo={tituloAvance(null, 'Guardar')} cargando={ocupado}
-              deshabilitado={faltasTit.length > 0 || futuro} onAvance={() => void guardar()}
-              testIDAtras="prop-alta-paso-atras" onAtras={() => setPaso('DATOS')}
-              testIDFaltas="prop-alta-falta-tit" textoFalta={faltasTit.length > 0 ? `Falta: ${faltasTit.join(', ')}` : null} />
           </>
         )}
       </ScrollView>
+      {/* 17bf punto 2: pie fijo (paso 1 «Continuar», paso 2 «Crear»); el contenido deja de margen el alto medido del pie. */}
+      <PieFijo testID="prop-alta-pie" onLayout={pie.onLayout}>
+        {enDatos ? (
+          <BotonesPaso testIDAvance="prop-alta-continuar" titulo={tituloAvance('¿De quién es?', 'Guardar')} deshabilitado={faltasDatos.length > 0}
+            onAvance={continuarDatos} testIDFaltas="prop-alta-falta" textoFalta={faltasDatos.length > 0 ? `Falta: ${faltasDatos.join(', ')}` : null} />
+        ) : (
+          <BotonesPaso testIDAvance="prop-alta-guardar" titulo={tituloAvance(null, 'Crear')} cargando={ocupado}
+            deshabilitado={faltasTit.length > 0 || futuro} onAvance={() => void guardar()}
+            testIDAtras="prop-alta-paso-atras" onAtras={() => setPaso('DATOS')}
+            testIDFaltas="prop-alta-falta-tit" textoFalta={faltasTit.length > 0 ? `Falta: ${faltasTit.join(', ')}` : null} />
+        )}
+      </PieFijo>
     </View>
   );
 }

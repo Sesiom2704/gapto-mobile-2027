@@ -23,6 +23,7 @@
 // Versión: 0.11.0 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1 (ac821b5) con el historial de integ-tren-b @ 49b7048; historiales unidos, sin otro cambio que la unión.
 // Versión: 0.13.0 (F06 1217t B4 [F06-27]; rebase de cand/1217i-b4 sobre main 202f333 + C1B): une las historias de main y de la rama B4 (op 8 fianza); sin otro cambio que la union.
 // Versión: 0.14.0 (F06 1220 TERC · decisión 17bd; lámina 17bb v0.2 validada, SHA-256 8234664d…920a): la ficha de un tercero guardado pasa a PESTAÑAS General · Registros · Categorías · Clasificaciones (`Segmentado unaLinea`: una fila con letra normal, 2×2 con letra grande, 17av; la misma regla `unaFilaLegible` que Patrimonio y Deuda). General = nombre, naturaleza y «Es banco…», con pie fijo de solo «Guardar» (solo en General) y «Desactivar»/«Reactivar» al fondo de su contenido. Registros = «Uso en Gapto», «Pendiente con» y «Ver sus registros». Categorías = «Categorías habituales» y «Según tu historial» como antes (guardan al añadir o quitar). Clasificaciones (nueva) = las del tercero con ★ principal cambiable tocando otra etiqueta y «+ Añadir clasificación» (solo añadir; la hoja se extrae a components/ClasificarTercero.tsx). Cambiar de pestaña conserva lo tecleado y lo señala (punto ámbar en «General» y nota «Ir a General» en las demás); «¿Descartar cambios?» solo al salir. Tercero nuevo: solo General, sin selector, hasta guardarse. VERSION_DESFASADA: cada alta o cambio de principal relee la ficha y la lista (el row_version del tercero sube) sin tocar lo tecleado. Sin insignia de pendientes en «Registros»: `Segmentado` solo admite etiquetas de texto y no se modifica (17bd). Sin cambios de servidor.
+// Versión: 0.15.0 (F06 1220 INTEG11 · decisión 17bf): el selector de pestañas, la nota «Ir a General» y el pie fijo «Guardar» pasan al componente común components/FichaPestanas.tsx (el mismo de la ficha de propiedad); mismos textos, testID y comportamiento (el selector pasa a rol tablist/tab de accesibilidad).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -37,6 +38,7 @@ import { BotonPrimario, CabeceraNavegacion, Chip, EstadoDato, Segmentado } from 
 import { EtiquetasClasificacion, HojaClasificarTercero } from '../components/ClasificarTercero';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, Tarjeta } from '../components/Formulario';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
+import { NotaSinGuardar, PieFijo, SelectorPestanas } from '../components/FichaPestanas';
 import { BotonCritico, Hoja } from '../components/HojasCategoria';
 import { configApi } from '../api/config';
 import { ClasificacionesAjustesScreen } from './ClasificacionesAjustesScreen';
@@ -334,25 +336,13 @@ export function TercerosAjustesScreen(p: {
         {salida.hojaDescartar}
         <CabeceraTarea titulo={actual ? 'Editar tercero' : 'Nuevo tercero'} testIDCancelar="ajter-cancelar" onCancelar={() => salida.salir(() => setVista({ v: 'LISTA' }))} />
         {hayPestanas(esNuevo) ? (
-          <View style={{ paddingHorizontal: espacio.l, paddingTop: espacio.s }}>
-            <View>
-              <Segmentado<PestanaTercero> testIDBase="ajter-pestana" etiquetaGrupo="Secciones del tercero" unaLinea opciones={[...PESTANAS_TERCERO]} valor={pest} onCambiar={elegirPestana} />
-              {puntoGeneral ? (
-                <View testID="ajter-pestana-punto" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no"
-                  style={{ position: 'absolute', top: espacio.xs + 5, left: espacio.xs + 7, width: 9, height: 9, borderRadius: 5, backgroundColor: c.warning }} />
-              ) : null}
-            </View>
-          </View>
+          <SelectorPestanas<PestanaTercero> testIDBase="ajter-pestana" etiquetaGrupo="Secciones del tercero" opciones={PESTANAS_TERCERO} valor={pest} onCambiar={elegirPestana}
+            punto={puntoGeneral} />
         ) : null}
         <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: pest === 'GENERAL' ? espacio.xxl : inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
           {aviso ? <Caja testID={aviso.tipo === 'OK' ? 'ajter-aviso-ok' : 'ajter-aviso'} aviso={aviso} /> : null}
           {mostrarNotaSinGuardar(salida.hay, pest) ? (
-            <View testID="ajter-sin-guardar" style={{ gap: espacio.xs }}>
-              <Caja testID="ajter-sin-guardar-aviso" aviso={{ tipo: 'AVISO', texto: TEXTO_SIN_GUARDAR_GENERAL }} />
-              <Pressable testID="ajter-ir-general" accessibilityRole="button" onPress={() => elegirPestana('GENERAL')} style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
-                <Text style={[tipo.body, { color: c.accentText }]}>Ir a General</Text>
-              </Pressable>
-            </View>
+            <NotaSinGuardar testID="ajter-sin-guardar" testIDIr="ajter-ir-general" texto={TEXTO_SIN_GUARDAR_GENERAL} irA="Ir a General" onIr={() => elegirPestana('GENERAL')} />
           ) : null}
 
           {pest === 'GENERAL' ? (
@@ -519,10 +509,8 @@ export function TercerosAjustesScreen(p: {
           ) : null}
         </ScrollView>
         {mostrarPieGuardar(pest, !!candidatos) ? (
-          <View testID="ajter-pie" style={{ borderTopWidth: 1, borderTopColor: c.borderDefault, backgroundColor: c.background, paddingHorizontal: espacio.l, paddingTop: espacio.s, paddingBottom: inset.bottom + espacio.s }}>
-            <BotonPrimario testID="ajter-guardar" titulo={ocupado ? 'Guardando…' : 'Guardar'} cargando={ocupado} deshabilitado={!nombre}
-              ayuda={nombre ? undefined : 'Falta: nombre'} onPress={() => void guardar()} />
-          </View>
+          <PieFijo testID="ajter-pie" testIDBoton="ajter-guardar" titulo={ocupado ? 'Guardando…' : 'Guardar'} cargando={ocupado} deshabilitado={!nombre}
+            ayuda={nombre ? undefined : 'Falta: nombre'} onPress={() => void guardar()} />
         ) : null}
         {quitar && actual ? (
           <Hoja titulo={`¿Quitar ${quitar.nombre} de ${actual.nombre}?`} testID="ajter-quitar" onCerrar={() => setQuitar(null)}>

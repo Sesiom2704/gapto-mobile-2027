@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/terceros_ficha_pestanas.test.tsx
 // Descripción: Ficha de tercero con pestañas en Ajustes › Terceros (decisión 17bd; lámina 17bb v0.2, SHA-256 8234664d…920a). Cubre: selector General · Registros · Categorías · Clasificaciones (`Segmentado unaLinea`); pie fijo con solo «Guardar» únicamente en General y «Desactivar» al fondo de su contenido; tercero nuevo sin selector; cambios sin guardar conservados al cambiar de pestaña y señalados (punto ámbar y «Ir a General»), «¿Descartar cambios?» solo al salir; clasificaciones (lista con ★, «+ Añadir clasificación» solo añadir, ★ cambiable) y el riesgo VERSION_DESFASADA entre el row_version del tercero (sube con cada alta) y el de la lista que usa «Guardar». El doble del servidor aplica el control de versión como el real. Sin insignia de pendientes (el selector solo admite texto).
 // Versión: 0.1.0 (F06 1220 TERC · decisión 17bd)
+// Versión: 0.2.0 (F06 1220 INTEG11): TERC-18 reanclado: el selector `unaLinea` vive en components/FichaPestanas.tsx (componente común); la pantalla lo usa con testIDBase ajter-pestana.
 // ============================================================
 
 import './tiempos_rn';
@@ -376,6 +377,9 @@ const path: { join(...p: string[]): string } = require('path');
 
 test('TERC-18: el selector de pestañas es el Segmentado `unaLinea` de Patrimonio y Deuda (17av), sin rejilla propia', () => {
   const t = fs.readFileSync(path.join(__dirname, '..', 'src/screens/TercerosAjustesScreen.tsx'), 'utf8');
-  expect(t).toMatch(/<Segmentado<PestanaTercero> testIDBase="ajter-pestana"[^>]*\bunaLinea\b/);
+  // INTEG11 (17bf): el selector pasa al componente común FichaPestanas, que sigue siendo el Segmentado `unaLinea`.
+  expect(t).toMatch(/<SelectorPestanas<PestanaTercero> testIDBase="ajter-pestana"/);
+  const comun = fs.readFileSync(path.join(__dirname, '..', 'src/components/FichaPestanas.tsx'), 'utf8');
+  expect(comun).toMatch(/<Segmentado<T> [^>]*\bunaLinea\b[^>]*\bpestanas\b/);
   expect(t).not.toMatch(/PESTANAS_TERCERO[^\n]*(vertical|columns)/);
 });

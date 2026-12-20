@@ -2,8 +2,9 @@
 // GAPTO MOBILE 2027
 // Fichero: FichaPestanas.tsx
 // Ruta: mobile/src/components/FichaPestanas.tsx
-// Descripción: Piezas comunes del patrón de fichas con pestañas (decisiones 17bd y 17bf; lámina 17be v0.1): selector de pestañas (`Segmentado` con `pestanas` y `unaLinea`: una fila con letra normal, 2×2 con letra grande según `unaFilaLegible`, 17av) con punto ámbar opcional en la primera pestaña, nota «Tienes cambios sin guardar en <pestaña> · Ir a <pestaña>» y pie fijo con el botón principal. Versión MÍNIMA creada por la rama cand/1220-PROP porque la rama cand/1220-TERC todavía no publicaba un componente común (TERC lo tiene en línea en TercerosAjustesScreen): al integrar, unificar. El punto va siempre con texto: la nota visible y la etiqueta accesible «cambios sin guardar» (nunca solo color). `usarAltoPie` mide el pie para que el contenido desplazable deje un margen inferior igual a su alto.
+// Descripción: Piezas comunes del patrón de fichas con pestañas (decisiones 17bd y 17bf; lámina 17be v0.1): selector de pestañas (`Segmentado` con `pestanas` y `unaLinea`: una fila con letra normal, 2×2 con letra grande según `unaFilaLegible`, 17av) con punto ámbar opcional en la primera pestaña, nota «Tienes cambios sin guardar en <pestaña> · Ir a <pestaña>» y pie fijo con el botón principal. Creado mínimo por cand/1220-PROP y unificado en INTEG11: lo usan la ficha de propiedad y la de tercero. El punto va siempre con texto: la nota visible y la etiqueta accesible «cambios sin guardar» (nunca solo color). `usarAltoPie` mide el pie para que el contenido desplazable deje un margen inferior igual a su alto.
 // Versión: 0.1.0 (F06 1220 PROP · decisión 17bf)
+// Versión: 0.2.0 (F06 1220 INTEG11 · decisión 17bf): `PieFijo` admite `children` (pie del alta de propiedad con `BotonesPaso`); unificado con la ficha de tercero (TercerosAjustesScreen lo usa); `NotaSinGuardar` admite `testIDIr`; `SelectorPestanas` acepta `opciones` solo lectura; sin otro cambio.
 // ============================================================
 
 import React, { useState } from 'react';
@@ -43,13 +44,13 @@ export function SelectorPestanas<T extends string>(p: {
 }
 
 /** «Tienes cambios sin guardar en Datos.» + «Ir a Datos». */
-export function NotaSinGuardar(p: { testID: string; texto: string; irA: string; onIr: () => void }) {
+export function NotaSinGuardar(p: { testID: string; /** testID del enlace (por omisión `<testID>-ir`). */ testIDIr?: string; texto: string; irA: string; onIr: () => void }) {
   const { tipo } = useEscala();
   const { c } = useTema();
   return (
     <View testID={p.testID} style={{ gap: espacio.xs }}>
       <Caja testID={`${p.testID}-aviso`} aviso={{ tipo: 'AVISO', texto: p.texto }} />
-      <Pressable testID={`${p.testID}-ir`} accessibilityRole="button" onPress={p.onIr} style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
+      <Pressable testID={p.testIDIr ?? `${p.testID}-ir`} accessibilityRole="button" onPress={p.onIr} style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
         <Text style={[tipo.body, { color: c.accentText }]}>{p.irA}</Text>
       </Pressable>
     </View>
@@ -65,12 +66,14 @@ export function usarAltoPie(): { alto: number; onLayout: (e: { nativeEvent: { la
 /** Pie fijo con el botón principal. */
 export function PieFijo(p: {
   testID: string;
-  testIDBoton: string;
-  titulo: string;
+  testIDBoton?: string;
+  titulo?: string;
   cargando?: boolean;
   deshabilitado?: boolean;
   ayuda?: string;
-  onPress: () => void;
+  onPress?: () => void;
+  /** Contenido propio del pie (p. ej. `BotonesPaso` de un asistente) en lugar del botón principal. */
+  children?: React.ReactNode;
   onLayout?: (e: { nativeEvent: { layout: { height: number } } }) => void;
 }) {
   const { c } = useTema();
@@ -78,7 +81,7 @@ export function PieFijo(p: {
   return (
     <View testID={p.testID} onLayout={p.onLayout}
       style={{ borderTopWidth: 1, borderTopColor: c.borderDefault, backgroundColor: c.background, paddingHorizontal: espacio.l, paddingTop: espacio.s, paddingBottom: inset.bottom + espacio.s }}>
-      <BotonPrimario testID={p.testIDBoton} titulo={p.titulo} cargando={p.cargando} deshabilitado={p.deshabilitado} ayuda={p.ayuda} onPress={p.onPress} />
+      {p.children ?? <BotonPrimario testID={p.testIDBoton} titulo={p.titulo ?? ''} cargando={p.cargando} deshabilitado={p.deshabilitado} ayuda={p.ayuda} onPress={p.onPress ?? (() => undefined)} />}
     </View>
   );
 }

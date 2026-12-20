@@ -10,6 +10,7 @@
 #   de mutar; restauracion verificada por SHA-256; un mutante solo es MUERTO si falla el test discriminante. Se ejecuta con el arbol
 #   quieto (nunca durante un commit). Uso: python scripts/dev/mutantes_prop.py [--comprobar] [ID ...]
 # Version: 0.1.0 (F06 1220 PROP · decision 17bf)
+# Version: 0.2.0 (F06 1220 INTEG11 · decision 17bf punto 2): MP-13 y MP-14 (pie fijo «Crear» del alta de propiedad nueva); el discriminante incluye __tests__/propiedades.test.tsx (test «alta compartida»).
 # ============================================================
 from __future__ import annotations
 
@@ -23,6 +24,8 @@ MOVIL = RAIZ / "mobile"
 DOM = "mobile/src/domain/fichaPropiedad.ts"
 PANT = "mobile/src/screens/PropiedadEditarScreen.tsx"
 T = "__tests__/propiedad_ficha_pestanas.test.tsx"
+T2 = "__tests__/propiedades.test.tsx"
+ALTA = "mobile/src/screens/PropiedadAltaScreen.tsx"
 MARCADOR = RAIZ / ".mutante_prop_en_curso"
 
 MUTANTES = (
@@ -38,6 +41,8 @@ MUTANTES = (
     ("MP-10", "Recargar tras conflicto descarta Datos (versión del servidor)", PANT, "    if (reiniciarDatos) {\n      setF(formDatosDe(r.datos.propiedad));", "    if (false) {\n      setF(formDatosDe(r.datos.propiedad));", ("VERSION_DESFASADA real",)),
     ("MP-11", "Una propiedad nueva no tiene selector", DOM, "return !esNueva;", "return true;", ("pura",)),
     ("MP-12", "Sin «Guardar» en la cabecera", PANT, '<CabeceraTarea titulo={vista.nombre} testIDCancelar="prop-editar-cancelar" onCancelar={cerrar} />', '<CabeceraTarea titulo={vista.nombre} testIDCancelar="prop-editar-cancelar" onCancelar={cerrar} derecha={<Text testID="prop-editar-guardar-cab">Guardar</Text>} />', ("selector: rol tablist",)),
+    ("MP-13", "El boton final del alta de propiedad nueva dice «Crear» (17bf punto 2)", ALTA, "tituloAvance(null, 'Crear')", "tituloAvance(null, 'Guardar')", ("alta compartida",)),
+    ("MP-14", "El alta de propiedad nueva tiene pie fijo (17bf punto 2)", ALTA, '<PieFijo testID="prop-alta-pie" onLayout={pie.onLayout}>', '<PieFijo testID="prop-alta-pie-x" onLayout={pie.onLayout}>', ("alta compartida",)),
 )
 
 
@@ -48,7 +53,7 @@ def _sha(b: bytes) -> str:
 def _jest(patrones: tuple[str, ...]) -> int:
     patron = "|".join(p.replace("(", "\\(").replace(")", "\\)").replace("+", "\\+").replace(".", "\\.") for p in patrones)
     jest = str(MOVIL / "node_modules" / "jest" / "bin" / "jest.js")
-    r = subprocess.run(["node", jest, T, "-t", patron], cwd=MOVIL, capture_output=True, text=True, encoding="utf-8")
+    r = subprocess.run(["node", jest, T, T2, "-t", patron], cwd=MOVIL, capture_output=True, text=True, encoding="utf-8")
     return r.returncode
 
 
@@ -72,7 +77,7 @@ def main() -> int:
     if comprobar:
         print(f"PATRONES OK: {len(lista)} mutantes con una sola aparicion")
         return 0
-    if _jest(("selector", "cambios sin guardar", "VERSION_DESFASADA", "Descartar", "atrás de Android", "tras guardar Datos", "pura", "propiedad nueva")) != 0:
+    if _jest(("selector", "cambios sin guardar", "VERSION_DESFASADA", "Descartar", "atrás de Android", "tras guardar Datos", "pura", "propiedad nueva", "alta compartida")) != 0:
         print("PREFLIGHT KO: los discriminantes no pasan sin mutar")
         return 4
     vivos = []

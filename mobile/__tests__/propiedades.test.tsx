@@ -12,6 +12,7 @@
 //   reutiliza. Cambia SOLO la prueba de la raíz, por requisito nuevo (14t-1, no por adaptarse a un defecto): «Patrimonio» abre el Resumen
 //   de patrimonio (sin «atrás») y el alta se abre desde «+ Nueva propiedad» de Mis viviendas; la barra se oculta igual durante el alta.
 // Versión: 0.3.0 (F06 1220 PROP · decisión 17bf): «Editar datos», «Titularidad», «Revisar valor» y «Histórico» abren la ficha con pestañas (PropiedadEditarScreen): las pruebas pasan por la pestaña correspondiente; el guardado de Datos deja la ficha abierta con «Datos guardados.»; la intención de la acción parcial pasa a ser la 2.ª (la ficha usa la 1.ª para Datos).
+// Versión: 0.4.0 (F06 1220 INTEG11 · 17bf punto 2): el alta de propiedad tiene pie fijo (`prop-alta-pie`) y su botón final dice «Crear».
 // ============================================================
 
 import './tiempos_rn';
@@ -160,6 +161,7 @@ test('alta compartida: A1 → A2 con suma exacta y cotitular PERSONA → petici�
   await pulsar('prop-nueva');
   expect(inmersiva).toHaveBeenLastCalledWith(true);
   // A1: solo nombre y tipo obligatorios; el tipo no viene marcado
+  expect(screen.getByTestId('prop-alta-pie')).toBeTruthy();                                  // 17bf-2: pie fijo también en el paso 1
   expect(screen.getByTestId('prop-alta-continuar').props.accessibilityState.disabled).toBe(true);
   expect(screen.getByTestId('prop-alta-tipo-VIVIENDA').props.accessibilityState.checked).toBe(false);
   await escribir('prop-alta-nombre', 'Piso Calle Mayor');
@@ -179,6 +181,7 @@ test('alta compartida: A1 → A2 con suma exacta y cotitular PERSONA → petici�
   await escribir('tit-pct-yo', '50');
   await escribir(`tit-pct-${LAURA}`, '40');
   expect(screen.getByTestId('tit-total').props.children).toBe('Total 90 % · falta un 10 %');
+  expect(screen.getByTestId('prop-alta-guardar-texto').props.children).toBe('Crear');       // 17bf-2: «Crear» en el pie fijo de la propiedad nueva
   expect(screen.getByTestId('prop-alta-guardar').props.accessibilityState.disabled).toBe(true);
   await escribir(`tit-pct-${LAURA}`, '50');
   expect(screen.getByTestId('tit-total').props.children).toBe('Total 100 % ✓');
