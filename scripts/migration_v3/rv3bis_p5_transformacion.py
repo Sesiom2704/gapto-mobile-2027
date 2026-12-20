@@ -5,7 +5,7 @@
 # Variante: P5-RV3BIS 0.39.0 (17f-1; antes 0.38.0 y 0.37.1, RV3-bis v1.3.1 §0, AJ-37). Copia de P5-HEADBASE (f7c13879…,
 #   HEAD_BASE 708893e) con los cambios de 0.37.1, 0.38.0 y 0.39.0; P5-CERT (0299505e…) y P5-HEADBASE NO se modifican ni
 #   se usan para el Paso B. CANDIDATO 1217e T3-R1 (worktree desechable desde main 3e316d5; no se integra).
-# Version: 0.39.0+R5 (VERSION no cambia; historial completo mas abajo: 0.39.0+R5, 0.39.0, 0.38.0, 0.37.1 ...)
+# Version: 0.39.0+17p (VERSION no cambia; historial completo mas abajo: 0.39.0+17p, 0.39.0+R5, 0.39.0, 0.38.0, 0.37.1 ...)
 # Descripcion: RV3 / P5. Transformacion B0 (y S1 por las mismas reglas) hacia
 #              el contrato fisico 0330, por dominios del plan R2:
 #                1 tenant/geografia   (IMPLEMENTADO v0.1.0)
@@ -192,6 +192,13 @@
 #     contratos HABITACION) y hecho_efectos.causa_valor_activo = NULL (17F-R3-CAUSA, 0351: P5 no crea efectos
 #     VALOR_ACTIVO; si apareciera uno, falla cerrado porque la causa no se inventa). Un valor previo distinto del
 #     defecto falla cerrado (S4_SUPERFICIE_F06_CON_VALOR): la regla no pisa nada. Sin DDL.
+# Version: 0.39.0+17p (VERSION no cambia; el dataset de transformar() CAMBIA: nuevo hash) -- 1217p MAY-2 [F06-91, F06-93] (decision
+#     17p-2, opcion a; Project Memory, etapa de saneamiento: normalizacion de capitalizacion de presentacion): ultima capa
+#     de transformar(), aplicar_presentacion_17p(): los valores de texto de las columnas de presentacion
+#     (rv3bis_presentacion.CAMPOS_PRESENTACION) que llegan ENTEROS en mayusculas pasan a «Primera mayuscula, resto
+#     minusculas», con excepciones (siglas, bancos, tokens con digitos). No toca la fuente V3 (registros_origen_importacion,
+#     datos_origen), ni claves tecnicas ni enumerados, ni ids (uuid v3 de claves de origen), ni mapeos. Interruptor
+#     NORMALIZAR_PRESENTACION_17P (True). Agregados en ds.trazabilidad['presentacion_17p'] y una linea de ledger. Sin DDL.
 # Version: 0.39.0+R5 (VERSION no cambia; el dataset de transformar() no cambia) -- 1217k R5 [F06-93] (decision 17k (2),
 #     garantia G-EXC-4; CANDIDATO N1): explorar_apartando() admite exclusiones decididas por Moisés (filas y columnas)
 #     por el mecanismo existente de filas apartadas/ausentes_s1 y de CAMPOS_PENDIENTES en memoria, y una linea de
@@ -4800,3 +4807,35 @@ def transformar(b0: dict, sha_run06: str, modo_lab: bool = False,
 
 
 DOMINIOS_0371.append(("aplicar_superficies_f06_17f", "dominio 12"))
+
+
+# ---------------------------------------------------------------- 0.39.0+17p: capitalizacion de presentacion
+PRESENTACION_17P = _cargar("rv3bis_presentacion")
+NORMALIZAR_PRESENTACION_17P = True  # 17p-2: interruptor de la regla (False reproduce el dataset anterior, hash 9f038cfb...)
+
+
+def aplicar_presentacion_17p(ds: Dataset) -> dict:
+    """0.39.0+17p: aplica rv3bis_presentacion.normalizar_dataset al dataset (solo columnas de presentacion). Falla
+    cerrado ante una colision de claves unicas de vocabulario (S10_PRESENTACION_COLISION) o ante un residual en
+    mayusculas no justificado por la tabla de excepciones (S10_PRESENTACION_RESIDUAL)."""
+    try:
+        res = PRESENTACION_17P.normalizar_dataset(ds.filas)
+    except PRESENTACION_17P.ErrorPresentacion as e:
+        raise ErrorP5(str(e).split()[0], str(e)) from None
+    malos = sorted(k for k, v in res.items() if v["residuales_no_justificados"])
+    if malos:
+        raise ErrorP5("S10_PRESENTACION_RESIDUAL", ",".join(malos))
+    ds.ledger.append({"regla": "PRESENTACION-17P", "version": PRESENTACION_17P.VERSION,
+                      "columnas": len(res), "cambiados": sum(v["cambiados"] for v in res.values())})
+    return res
+
+
+_transformar_base_17p = transformar
+
+
+def transformar(b0: dict, sha_run06: str, modo_lab: bool = False,
+                decisiones: "Decisiones | None" = None, ausentes_s1: frozenset = frozenset()) -> Dataset:
+    ds = _transformar_base_17p(b0, sha_run06, modo_lab=modo_lab, decisiones=decisiones, ausentes_s1=ausentes_s1)
+    if NORMALIZAR_PRESENTACION_17P:
+        ds.trazabilidad["presentacion_17p"] = aplicar_presentacion_17p(ds)
+    return ds
