@@ -11,6 +11,7 @@
 // Versión: 0.1.1 (F06 TU-F06 B3-UI · reanclaje, mandato a1747c1c…): el aviso «Guardado» de la ficha usa textPrimary y no positiveText,
 //   reservado a HomeScreen (PT-04, AJ-SET-APA-03 Z4); el defecto venía de 69a5aa6 (ds_rol_superficies y apariencia_roles en rojo).
 // Versión: 0.2.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-3, D3/D6): las filas de texto, de actividad/cuota y de
+// Versión: 0.2.1 (F06 1220 UI · decisión 17ae, prueba iPhone PAT-13): bajo cada deuda, los tres datos van en el orden Cuotas pagadas, Intereses 12 m y Fin (sustituye a «Capital pendiente» de 17ad); sin dato, «—» con «Sin dato».
 //   navegación de la ficha de deuda que viven DENTRO de una Tarjeta llevan el relleno horizontal del sistema (espacio.m), como FilaLista;
 //   `filaNav` sigue sin relleno en las hojas (fuera de Tarjeta). Solo estilo: ningún dato, lectura ni escritura cambia.
 // ============================================================
@@ -33,6 +34,7 @@ import {
   cifraAgregado,
   ClaveOrdenDeudas,
   interesesDeuda,
+  cuotasPagadasDeuda,
   muestraSelectorBase,
   ORDEN_DEUDAS,
   ordenarDeudas,
@@ -148,6 +150,7 @@ function TarjetaDeuda({ d, base, onPress }: { d: DeudaPat; base: BasePat; onPres
   const { c } = useTema();
   const pend = pendienteDeuda(d, base);
   const int = interesesDeuda(d, base);
+  const cuotas = cuotasPagadasDeuda(d);
   const pct = textoPorcentaje(d.porcentaje_propio);
   return (
     <Pressable testID={`deuda-${d.financiacion_id}`} accessibilityRole="button" accessibilityLabel={`${d.nombre}. Pendiente ${pend.texto}`} onPress={onPress}
@@ -162,6 +165,7 @@ function TarjetaDeuda({ d, base, onPress }: { d: DeudaPat; base: BasePat; onPres
         <CifraVista testID={`deuda-${d.financiacion_id}-pendiente`} cifra={pend} />
       </View>
       <View style={{ flexDirection: 'row', gap: espacio.s }}>
+        <DatoDeuda etiqueta="Cuotas pagadas" texto={cuotas.texto} etiqueta2={cuotas.etiqueta} testID={`deuda-${d.financiacion_id}-cuotas`} />
         <DatoDeuda etiqueta="Intereses 12 m" texto={int.texto} etiqueta2={int.etiqueta} testID={`deuda-${d.financiacion_id}-intereses`} />
         <DatoDeuda etiqueta="Fin" texto={fechaOGuion(d.fecha_fin_prevista)} testID={`deuda-${d.financiacion_id}-fin`} />
       </View>

@@ -8,6 +8,7 @@
 // Versión: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01; decisión 13p-3, cambio de oráculo LEGÍTIMO POR DECISIÓN): D4 espera la causa genérica «Hay saldos que aún no se muestran.» y, además, que el texto no diga «rentas» ni muestre un recuento.
 // Versión: 0.2.1 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-1/14t-2): la pantalla monta la lista antigua en su modo
 // Versión: 0.3.0 (F06 1220 UI · diagnóstico 17z): con el neto «no aplica» el pie con la fecha sale igualmente; las causas dicen «el dd-mm-aaaa» en lugar de «esa fecha». Datos sintéticos.
+// Versión: 0.3.1 (F06 1220 UI · 17ae): orden Cuotas pagadas, Intereses 12 m, Fin bajo cada deuda; sin dato «—» con «Sin dato»; con dato «n de N».
 //   RETIRADO (`inicio="LISTA"`): la app ya abre el Resumen de patrimonio y estas pruebas siguen cubriendo las tareas, que la nueva ficha
 //   reutiliza. Ninguna aserción cambia.
 // ============================================================
@@ -21,6 +22,7 @@ import type { ClienteApi, Respuesta } from '../src/api/cliente';
 import type { ClienteContratos } from '../src/api/contratos';
 import type { ClientePat } from '../src/api/patrimonio_pat';
 import type { ClientePropiedades, VistaPropiedad } from '../src/api/propiedades';
+import { cuotasPagadasDeuda } from '../src/domain/pat_vista';
 import { FichaDeudaScreen, MisDeudasScreen } from '../src/screens/DeudasScreens';
 import { CompararScreen, EvolucionScreen, FichaViviendaScreen, MisViviendasScreen, PatrimonioFlujo, ResumenPatrimonioScreen } from '../src/screens/PatrimonioScreens';
 import { PropiedadesScreen } from '../src/screens/PropiedadesScreen';
@@ -331,6 +333,23 @@ describe('E1–E5 · Mis deudas', () => {
     const orden = screen.getAllByTestId(/^deuda-[0-9a-f-]{36}$/).map((x) => x.props.testID);
     expect(orden).toEqual([`deuda-${PERSONAL}`, `deuda-${HIPO}`, `deuda-${SINAPER}`]);
     expect(screen.getByTestId('pat-deudas-tarjetas')).toHaveTextContent('no se incluyen todavía', { exact: false });
+  });
+  test('17ae: bajo cada deuda el orden es Cuotas pagadas, Intereses 12 m y Fin; sin dato «—» con causa', async () => {
+    montar();
+    await screen.findByTestId(`deuda-${HIPO}`);
+    const t = screen.getByTestId(`deuda-${HIPO}`);
+    const datos = within(t).getAllByTestId(/-(cuotas|intereses|fin)$/).map((x) => String(x.props.testID).split('-').pop());
+    expect(datos).toEqual(['cuotas', 'intereses', 'fin']);
+    expect(texto(`deuda-${HIPO}-cuotas-texto`)).toBe('—');
+    expect(screen.getByTestId(`deuda-${HIPO}-cuotas-etiqueta`)).toHaveTextContent('Sin dato');
+    expect(within(screen.getByTestId(`deuda-${HIPO}-cuotas`)).getByText('Cuotas pagadas')).toBeTruthy();
+  });
+  test('17ae: con el dato, «n de N» (o «n» sin total)', () => {
+    const d = (q: any) => ({ cuotas_pagadas: q }) as any;
+    expect(cuotasPagadasDeuda(d({ pagadas: 24, total: 360 }))).toEqual({ texto: '24 de 360', etiqueta: null });
+    expect(cuotasPagadasDeuda(d({ pagadas: 3, total: null }))).toEqual({ texto: '3', etiqueta: null });
+    expect(cuotasPagadasDeuda(d(undefined)).texto).toBe('—');
+    expect(cuotasPagadasDeuda(d({ pagadas: 0, total: 12 })).texto).toBe('0 de 12');
   });
   test('E2 Total: hipoteca entera y «Tu parte» bajo el total', async () => {
     montar('TOTAL');

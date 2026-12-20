@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
 // Versión: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decisión 13p-3): reanclaje al DTO del servidor. L-PAT-F ya no trae `ocultas` (sin recuento de lo oculto) y `motivos_no_exhaustivo` lleva la causa genérica SALDOS_NO_EXPUESTOS; con el flag de rentas apagado, ni `faltan[]` ni `componentes` ni `contrapartes` traen posiciones ocultas.
 // Versión: 0.2.1 (F06 1217q PAT500 · F06-91): `contrapartes[].actor_id` admite null (posiciones sin contraparte de la carga real).
+// Versión: 0.2.2 (F06 1220 UI · decisión 17ae): `DeudaPat.cuotas_pagadas` opcional y aditivo (tercer dato de la tarjeta de deuda); el servidor aún no lo envía.
 // ============================================================
 
 import { ConfigApi, crearLlamada, Respuesta } from './cliente';
@@ -188,6 +189,8 @@ export interface DeudaPat {
   porcentaje_propio: string | null;
   deuda: { estado: EstadoPat; total: string | null; motivos: string[]; mi_parte: ImporteEstadoPat };
   intereses_12m: InteresesPat;
+  /** 17ae: cuotas ya pagadas (y total si se conoce). ADITIVO y OPCIONAL: hoy L-FIN-LIST no lo expone (el cliente pinta «—» con su causa). */
+  cuotas_pagadas?: { pagadas: number; total: number | null } | null;
   vivienda: { estado: 'MAS_ADELANTE'; motivo: string };
 }
 

@@ -16,6 +16,7 @@
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
 // Versión: 0.2.0 (F06 S-AUD-1 fase 2 · B3 · O-E4-01, AJ-C33-11; decisión 13p-3): la causa de «no exhaustivo» es genérica (SALDOS_NO_EXPUESTOS, «Hay saldos que aún no se muestran.»): el texto ya no dice que son de rentas y se retira OCULTA_POR_EXPOSICION_DE_RENTAS, que el servidor ya no envía.
 // Versión: 0.3.0 (F06 1220 UI · diagnóstico 17z): `textoMotivo`/`causa`/`queFalta` aceptan la fecha de la foto y sustituyen «en esa fecha» por «el dd-mm-aaaa» (el mensaje decía «esa fecha» sin decir cuál).
+// Versión: 0.3.1 (F06 1220 UI · decisión 17ae): `cuotasPagadasDeuda`.
 // ============================================================
 
 import type {
@@ -380,6 +381,13 @@ export function interesesDeuda(d: DeudaPat, base: BasePat): Cifra {
   if (base === 'TOTAL') return cifra({ estado: i.estado, importe: i.total, motivos: i.motivos });
   if (!i.mi_parte) return cifra({ estado: i.estado === 'NO_APLICA' ? 'NO_APLICA' : 'DESCONOCIDO', importe: null, motivos: i.motivos });
   return cifra(i.mi_parte as ImporteEstadoPat);
+}
+
+/** 17ae: «Cuotas pagadas» de la tarjeta de deuda: «n de N» (o «n» sin total); sin dato, «—» con su causa (nunca 0). */
+export function cuotasPagadasDeuda(d: DeudaPat): { texto: string; etiqueta: string | null } {
+  const q = d.cuotas_pagadas;
+  if (!q) return { texto: SIN_DATO, etiqueta: 'Sin dato' };
+  return { texto: q.total === null ? String(q.pagadas) : `${q.pagadas} de ${q.total}`, etiqueta: null };
 }
 
 export type ClaveOrdenDeudas = 'PENDIENTE' | 'INTERESES' | 'FIN';
