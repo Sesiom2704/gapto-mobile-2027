@@ -14,6 +14,7 @@
 // Versión: 0.2.1 (F06 1220 UI · decisión 17ae, prueba iPhone PAT-13): bajo cada deuda, los tres datos van en el orden Cuotas pagadas, Intereses 12 m y Fin (sustituye a «Capital pendiente» de 17ad); sin dato, «—» con «Sin dato».
 //   navegación de la ficha de deuda que viven DENTRO de una Tarjeta llevan el relleno horizontal del sistema (espacio.m), como FilaLista;
 //   `filaNav` sigue sin relleno en las hojas (fuera de Tarjeta). Solo estilo: ningún dato, lectura ni escritura cambia.
+// Versión: 0.2.2 (F06 1220 UI3 · MOCK2, decisión 17as, regla 17ao): las pestañas de la ficha de deuda van en UNA sola línea (`Segmentado unaLinea`).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -245,7 +246,7 @@ export function FichaDeudaScreen(p: {
             ) : null}
             <Segmentado<PestanaDeuda>
               opciones={[{ valor: 'RESUMEN', etiqueta: 'Resumen' }, { valor: 'CUOTAS', etiqueta: 'Cuotas' }, { valor: 'ACTIVIDAD', etiqueta: 'Actividad' }, { valor: 'MAS', etiqueta: 'Más' }]}
-              valor={pestana} onCambiar={setPestana} testIDBase="pat-deuda-pestana" etiquetaGrupo="Pestañas" />
+              unaLinea valor={pestana} onCambiar={setPestana} testIDBase="pat-deuda-pestana" etiquetaGrupo="Pestañas" />
             {selector && (pestana === 'RESUMEN') ? <SelectorBase valor={base} onCambiar={setBase} testIDBase="pat-deuda-base" /> : null}
 
             {pestana === 'RESUMEN' ? (

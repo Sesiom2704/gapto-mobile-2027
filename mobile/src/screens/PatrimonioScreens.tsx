@@ -23,6 +23,7 @@
 //   cambio de lógica ni de datos.
 // Versión: 0.2.1 (F06 1219 PATv2 · integración local sobre main 202f333, decisión 17af; F06-33): une 0.1.1 (PAT500 de main: clave «sin-contraparte») con la UI v2 (0.2.0); el arreglo del 500 ya estaba en main, sin cambio de código.
 // Versión: 0.2.2 (F06 1220 UI · diagnóstico 17z, prueba iPhone PAT-02): el pie «A dd-mm-aaaa · calculado al abrir.» sale SIEMPRE que hay lectura (antes solo con neto calculable: con el neto «no aplica» no había fecha) y las causas del Resumen («No se sabe de quién es el dd-mm-aaaa.») dicen la fecha en lugar de «esa fecha».
+// Versión: 0.2.3 (F06 1220 UI3 · MOCK2, decisión 17as, regla 17ao): las pestañas de la ficha de vivienda van en UNA sola línea (`Segmentado unaLinea`).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -529,7 +530,7 @@ export function FichaViviendaScreen(p: {
         ) : null}
         <Segmentado<Pestana>
           opciones={[{ valor: 'RESUMEN', etiqueta: 'Resumen' }, { valor: 'RENDIMIENTO', etiqueta: 'Rendim.' }, { valor: 'ACTIVIDAD', etiqueta: 'Actividad' }, { valor: 'MAS', etiqueta: 'Más' }]}
-          valor={pestana} onCambiar={setPestana} testIDBase="pat-ficha-pestana" etiquetaGrupo="Pestañas" />
+          unaLinea valor={pestana} onCambiar={setPestana} testIDBase="pat-ficha-pestana" etiquetaGrupo="Pestañas" />
         {selector && pestana !== 'MAS' && pestana !== 'ACTIVIDAD' ? <SelectorBase valor={base} onCambiar={setBase} testIDBase="pat-ficha-base" /> : null}
         {carga.fase !== 'OK' && pestana !== 'MAS' ? <EstadoCarga carga={carga} onReintentar={() => void cargar()} testID="pat-ficha" /> : null}
 
