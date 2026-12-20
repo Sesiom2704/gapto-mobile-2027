@@ -9,6 +9,7 @@
 // Versión: 0.5.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» de «Registrar desde la previsión» pregunta «¿Descartar cambios?» solo si se cambió lo propuesto.
 // Versión: 0.5.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.6.0] (F06 T6 · S6 N1 conservador; dictamen 1 Q3/A4, DF-14): la pregunta «¿Qué tipo de gasto es?» ya no se muestra; se comprueba su ausencia y el payload sigue enviando clase GASTO_CORRIENTE.
 // Versión: 0.6.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+// Versión: 0.7.0 (F06 1220 UI · 17y, parte «subcategoría a NO por sí sola»): una subcategoría marcada se pasa a «No» enviando SOLO su id y su row_version; el padre y las hermanas no reciben ninguna orden.
 // ============================================================
 
 import './tiempos_rn';
@@ -452,6 +453,20 @@ test('VP-1: si el guardado falla, la fila vuelve a su valor con un aviso', async
   await actVer('detalle-vivienda', async () => fireEvent.press(ver('detalle-vivienda')));
   await waitFor(() => expect(ver('detalle-vivienda-valor').props.children).toBe('No'));
   expect(ver('detalle-aviso')).toBeTruthy();
+});
+
+test('17y: una subcategoría se pone a «No» por sí sola: solo se escribe su id; ni el padre ni las hermanas reciben orden', async () => {
+  const lista = [nodo({ id: 'viv', nombre: 'Vivienda y hogar', row_version: 2, asociada_vivienda: true }),
+    nodo({ id: 'h1', nombre: 'Comunidad', parent_id: 'viv', row_version: 5, asociada_vivienda: true }),
+    nodo({ id: 'h2', nombre: 'IBI', parent_id: 'viv', orden: 1, row_version: 7, asociada_vivienda: true })];
+  const { c, vivienda } = clienteAjustes(lista);
+  await abrirDetalle(c, 'viv');
+  await act(async () => fireEvent.press(await verPronto('fila-h1')));
+  expect(ver('detalle-vivienda-valor').props.children).toBe('Sí');
+  await actVer('detalle-vivienda', async () => fireEvent.press(ver('detalle-vivienda')));
+  expect(vivienda).toHaveBeenCalledTimes(1);
+  expect(vivienda).toHaveBeenCalledWith('h1', { row_version: 5, asociada_vivienda: false });
+  await waitFor(() => expect(ver('detalle-vivienda-valor').props.children).toBe('No'));
 });
 
 // ------------------------------------------------------------------ 8b (cola del 27-11): «¿Descartar cambios?»
