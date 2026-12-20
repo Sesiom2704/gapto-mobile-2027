@@ -8,11 +8,13 @@
 // Versión: 0.3.0 (F05-03/F05-04 J2 §2.5; F05 §46.4 R6; tabla «tests adaptados»): S02 ofrece CUATRO ámbitos (antes dos): el caso conserva lo que comprobaba (cuentas de REG-01, espejo del CHECK, «Guardar» desactivado) y cuenta 4 radios en lugar de 2.
 // Versión: 0.5.0 (MANT-M5-ARNESES v1.1; STOP_INT_MANT-M5): `abrir()` navega dentro de `act` y vacía la carga de Preferencias con `act` en lugar de un `waitFor` de reloj real. Causa diagnosticada: con el worker bloqueado ~13 s, el temporizador vencido del `waitFor` corría antes que el `setCarga(OK)` ya pendiente (las cinco lecturas estaban resueltas). Sin cambios de aserciones.
 // Versión: 0.4.0 (MANT-M5-ARNESES, AJ-M5-CIERRE-06): importa `tiempos_rn` (30 s por test y 5 s de `waitFor`/`findBy`) contra la intermitencia en frío de las suites de pantalla; sin cambios de aserciones.
+// Versión: 0.6.0 (F06 1220 PREF, decisión 17ba): caso nuevo «Se aplica a» ya no es una lista vertical (rige la regla de fila de Segmentado).
 // ============================================================
 
 import './tiempos_rn';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Raiz } from '../App';
@@ -246,6 +248,18 @@ test('S01 (dominio): agrupar y ordenar es estable y no depende del orden de la A
   expect(a.todos.map((x) => x.id)).toEqual(['p-general']);
   expect(a.categoria.map((x) => x.id)).toEqual(['p-super', 'p-rest', 'p-gas']);
   expect(textosPropone(pref({ id: 'x', cuenta_default_id: TARJETA, presupuestable_default: false }), () => 'Tarjeta BBVA')).toEqual(['Pagar con Tarjeta BBVA', 'Presupuesto: No']);
+});
+
+// ------------------------------------------------------------------ 17ba
+test('17ba: «Se aplica a» ya no es una lista vertical (una fila o 2x2 por la regla de Segmentado)', async () => {
+  const f = fake([]);
+  await abrir(f.cliente);
+  fireEvent.press(screen.getByTestId('ajpref-vacio-nueva'));
+  const grupo = StyleSheet.flatten(screen.getByLabelText('Se aplica a').props.style);
+  expect(grupo.flexDirection).toBe('row');
+  for (const v of ['GENERAL', 'INGRESOS', 'CATEGORIA', 'TERCERO']) {
+    expect(StyleSheet.flatten(screen.getByTestId(`ajpref-ambito-${v}`).props.style).alignSelf).not.toBe('stretch');
+  }
 });
 
 // ------------------------------------------------------------------ S02
