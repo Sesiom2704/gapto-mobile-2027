@@ -2,7 +2,7 @@
 # GAPTO MOBILE 2027
 # Fichero: rv3bis_paso_a.py
 # Ruta: scripts/migration_v3/rv3bis_paso_a.py
-# Version: 0.14.0 (historial completo mas abajo; 0.14.0 = ENV-DEV autorizado 0356, 1217o R6-0356; repetida arriba por la regla R07 del gate)
+# Version: 0.15.0 (historial completo mas abajo; 0.15.0 = gancho de la variante P8 efectiva, 1219 P8GAN; repetida arriba por la regla R07 del gate)
 # Descripcion: RV3-bis v1.2 §3 (Paso A, regresion diferencial local NO certificante). Orquesta, sobre replicas
 #   desechables locales (<GAPTO_RV3_DATA_DIR>\replicas, 127.0.0.1), el pipeline RV3 SIN cambiarlo: replay de la
 #   cadena hasta el head pedido (run_clean_room.py), P5 (transformacion), P6 (COMMIT real, perfil RV3_IMPORT:
@@ -65,6 +65,13 @@
 #     comprobaciones previas (superusuario, 0353 presente y 0354 ausente, sin usuarios; salida 16), roles RV3 creados con
 #     claves aleatorias solo en memoria y RETIRADOS al terminar (DROP OWNED + DROP ROLE, o NOLOGIN sin clave);
 #     «--ensayo» = P6 en ROLLBACK (cargar y cargar-envdev). crear_roles_rv3() se extrae de preparar() (mismas sentencias).
+# Version: 0.15.0 -- 1219 P8GAN [F06-93] (T-P8V-02, decision 17u; CANDIDATO N1, no se integra): la carga EFECTIVA reconcilia P8 con la
+#     variante rv3_p8_variante_efectiva.py (esperados R03/R04/R09/R10/R11/R15/R16 derivados de la fuente efectiva, EF-01, R26 condicionado)
+#     en lugar de las constantes de B0. preparar_efectiva deja en r["_p8"] la fuente B0 y los ajustes (altas = SOLO_SHEET, bajas =
+#     SOLO_SNAPSHOT, apartadas = filas de la fuente efectiva apartadas, por contenedor) y cargar se los pasa a ejecutar_p8_efectivo
+#     (parametro p8_ajustes; sin el, el camino es el de 0.14.0 y P8.reconciliar). R10 se ACEPTA y se declara (T-P8V-01: no independiente
+#     de P5; lo protege la igualdad material BD = dataset) y R26 de inversion queda INFORMATIVO (T-P8V-03); ambos constan en
+#     ev8["aceptaciones_p8"]. rv3_p8_reconciliacion.py y rv3_p8_material.py no se modifican (la variante usa una copia privada).
 # Version: 0.14.0 -- 1217o R6-0356 [F06-93] (decision 17o, T-17N-01 opcion a; CANDIDATO N1, no se integra): ENV-DEV esta fisicamente en 0356 y el
 #     HEAD_AUTORIZADO_ENVDEV del arbol pasa a 0356. La precondicion de cargar-envdev (head fisico EXACTAMENTE el autorizado, por marcas
 #     0353..0356) no cambia de codigo: acepta 0356 y rechaza 0355 o inferior (salida 16); test_rv3_049 lo contrasta con objetos reales.
@@ -429,15 +436,33 @@ def preparar_efectiva(decisiones_hoja) -> tuple:
         EXC.exigir_misma_fuente(resultado, P1B.hash_semantico(P1B.estado_semantico(wb)))
         deltas = [d for d in json.loads((INF_B / "b2_delta.json").read_text(encoding="utf-8"))["deltas"]
                   if d["tipo"] in ("MODIFICADA", "SOLO_SHEET", "SOLO_SNAPSHOT")]
-        comb, clases = S1M.fuente_efectiva(fu, fu.cargar_b0(RUN06), fu.cargar_s1(xlsx), deltas)
+        fuente_b0 = fu.cargar_b0(RUN06)
+        comb, clases = S1M.fuente_efectiva(fu, fuente_b0, fu.cargar_s1(xlsx), deltas)
         ds, fuente, r = EXC.dataset_efectivo(P5, comb, clases, fu.p1.sha256_fichero(RUN06),
                                              P5.cargar_decisiones(S20), excl, resultado)
+        r["_p8"] = ajustes_p8(fuente_b0, comb, deltas, r["apartadas"])  # 0.15.0: insumos de la variante P8
     except EXC.ErrorExclusion:
         raise SystemExit(14) from None
     return P5, ds, fuente, excl, r
 
 
-def ejecutar_p8_efectivo(P8M, P8, P5, dsn: str, run06, ds, fuente: dict, hash_autorizado: str, r25) -> dict:
+def ajustes_p8(fuente_b0: dict, comb: dict, deltas: list, apartadas) -> dict:
+    """0.15.0: ajustes de la variante P8 por contenedor: altas (SOLO_SHEET), bajas (SOLO_SNAPSHOT) y apartadas (filas de la
+    fuente efectiva que no llegan a la BD; el mismo criterio que rv3bis_exclusiones.fuente_sin_apartadas)."""
+    altas, bajas, apart = {}, {}, {}
+    for d in deltas:
+        destino = altas if d["tipo"] == "SOLO_SHEET" else bajas if d["tipo"] == "SOLO_SNAPSHOT" else None
+        if destino is not None:
+            destino[d["contenedor"]] = destino.get(d["contenedor"], 0) + 1
+    ap = set(apartadas)
+    for c, regs in comb.items():
+        n = sum(1 for k in regs if f"{c}/{k}" in ap)
+        if n:
+            apart[c] = n
+    return {"fuente_b0": fuente_b0, "ajustes": {"altas": altas, "bajas": bajas, "apartadas": apart}}
+
+
+def ejecutar_p8_efectivo(P8M, P8, P5, dsn: str, run06, ds, fuente: dict, hash_autorizado: str, r25, p8_ajustes=None) -> dict:
     """0.11.0: P8 material de la carga efectiva. Igual que rv3_p8_material.ejecutar (que no se modifica) salvo que el
     dataset regenerado y la fuente de R01..R26 son los de la fuente EFECTIVA con exclusiones, no los de B0."""
     import openpyxl
@@ -462,6 +487,17 @@ def ejecutar_p8_efectivo(P8M, P8, P5, dsn: str, run06, ds, fuente: dict, hash_au
                             if i and any(v not in (None, "") for v in row))
               for ws in wb.worksheets if not ws.title.startswith("00_")}
     res = P8.reconciliar(P5, dm, fuente, conteo)
+    coh = None
+    if p8_ajustes is not None:  # 0.15.0: variante efectiva (T-P8V-02): esperados derivados de la fuente efectiva
+        VAR = _mod("rv3_p8_variante_efectiva", MV3 / "rv3_p8_variante_efectiva.py")
+        var = VAR.reconciliar_efectiva(P5, dm, fuente, conteo, fuente_b0=p8_ajustes["fuente_b0"], ds_p5=ds,
+                                       ajustes=p8_ajustes["ajustes"], r25=r25)
+        res, coh = var["resultados"], var["coherencia"]
+        ev.update(variante_p8=var["variante"], coherencia_ef01=coh, esperados_origen=var["esperados_origen"],
+                  aceptaciones_p8={"R10": "T-P8V-01: esperado derivado del dataset P5 efectivo (no independiente de P5); "
+                                          "lo protege la igualdad material BD = dataset",
+                                   "R26": "T-P8V-03: informativo; las tablas de inversion solo se clasifican con "
+                                          "SIN_INVERSIONES_17F del P5 efectivo y 0 filas en la BD"})
     r26 = next(r for r in res if r["id"] == "R26")
     if isinstance(r26.get("obtenido"), dict):
         r26["obtenido"]["evidencia_por_origen"] = P8._por_origen(wb, dm)
@@ -472,7 +508,7 @@ def ejecutar_p8_efectivo(P8M, P8, P5, dsn: str, run06, ds, fuente: dict, hash_au
     ev["resultados"] = res
     ev["resumen"] = {e: sum(1 for r in res if r["estado"] == e) for e in (P8.PASS, P8.DELTA, P8.FAIL, P8.PEND)}
     ok = (not ev["igualdad_material"] and ev["xid_asignado"] is None and ev["resumen"][P8.FAIL] == 0
-          and ev["resumen"][P8.PEND] == 0)
+          and ev["resumen"][P8.PEND] == 0 and (coh is None or coh["estado"] == "PASS"))
     ev["veredicto"] = "SUPERADO" if ok else "NO_SUPERADO"
     return ev
 
@@ -548,7 +584,7 @@ def cargar(nombre: str, hash_autorizado: str, decisiones_hoja=None, ensayo: bool
     if efectiva is not None:
         P8 = _mod("rv3_p8_reconciliacion", MV3 / "rv3_p8_reconciliacion.py")
         ev8 = ejecutar_p8_efectivo(P8M, P8, P5, _guarda(nombre, AUDITOR_P7P8), RUN06, ds, fuente_p8, hash_autorizado,
-                                   ev7.get("R25"))
+                                   ev7.get("R25"), rexp.get("_p8"))
     else:
         ev8 = P8M.ejecutar(_guarda(nombre, AUDITOR_P7P8), RUN06, S20, hash_autorizado, ev7.get("R25"))
     guardar(dp / "13_p8.json", ev8)

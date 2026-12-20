@@ -18,6 +18,7 @@
 # Version: 0.1.0  -- 1217l R6-F1 (CANDIDATO N1, sirve a F06-93; no se integra).
 # Version: 0.2.0  -- 1217l R6-F4: cargar-envdev (destino local de puerto declarado, comprobaciones previas, roles RV3 creados
 #                    y retirados aunque falle), retirar_roles_rv3, cargar --ensayo (P6 en ROLLBACK, sin P7) y CLI.
+# Version: 0.5.0  -- 1219 P8GAN: el doble de ejecutar_p8_efectivo admite el parametro opcional p8_ajustes (gancho de la variante P8).
 # Version: 0.4.0  -- 1217o R6-0356: ENV-DEV autorizado = 0356 (el esperado simulado y las previas pasan a 0356; se rehusan 0353, 0354 y 0355).
 # Version: 0.3.0  -- 1217n R6-0355: la precondicion de head de cargar-envdev usa las marcas fisicas 0353..0356 (consulta propia
 #                    SQL_MARCAS_HEAD); el esperado de ENV-DEV es el HEAD_AUTORIZADO_ENVDEV del arbol, no una constante.
@@ -341,7 +342,7 @@ def _cargar_completo(tmp_path, monkeypatch):
                 cargar_decisiones=lambda p: None, transformar=lambda *a, **k: ds)}
     monkeypatch.setattr(A, "_mod", lambda n, ruta: mods[n])
     monkeypatch.setattr(A, "ejecutar_p8_efectivo",
-                        lambda P8M_, P8, P5, dsn, run06, d, f, h, r25: llamadas["p8_ef"].append((d, f)) or ev8)
+                        lambda P8M_, P8, P5, dsn, run06, d, f, h, r25, *p8: llamadas["p8_ef"].append((d, f)) or ev8)
     monkeypatch.setattr("psycopg.connect", lambda dsn, **k: _Con({"conecto": 0}))
     return A, ds, fuente, llamadas
 
