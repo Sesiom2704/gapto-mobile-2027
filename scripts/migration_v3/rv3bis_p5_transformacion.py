@@ -5,7 +5,7 @@
 # Variante: P5-RV3BIS 0.39.0 (17f-1; antes 0.38.0 y 0.37.1, RV3-bis v1.3.1 §0, AJ-37). Copia de P5-HEADBASE (f7c13879…,
 #   HEAD_BASE 708893e) con los cambios de 0.37.1, 0.38.0 y 0.39.0; P5-CERT (0299505e…) y P5-HEADBASE NO se modifican ni
 #   se usan para el Paso B. CANDIDATO 1217e T3-R1 (worktree desechable desde main 3e316d5; no se integra).
-# Version: 0.39.0+17p (VERSION no cambia; historial completo mas abajo: 0.39.0+17p, 0.39.0+R5, 0.39.0, 0.38.0, 0.37.1 ...)
+# Version: 0.39.0+O3 (VERSION no cambia; historial completo mas abajo: 0.39.0+O3, 0.39.0+17p, 0.39.0+R5, 0.39.0, 0.38.0, 0.37.1 ...)
 # Descripcion: RV3 / P5. Transformacion B0 (y S1 por las mismas reglas) hacia
 #              el contrato fisico 0330, por dominios del plan R2:
 #                1 tenant/geografia   (IMPLEMENTADO v0.1.0)
@@ -192,6 +192,10 @@
 #     contratos HABITACION) y hecho_efectos.causa_valor_activo = NULL (17F-R3-CAUSA, 0351: P5 no crea efectos
 #     VALOR_ACTIVO; si apareciera uno, falla cerrado porque la causa no se inventa). Un valor previo distinto del
 #     defecto falla cerrado (S4_SUPERFICIE_F06_CON_VALOR): la regla no pisa nada. Sin DDL.
+# Version: 0.39.0+O3 (VERSION no cambia; el dataset de transformar() CAMBIA) -- 1220 O3 [F06-93] (decisiones 17ag, 17ah, 17ai; RV3-D007): reconstruir_recurrentes_o3
+#   reconstruye hechos INFERIDOS de las reglas recurrentes V3 (nucleo puro rv3bis_recurrentes_o3.py), con marca sin DDL en
+#   mapeos_importacion.transformacion_codigo/version, importe vigente ESTIMADO, sin tesoreria y nunca posterior al corte; R02 clasifica
+#   cuotas_pagadas e ingresos_cobrados como MATERIALIZADO_INFERIDO cuando materializan. Interruptor RECONSTRUCCION_O3_ACTIVA.
 # Version: 0.39.0+17p (VERSION no cambia; el dataset de transformar() CAMBIA: nuevo hash) -- 1217p MAY-2 [F06-91, F06-93] (decision
 #     17p-2, opcion a; Project Memory, etapa de saneamiento: normalizacion de capitalizacion de presentacion): ultima capa
 #     de transformar(), aplicar_presentacion_17p(): los valores de texto de las columnas de presentacion
