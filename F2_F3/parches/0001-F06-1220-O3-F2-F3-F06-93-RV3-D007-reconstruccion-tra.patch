@@ -1,0 +1,2013 @@
+From ac7025b641f70d025febe965469f553c60bb5ac5 Mon Sep 17 00:00:00 2001
+From: Sesiom2704 <moises.gomariz@gmail.com>
+Date: Sun, 20 Dec 2026 08:45:36 +0100
+Subject: [PATCH 1/2] =?UTF-8?q?F06=201220=20O3=20F2-F3=20[F06-93]=20=C2=B7?=
+ =?UTF-8?q?=20RV3-D007:=20reconstruccion=20trazable=20de=20recurrentes=20V?=
+ =?UTF-8?q?3=20(17ag,=20O3)=20en=20P5-RV3BIS,=20reglas=20P8/P7=20nuevas=20?=
+ =?UTF-8?q?y=20tests?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Nucleo puro rv3bis_recurrentes_o3.py (proyeccion de calendario desde el ancla, recorte dia 29-31, tope inferior con
+registro del exceso, clasificacion T1 con motivos), integracion en rv3bis_p5_transformacion.py
+(reconstruir_recurrentes_o3: hechos INFERIDOS con marca en mapeos_importacion.transformacion_codigo/version, nota,
+etiqueta «Reconstruido V3» y ledger; importe vigente ESTIMADO; sin tesoreria; nada posterior al corte ni en el
+seguimiento; doble conteo con cotidianos y D8-I; R02 MATERIALIZADO_INFERIDO) y rv3bis_o3_p7_p8.py (O3-R17D, O3-R27,
+O3-R28, O3-R29 y P7 de lo inferido; P7/P8 certificados sin tocar). Sin DDL ni migrations.
+Tests 060-063 (105 con laboratorio), arnes nuevo scripts/mutantes/rv3bis_recurrentes_o3.py (60 mutantes).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01PKAbuq5pomP2orcEJE39sw
+---
+ scripts/migration_v3/rv3bis_o3_p7_p8.py       | 242 +++++++++
+ .../migration_v3/rv3bis_p5_transformacion.py  | 220 +++++++++
+ scripts/migration_v3/rv3bis_recurrentes_o3.py | 159 ++++++
+ scripts/mutantes/rv3bis_recurrentes_o3.py     | 323 ++++++++++++
+ .../test_rv3_060_o3_proyeccion_pura.py        | 201 ++++++++
+ .../test_rv3_061_o3_recurrentes_p5.py         | 465 ++++++++++++++++++
+ tests/migration/test_rv3_062_o3_p7_p8.py      | 243 +++++++++
+ .../test_rv3_063_o3_validacion_fisica.py      |  51 ++
+ 8 files changed, 1904 insertions(+)
+ create mode 100644 scripts/migration_v3/rv3bis_o3_p7_p8.py
+ create mode 100644 scripts/migration_v3/rv3bis_recurrentes_o3.py
+ create mode 100644 scripts/mutantes/rv3bis_recurrentes_o3.py
+ create mode 100644 tests/migration/test_rv3_060_o3_proyeccion_pura.py
+ create mode 100644 tests/migration/test_rv3_061_o3_recurrentes_p5.py
+ create mode 100644 tests/migration/test_rv3_062_o3_p7_p8.py
+ create mode 100644 tests/migration/test_rv3_063_o3_validacion_fisica.py
+
+diff --git a/scripts/migration_v3/rv3bis_o3_p7_p8.py b/scripts/migration_v3/rv3bis_o3_p7_p8.py
+new file mode 100644
+index 0000000..c1a8b2f
+--- /dev/null
++++ b/scripts/migration_v3/rv3bis_o3_p7_p8.py
+@@ -0,0 +1,242 @@
++# ============================================================
++# GAPTO MOBILE 2027
++# Fichero: rv3bis_o3_p7_p8.py
++# Ruta: scripts/migration_v3/rv3bis_o3_p7_p8.py
++# Descripcion: RV3-BIS / RV3-D007 (17ag, 17ah T4, O3), mandato RECURRENTES_O3 F3 [F06-93]. Reglas NUEVAS de P8 e
++#   integridad P7 de los hechos INFERIDOS. Artefacto APARTE: P7 (rv3_p7_integridad.py), P8 (rv3_p8_reconciliacion.py,
++#   rv3_p8_material.py) y la variante efectiva NO se modifican. Funciona sobre `filas` = {tabla: {id: fila}}, es decir,
++#   igual sobre el dataset de P5 que sobre el dataset material leido de la BD (rv3_p8_material.dataset_material).
++#   Reglas (numeracion propuesta, la fija la orquestacion; ids O3-R17D, O3-R27, O3-R28, O3-R29):
++#     O3-R17D  R17 con desglose «inferidos» aparte (17ah T4): efectos por tipo totales, de reales y de inferidos; todo
++#              hecho inferido con efectos. El criterio de R17 (todo hecho no TRANSFERENCIA con efectos) no cambia.
++#     O3-R27   hechos inferidos <= corte, con marca en el 100 %, sin tesoreria, importe vigente ESTIMADO en la nota,
++#              uno y solo un efecto con atribucion que cuadra y etiqueta «Reconstruido V3»; ninguno dentro del
++#              seguimiento ni posterior al corte.
++#     O3-R28   unicidad (regla origen, fecha) de los inferidos y ausencia de doble conteo con hechos reales de
++#              cotidianos y con intereses de cuota D8-I (categoria, tercero, importe, +-3 dias).
++#     O3-R29   contraste INFORMATIVO de los totales mensuales de gasto inferido con LEGACY_V3_GASTOS_REALES_TOTAL de
++#              cierre_mensual (DELTA admisible, nunca FAIL: es una ventaja de validacion, no un criterio de paso).
++#   Solo agregados en las salidas (17f-2): recuentos, nunca nombres ni importes.
++# Version: 0.1.0 (F06 1220 O3 F3, RV3-D007)
++# ============================================================
++from __future__ import annotations
++
++import collections
++import importlib.util
++import sys
++from datetime import date
++from decimal import Decimal
++from pathlib import Path
++
++_AQUI = Path(__file__).resolve().parent
++VERSION = "0.1.0"
++PASS, DELTA, FAIL = "PASS", "DELTA_CLASIFICADO", "FAIL"
++TOLERANCIA_DIAS = 3
++CONTENEDORES_REALES_DOBLE_CONTEO = {"public.gastos_cotidianos": "gasto", "public.prestamo_cuota": "intereses"}
++
++
++def _cargar_o3():
++    spec = importlib.util.spec_from_file_location("rv3bis_recurrentes_o3_p7p8", _AQUI / "rv3bis_recurrentes_o3.py")
++    mod = importlib.util.module_from_spec(spec)
++    sys.modules["rv3bis_recurrentes_o3_p7p8"] = mod
++    spec.loader.exec_module(mod)
++    return mod
++
++
++O3 = _cargar_o3()
++
++
++def _r(rid, desc, esperado, obtenido, estado, explicacion=None):
++    return {"id": rid, "descripcion": desc, "esperado": esperado, "obtenido": obtenido, "estado": estado,
++            "explicacion": explicacion}
++
++
++def _f(v) -> date:
++    return date.fromisoformat(str(v)[:10])
++
++
++def _d(v) -> Decimal:
++    return Decimal(str(v))
++
++
++def hechos_inferidos(filas: dict) -> dict:
++    """{hecho_id: registro_origen_id} de los hechos cuyo mapeo lleva la marca de inferido."""
++    out = {}
++    for m in filas["mapeos_importacion"].values():
++        if m["tabla_destino"] == "hechos_financieros" and \
++                str(m["transformacion_codigo"] or "").startswith(O3.CODIGO_TRANSFORMACION):
++            out[str(m["registro_destino_id"])] = str(m["registro_origen_id"])
++    return out
++
++
++def _por_hecho(filas: dict, tabla: str, campo: str = "hecho_id") -> dict:
++    d: dict = collections.defaultdict(list)
++    for x in filas[tabla].values():
++        d[str(x[campo])].append(x)
++    return d
++
++
++def r17_desglose(filas: dict) -> dict:
++    inf = hechos_inferidos(filas)
++    por = {"total": collections.Counter(), "reales": collections.Counter(), "inferidos": collections.Counter()}
++    for e in filas["hecho_efectos"].values():
++        k = "inferidos" if str(e["hecho_id"]) in inf else "reales"
++        por[k][e["tipo_efecto"]] += 1
++        por["total"][e["tipo_efecto"]] += 1
++    efectos = _por_hecho(filas, "hecho_efectos")
++    sin = [h for h in inf if not efectos.get(h)]
++    ok = not sin
++    return _r("O3-R17D", "R17 con desglose de efectos inferidos aparte", "todo hecho inferido con efectos",
++              {k: dict(sorted(v.items())) for k, v in por.items()} | {"inferidos_sin_efectos": len(sin),
++                                                                        "hechos_inferidos": len(inf)},
++              PASS if ok else FAIL, "17ah T4: las inferidas cuentan en R17 con desglose aparte")
++
++
++def r27(filas: dict, corte: str, inicio_ledger: str, tipos_hecho: dict) -> dict:
++    """tipos_hecho: {nombre: uuid} (TIPOS_HECHO_SEED de P5)."""
++    inf = hechos_inferidos(filas)
++    H = filas["hechos_financieros"]
++    efectos, atrib = _por_hecho(filas, "hecho_efectos"), _por_hecho(filas, "efecto_atribuciones", "efecto_id")
++    etq = {e["id"] for e in filas["etiquetas"].values() if e["nombre"] == O3.ETIQUETA}
++    con_etq = {str(x["hecho_id"]) for x in filas["hecho_etiquetas"].values() if x["etiqueta_id"] in etq}
++    con_mov = {str(x["hecho_id"]) for x in filas["hecho_movimientos_tesoreria"].values()}
++    con_nota = {h for h, x in H.items() if x["notas"] and "Reconstruido V3" in str(x["notas"])}
++    versiones_mapeo = collections.Counter(
++        m["transformacion_version"] for m in filas["mapeos_importacion"].values()
++        if str(m["transformacion_codigo"] or "").startswith(O3.CODIGO_TRANSFORMACION))
++    malos = collections.Counter()
++    for hid in inf:
++        h = H.get(hid)
++        if h is None:
++            malos["hecho_inexistente"] += 1
++            continue
++        if _f(h["fecha_hecho"]) > _f(corte) or _f(h["fecha_hecho"]) >= _f(inicio_ledger):
++            malos["posterior_al_corte_o_en_seguimiento"] += 1
++        if str(h["tipo_hecho_id"]) not in (str(tipos_hecho["GASTO"]), str(tipos_hecho["INGRESO"])):
++            malos["tipo_no_gasto_ni_ingreso"] += 1
++        if "ESTIMADO" not in str(h["notas"] or ""):
++            malos["sin_estimado_en_la_nota"] += 1
++        if hid in con_mov:
++            malos["con_tesoreria"] += 1
++        if hid not in con_etq:
++            malos["sin_etiqueta"] += 1
++        efs = efectos.get(hid, [])
++        if len(efs) != 1:
++            malos["efectos_distinto_de_uno"] += 1
++        else:
++            ats = atrib.get(str(efs[0]["id"]), [])
++            if not ats or sum(_d(a["importe_atribuido"]) for a in ats) != _d(efs[0]["importe_delta"]):
++                malos["atribucion_no_cuadra"] += 1
++    if set(inf) != con_nota:
++        malos["marca_y_nota_no_coinciden"] += abs(len(set(inf) ^ con_nota))
++    if len(versiones_mapeo) > 1:
++        malos["versiones_de_marca_distintas"] += 1
++    return _r("O3-R27", "hechos inferidos <= corte, con marca, ESTIMADOS y sin tesoreria", 0,
++              {"hechos_inferidos": len(inf), "incumplimientos": dict(sorted(malos.items()))},
++              PASS if not malos else FAIL,
++              "RV3-D007: marca en el 100 %, importe vigente ESTIMADO, sin movimientos, ninguno en el seguimiento")
++
++
++def r28(filas: dict, ro_contenedor: dict | None = None) -> dict:
++    """Unicidad y doble conteo. `ro_contenedor`: {registro_origen_id: contenedor}; si falta, se lee de
++    registros_origen_importacion."""
++    inf = hechos_inferidos(filas)
++    H = filas["hechos_financieros"]
++    pares = collections.Counter((o, str(H[h]["fecha_hecho"])[:10]) for h, o in inf.items() if h in H)
++    duplicados = sum(1 for n in pares.values() if n > 1)
++    if ro_contenedor is None:
++        ro_contenedor = {str(k): v["contenedor_origen"] for k, v in filas["registros_origen_importacion"].items()}
++    origen_de = {}
++    for m in filas["mapeos_importacion"].values():
++        if m["tabla_destino"] == "hechos_financieros":
++            origen_de[str(m["registro_destino_id"])] = str(m["registro_origen_id"])
++    efectos = _por_hecho(filas, "hecho_efectos")
++    terceros = _por_hecho(filas, "hecho_terceros")
++
++    def _clave(hid):
++        efs = [e for e in efectos.get(hid, []) if e["tipo_efecto"] == "GASTO"]
++        if len(efs) != 1:
++            return None
++        ts = [str(t["tercero_id"]) for t in terceros.get(hid, [])]
++        return (ts[0] if ts else None, None if efs[0]["categoria_id"] is None else str(efs[0]["categoria_id"]),
++                abs(_d(efs[0]["importe_delta"])))
++
++    reales: dict = {}
++    for hid, o in origen_de.items():
++        if hid in inf or hid not in H:
++            continue
++        if ro_contenedor.get(o) in CONTENEDORES_REALES_DOBLE_CONTEO:
++            k = _clave(hid)
++            if k is not None:
++                reales.setdefault(k, []).append(_f(H[hid]["fecha_hecho"]))
++    dobles = 0
++    for hid in inf:
++        if hid not in H:
++            continue
++        k = _clave(hid)
++        if k is not None and any(abs((_f(H[hid]["fecha_hecho"]) - x).days) <= TOLERANCIA_DIAS for x in reales.get(k, [])):
++            dobles += 1
++    return _r("O3-R28", "unicidad (regla, fecha) y sin doble conteo con cotidianos ni D8-I", 0,
++              {"hechos_inferidos": len(inf), "pares_regla_fecha_duplicados": duplicados, "doble_conteo": dobles},
++              PASS if not duplicados and not dobles else FAIL,
++              "RV3-D007: ningun par (regla, fecha) repetido; ninguna ocurrencia coincide con un hecho real")
++
++
++def r29(filas: dict) -> dict:
++    """Contraste INFORMATIVO con los cierres V3 (DELTA admisible, nunca FAIL)."""
++    inf = hechos_inferidos(filas)
++    H = filas["hechos_financieros"]
++    efectos = _por_hecho(filas, "hecho_efectos")
++    mes = collections.defaultdict(Decimal)
++    for hid in inf:
++        h = H.get(hid)
++        if h is None:
++            continue
++        for e in efectos.get(hid, []):
++            if e["tipo_efecto"] == "GASTO":
++                mes[str(h["fecha_hecho"])[:7]] += abs(_d(e["importe_delta"]))
++    met = {m["id"] for m in filas["metricas_definicion"].values() if m["codigo"] == "LEGACY_V3_GASTOS_REALES_TOTAL"}
++    cierre = {str(c["id"]): str(c["periodo_desde"])[:7] for c in filas["cierres_mensuales"].values()}
++    real = {}
++    for x in filas["cierre_metricas"].values():
++        if x["metrica_id"] in met and x.get("clave_desglose") is None and str(x["cierre_id"]) in cierre:
++            real[cierre[str(x["cierre_id"])]] = _d(x["valor_numeric"])
++    comparados = sorted(set(real) & set(mes))
++    supera = [m for m in comparados if mes[m] > real[m]]
++    return _r("O3-R29", "contraste informativo de gasto mensual inferido con los cierres V3", "informativo",
++              {"meses_con_inferidos": len(mes), "meses_con_cierre": len(real), "meses_comparados": len(comparados),
++               "meses_donde_lo_inferido_supera_al_cierre": len(supera)},
++              DELTA if supera else PASS,
++              "informativo (17ah T4): un delta no es FAIL; los cierres V3 incluyen cotidianos y otros flujos")
++
++
++def reglas_p8(filas: dict, corte: str, inicio_ledger: str, tipos_hecho: dict) -> list:
++    return [r17_desglose(filas), r27(filas, corte, inicio_ledger, tipos_hecho), r28(filas), r29(filas)]
++
++
++def p7_integridad(filas: dict) -> dict:
++    """P7: integridad de vinculos de lo inferido. Todo hijo apunta a un hecho existente, todo hecho inferido tiene
++    mapeo con origen existente, y los hijos de un inferido son inferidos (y viceversa)."""
++    inf = hechos_inferidos(filas)
++    H = filas["hechos_financieros"]
++    ro = set(map(str, filas["registros_origen_importacion"]))
++    fallos = collections.Counter()
++    for hid, o in inf.items():
++        if hid not in H:
++            fallos["hecho_sin_fila"] += 1
++        if o not in ro:
++            fallos["origen_inexistente"] += 1
++    marcados = {(m["tabla_destino"], str(m["registro_destino_id"])) for m in filas["mapeos_importacion"].values()
++                if str(m["transformacion_codigo"] or "").startswith(O3.CODIGO_TRANSFORMACION)}
++    efectos = {str(e["id"]): str(e["hecho_id"]) for e in filas["hecho_efectos"].values()}
++    for tabla, campo in (("hecho_efectos", "hecho_id"), ("hecho_terceros", "hecho_id"), ("hecho_entidades", "hecho_id"),
++                         ("hecho_etiquetas", "hecho_id"), ("efecto_atribuciones", "efecto_id")):
++        for x in filas[tabla].values():
++            hid = str(x[campo]) if campo == "hecho_id" else efectos.get(str(x[campo]))
++            if hid is None or hid not in H:
++                fallos[f"{tabla}_huerfano"] += 1
++                continue
++            if (hid in inf) != ((tabla, str(x["id"])) in marcados):  # hijos de un inferido <=> hijos marcados
++                fallos[f"{tabla}_marca_inconsistente"] += 1
++    return {"id": "O3-P7", "hechos_inferidos": len(inf), "mapeos_marcados": len(marcados),
++            "fallos": dict(sorted(fallos.items())), "estado": PASS if not fallos else FAIL}
+diff --git a/scripts/migration_v3/rv3bis_p5_transformacion.py b/scripts/migration_v3/rv3bis_p5_transformacion.py
+index 41414e2..756c4fb 100644
+--- a/scripts/migration_v3/rv3bis_p5_transformacion.py
++++ b/scripts/migration_v3/rv3bis_p5_transformacion.py
+@@ -3900,6 +3900,221 @@ def omisiones_v3(ds: Dataset, fuente: dict, ctx: dict, res: dict) -> None:
+             res["omisiones_ledger"] += 1
+ 
+ 
++# ------------------------------------------------------------ RV3-D007: reconstruccion de recurrentes (17ag, O3)
++# Mandato RECURRENTES_O3 F2. Las reglas recurrentes V3 elegibles producen hechos INFERIDOS <= corte, proyectados hacia
++# atras desde la ultima fecha y limitados por el contador (nucleo puro en rv3bis_recurrentes_o3.py). Sin DDL: marca por
++# mapeos_importacion.transformacion_codigo/transformacion_version (17ah T6), nota del hecho, etiqueta y ledger. Sin
++# tesoreria (no hay movimientos ni aportaciones de pago), importe vigente de la regla declarado ESTIMADO, nada dentro
++# del seguimiento ni posterior al corte, nada para rentas de contrato (17ah T2), fusiones N:1, FUERA, prestamos ni
++# reglas excluidas (esas no llegan a CREADA). Interruptor: False reproduce el dataset anterior.
++RECURRENTES_O3 = _cargar("rv3bis_recurrentes_o3")
++RECONSTRUCCION_O3_ACTIVA = True
++CONTADOR_O3 = {"public.gastos": "cuotas_pagadas", "public.ingresos": "ingresos_cobrados"}
++TOLERANCIA_DOBLE_CONTEO_DIAS = 3
++CAMPOS_MATERIALIZADO_INFERIDO = {(co, col) for co, col in CONTADOR_O3.items()}
++
++LEDGER_REGLAS.update({
++    "O3-RECON": "RV3-D007 (17ag): regla recurrente elegible -> ocurrencias INFERIDAS <= corte proyectadas desde la ultima "
++                "fecha con la periodicidad de la regla y limitadas por el contador; calendario desde el ancla (sin deriva), "
++                "dia 29-31 recortado al ultimo dia del mes, tope inferior en la fecha de inicio con registro del exceso. "
++                "Importe vigente de la regla, ESTIMADO. Sin tesoreria. Marca: transformacion_codigo "
++                "RV3BIS_P5.17AG-RECONSTRUCCION, nota del hecho y etiqueta «Reconstruido V3».",
++    "O3-NO-RECON": "RV3-D007 (17ah T1): regla recurrente NO reconstruida (ambigua, con omisiones, sin ultima fecha o sin "
++                   "contador valido, con inicio posterior a la ultima fecha o con ultima fecha posterior al corte, o sin "
++                   "categoria/atribucion decidida); queda listada para decision una a una. El origen se conserva.",
++    "O3-DOBLE-CONTEO": "RV3-D007: ocurrencia proyectada que coincide (categoria, tercero, importe, +-3 dias) con un hecho "
++                       "real de cotidiano o con un interes de cuota D8-I; no se genera.",
++})
++
++
++def _celda_sin_traza(co, col, fila, ctx):
++    """Lee una columna SIN registrarla en la evidencia de R02: la clase del campo la fija la reconstruccion solo si
++    llega a materializar (si no, la columna conserva su disposicion anterior)."""
++    return fu.normalizar(co, col, dict.get(fila, col), fila, ctx)
++
++
++def _indice_doble_conteo(ds: Dataset, fuente: dict) -> dict:
++    """(tercero, categoria, importe) -> [fechas] de hechos reales GASTO de cotidianos y de intereses de cuota D8-I."""
++    idx: dict = {}
++    hechos, efectos, terceros = ds.filas["hechos_financieros"], ds.filas["hecho_efectos"], ds.filas["hecho_terceros"]
++
++    def _alta(co, cl, rol_hecho, rol_efecto, rol_tercero):
++        h = hechos.get(fu.uuid_v3(co, cl, "hechos_financieros", rol_hecho))
++        if h is None:
++            return
++        e = efectos.get(fu.uuid_v3(co, cl, "hecho_efectos", rol_efecto))
++        if e is None or e["tipo_efecto"] != "GASTO":
++            return
++        t = terceros.get(fu.uuid_v3(co, cl, "hecho_terceros", rol_tercero)) if rol_tercero else None
++        clave = (t["tercero_id"] if t else None, e["categoria_id"], abs(Decimal(str(e["importe_delta"]))))
++        idx.setdefault(clave, []).append(RECURRENTES_O3.a_fecha(h["fecha_hecho"]))
++
++    for cl in sorted(fuente.get("public.gastos_cotidianos", {})):
++        _alta("public.gastos_cotidianos", cl, "hecho", "gasto", "VENDEDOR")
++    for cl in sorted(fuente.get("public.prestamo_cuota", {})):
++        _alta("public.prestamo_cuota", cl, "hecho.intereses", "intereses", None)
++    return idx
++
++
++def _mapear_inferido(ds: Dataset, co: str, cl: str, tabla: str, destino: str, rol: str, notas: str) -> None:
++    """Mapeo con la MARCA de inferido en transformacion_codigo/transformacion_version (17ah T6, sin DDL)."""
++    mid = fu.uuid_v3(co, cl, "mapeos_importacion", f"{tabla}.{rol}")
++    ds.add("mapeos_importacion", {
++        "id": mid, "registro_origen_id": fu.uuid_origen(co, cl), "tabla_destino": tabla, "registro_destino_id": destino,
++        "tipo_mapping": "DIVIDIDO", "transformacion_codigo": f"{RECURRENTES_O3.CODIGO_TRANSFORMACION}.{tabla}.{rol}",
++        "transformacion_version": RECURRENTES_O3.VERSION_TRANSFORMACION, "confianza": "MEDIA", "notas": notas})
++
++
++def _etiqueta_reconstruido(ds: Dataset, crear: bool = False) -> str:
++    nombre = RECURRENTES_O3.ETIQUETA
++    tid = fu.uuid_v3("RV3_ETIQUETA", nombre, "etiquetas", "etiqueta")
++    if crear:
++        ds.add("etiquetas", {"id": tid, "owner_user_id": ds.owner, "nombre": nombre}, natural=(ds.owner, nombre.lower()))
++    return tid
++
++
++def reconstruir_recurrentes_o3(ds: Dataset, fuente: dict, ctx: dict) -> dict:
++    """RV3-D007. Recorre las reglas CREADAS (una fila V3, un hecho GASTO/INGRESO esperado) y materializa sus ocurrencias
++    inferidas. Devuelve el resumen (recuentos agregados; sin importes ni nombres)."""
++    O3 = RECURRENTES_O3
++    G, I = "public.gastos", "public.ingresos"
++    tipo_de = {v: k for k, v in TIPOS_HECHO_SEED.items()}
++    disp = (ds.reglas or {}).get("disposicion", {})
++    idx = _indice_doble_conteo(ds, fuente)
++    res = {"reglas_creadas": 0, "reconstruidas": 0, "no_reconstruidas": 0, "hechos": 0, "por_tipo": {},
++           "descartadas_anteriores_al_inicio": 0, "recortes_fin_de_mes": 0, "doble_conteo_omitido": 0,
++           "por_motivo": {}, "campos_materializados": [], "importe_estimado_total": Decimal(0)}
++    vistos: set = set()
++    materializados: set = set()
++    S = ds.self_id
++
++    def no_recon(co, cl, rid, motivos, d=None):
++        res["no_reconstruidas"] += 1
++        for m in motivos:
++            res["por_motivo"][m] = res["por_motivo"].get(m, 0) + 1
++        ds.ledger.append({"regla": "O3-NO-RECON", "origen": f"{co}/{cl}", "destino": rid, "motivos": list(motivos),
++                          "contador": None if d is None else d.contador, "esperadas": None if d is None else d.esperadas})
++
++    for origen, rid in sorted(disp.get("CREADA", [])):
++        co, cl = origen.split("/", 1)
++        if co not in CONTADOR_O3:
++            continue
++        res["reglas_creadas"] += 1
++        f = fuente[co][cl]
++        regla = ds.filas["reglas_financieras"][rid]
++        vers = [v for v in ds.filas["regla_versiones"].values() if v["regla_id"] == rid]
++        tipo = tipo_de.get(vers[0]["tipo_hecho_id"]) if len(vers) == 1 else None
++        if tipo not in ("GASTO", "INGRESO") or regla["entidad_origen_id"] in ds.filas["derechos_obligaciones_financieras"]:
++            no_recon(co, cl, rid, ["NATURALEZA_NO_RECONSTRUIBLE"])  # transferencia, derecho (ISA) o regla no simple
++            continue
++        v = vers[0]
++        ult = _d(_celda(co, CAMPO_ULTIMO[co], f, ctx))
++        cnt = _celda_sin_traza(co, CONTADOR_O3[co], f, ctx)
++        omi = _celda(co, "omitido_count", f, ctx)
++        contador = int(cnt.valor) if cnt.estado == fu.CONOCIDO and cnt.valor is not None and \
++            float(cnt.valor) == int(float(cnt.valor)) else None
++        omitidos = int(omi.valor) if omi.estado == fu.CONOCIDO and omi.valor is not None else None
++        try:
++            per = str(_celda(co, "periodicidad", f, ctx).valor)
++            d = O3.decidir(per, v["vigente_desde"], ult, contador, omitidos, CORTE_D)
++        except O3.ErrorO3 as e:
++            raise ErrorP5(e.codigo, f"{co}/{cl}") from None
++        if d.estado != O3.RECONSTRUIR:
++            no_recon(co, cl, rid, d.motivos, d)
++            continue
++        cat = v["categoria_id"]
++        if tipo == "INGRESO" and cat is None:
++            no_recon(co, cl, rid, ["INGRESO_SIN_CATEGORIA"], d)
++            continue
++        viv = regla["entidad_origen_id"]  # vivienda (o ninguna): las demas entidades de regla no llegan a CREADA
++        viv_v3 = _texto(_celda(co, "referencia_vivienda_id", f, ctx)) if viv else None
++        modo_viv = VIVIENDA_ATRIBUCION_DECIDIDA.get(viv_v3) if viv else None
++        if viv and modo_viv is None and not _participacion_entidad_self_100(ds, viv):
++            no_recon(co, cl, rid, ["ATRIBUCION_ENTIDAD_COMPARTIDA_PENDIENTE"], d)
++            continue
++        imp = Decimal(str(v["importe_fijo"]))
++        presup = bool(v["presupuestable"])
++        col_u, col_c = CAMPO_ULTIMO[co], CONTADOR_O3[co]
++        nota = (f"Reconstruido V3 (17ag, RV3-D007): fecha inferida de {col_u} y {col_c}; importe vigente de la regla, "
++                f"ESTIMADO; sin tesoreria.")
++        eti = _etiqueta_reconstruido(ds)
++        generadas = 0
++        for fecha_d in d.fechas:
++            fecha = fecha_d.isoformat()
++            if fecha > CORTE_D or fecha >= FECHA_INICIO_LEDGER:  # nunca posterior al corte ni dentro del seguimiento
++                raise ErrorP5("S9_O3_OCURRENCIA_FUERA_DE_VENTANA", f"{co}/{cl} {fecha}")
++            if (rid, fecha) in vistos:
++                raise ErrorP5("S9_O3_OCURRENCIA_DUPLICADA", f"{co}/{cl} {fecha}")
++            vistos.add((rid, fecha))
++            if tipo == "GASTO" and any(abs((fecha_d - x).days) <= TOLERANCIA_DOBLE_CONTEO_DIAS
++                                       for x in idx.get((v["tercero_id"], cat, imp), [])):
++                res["doble_conteo_omitido"] += 1
++                ds.ledger.append({"regla": "O3-DOBLE-CONTEO", "origen": f"{co}/{cl}", "fecha": fecha})
++                continue
++            tag = f"o3.{fecha}"
++            hid = fu.uuid_v3(co, cl, "hechos_financieros", f"hecho.{tag}")
++            ds.add("hechos_financieros", {
++                "id": hid, "owner_user_id": ds.owner, "tipo_hecho_id": TIPOS_HECHO_SEED[tipo], "fecha_hecho": fecha,
++                "concepto": regla["nombre"], "importe_total": imp, "numero_participantes_total": None,
++                "moneda": MONEDA_V3, "localidad_id": None, "estado_localizacion": "DESCONOCIDA", "estado": "ACTIVO",
++                "anulado_at": None, "motivo_anulacion": None, "presupuestable": presup, "notas": nota})
++            _mapear_inferido(ds, co, cl, "hechos_financieros", hid, f"hecho.{tag}", f"17ag inferido {fecha}")
++            if tipo == "INGRESO" or not viv or modo_viv == "SELF_100" or modo_viv is None:
++                atr = [(S, imp, "MANUAL")]
++            else:  # PARTICIPACION (D6-V): reparto por las participaciones vigentes de la vivienda en la fecha
++                ps = [p for p in ds.filas["entidad_participaciones"].values() if p["entidad_id"] == viv
++                      and p["vigente_desde"] <= fecha and (p["vigente_hasta"] is None or p["vigente_hasta"] >= fecha)]
++                if not ps or sum(Decimal(p["porcentaje"]) for p in ps) != 100:
++                    raise ErrorP5("S9_PARTICIPACION_VIVIENDA_NO_CUADRA", f"{co}/{cl} {fecha}")
++                atr = [(p["actor_id"], imp * Decimal(p["porcentaje"]) / 100, "PARTICIPACION_ENTIDAD",
++                        Decimal(p["porcentaje"])) for p in sorted(ps, key=lambda x: x["actor_id"])]
++            eid = fu.uuid_v3(co, cl, "hecho_efectos", f"{tipo.lower()}.{tag}")
++            ds.add("hecho_efectos", {"id": eid, "hecho_id": hid, "tipo_efecto": tipo, "importe_delta": imp,
++                                     "categoria_id": cat, "estado_atribucion": "COMPLETA", "descripcion": None})
++            _mapear_inferido(ds, co, cl, "hecho_efectos", eid, f"{tipo.lower()}.{tag}", f"17ag inferido {fecha}")
++            for actor, importe, crit, *pct in atr:
++                aid = fu.uuid_v3(co, cl, "efecto_atribuciones", f"{tipo.lower()}.{tag}.{actor}")
++                ds.add("efecto_atribuciones", {"id": aid, "efecto_id": eid, "actor_id": actor, "importe_atribuido": importe,
++                                               "porcentaje_aplicado": pct[0] if pct else None,
++                                               "criterio_atribucion": crit})
++                _mapear_inferido(ds, co, cl, "efecto_atribuciones", aid, f"{tipo.lower()}.{tag}.atribucion.{actor}",
++                                 f"17ag inferido {fecha}")
++            if v["tercero_id"]:
++                xid = fu.uuid_v3(co, cl, "hecho_terceros", f"VENDEDOR.{tag}")
++                ds.add("hecho_terceros", {"id": xid, "hecho_id": hid, "tercero_id": v["tercero_id"],
++                                          "rol_en_hecho": "VENDEDOR", "principal": True})
++                _mapear_inferido(ds, co, cl, "hecho_terceros", xid, f"tercero.{tag}", f"17ag inferido {fecha}")
++            if viv:
++                yid = fu.uuid_v3(co, cl, "hecho_entidades", f"vivienda.{tag}.{viv}")
++                ds.add("hecho_entidades", {"id": yid, "hecho_id": hid, "efecto_id": None, "entidad_id": viv,
++                                           "tipo_relacion": "AFECTA_A", "principal": True, "owner_user_id": ds.owner})
++                _mapear_inferido(ds, co, cl, "hecho_entidades", yid, f"vivienda.{tag}", f"17ag inferido {fecha}")
++            _etiqueta_reconstruido(ds, crear=True)
++            lid = fu.uuid_v3(co, cl, "hecho_etiquetas", f"reconstruido.{tag}")
++            ds.add("hecho_etiquetas", {"id": lid, "hecho_id": hid, "etiqueta_id": eti}, natural=(hid, eti))
++            _mapear_inferido(ds, co, cl, "hecho_etiquetas", lid, f"reconstruido.{tag}", f"17ag inferido {fecha}")
++            generadas += 1
++            res["por_tipo"][tipo] = res["por_tipo"].get(tipo, 0) + 1
++            res["importe_estimado_total"] += imp
++        if generadas:
++            _mapear_inferido(ds, co, cl, "etiquetas", eti, "reconstruido", "17ag: etiqueta de lectura de lo inferido")
++            materializados.add((co, CONTADOR_O3[co]))
++            res["reconstruidas"] += 1
++        else:
++            res["no_reconstruidas"] += 1
++        res["hechos"] += generadas
++        res["descartadas_anteriores_al_inicio"] += d.descartadas_anteriores_al_inicio
++        res["recortes_fin_de_mes"] += d.recortes_fin_de_mes
++        ds.ledger.append({"regla": "O3-RECON", "origen": f"{co}/{cl}", "destino": rid, "periodicidad": per,
++                          "contador": d.contador, "esperadas": d.esperadas, "generadas": generadas,
++                          "descartadas_anteriores_al_inicio": d.descartadas_anteriores_al_inicio,
++                          "recortes_fin_de_mes": d.recortes_fin_de_mes, "estimado": True})
++    ds.trazabilidad["o3_campos_materializados"] = sorted(f"{c}.{col}" for c, col in materializados)
++    res["campos_materializados"] = ds.trazabilidad["o3_campos_materializados"]
++    res["importe_estimado_total"] = str(res["importe_estimado_total"])
++    return res
++
++
+ def _tolerancia_formula(litros: Decimal, precio: Decimal) -> Decimal:
+     """V3 calculaba el tercer valor y redondeaba/truncaba a la precision mostrada: el error admisible es una unidad
+     del ultimo decimal de cada factor ponderada por el otro (nunca un umbral absoluto inventado)."""
+@@ -4175,6 +4390,9 @@ def r02_disposicion_campos(ds: Dataset, fuente: dict, leidos: set) -> dict:
+                     pend.setdefault(q, []).append(f"{c}.{col} ({n} filas residuales)")
+                 clases["PENDIENTE_S20"] = clases.get("PENDIENTE_S20", 0) + 1
+                 continue
++            if f"{c}.{col}" in ds.trazabilidad.get("o3_campos_materializados", ()):  # RV3-D007 (Q-R02-7 acotada)
++                clases["MATERIALIZADO_INFERIDO"] = clases.get("MATERIALIZADO_INFERIDO", 0) + 1
++                continue
+             if (c, col) in CAMPOS_VERIFICADOS:
+                 if (c, col) not in leidos:
+                     raise ErrorP5("S4_VERIFICACION_NO_EJECUTADA", f"{c}.{col}")
+@@ -4350,6 +4568,8 @@ def transformar(b0: dict, sha_run06: str, modo_lab: bool = False,
+         ds.cierres = dominio_11_cierres(ds, fuente, ctx)
+     if DOMINIO_12_R02_COMPLEMENTOS_ACTIVO:
+         ds.trazabilidad["r02_complementos"] = dominio_12_r02_complementos(ds, fuente, ctx)
++    if RECONSTRUCCION_O3_ACTIVA and DOMINIO_5_ACTIVO and DOMINIO_6_ACTIVO:  # RV3-D007 (17ag, O3)
++        ds.trazabilidad["recurrentes_o3"] = reconstruir_recurrentes_o3(ds, fuente, ctx)
+     if DOMINIO_12_DISPOSICION_ACTIVO:
+         dominio_12_disposicion(ds, fuente)
+         if DOMINIO_12_R02_ACTIVO:
+diff --git a/scripts/migration_v3/rv3bis_recurrentes_o3.py b/scripts/migration_v3/rv3bis_recurrentes_o3.py
+new file mode 100644
+index 0000000..4275e07
+--- /dev/null
++++ b/scripts/migration_v3/rv3bis_recurrentes_o3.py
+@@ -0,0 +1,159 @@
++# ============================================================
++# GAPTO MOBILE 2027
++# Fichero: rv3bis_recurrentes_o3.py
++# Ruta: scripts/migration_v3/rv3bis_recurrentes_o3.py
++# Descripcion: RV3-BIS / RV3-D007 (decisiones 17ag, 17ah, 17ai, 17al; mandato RECURRENTES_O3 F2, F06-93).
++#   Nucleo PURO de la reconstruccion trazable del historico de reglas recurrentes V3: aritmetica de calendario,
++#   proyeccion hacia atras desde la ultima fecha y clasificacion de cada regla (reconstruir / no reconstruir y por
++#   que). No lee ficheros, reloj ni entorno; no conoce el dataset. P5-RV3BIS (rv3bis_p5_transformacion.py) lo
++#   invoca y construye los hechos INFERIDOS.
++#   Contrato (RV3_Regresion_V3 §28, Migration_V3 enmienda 17ag):
++#     - ocurrencia k = ultima fecha - k x intervalo, SIEMPRE desde el ancla de la ultima fecha (F04-D020: aritmetica
++#       de calendario origen + k x intervalo; nunca encadenando desde la ocurrencia anterior: sin deriva 31->28->28);
++#       si el mes destino no tiene el dia del ancla, se recorta al ultimo dia del mes (T1, dia 29-31).
++#     - periodicidades: MENSUAL (1 mes), SEMESTRAL (6), ANUAL (12). Cualquier otra aborta (fail cerrado).
++#     - T1 (17ah, recomendada): se reconstruyen las inequivocas (contador = ocurrencias esperadas entre inicio y
++#       ultima fecha) y las de dia 29-31 con recorte; contador mayor que lo que cabe -> tope inferior en la fecha de
++#       inicio con registro del exceso; NO se reconstruyen (y se listan para decision una a una) las de contador
++#       menor que lo esperado, con omisiones, sin ultima fecha, sin contador valido, con inicio posterior a la
++#       ultima fecha o con ultima fecha posterior al corte.
++#     - el criterio de inequivocidad es interno del estudio 17ac: NO demuestra que los cobros ocurrieran en esas
++#       fechas; por eso toda ocurrencia es INFERIDA y su importe, ESTIMADO.
++# Version: 0.1.0 (F06 1220 O3 F2, decisiones 17ag/17ah/17ai/17al; RV3-D007)
++# ============================================================
++from __future__ import annotations
++
++import calendar
++from dataclasses import dataclass, field
++from datetime import date
++
++VERSION = "0.1.0"
++# Marca de inferido SIN DDL (17ah T6): mapeos_importacion.transformacion_codigo / transformacion_version.
++CODIGO_TRANSFORMACION = "RV3BIS_P5.17AG-RECONSTRUCCION"
++VERSION_TRANSFORMACION = "17ag-O3.1"
++ETIQUETA = "Reconstruido V3"
++INTERVALO_MESES = {"MENSUAL": 1, "SEMESTRAL": 6, "ANUAL": 12}
++
++# estados y motivos (la lista de NO reconstruidas se decide una a una por Moisés, 17ah T1)
++RECONSTRUIR, NO_RECONSTRUIR = "RECONSTRUIR", "NO_RECONSTRUIR"
++M_SIN_ULTIMA = "SIN_ULTIMA_FECHA"
++M_POSTERIOR_CORTE = "POSTERIOR_AL_CORTE"
++M_SIN_CONTADOR = "CONTADOR_AUSENTE_O_NO_POSITIVO"
++M_INICIO_POSTERIOR = "INICIO_POSTERIOR_A_LA_ULTIMA_FECHA"
++M_OMISIONES = "CON_OMISIONES"
++M_CONTADOR_MENOR = "CONTADOR_MENOR_QUE_LO_ESPERADO"
++
++
++class ErrorO3(Exception):
++    """Fallo cerrado tipado (el integrador lo eleva a ErrorP5)."""
++
++    def __init__(self, codigo: str, detalle: str = ""):
++        super().__init__(f"{codigo}: {detalle}")
++        self.codigo = codigo
++
++
++def a_fecha(texto) -> date:
++    if isinstance(texto, date):
++        return texto
++    return date.fromisoformat(str(texto)[:10])
++
++
++def meses_entre(a: date, b: date) -> int:
++    """Meses de calendario entre dos fechas (b - a), por año y mes, sin mirar el dia."""
++    return (b.year - a.year) * 12 + (b.month - a.month)
++
++
++def desplazar_meses(ancla: date, meses: int) -> date:
++    """ancla + meses (puede ser negativo), conservando el dia del ANCLA y recortando al ultimo dia del mes."""
++    total = ancla.year * 12 + (ancla.month - 1) + meses
++    anio, mes0 = divmod(total, 12)
++    mes = mes0 + 1
++    return date(anio, mes, min(ancla.day, calendar.monthrange(anio, mes)[1]))
++
++
++def intervalo_de(periodicidad: str) -> int:
++    try:
++        return INTERVALO_MESES[str(periodicidad)]
++    except KeyError:
++        raise ErrorO3("S4_O3_PERIODICIDAD_NO_SOPORTADA", str(periodicidad)) from None
++
++
++def proyectar(ultima: date, intervalo: int, n: int) -> list:
++    """n ocurrencias hacia atras desde la ultima fecha (la primera es la propia ultima fecha), de la mas reciente a
++    la mas antigua. Cada una se calcula desde el ancla, no desde la anterior."""
++    if n < 0 or intervalo <= 0:
++        raise ErrorO3("S9_O3_PROYECCION_INVALIDA", f"n={n} intervalo={intervalo}")
++    return [desplazar_meses(ultima, -k * intervalo) for k in range(n)]
++
++
++def esperadas(inicio: date, ultima: date, intervalo: int) -> int:
++    """Ocurrencias esperadas por el criterio del estudio 17ac: meses de calendario entre inicio y ultima fecha, entre el
++    intervalo, mas la propia ultima."""
++    return meses_entre(inicio, ultima) // intervalo + 1 if ultima >= inicio else 0
++
++
++def caben(inicio: date, ultima: date, intervalo: int) -> int:
++    """Ocurrencias de la serie ancla-hacia-atras que no son anteriores a la fecha de inicio (tope inferior estricto)."""
++    n = 0
++    while desplazar_meses(ultima, -n * intervalo) >= inicio:
++        n += 1
++        if n > 100000:
++            raise ErrorO3("S9_O3_PROYECCION_INVALIDA", "tope de iteraciones")
++    return n
++
++
++@dataclass
++class Decision:
++    estado: str
++    motivos: list = field(default_factory=list)
++    fechas: list = field(default_factory=list)       # ocurrencias a generar (de la mas reciente a la mas antigua)
++    contador: int | None = None
++    esperadas: int | None = None
++    descartadas_anteriores_al_inicio: int = 0         # exceso del contador que cae antes del inicio (T1)
++    recortes_fin_de_mes: int = 0                      # ocurrencias cuyo dia se recorto (dia 29-31)
++
++    def como_dict(self) -> dict:
++        return {"estado": self.estado, "motivos": list(self.motivos), "generadas": len(self.fechas),
++                "contador": self.contador, "esperadas": self.esperadas,
++                "descartadas_anteriores_al_inicio": self.descartadas_anteriores_al_inicio,
++                "recortes_fin_de_mes": self.recortes_fin_de_mes}
++
++
++def decidir(periodicidad: str, inicio, ultima, contador, omitidos, corte) -> Decision:
++    """Clasifica una regla recurrente. Las entradas ya vienen normalizadas por P5 (None = desconocido).
++    `omitidos`: omitido_count (None o 0 = sin omisiones)."""
++    intervalo = intervalo_de(periodicidad)  # aborta ante una periodicidad nueva
++    motivos = []
++    ini = a_fecha(inicio) if inicio is not None else None
++    ult = a_fecha(ultima) if ultima is not None else None
++    cor = a_fecha(corte)
++    cont = None
++    if contador is not None:
++        try:
++            cont = int(contador)
++        except (TypeError, ValueError):
++            cont = None
++        if cont is not None and cont != contador:  # un contador no entero no es un contador
++            cont = None
++    if ult is None:
++        motivos.append(M_SIN_ULTIMA)
++    elif ult > cor:
++        motivos.append(M_POSTERIOR_CORTE)
++    if cont is None or cont <= 0:
++        motivos.append(M_SIN_CONTADOR)
++    if ult is not None and ini is not None and ini > ult:
++        motivos.append(M_INICIO_POSTERIOR)
++    if omitidos is not None and omitidos != 0:
++        motivos.append(M_OMISIONES)
++    esp = None
++    if ult is not None and ini is not None and ini <= ult and cont is not None and cont > 0:
++        esp = esperadas(ini, ult, intervalo)
++        if cont < esp:  # los motivos solapan: se acumulan para que la lista de decision los vea todos
++            motivos.append(M_CONTADOR_MENOR)
++    if motivos:
++        return Decision(NO_RECONSTRUIR, motivos, [], cont, esp)
++    # contador == esperado (inequivoca) o mayor (tope inferior): nunca antes del inicio
++    n = min(cont, caben(ini, ult, intervalo))
++    fechas = proyectar(ult, intervalo, n)
++    recortes = sum(1 for f in fechas if f.day != ult.day)
++    return Decision(RECONSTRUIR, [], fechas, cont, esp, cont - n, recortes)
+diff --git a/scripts/mutantes/rv3bis_recurrentes_o3.py b/scripts/mutantes/rv3bis_recurrentes_o3.py
+new file mode 100644
+index 0000000..cc1f731
+--- /dev/null
++++ b/scripts/mutantes/rv3bis_recurrentes_o3.py
+@@ -0,0 +1,323 @@
++#!/usr/bin/env python3
++# ============================================================
++# GAPTO MOBILE 2027
++# Fichero: rv3bis_recurrentes_o3.py
++# Ruta: scripts/mutantes/rv3bis_recurrentes_o3.py
++# Descripcion: Arnes de mutacion de la RECONSTRUCCION DE RECURRENTES (RV3-D007, 17ag O3; mandato RECURRENTES_O3 F3,
++#   F06-93). ARNES NUEVO (no modifica rv3_p5.py ni ningun arnes N1 existente). Cada mutante es un texto exacto (debe
++#   aparecer UNA vez) y sus tests DISCRIMINANTES; esta MUERTO solo si cae alguno. Ficheros mutados:
++#   rv3bis_recurrentes_o3.py (nucleo puro: signo, ancla, recorte, tope inferior, corte, omisiones, contador,
++#   periodicidad), rv3bis_p5_transformacion.py (integracion: marca, importe vigente, estimado, guardas, doble conteo,
++#   exclusion de naturalezas, atribucion, idempotencia, R02) y rv3bis_o3_p7_p8.py (reglas P8 nuevas e integridad P7).
++#   Mismas garantias que rv3bis_exclusiones.py: JOURNAL fuera del repositorio antes del primer byte mutado,
++#   restauracion verificada por SHA-256 y diff del arbol igual al de antes de empezar; si un journal anterior sigue en
++#   pie restaura, verifica y ABORTA. Tests en serie. Sin datos reales ni base de datos (tests de tests/migration sin
++#   laboratorio; GAPTO_RV3_IMPORT_URL no hace falta).
++# Uso:
++#   python -X utf8 -I scripts/mutantes/rv3bis_recurrentes_o3.py [--journal RUTA] [--salida RUTA.json] [N01 P05 ...]
++# Version: 0.1.0 -- F06 1220 O3 F3 (RV3-D007).
++# ============================================================
++from __future__ import annotations
++
++import hashlib
++import json
++import os
++import subprocess
++import sys
++import time
++from pathlib import Path
++
++RAIZ = Path(__file__).resolve().parents[2]
++NU = "scripts/migration_v3/rv3bis_recurrentes_o3.py"
++P5F = "scripts/migration_v3/rv3bis_p5_transformacion.py"
++R78 = "scripts/migration_v3/rv3bis_o3_p7_p8.py"
++T60 = "tests/migration/test_rv3_060_o3_proyeccion_pura.py"
++T61 = "tests/migration/test_rv3_061_o3_recurrentes_p5.py"
++T62 = "tests/migration/test_rv3_062_o3_p7_p8.py"
++JOURNAL = RAIZ.parent / f"{RAIZ.name}_mutantes_rv3bis_recurrentes_o3.journal.json"
++A, B, C = T60 + "::", T61 + "::", T62 + "::"
++
++# id: (garantia, descripcion, fichero, [(texto exacto, reemplazo)], tests discriminantes)
++MUTANTES = {
++    # ---------------------------------------------------------------- nucleo puro
++    "N01": ("signo", "la proyeccion avanza en lugar de retroceder", NU,
++            [("[desplazar_meses(ultima, -k * intervalo) for k in range(n)]", "[desplazar_meses(ultima, k * intervalo) for k in range(n)]")],
++            [A + "test_caso_de_la_decision_ultimo_1202_y_8_cobros_mensual"]),
++    "N02": ("ancla", "la proyeccion encadena desde la ocurrencia anterior (deriva 31 -> 28 -> 28)", NU,
++            [("    return [desplazar_meses(ultima, -k * intervalo) for k in range(n)]",
++              "    out, f = [], ultima\n    for _ in range(n):\n        out.append(f)\n        f = desplazar_meses(f, -intervalo)\n    return out")],
++            [A + "test_la_ocurrencia_k_se_calcula_desde_el_ancla_y_no_desde_la_anterior"]),
++    "N03": ("recorte", "el dia no se recorta al ultimo dia del mes", NU,
++            [("min(ancla.day, calendar.monthrange(anio, mes)[1])", "ancla.day")],
++            [A + "test_la_ocurrencia_k_se_calcula_desde_el_ancla_y_no_desde_la_anterior"]),
++    "N04": ("recorte", "el dia se recorta siempre a 28", NU,
++            [("min(ancla.day, calendar.monthrange(anio, mes)[1])", "min(ancla.day, 28)")],
++            [A + "test_febrero_bisiesto_conserva_el_29", A + "test_dia_ordinal_30_en_meses_de_30_dias_no_se_recorta"]),
++    "N05": ("tope inferior", "no hay tope inferior en la fecha de inicio", NU,
++            [("    n = min(cont, caben(ini, ult, intervalo))", "    n = cont")],
++            [A + "test_contador_mayor_que_lo_que_cabe_se_corta_en_el_inicio_y_registra_el_exceso"]),
++    "N06": ("tope inferior", "la ocurrencia del dia exacto de inicio se pierde", NU,
++            [("    while desplazar_meses(ultima, -n * intervalo) >= inicio:", "    while desplazar_meses(ultima, -n * intervalo) > inicio:")],
++            [A + "test_la_ocurrencia_del_dia_exacto_de_inicio_se_genera_pero_no_la_anterior"]),
++    "N07": ("exceso", "el exceso del contador no se registra", NU,
++            [("    return Decision(RECONSTRUIR, [], fechas, cont, esp, cont - n, recortes)", "    return Decision(RECONSTRUIR, [], fechas, cont, esp, 0, recortes)")],
++            [A + "test_contador_mayor_que_lo_que_cabe_se_corta_en_el_inicio_y_registra_el_exceso"]),
++    "N08": ("corte", "la ultima fecha igual al corte se rechaza", NU,
++            [("    elif ult > cor:", "    elif ult >= cor:")],
++            [A + "test_el_ultimo_dia_puede_coincidir_con_el_corte_y_ninguna_supera_el_corte"]),
++    "N09": ("corte", "la ultima fecha posterior al corte se admite", NU,
++            [("    elif ult > cor:", "    elif False:")],
++            [A + "test_ultima_fecha_posterior_al_corte_no_se_reconstruye"]),
++    "N10": ("omision", "las omisiones no excluyen la regla", NU,
++            [("    if omitidos is not None and omitidos != 0:", "    if False:")],
++            [A + "test_con_omisiones_no_se_reconstruye_y_la_omision_nunca_es_hecho"]),
++    "N11": ("contador", "un contador menor que lo esperado se reconstruye", NU,
++            [("        if cont < esp:  # los motivos solapan", "        if False:  # los motivos solapan")],
++            [A + "test_contador_menor_que_lo_esperado_es_ambigua_y_se_lista"]),
++    "N12": ("contador", "un contador igual a lo esperado se considera ambiguo", NU,
++            [("        if cont < esp:  # los motivos solapan", "        if cont <= esp:  # los motivos solapan")],
++            [A + "test_caso_de_la_decision_ultimo_1202_y_8_cobros_mensual"]),
++    "N13": ("contador", "el contador cero se admite", NU,
++            [("    if cont is None or cont <= 0:", "    if cont is None:")],
++            [A + "test_sin_contador_valido_o_contador_cero_no_se_reconstruye"]),
++    "N14": ("periodicidad", "se admite una periodicidad no declarada (trimestral)", NU,
++            [('INTERVALO_MESES = {"MENSUAL": 1, "SEMESTRAL": 6, "ANUAL": 12}', 'INTERVALO_MESES = {"MENSUAL": 1, "SEMESTRAL": 6, "ANUAL": 12, "TRIMESTRAL": 3}')],
++            [A + "test_periodicidad_no_soportada_aborta"]),
++    "N15": ("periodicidad", "el semestre dura 5 meses", NU,
++            [('"SEMESTRAL": 6', '"SEMESTRAL": 5')],
++            [A + "test_semestral_con_contador_que_cuadra_y_con_uno_solo"]),
++    "N16": ("inicio", "el inicio posterior a la ultima fecha no excluye", NU,
++            [("    if ult is not None and ini is not None and ini > ult:", "    if False:")],
++            [A + "test_inicio_posterior_a_la_ultima_fecha_no_se_reconstruye"]),
++    "N17": ("sin ultima", "la regla sin ultima fecha no se marca", NU,
++            [("    if ult is None:\n        motivos.append(M_SIN_ULTIMA)", "    if False:\n        motivos.append(M_SIN_ULTIMA)")],
++            [A + "test_sin_ultima_fecha_no_se_reconstruye"]),
++    "N18": ("esperadas", "esperadas ignora el intervalo", NU,
++            [("    return meses_entre(inicio, ultima) // intervalo + 1 if ultima >= inicio else 0", "    return meses_entre(inicio, ultima) + 1 if ultima >= inicio else 0")],
++            [A + "test_esperadas_semestral_anual_y_mensual"]),
++    "N19": ("proyeccion", "una proyeccion con intervalo cero no falla cerrado", NU,
++            [("    if n < 0 or intervalo <= 0:", "    if n < 0:")],
++            [A + "test_proyeccion_invalida_aborta"]),
++    # ---------------------------------------------------------------- integracion en P5
++    "P01": ("marca", "el mapeo del hecho no lleva el codigo de inferido", P5F,
++            [('"tipo_mapping": "DIVIDIDO", "transformacion_codigo": f"{RECURRENTES_O3.CODIGO_TRANSFORMACION}.{tabla}.{rol}",',
++              '"tipo_mapping": "DIVIDIDO", "transformacion_codigo": f"RV3_P5.{tabla}.{rol}",')],
++            [B + "test_marca_de_inferido_en_el_100_por_100_de_los_hechos_creados"]),
++    "P02": ("marca", "el mapeo lleva la version del P5 y no la de la marca", P5F,
++            [('"transformacion_version": RECURRENTES_O3.VERSION_TRANSFORMACION,', '"transformacion_version": VERSION,')],
++            [B + "test_marca_de_inferido_en_el_100_por_100_de_los_hechos_creados"]),
++    "P03": ("importe", "el importe no es el vigente de la regla", P5F,
++            [('        imp = Decimal(str(v["importe_fijo"]))\n        presup', '        imp = Decimal(str(v["importe_fijo"])) + 1\n        presup')],
++            [B + "test_importe_vigente_de_la_regla_para_todas_las_ocurrencias_y_total_estimado_agregado"]),
++    "P04": ("estimado", "la nota no declara el importe como ESTIMADO", P5F,
++            [('f"ESTIMADO; sin tesoreria.")', 'f"sin tesoreria.")')],
++            [B + "test_marca_de_inferido_en_el_100_por_100_de_los_hechos_creados"]),
++    "P05": ("corte", "se desactiva la guarda de corte y seguimiento", P5F,
++            [("            if fecha > CORTE_D or fecha >= FECHA_INICIO_LEDGER:", "            if False:")],
++            [B + "test_guarda_defensiva_aborta_si_el_corte_invadiera_el_seguimiento"]),
++    "P06": ("unicidad", "se desactiva la guarda (regla, fecha) duplicada", P5F,
++            [("            if (rid, fecha) in vistos:", "            if False:")],
++            [B + "test_guarda_de_unicidad_regla_fecha_aborta_si_la_proyeccion_repite_una_fecha"]),
++    "P07": ("doble conteo", "se desactiva la guardia de doble conteo", P5F,
++            [('            if tipo == "GASTO" and any(abs((fecha_d - x).days) <= TOLERANCIA_DOBLE_CONTEO_DIAS',
++              '            if False and any(abs((fecha_d - x).days) <= TOLERANCIA_DOBLE_CONTEO_DIAS')],
++            [B + "test_cotidiano_coincidente_en_menos_de_3_dias_evita_la_ocurrencia"]),
++    "P08": ("doble conteo", "la tolerancia es exclusiva (<3 dias)", P5F,
++            [("(fecha_d - x).days) <= TOLERANCIA_DOBLE_CONTEO_DIAS", "(fecha_d - x).days) < TOLERANCIA_DOBLE_CONTEO_DIAS")],
++            [B + "test_tolerancia_de_doble_conteo_es_de_3_dias_inclusive"]),
++    "P09": ("doble conteo", "la clave ignora el tercero del cotidiano", P5F,
++            [('idx.get((v["tercero_id"], cat, imp), [])', 'idx.get((None, cat, imp), [])')],
++            [B + "test_cotidiano_coincidente_en_menos_de_3_dias_evita_la_ocurrencia"]),
++    "P10": ("exclusion", "una regla que no es gasto ni ingreso (transferencia, derecho) genera hechos", P5F,
++            [('        if tipo not in ("GASTO", "INGRESO") or regla["entidad_origen_id"] in ds.filas["derechos_obligaciones_financieras"]:',
++              '        if False:')],
++            [B + "test_transferencia_a_ahorro_y_regla_pendiente_no_generan"]),
++    "P11": ("omision", "P5 ignora omitido_count", P5F,
++            [("        omitidos = int(omi.valor) if omi.estado == fu.CONOCIDO and omi.valor is not None else None", "        omitidos = None")],
++            [B + "test_la_omision_nunca_es_hecho_ni_se_compensa", B + "test_reglas_no_reconstruidas_con_su_motivo_y_sin_hechos"]),
++    "P12": ("R02", "leer el contador lo registra como consumido", P5F,
++            [("        cnt = _celda_sin_traza(co, CONTADOR_O3[co], f, ctx)", "        cnt = _celda(co, CONTADOR_O3[co], f, ctx)")],
++            [C + "test_leer_el_contador_para_decidir_no_lo_registra_como_consumido"]),
++    "P13": ("categoria", "un ingreso sin categoria genera hecho", P5F,
++            [('        if tipo == "INGRESO" and cat is None:', "        if False:")],
++            [B + "test_regla_ingreso_sin_categoria_no_se_reconstruye"]),
++    "P14": ("atribucion", "la vivienda compartida sin decision se reconstruye", P5F,
++            [("        if viv and modo_viv is None and not _participacion_entidad_self_100(ds, viv):", "        if False:")],
++            [B + "test_regla_con_vivienda_compartida_sin_decision_no_se_reconstruye"]),
++    "P15": ("atribucion", "la atribucion por participacion no se aplica", P5F,
++            [('            if tipo == "INGRESO" or not viv or modo_viv == "SELF_100" or modo_viv is None:', "            if True:")],
++            [B + "test_vivienda_con_atribucion_por_participacion_reparte_el_importe"]),
++    "P16": ("idempotencia", "los ids dependen del orden de generacion y no de la fecha", P5F,
++            [('            tag = f"o3.{fecha}"', '            tag = f"o3.{generadas}"')],
++            [B + "test_los_ids_dependen_de_la_fecha_y_no_del_contador"]),
++    "P17": ("R02", "la clase MATERIALIZADO_INFERIDO no se aplica", P5F,
++            [('            if f"{c}.{col}" in ds.trazabilidad.get("o3_campos_materializados", ()):', "            if False:")],
++            [C + "test_r02_los_contadores_pasan_a_materializado_inferido_solo_si_materializaron"]),
++    "P18": ("interruptor", "el interruptor no apaga la reconstruccion", P5F,
++            [("    if RECONSTRUCCION_O3_ACTIVA and DOMINIO_5_ACTIVO and DOMINIO_6_ACTIVO:", "    if DOMINIO_5_ACTIVO and DOMINIO_6_ACTIVO:")],
++            [B + "test_con_el_interruptor_apagado_no_hay_hechos_inferidos_ni_traza"]),
++    "P19": ("etiqueta", "los hechos inferidos no llevan la etiqueta", P5F,
++            [('            ds.add("hecho_etiquetas", {"id": lid, "hecho_id": hid, "etiqueta_id": eti}, natural=(hid, eti))\n'
++              '            _mapear_inferido(ds, co, cl, "hecho_etiquetas", lid, f"reconstruido.{tag}", f"17ag inferido {fecha}")',
++              '            pass')],
++            [B + "test_la_etiqueta_reconstruido_v3_se_une_a_cada_hecho_inferido"]),
++    "P20": ("corte", "P5 pasa un corte lejano a la decision", P5F,
++            [('d = O3.decidir(per, v["vigente_desde"], ult, contador, omitidos, CORTE_D)', 'd = O3.decidir(per, v["vigente_desde"], ult, contador, omitidos, "2099-12-31")')],
++            [B + "test_ultima_fecha_posterior_al_corte_no_genera_y_queda_listada"]),
++    "P21": ("tesoreria", "el hecho inferido crea una aportacion de pago (tesoreria)", P5F,
++            [('            generadas += 1\n            res["por_tipo"]', '            ds.add("hecho_movimientos_tesoreria", {"id": hid, "hecho_id": hid, "movimiento_id": hid})\n            generadas += 1\n            res["por_tipo"]')],
++            [B + "test_no_crea_tesoreria_ni_toca_saldos_ni_apertura"]),
++    "P22": ("ledger", "la regla reconstruida no se registra en el ledger", P5F,
++            [('        ds.ledger.append({"regla": "O3-RECON", "origen": f"{co}/{cl}", "destino": rid, "periodicidad": per,', '        ds.ledger.append({"regla": "O3-X", "origen": f"{co}/{cl}", "destino": rid, "periodicidad": per,')],
++            [B + "test_el_ledger_declara_cada_regla_con_sus_recuentos_y_lo_estimado"]),
++    "P23": ("exceso", "el exceso del contador no se acumula en el resumen", P5F,
++            [('        res["descartadas_anteriores_al_inicio"] += d.descartadas_anteriores_al_inicio', '        res["descartadas_anteriores_al_inicio"] += 0')],
++            [B + "test_contador_mayor_que_lo_que_cabe_genera_hasta_el_inicio_y_registra_el_exceso"]),
++    # ---------------------------------------------------------------- P7 / P8
++    "Q01": ("R27", "R27 no comprueba el corte", R78,
++            [('        if _f(h["fecha_hecho"]) > _f(corte) or _f(h["fecha_hecho"]) >= _f(inicio_ledger):', "        if False:")],
++            [C + "test_r27_detecta_el_hecho_posterior_al_corte_o_en_seguimiento"]),
++    "Q02": ("R27", "R27 no comprueba la tesoreria", R78,
++            [("        if hid in con_mov:", "        if False:")],
++            [C + "test_r27_detecta_tesoreria_en_un_inferido"]),
++    "Q03": ("R27", "R27 no exige ESTIMADO", R78,
++            [('        if "ESTIMADO" not in str(h["notas"] or ""):', "        if False:")],
++            [C + "test_r27_detecta_falta_de_estimado_etiqueta_atribucion_y_tipo"]),
++    "Q04": ("R27", "R27 no exige la etiqueta", R78,
++            [("        if hid not in con_etq:", "        if False:")],
++            [C + "test_r27_detecta_falta_de_estimado_etiqueta_atribucion_y_tipo"]),
++    "Q05": ("R27", "R27 no comprueba la atribucion", R78,
++            [('            if not ats or sum(_d(a["importe_atribuido"]) for a in ats) != _d(efs[0]["importe_delta"]):', "            if False:")],
++            [C + "test_r27_detecta_falta_de_estimado_etiqueta_atribucion_y_tipo"]),
++    "Q06": ("R27", "R27 no comprueba el tipo", R78,
++            [('        if str(h["tipo_hecho_id"]) not in (str(tipos_hecho["GASTO"]), str(tipos_hecho["INGRESO"])):', "        if False:")],
++            [C + "test_r27_detecta_falta_de_estimado_etiqueta_atribucion_y_tipo"]),
++    "Q07": ("R27", "R27 no cruza marca y nota", R78,
++            [("    if set(inf) != con_nota:", "    if False:")],
++            [C + "test_r27_detecta_hecho_inferido_sin_marca_o_nota"]),
++    "Q08": ("R27", "R27 no vigila la version de la marca", R78,
++            [("    if len(versiones_mapeo) > 1:", "    if False:")],
++            [C + "test_r27_detecta_una_version_de_marca_distinta"]),
++    "Q09": ("R28", "R28 no cuenta los pares duplicados", R78,
++            [("    duplicados = sum(1 for n in pares.values() if n > 1)", "    duplicados = 0")],
++            [C + "test_r28_detecta_un_par_regla_fecha_duplicado"]),
++    "Q10": ("R28", "R28 no detecta el doble conteo", R78,
++            [("    dobles = 0\n    for hid in inf:", "    dobles = 0\n    for hid in []:")],
++            [C + "test_r28_detecta_doble_conteo_con_un_cotidiano_real"]),
++    "Q11": ("R28", "la tolerancia de R28 es exclusiva", R78,
++            [("H[hid][\"fecha_hecho\"]) - x).days) <= TOLERANCIA_DIAS", "H[hid][\"fecha_hecho\"]) - x).days) < TOLERANCIA_DIAS")],
++            [C + "test_r28_tolerancia_de_3_dias_inclusive"]),
++    "Q12": ("R28", "el estado de R28 ignora el doble conteo", R78,
++            [('              PASS if not duplicados and not dobles else FAIL,', '              PASS if not duplicados else FAIL,')],
++            [C + "test_r28_detecta_doble_conteo_con_un_cotidiano_real"]),
++    "Q13": ("R29", "R29 pasa a FAIL ante un delta (debe ser informativo)", R78,
++            [("              DELTA if supera else PASS,", "              FAIL if supera else PASS,")],
++            [C + "test_r29_es_informativo_y_nunca_fail"]),
++    "Q14": ("R17", "R17 no exige efectos en los inferidos", R78,
++            [("    sin = [h for h in inf if not efectos.get(h)]", "    sin = []")],
++            [C + "test_r17_falla_si_un_hecho_inferido_pierde_su_efecto"]),
++    "Q15": ("marca", "la marca se busca con otro prefijo", R78,
++            [('                str(m["transformacion_codigo"] or "").startswith(O3.CODIGO_TRANSFORMACION):\n            out[',
++              '                str(m["transformacion_codigo"] or "").startswith("OTRO"):\n            out[')],
++            [C + "test_reglas_nuevas_pasan_sobre_el_dataset_de_p5", C + "test_r17_desglose_separa_inferidos_de_reales"]),
++    "Q16": ("P7", "P7 no comprueba el origen del hecho inferido", R78,
++            [("        if o not in ro:", "        if False:")],
++            [C + "test_p7_integridad_sana_y_detecta_huerfanos_y_marcas_inconsistentes"]),
++    "Q17": ("P7", "P7 no vigila la marca de los hijos", R78,
++            [('            if (hid in inf) != ((tabla, str(x["id"])) in marcados):', "            if False:")],
++            [C + "test_p7_integridad_sana_y_detecta_huerfanos_y_marcas_inconsistentes"]),
++    "Q18": ("P7", "P7 no detecta hijos huerfanos", R78,
++            [("            if hid is None or hid not in H:", "            if False:")],
++            [C + "test_p7_integridad_sana_y_detecta_huerfanos_y_marcas_inconsistentes"]),
++}
++
++
++def sha(b: bytes) -> str:
++    return hashlib.sha256(b).hexdigest()
++
++
++def _git(*a) -> str:
++    return subprocess.run(["git", "-C", str(RAIZ), *a], capture_output=True, text=True, check=True).stdout
++
++
++def restaurar_desde_journal(j: Path) -> None:
++    """Restaura desde el journal y VERIFICA por SHA-256; aborta siempre (la ejecucion anterior se corto)."""
++    d = json.loads(j.read_text(encoding="utf-8"))
++    f = RAIZ / d["fichero"]
++    f.write_bytes(bytes.fromhex(d["original_hex"]))
++    if sha(f.read_bytes()) != d["sha256"]:
++        raise SystemExit("ABORTO: la restauracion desde el journal no coincide con el SHA-256 original")
++    j.unlink()
++    raise SystemExit(f"ABORTO: habia una ejecucion cortada; {d['fichero']} restaurado y verificado por SHA-256. Relanzar.")
++
++
++def _pytest(objetivos: list) -> tuple:
++    env = dict(os.environ)
++    r = subprocess.run([sys.executable, "-X", "utf8", "-I", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-x", *objetivos],
++                       cwd=RAIZ, capture_output=True, text=True, env=env)
++    return r.returncode, (r.stdout.strip().splitlines() or ["(sin salida)"])[-1]
++
++
++def main(argv: list) -> int:
++    global JOURNAL
++    salida = None
++    sel = []
++    i = 0
++    while i < len(argv):
++        if argv[i] == "--journal":
++            JOURNAL = Path(argv[i + 1]); i += 2
++        elif argv[i] == "--salida":
++            salida = Path(argv[i + 1]); i += 2
++        else:
++            sel.append(argv[i]); i += 1
++    if JOURNAL.exists():
++        restaurar_desde_journal(JOURNAL)
++    base_diff = _git("diff", "--stat", "HEAD", "--", ".")
++    t0 = time.time()
++    rc, res = _pytest([T60, T61, T62])
++    print(f"[{time.strftime('%H:%M:%S')}] linea base: {res}", flush=True)
++    if rc != 0:
++        print("ABORTO: la suite sin mutar no esta verde")
++        return 2
++    resultados, vivos = {}, 0
++    for mid in (sel or list(MUTANTES)):
++        garantia, desc, fich, cambios, disc = MUTANTES[mid]
++        f = RAIZ / fich
++        original = f.read_bytes()
++        so = sha(original)
++        src = original.decode("utf-8")
++        nl_crlf = "\r\n" in src
++        for a, b in cambios:
++            aa = a.replace("\n", "\r\n") if nl_crlf else a
++            bb = b.replace("\n", "\r\n") if nl_crlf else b
++            if src.count(aa) != 1:
++                v = f"NO APLICABLE ({src.count(aa)} coincidencias)"
++                break
++            src = src.replace(aa, bb)
++        else:
++            JOURNAL.write_text(json.dumps({"fichero": fich, "sha256": so, "original_hex": original.hex()}), encoding="utf-8")
++            try:
++                f.write_bytes(src.encode("utf-8"))
++                rd, resumen = _pytest(disc)
++                v = "MUERTO" if rd != 0 else "VIVO"
++            finally:
++                f.write_bytes(original)
++                if sha(f.read_bytes()) != so:
++                    raise SystemExit(f"ABORTO: {fich} no se restauro bien (SHA-256 distinto); journal conservado")
++                JOURNAL.unlink()
++            if _git("diff", "--stat", "HEAD", "--", ".") != base_diff:
++                raise SystemExit("ABORTO: el diff del arbol cambio tras restaurar")
++        if v != "MUERTO":
++            vivos += 1
++        resultados[mid] = {"garantia": garantia, "descripcion": desc, "fichero": fich, "veredicto": v}
++        print(f"[{time.strftime('%H:%M:%S')}] {mid} {garantia} {v:<12} {desc}", flush=True)
++    muertos = sum(1 for r in resultados.values() if r["veredicto"] == "MUERTO")
++    print(f"RESULTADO: muertos={muertos} vivos/no_aplicables={vivos} de {len(resultados)} ({time.time() - t0:.1f} s)")
++    if salida:
++        salida.write_text(json.dumps({"muertos": muertos, "vivos": vivos, "mutantes": resultados}, indent=1,
++                                     ensure_ascii=False), encoding="utf-8")
++    return 0 if vivos == 0 else 1
++
++
++if __name__ == "__main__":
++    sys.exit(main(sys.argv[1:]))
+diff --git a/tests/migration/test_rv3_060_o3_proyeccion_pura.py b/tests/migration/test_rv3_060_o3_proyeccion_pura.py
+new file mode 100644
+index 0000000..ca47bf7
+--- /dev/null
++++ b/tests/migration/test_rv3_060_o3_proyeccion_pura.py
+@@ -0,0 +1,201 @@
++# ============================================================
++# GAPTO MOBILE 2027
++# Fichero: test_rv3_060_o3_proyeccion_pura.py
++# Ruta: tests/migration/test_rv3_060_o3_proyeccion_pura.py
++# Descripcion: RV3-BIS / RV3-D007 (17ag, O3), mandato RECURRENTES_O3 F3 [F06-93]. Corpus SINTETICO sin PII y SIN base de
++#              datos: nucleo puro rv3bis_recurrentes_o3.py (proyeccion de calendario y clasificacion de reglas).
++#              Cubre: caso de la decision (ultimo 2026-12-02, 8 cobros, mensual); contador 1; contador mayor que lo
++#              que cabe (tope inferior con registro del exceso); anual y semestral; dia 29, 30 y 31 con recorte en
++#              febrero y meses de 30 dias sin deriva; ultima fecha posterior al corte; sin ultima fecha, sin contador y
++#              contador 0; omisiones; inicio posterior a la ultima fecha; periodicidad nueva (fail cerrado);
++#              determinismo y ausencia de efectos de entorno.
++# Version: 0.1.0  -- F06 1220 O3 F3 (RV3-D007; mandato RECURRENTES_O3).
++# ============================================================
++from __future__ import annotations
++
++import importlib.util
++import sys
++from datetime import date
++from pathlib import Path
++
++import pytest
++
++RAIZ = Path(__file__).resolve().parents[2]
++_spec = importlib.util.spec_from_file_location("rv3bis_recurrentes_o3_t060",
++                                               RAIZ / "scripts" / "migration_v3" / "rv3bis_recurrentes_o3.py")
++O3 = importlib.util.module_from_spec(_spec)
++sys.modules["rv3bis_recurrentes_o3_t060"] = O3  # @dataclass lo exige
++_spec.loader.exec_module(O3)
++CORTE = "2026-12-08"
++
++
++def _dec(per, ini, ult, cont, omi=0, corte=CORTE):
++    return O3.decidir(per, ini, ult, cont, omi, corte)
++
++
++def _f(d):
++    return [x.isoformat() for x in d.fechas]
++
++
++# ------------------------------------------------------------------ proyeccion
++def test_caso_de_la_decision_ultimo_1202_y_8_cobros_mensual():
++    d = _dec("MENSUAL", "2026-05-01", "2026-12-02", 8)
++    assert d.estado == O3.RECONSTRUIR and d.descartadas_anteriores_al_inicio == 0
++    assert _f(d) == ["2026-12-02", "2026-11-02", "2026-10-02", "2026-09-02", "2026-08-02", "2026-07-02",
++                     "2026-06-02", "2026-05-02"]
++
++
++def test_contador_1_genera_solo_la_ultima_fecha_real():
++    d = _dec("MENSUAL", "2026-12-01", "2026-12-02", 1)
++    assert d.estado == O3.RECONSTRUIR and _f(d) == ["2026-12-02"]
++
++
++def test_la_ocurrencia_k_se_calcula_desde_el_ancla_y_no_desde_la_anterior():
++    # 31 -> feb 28 -> mar 31: con encadenado seria 31 -> 28 -> 28 (deriva)
++    d = _dec("MENSUAL", "2026-01-01", "2026-04-30", 4)
++    assert _f(d) == ["2026-04-30", "2026-03-30", "2026-02-28", "2026-01-30"]
++    d = _dec("MENSUAL", "2026-01-01", "2026-03-31", 3)
++    assert _f(d) == ["2026-03-31", "2026-02-28", "2026-01-31"]
++
++
++@pytest.mark.parametrize("dia", [29, 30, 31])
++def test_dia_29_30_31_se_recorta_al_ultimo_dia_del_mes_sin_deriva(dia):
++    ult = date(2026, 10, dia)
++    d = _dec("MENSUAL", "2025-10-01", ult.isoformat(), 13)
++    fechas = d.fechas
++    assert d.estado == O3.RECONSTRUIR and len(fechas) == 13
++    for k, f in enumerate(fechas):
++        mes_destino = O3.desplazar_meses(ult, -k)
++        assert f == mes_destino and f.day == min(dia, O3.calendar.monthrange(f.year, f.month)[1])
++    assert date(2026, 2, 28) in fechas  # 2026 no es bisiesto
++    assert d.recortes_fin_de_mes == sum(1 for f in fechas if f.day != dia) and d.recortes_fin_de_mes > 0
++
++
++def test_febrero_bisiesto_conserva_el_29():
++    d = _dec("MENSUAL", "2024-01-01", "2024-03-29", 3)
++    assert _f(d) == ["2024-03-29", "2024-02-29", "2024-01-29"]
++
++
++def test_dia_ordinal_30_en_meses_de_30_dias_no_se_recorta():
++    d = _dec("MENSUAL", "2026-05-01", "2026-09-30", 5)
++    assert _f(d) == ["2026-09-30", "2026-08-30", "2026-07-30", "2026-06-30", "2026-05-30"] and d.recortes_fin_de_mes == 0
++
++
++def test_anual_proyecta_de_ano_en_ano_y_recorta_el_29_de_febrero():
++    d = _dec("ANUAL", "2023-01-01", "2026-03-15", 4)
++    assert _f(d) == ["2026-03-15", "2025-03-15", "2024-03-15", "2023-03-15"]
++    d = _dec("ANUAL", "2023-01-01", "2024-02-29", 2)
++    assert _f(d) == ["2024-02-29", "2023-02-28"]
++
++
++def test_semestral_con_contador_que_cuadra_y_con_uno_solo():
++    d = _dec("SEMESTRAL", "2026-01-01", "2026-12-05", 2)
++    assert d.estado == O3.RECONSTRUIR and _f(d) == ["2026-12-05", "2026-06-05"]
++    d = _dec("SEMESTRAL", "2026-10-01", "2026-12-05", 1)
++    assert _f(d) == ["2026-12-05"]
++
++
++# ------------------------------------------------------------------ tope inferior y superior
++def test_contador_mayor_que_lo_que_cabe_se_corta_en_el_inicio_y_registra_el_exceso():
++    d = _dec("MENSUAL", "2026-10-01", "2026-12-02", 8)
++    assert d.estado == O3.RECONSTRUIR and _f(d) == ["2026-12-02", "2026-11-02", "2026-10-02"]
++    assert d.descartadas_anteriores_al_inicio == 5 and d.contador == 8 and d.esperadas == 3
++
++
++def test_nunca_se_genera_una_ocurrencia_anterior_al_inicio_aunque_el_mes_sea_el_mismo():
++    # inicio el 15 y ultima el 10: el mes de inicio cuenta para el criterio del estudio (mes a mes), pero la
++    # ocurrencia del dia 10 del mes de inicio seria anterior al inicio y no se genera
++    d = _dec("MENSUAL", "2026-09-15", "2026-11-10", 3)
++    assert d.estado == O3.RECONSTRUIR and _f(d) == ["2026-11-10", "2026-10-10"]
++    assert d.descartadas_anteriores_al_inicio == 1 and all(f >= date(2026, 9, 15) for f in d.fechas)
++
++
++def test_la_ocurrencia_del_dia_exacto_de_inicio_se_genera_pero_no_la_anterior():
++    d = _dec("MENSUAL", "2026-10-02", "2026-12-02", 3)
++    assert _f(d) == ["2026-12-02", "2026-11-02", "2026-10-02"] and d.descartadas_anteriores_al_inicio == 0
++    d = _dec("MENSUAL", "2026-12-02", "2026-12-02", 1)
++    assert _f(d) == ["2026-12-02"]
++
++
++def test_el_ultimo_dia_puede_coincidir_con_el_corte_y_ninguna_supera_el_corte():
++    d = _dec("MENSUAL", "2026-10-01", "2026-12-08", 3)
++    assert d.estado == O3.RECONSTRUIR and max(d.fechas) == date(2026, 12, 8)
++
++
++def test_ultima_fecha_posterior_al_corte_no_se_reconstruye():
++    d = _dec("MENSUAL", "2026-10-01", "2026-12-09", 3)
++    assert d.estado == O3.NO_RECONSTRUIR and O3.M_POSTERIOR_CORTE in d.motivos and d.fechas == []
++
++
++# ------------------------------------------------------------------ casos sin datos suficientes
++def test_esperadas_semestral_anual_y_mensual():
++    assert O3.esperadas(date(2026, 1, 1), date(2026, 12, 1), 6) == 2
++    assert O3.esperadas(date(2024, 1, 1), date(2026, 12, 1), 12) == 3
++    assert O3.esperadas(date(2026, 1, 15), date(2026, 3, 10), 1) == 3
++    assert O3.esperadas(date(2026, 3, 1), date(2026, 1, 1), 1) == 0
++
++
++def test_sin_ultima_fecha_no_se_reconstruye():
++    d = _dec("MENSUAL", "2026-10-01", None, 3)
++    assert d.estado == O3.NO_RECONSTRUIR and O3.M_SIN_ULTIMA in d.motivos
++
++
++@pytest.mark.parametrize("cont", [None, 0, -1, 2.5])
++def test_sin_contador_valido_o_contador_cero_no_se_reconstruye(cont):
++    d = _dec("MENSUAL", "2026-10-01", "2026-12-02", cont)
++    assert d.estado == O3.NO_RECONSTRUIR and O3.M_SIN_CONTADOR in d.motivos
++
++
++def test_con_omisiones_no_se_reconstruye_y_la_omision_nunca_es_hecho():
++    d = _dec("MENSUAL", "2026-10-01", "2026-12-02", 3, omi=2)
++    assert d.estado == O3.NO_RECONSTRUIR and d.motivos == [O3.M_OMISIONES] and d.fechas == []
++
++
++def test_contador_menor_que_lo_esperado_es_ambigua_y_se_lista():
++    d = _dec("MENSUAL", "2026-01-01", "2026-12-02", 5)
++    assert d.estado == O3.NO_RECONSTRUIR and d.motivos == [O3.M_CONTADOR_MENOR] and d.esperadas == 12 and d.contador == 5
++
++
++def test_inicio_posterior_a_la_ultima_fecha_no_se_reconstruye():
++    d = _dec("MENSUAL", "2026-12-05", "2026-12-02", 1)
++    assert d.estado == O3.NO_RECONSTRUIR and O3.M_INICIO_POSTERIOR in d.motivos
++
++
++def test_los_motivos_se_acumulan_cuando_solapan():
++    d = _dec("MENSUAL", "2026-01-01", "2026-12-02", 5, omi=1)
++    assert d.motivos == [O3.M_OMISIONES, O3.M_CONTADOR_MENOR]
++
++
++# ------------------------------------------------------------------ fail cerrado y determinismo
++@pytest.mark.parametrize("per", ["TRIMESTRAL", "SEMANAL", "PAGO UNICO", "", None])
++def test_periodicidad_no_soportada_aborta(per):
++    with pytest.raises(O3.ErrorO3) as e:
++        _dec(per, "2026-01-01", "2026-12-02", 3)
++    assert e.value.codigo == "S4_O3_PERIODICIDAD_NO_SOPORTADA"
++
++
++def test_proyeccion_invalida_aborta():
++    with pytest.raises(O3.ErrorO3):
++        O3.proyectar(date(2026, 12, 2), 0, 3)
++    with pytest.raises(O3.ErrorO3):
++        O3.proyectar(date(2026, 12, 2), 1, -1)
++
++
++def test_determinismo_dos_ejecuciones_dan_el_mismo_resultado():
++    a = _dec("MENSUAL", "2024-11-01", "2026-10-31", 24).como_dict()
++    b = _dec("MENSUAL", "2024-11-01", "2026-10-31", 24).como_dict()
++    assert a == b and a["generadas"] == 24
++
++
++def test_la_marca_de_inferido_es_constante_y_cabe_en_la_columna():
++    assert O3.CODIGO_TRANSFORMACION.endswith("17AG-RECONSTRUCCION") and O3.VERSION_TRANSFORMACION == "17ag-O3.1"
++    # transformacion_codigo es varchar(160): el peor caso (tabla y rol largos) debe caber
++    assert len(f"{O3.CODIGO_TRANSFORMACION}.efecto_atribuciones.gasto.o3.2026-12-02.atribucion."
++               "00000000-0000-0000-0000-000000000000") <= 160
++    assert O3.ETIQUETA == "Reconstruido V3"
++
++
++def test_el_modulo_puro_no_depende_de_entorno_ni_ficheros():
++    fuente = (RAIZ / "scripts" / "migration_v3" / "rv3bis_recurrentes_o3.py").read_text(encoding="utf-8")
++    for prohibido in ("os.environ", "open(", "datetime.now", "date.today", "import os", "import sys", "subprocess"):
++        assert prohibido not in fuente, prohibido
+diff --git a/tests/migration/test_rv3_061_o3_recurrentes_p5.py b/tests/migration/test_rv3_061_o3_recurrentes_p5.py
+new file mode 100644
+index 0000000..62be7b8
+--- /dev/null
++++ b/tests/migration/test_rv3_061_o3_recurrentes_p5.py
+@@ -0,0 +1,465 @@
++# ============================================================
++# GAPTO MOBILE 2027
++# Fichero: test_rv3_061_o3_recurrentes_p5.py
++# Ruta: tests/migration/test_rv3_061_o3_recurrentes_p5.py
++# Descripcion: RV3-BIS / RV3-D007 (17ag, O3), mandato RECURRENTES_O3 F2-F3 [F06-93]. Corpus SINTETICO sin PII, sin base de
++#              datos. Integracion en P5-RV3BIS: reglas recurrentes -> hechos INFERIDOS.
++#              Cubre: el caso de la decision (ultimo 2026-12-02, 8 cobros) para gasto e ingreso; marca de inferido en el
++#              100 % de los hechos y de sus hijos (mapeos_importacion.transformacion_codigo/version, nota, etiqueta);
++#              importe vigente ESTIMADO; sin tesoreria; nada posterior al corte ni dentro del seguimiento; reglas no
++#              reconstruidas con su motivo (listadas para decision); exclusiones (rentas, fusiones, FUERA, prestamos,
++#              reglas pendientes); doble conteo con cotidianos y con D8-I; atribucion por participacion; unicidad
++#              (regla, fecha); idempotencia y determinismo; interruptor; disposicion R02 MATERIALIZADO_INFERIDO.
++# Version: 0.1.0  -- F06 1220 O3 F3 (RV3-D007; mandato RECURRENTES_O3).
++# ============================================================
++from __future__ import annotations
++
++import importlib.util
++from datetime import date
++from decimal import Decimal
++from pathlib import Path
++
++import pytest
++
++_s38 = importlib.util.spec_from_file_location("t38_061", Path(__file__).resolve().parent /
++                                              "test_rv3_038_p5bis_sin_inversiones_17f.py")
++T38 = importlib.util.module_from_spec(_s38)
++_s38.loader.exec_module(T38)
++P5 = T38.P5  # el conftest aisla los catalogos V3 reales de este modulo
++T16, T12, T8, F = T38.T16, T38.T12, T38.T8, T38.F
++SHA = "0" * 64
++G, I, CB, CC = "public.gastos", "public.ingresos", "public.cuentas_bancarias", "public.gastos_cotidianos"
++N = "141"
++DOMINIO_5 = True
++DOMINIO_6 = True
++TH = P5.TIPOS_HECHO_SEED
++O3 = P5.RECURRENTES_O3
++TIPO_INTERESES = "LIQ-TIPOINGRESO-JVS25Q"
++RUTA_INTERESES = "RENDIMIENTOS FINANCIEROS > INTERESES DE CUENTAS E INVERSIONES"
++CREADA = "2026-12-01T00:00:00"
++
++
++def _g(k, ini="2026-05-01", ult="2026-12-02", cont=8, per="MENSUAL", **kw):
++    d = dict(nombre=f"REGLA GASTO {k}", periodicidad=per, fecha=ini, createon=CREADA, importe=12.5, importe_cuota=12.5,
++             ultimo_pago_on=None if ult is None else f"{ult}T06:00:00", cuotas_pagadas=cont, omitido_count=0,
++             ultimo_omitido_on=N)
++    d.update(kw)
++    return T16._g(k, **d)
++
++
++def _i(k, ini="2026-05-01", ult="2026-12-02", cont=8, per="MENSUAL", **kw):
++    d = dict(concepto=f"REGLA INGRESO {k}", tipo_id=TIPO_INTERESES, periodicidad=per, fecha_inicio=ini, createon=CREADA,
++             importe=33, ultimo_ingreso_on=None if ult is None else f"{ult}T06:00:00", ingresos_cobrados=cont,
++             omitido_count=0, ultimo_omitido_on=N)
++    d.update(kw)
++    return T16._i(k, **d)
++
++
++def _cot(k, fecha, importe, prov="PT", **kw):
++    d = {"id": k, "nombre": f"COT {k}", "tipo_id": "TX", "fecha": fecha, "importe": importe, "importe_total": importe,
++         "cantidad": 1, "proveedor_id": prov, "cuenta_id": "C1", "tipo_pago": "1", "pagado": True}
++    d.update(kw)
++    return (CC, k, d)
++
++
++@pytest.fixture(autouse=True)
++def cfg(monkeypatch):
++    for k, v in (("CONFIG_CUENTAS", {(CB, "C1"): ("CORRIENTE", "ACTIVO", True, True, True, "EUR"),
++                                     (CB, "C2"): ("AHORRO", "ACTIVO", True, True, False, "EUR")}),
++                 ("CUENTAS_DERIVADAS", {}), ("CONDICIONES_DECIDIDAS", {}), ("PARTICIPACION_FIN_SELF", {}),
++                 ("FECHA_INICIO_CONTRATO_VALIDADA", {}), ("PARTICIPANTE_DUPLICADO_CAPTURA", {}),
++                 ("SERVICIOS_REPERCUTIDOS", {}), ("CUENTA_AHORRO", (CB, "C2")), ("ISA_TIPO_HECHO_DECIDIDO", None),
++                 ("CATEGORIAS_ACTIVAS", True), ("DOMINIO_5_ACTIVO", True), ("DOMINIO_6_ACTIVO", True),
++                 ("RECONSTRUCCION_O3_ACTIVA", True)):
++        monkeypatch.setattr(P5, k, v)
++    real = P5.clasificar
++    monkeypatch.setattr(P5, "clasificar",
++                        lambda ds, co, cl, f: real(ds, co, cl, f) if f.get("tipo_id") == TIPO_INTERESES else ("NULL", None))
++
++
++C2 = T16.C2
++PT = ("public.proveedores", "PT2", {"id": "PT2", "nombre": "TIENDA T2", "rama_id": "R1", "subsegmento_id": "141",
++                                   "activo": True})
++
++
++def _t(extra=(), **kw):
++    return P5.transformar(T8._b0(T12._filas(extra=(C2,) + tuple(extra), **kw)), SHA, modo_lab=True)
++
++
++def _hechos_de(ds, co, cl):
++    ids = {m["registro_destino_id"] for m in ds.filas["mapeos_importacion"].values()
++           if m["tabla_destino"] == "hechos_financieros" and m["registro_origen_id"] == F.uuid_origen(co, cl)
++           and str(m["transformacion_codigo"]).startswith(O3.CODIGO_TRANSFORMACION)}
++    return sorted((ds.filas["hechos_financieros"][i] for i in ids), key=lambda h: h["fecha_hecho"], reverse=True)
++
++
++def _inferidos(ds):
++    return [h for h in ds.filas["hechos_financieros"].values() if h["notas"] and "Reconstruido V3" in h["notas"]]
++
++
++def _ledger(ds, regla):
++    return [e for e in ds.ledger if e.get("regla") == regla]
++
++
++# ------------------------------------------------------------------ caso de la decision
++def test_gasto_ultimo_1202_y_8_pagados_genera_8_hechos_inferidos():
++    ds = _t([_g("GA")])
++    hs = _hechos_de(ds, G, "GA")
++    assert [h["fecha_hecho"] for h in hs] == ["2026-12-02", "2026-11-02", "2026-10-02", "2026-09-02", "2026-08-02",
++                                              "2026-07-02", "2026-06-02", "2026-05-02"]
++    assert all(h["tipo_hecho_id"] == TH["GASTO"] and h["importe_total"] == Decimal("12.5") for h in hs)
++    r = ds.trazabilidad["recurrentes_o3"]
++    assert r["hechos"] == 8 and r["reconstruidas"] == 1 and r["por_tipo"] == {"GASTO": 8}
++
++
++def test_ingreso_ultimo_1202_y_8_cobrados_genera_8_hechos_inferidos_con_categoria():
++    ds = _t([_i("IA")])
++    hs = _hechos_de(ds, I, "IA")
++    assert len(hs) == 8 and all(h["tipo_hecho_id"] == TH["INGRESO"] for h in hs)
++    efs = [e for e in ds.filas["hecho_efectos"].values() if e["hecho_id"] in {h["id"] for h in hs}]
++    assert len(efs) == 8 and all(e["tipo_efecto"] == "INGRESO" and e["importe_delta"] == Decimal("33") and
++                                 e["categoria_id"] is not None for e in efs)
++
++
++def test_cada_hecho_inferido_tiene_su_efecto_y_su_atribucion_que_cuadra():
++    ds = _t([_g("GA")])
++    for h in _hechos_de(ds, G, "GA"):
++        efs = [e for e in ds.filas["hecho_efectos"].values() if e["hecho_id"] == h["id"]]
++        assert len(efs) == 1 and efs[0]["tipo_efecto"] == "GASTO" and efs[0]["importe_delta"] == h["importe_total"]
++        atr = [a for a in ds.filas["efecto_atribuciones"].values() if a["efecto_id"] == efs[0]["id"]]
++        assert sum(Decimal(a["importe_atribuido"]) for a in atr) == Decimal(h["importe_total"])
++        assert efs[0]["estado_atribucion"] == "COMPLETA"
++
++
++# ------------------------------------------------------------------ marca de inferido
++def test_marca_de_inferido_en_el_100_por_100_de_los_hechos_creados():
++    ds = _t([_g("GA"), _i("IA", cont=3, ini="2026-10-01")])
++    nuevos = _inferidos(ds)
++    assert len(nuevos) == 11
++    mapeos = list(ds.filas["mapeos_importacion"].values())
++    for h in nuevos:
++        ms = [m for m in mapeos if m["registro_destino_id"] == h["id"] and m["tabla_destino"] == "hechos_financieros"]
++        assert len(ms) == 1
++        assert ms[0]["transformacion_codigo"].startswith(O3.CODIGO_TRANSFORMACION)
++        assert ms[0]["transformacion_version"] == O3.VERSION_TRANSFORMACION
++        assert "ESTIMADO" in h["notas"] and "ultimo_" in h["notas"] and "sin tesoreria" in h["notas"]
++
++
++def test_ningun_hecho_real_lleva_la_marca_y_los_hijos_tambien_la_llevan():
++    ds = _t([_g("GA")])
++    ids_inf = {h["id"] for h in _inferidos(ds)}
++    for m in ds.filas["mapeos_importacion"].values():
++        marca = str(m["transformacion_codigo"]).startswith(O3.CODIGO_TRANSFORMACION)
++        if m["tabla_destino"] == "hechos_financieros":
++            assert marca == (m["registro_destino_id"] in ids_inf)
++    hijos = {t: {x["id"] for x in ds.filas[t].values() if x.get("hecho_id") in ids_inf or
++                 x.get("efecto_id") in {e["id"] for e in ds.filas["hecho_efectos"].values() if e["hecho_id"] in ids_inf}}
++             for t in ("hecho_efectos", "efecto_atribuciones", "hecho_etiquetas")}
++    for t, ids in hijos.items():
++        assert ids
++        for m in ds.filas["mapeos_importacion"].values():
++            if m["tabla_destino"] == t and m["registro_destino_id"] in ids:
++                assert m["transformacion_codigo"].startswith(O3.CODIGO_TRANSFORMACION), t
++
++
++def test_la_etiqueta_reconstruido_v3_se_une_a_cada_hecho_inferido():
++    ds = _t([_g("GA")])
++    (eti,) = [e for e in ds.filas["etiquetas"].values() if e["nombre"] == O3.ETIQUETA]
++    unidos = {x["hecho_id"] for x in ds.filas["hecho_etiquetas"].values() if x["etiqueta_id"] == eti["id"]}
++    assert unidos == {h["id"] for h in _inferidos(ds)} and len(unidos) == 8
++
++
++def test_el_ledger_declara_cada_regla_con_sus_recuentos_y_lo_estimado():
++    ds = _t([_g("GA")])
++    (e,) = _ledger(ds, "O3-RECON")
++    assert e["origen"] == f"{G}/GA" and e["generadas"] == 8 and e["estimado"] is True and e["contador"] == 8
++    assert "O3-RECON" in P5.LEDGER_REGLAS and "O3-NO-RECON" in P5.LEDGER_REGLAS
++
++
++# ------------------------------------------------------------------ importe y tesoreria
++def test_importe_vigente_de_la_regla_para_todas_las_ocurrencias_y_total_estimado_agregado():
++    ds = _t([_g("GA", importe=20, importe_cuota=20)])
++    assert {h["importe_total"] for h in _hechos_de(ds, G, "GA")} == {Decimal("20")}
++    assert ds.trazabilidad["recurrentes_o3"]["importe_estimado_total"] == "160"
++
++
++def test_no_crea_tesoreria_ni_toca_saldos_ni_apertura():
++    base = _t([_g("GA")])
++    for t in ("movimientos_tesoreria", "transferencias", "hecho_movimientos_tesoreria"):
++        assert base.filas[t] == {}, t
++    # el dataset sin reconstruccion tiene EXACTAMENTE las mismas cuentas (saldo de apertura incluido)
++    P5.RECONSTRUCCION_O3_ACTIVA = False
++    try:
++        sin = _t([_g("GA")])
++    finally:
++        P5.RECONSTRUCCION_O3_ACTIVA = True
++    assert base.filas["cuentas"] == sin.filas["cuentas"]
++    assert base.filas["movimientos_tesoreria"] == sin.filas["movimientos_tesoreria"]
++
++
++def test_con_el_interruptor_apagado_no_hay_hechos_inferidos_ni_traza():
++    P5.RECONSTRUCCION_O3_ACTIVA = False
++    try:
++        ds = _t([_g("GA")])
++    finally:
++        P5.RECONSTRUCCION_O3_ACTIVA = True
++    assert _inferidos(ds) == [] and "recurrentes_o3" not in ds.trazabilidad and _ledger(ds, "O3-RECON") == []
++
++
++# ------------------------------------------------------------------ corte y seguimiento
++def test_ninguna_ocurrencia_es_posterior_al_corte_ni_cae_en_el_seguimiento():
++    ds = _t([_g("GA", ult="2026-12-08", ini="2026-09-01", cont=4), _i("IA", ult="2026-11-30", ini="2026-09-01", cont=3)])
++    assert _inferidos(ds)
++    assert max(h["fecha_hecho"] for h in _inferidos(ds)) <= P5.CORTE_D < P5.FECHA_INICIO_LEDGER
++
++
++def test_ultima_fecha_posterior_al_corte_no_genera_y_queda_listada():
++    ds = _t([_g("GA", ult="2026-12-20", cont=8)])
++    assert _hechos_de(ds, G, "GA") == []
++    (e,) = _ledger(ds, "O3-NO-RECON")
++    assert e["origen"] == f"{G}/GA" and O3.M_POSTERIOR_CORTE in e["motivos"]
++
++
++def test_guarda_defensiva_aborta_si_el_corte_invadiera_el_seguimiento(monkeypatch):
++    monkeypatch.setattr(P5, "CORTE_D", "2026-12-30")  # corte incoherente con FECHA_INICIO_LEDGER
++    monkeypatch.setattr(P5, "GUARDA_HECHO_POSTERIOR_0371", True)
++    with pytest.raises(P5.ErrorP5) as e:
++        _t([_g("GA", ult="2026-12-20", ini="2026-12-01", cont=1)])
++    assert e.value.codigo.startswith("S9_O3_OCURRENCIA_FUERA_DE_VENTANA")
++
++
++# ------------------------------------------------------------------ reglas no reconstruidas (lista para T1)
++@pytest.mark.parametrize("kw,motivo", [
++    (dict(ult=None), O3.M_SIN_ULTIMA),
++    (dict(cont=None), O3.M_SIN_CONTADOR),
++    (dict(cont=0), O3.M_SIN_CONTADOR),
++    (dict(omitido_count=2), O3.M_OMISIONES),
++    (dict(cont=3), O3.M_CONTADOR_MENOR),
++])
++def test_reglas_no_reconstruidas_con_su_motivo_y_sin_hechos(kw, motivo):
++    ds = _t([_g("GA", **kw)])
++    assert _hechos_de(ds, G, "GA") == []
++    (e,) = _ledger(ds, "O3-NO-RECON")
++    assert motivo in e["motivos"]
++    r = ds.trazabilidad["recurrentes_o3"]
++    assert r["no_reconstruidas"] == 1 and r["por_motivo"][motivo] == 1 and r["hechos"] == 0
++
++
++def test_la_omision_nunca_es_hecho_ni_se_compensa():
++    ds = _t([_g("GA", omitido_count=1, ultimo_omitido_on="2026-09-02T00:00:00")])
++    assert _inferidos(ds) == []
++    (e,) = _ledger(ds, "O3-NO-RECON")
++    assert e["motivos"] == [O3.M_OMISIONES]
++
++
++def test_regla_ingreso_sin_categoria_no_se_reconstruye():
++    ds = _t([_i("IA", tipo_id="TX")])
++    (e,) = _ledger(ds, "O3-NO-RECON")
++    assert "INGRESO_SIN_CATEGORIA" in e["motivos"] and _inferidos(ds) == []
++
++
++def test_contador_mayor_que_lo_que_cabe_genera_hasta_el_inicio_y_registra_el_exceso():
++    ds = _t([_g("GA", ini="2026-10-01", cont=9)])
++    assert len(_hechos_de(ds, G, "GA")) == 3
++    (e,) = _ledger(ds, "O3-RECON")
++    assert e["descartadas_anteriores_al_inicio"] == 6 and ds.trazabilidad["recurrentes_o3"]["descartadas_anteriores_al_inicio"] == 6
++
++
++def test_dia_31_se_recorta_en_los_meses_cortos_sin_deriva():
++    ds = _t([_g("GA", ini="2026-01-01", ult="2026-07-31", cont=7)])
++    assert [h["fecha_hecho"] for h in _hechos_de(ds, G, "GA")] == ["2026-07-31", "2026-06-30", "2026-05-31", "2026-04-30",
++                                                                    "2026-03-31", "2026-02-28", "2026-01-31"]
++    assert ds.trazabilidad["recurrentes_o3"]["recortes_fin_de_mes"] == 3
++
++
++def test_anual_y_semestral_se_reconstruyen_con_su_intervalo():
++    ds = _t([_g("GY", per="ANUAL", ini="2024-01-01", ult="2026-03-15", cont=3),
++             _i("IS", per="SEMESTRAL", ini="2026-01-01", ult="2026-12-05", cont=2)])
++    assert [h["fecha_hecho"] for h in _hechos_de(ds, G, "GY")] == ["2026-03-15", "2025-03-15", "2024-03-15"]
++    assert [h["fecha_hecho"] for h in _hechos_de(ds, I, "IS")] == ["2026-12-05", "2026-06-05"]
++
++
++# ------------------------------------------------------------------ exclusiones
++def test_pago_unico_no_se_reconstruye_ni_se_duplica():
++    ds = _t([_g("GP", per="PAGO UNICO", rango_pago=N, cont=1, ult="2026-08-05")])
++    assert _inferidos(ds) == [] and ds.trazabilidad["recurrentes_o3"]["reglas_creadas"] == 0
++    assert len(ds.filas["hechos_financieros"]) == 1  # el pago unico ya es su propio hecho (otra via)
++
++
++def test_transferencia_a_ahorro_y_regla_pendiente_no_generan(monkeypatch):
++    monkeypatch.setattr(P5, "TRANSFERENCIAS_AHORRO", {"GT"})
++    ds = _t([_g("GT"), _g("GX", fecha=N)])  # GT = transferencia (D5-J); GX sin inicio -> pendiente de decision
++    assert _inferidos(ds) == []
++    (e,) = _ledger(ds, "O3-NO-RECON")
++    assert e["origen"] == f"{G}/GT" and e["motivos"] == ["NATURALEZA_NO_RECONSTRUIBLE"]
++
++
++def test_cuota_de_prestamo_y_contenedores_quedan_fuera(monkeypatch):
++    monkeypatch.setattr(P5, "CONTENEDORES_PRESUPUESTARIOS", {"GB"})
++    ds = _t([_g("GB")])
++    assert _inferidos(ds) == [] and ds.trazabilidad["recurrentes_o3"]["reglas_creadas"] == 0
++
++
++def test_la_renta_de_contrato_no_se_reconstruye_17ah_t2():
++    ds = _t([_i("IR", importe=550, contrato_alquiler="K1", fecha_inicio="2024-09-01", ult="2026-11-02", cont=27,
++                createon="2024-09-02T00:00:00")], con={"renta_mensual": 550})
++    assert ds.filas["contratos"] and [h for h in _inferidos(ds)] == []
++    assert ds.trazabilidad["recurrentes_o3"]["reglas_creadas"] == 0
++
++
++def test_la_fusion_n1_con_versiones_de_importe_no_se_reconstruye(monkeypatch):
++    monkeypatch.setattr(P5, "FUSIONES_PROPIETARIO", [{"co": G, "filas": ["GF1", "GF2"], "motivo": "t"}])
++    ds = _t([_g("GF1", ini="2026-01-01", ult="2026-06-02", cont=6, activo=False, inactivatedon="2026-07-01T00:00:00"),
++             _g("GF2", ini="2026-07-01", ult="2026-12-02", cont=6)])
++    assert _inferidos(ds) == []
++
++
++# ------------------------------------------------------------------ doble conteo
++def test_cotidiano_coincidente_en_menos_de_3_dias_evita_la_ocurrencia():
++    ds = _t([_g("GA", cont=3, ini="2026-10-01", proveedor_id="PT"), _cot("C1X", "2026-11-04", 12.5)])
++    fechas = [h["fecha_hecho"] for h in _hechos_de(ds, G, "GA")]
++    assert fechas == ["2026-12-02", "2026-10-02"]  # la de 2026-11-02 coincide (+-3 dias) con el cotidiano del 11-04
++    assert ds.trazabilidad["recurrentes_o3"]["doble_conteo_omitido"] == 1
++    assert [e["fecha"] for e in _ledger(ds, "O3-DOBLE-CONTEO")] == ["2026-11-02"]
++
++
++def test_cotidiano_a_mas_de_3_dias_o_de_otro_importe_no_evita_nada():
++    ds = _t([_g("GA", cont=3, ini="2026-10-01", proveedor_id="PT"), _cot("C1X", "2026-11-07", 12.5),
++             _cot("C2X", "2026-12-02", 99)])
++    assert len(_hechos_de(ds, G, "GA")) == 3 and ds.trazabilidad["recurrentes_o3"]["doble_conteo_omitido"] == 0
++
++
++def test_cotidiano_de_otro_proveedor_no_evita_la_ocurrencia():
++    ds = _t([PT, _g("GA", cont=3, ini="2026-10-01", proveedor_id="PT"), _cot("C1X", "2026-11-02", 12.5, prov="PT2")])
++    assert len(_hechos_de(ds, G, "GA")) == 3
++
++
++def test_interes_de_cuota_d8i_coincidente_evita_la_ocurrencia():
++    ds = _t([_g("GA", cont=2, ini="2026-11-01", proveedor_id=N, ult="2026-12-02")])
++    base = len(_hechos_de(ds, G, "GA"))
++    assert base == 2
++    # simula el interes D8-I ya creado (mismo tercero None, categoria e importe): 2026-12-03
++    idx = P5._indice_doble_conteo(ds, {})
++    assert idx == {}
++    # indice real sobre una cuota: se construye con la fila de hecho/efecto del interes
++    fuente = {"public.prestamo_cuota": {"Q1": {}}}
++    hid = F.uuid_v3("public.prestamo_cuota", "Q1", "hechos_financieros", "hecho.intereses")
++    eid = F.uuid_v3("public.prestamo_cuota", "Q1", "hecho_efectos", "intereses")
++    ds.filas["hechos_financieros"][hid] = {"id": hid, "fecha_hecho": "2026-12-03"}
++    ds.filas["hecho_efectos"][eid] = {"id": eid, "hecho_id": hid, "tipo_efecto": "GASTO", "importe_delta": Decimal("12.5"),
++                                      "categoria_id": None}
++    assert P5._indice_doble_conteo(ds, fuente) == {(None, None, Decimal("12.5")): [date(2026, 12, 3)]}
++
++
++# ------------------------------------------------------------------ vivienda y atribucion
++def test_atribucion_por_participacion_vigente_de_la_vivienda(monkeypatch):
++    monkeypatch.setattr(P5, "VIVIENDA_ATRIBUCION_DECIDIDA", {"V1": "SELF_100"})
++    ds = _t([_g("GA", referencia_vivienda_id="V1", cont=2, ini="2026-11-01")])
++    hs = _hechos_de(ds, G, "GA")
++    assert len(hs) == 2
++    viv = [x for x in ds.filas["hecho_entidades"].values() if x["tipo_relacion"] == "AFECTA_A"
++           and x["hecho_id"] in {h["id"] for h in hs}]
++    assert len(viv) == 2 and {x["principal"] for x in viv} == {True}
++
++
++# ------------------------------------------------------------------ unicidad, idempotencia, determinismo
++def test_unicidad_regla_fecha_y_ids_deterministas():
++    a = _t([_g("GA"), _i("IA"), _g("GB", ult="2026-11-30", cont=5, ini="2026-07-01")])
++    b = _t([_g("GA"), _i("IA"), _g("GB", ult="2026-11-30", cont=5, ini="2026-07-01")])
++    assert a.hash() == b.hash()
++    pares = [(h["concepto"], h["fecha_hecho"]) for h in _inferidos(a)]
++    assert len(pares) == len(set(pares)) == 21
++    assert [x["id"] for x in sorted(a.filas["hechos_financieros"].values(), key=lambda h: h["id"])] == \
++           [x["id"] for x in sorted(b.filas["hechos_financieros"].values(), key=lambda h: h["id"])]
++
++
++def test_orden_de_las_filas_de_entrada_no_cambia_el_resultado():
++    a = _t([_g("GA"), _i("IA")])
++    b = _t([_i("IA"), _g("GA")])
++    firma = lambda ds: sorted((h["id"], h["concepto"], h["fecha_hecho"], str(h["importe_total"])) for h in _inferidos(ds))
++    assert firma(a) == firma(b) and len(firma(a)) == 16  # los uuid5 no dependen del orden de las filas V3
++
++
++def test_reproceso_sobre_el_mismo_dataset_no_duplica_y_la_traza_es_estable():
++    ds = _t([_g("GA")])
++    n_antes = len(ds.filas["hechos_financieros"])
++    ds2 = _t([_g("GA")])
++    assert len(ds2.filas["hechos_financieros"]) == n_antes and ds2.trazabilidad["recurrentes_o3"] == ds.trazabilidad["recurrentes_o3"]
++
++
++def test_la_trazabilidad_r05_cuadra_con_hechos_inferidos():
++    ds = _t([_g("GA"), _i("IA")])
++    P5.verificar_trazabilidad(ds)  # todo destino tiene mapeo; todo mapeo apunta a origen y destino existentes
++
++
++def test_ningun_dato_real_ni_importe_en_la_traza_agregada():
++    ds = _t([_g("GA")])
++    r = ds.trazabilidad["recurrentes_o3"]
++    assert set(r) == {"reglas_creadas", "reconstruidas", "no_reconstruidas", "hechos", "por_tipo",
++                      "descartadas_anteriores_al_inicio", "recortes_fin_de_mes", "doble_conteo_omitido", "por_motivo",
++                      "campos_materializados", "importe_estimado_total"}
++
++
++def test_periodicidad_nueva_aborta_fail_cerrado(monkeypatch):
++    monkeypatch.setattr(P5, "PERIODICIDAD_V3", {**P5.PERIODICIDAD_V3, "TRIMESTRAL": ("MENSUAL", 3)})
++    with pytest.raises(P5.ErrorP5) as e:
++        _t([_g("GA", per="TRIMESTRAL", cont=3, ini="2026-09-01", ult="2026-11-02")])
++    assert e.value.codigo == "S4_O3_PERIODICIDAD_NO_SOPORTADA"
++
++
++# ------------------------------------------------------------------ guardas y bordes (discriminantes de mutantes)
++def test_guarda_de_unicidad_regla_fecha_aborta_si_la_proyeccion_repite_una_fecha(monkeypatch):
++    real = O3.decidir
++
++    def _dup(*a, **k):
++        d = real(*a, **k)
++        d.fechas = [d.fechas[0], d.fechas[0]]
++        return d
++    monkeypatch.setattr(O3, "decidir", _dup)
++    with pytest.raises(P5.ErrorP5) as e:
++        _t([_g("GA", cont=2, ini="2026-11-01")])
++    assert e.value.codigo == "S9_O3_OCURRENCIA_DUPLICADA"
++
++
++@pytest.mark.parametrize("dia_cot,evita", [("2026-11-05", True), ("2026-11-06", False), ("2026-10-30", True),
++                                           ("2026-10-29", False)])
++def test_tolerancia_de_doble_conteo_es_de_3_dias_inclusive(dia_cot, evita):
++    ds = _t([_g("GA", cont=1, ini="2026-11-01", ult="2026-11-02", proveedor_id="PT"), _cot("C1X", dia_cot, 12.5)])
++    assert (len(_hechos_de(ds, G, "GA")) == 0) is evita
++
++
++def test_regla_con_vivienda_compartida_sin_decision_no_se_reconstruye(monkeypatch):
++    monkeypatch.setattr(P5, "_participacion_entidad_self_100", lambda ds, eid: False)
++    monkeypatch.setattr(P5, "VIVIENDA_ATRIBUCION_DECIDIDA", {})
++    ds = _t([_g("GA", referencia_vivienda_id="V1", cont=2, ini="2026-11-01")])
++    (e,) = _ledger(ds, "O3-NO-RECON")
++    assert e["motivos"] == ["ATRIBUCION_ENTIDAD_COMPARTIDA_PENDIENTE"] and _inferidos(ds) == []
++
++
++def test_vivienda_con_atribucion_por_participacion_reparte_el_importe(monkeypatch):
++    monkeypatch.setattr(P5, "VIVIENDA_ATRIBUCION_DECIDIDA", {"V1": "PARTICIPACION"})
++    ds = _t([_g("GA", referencia_vivienda_id="V1", cont=2, ini="2026-11-01")])
++    hs = _hechos_de(ds, G, "GA")
++    assert len(hs) == 2
++    for h in hs:
++        ef = next(e for e in ds.filas["hecho_efectos"].values() if e["hecho_id"] == h["id"])
++        atr = [a for a in ds.filas["efecto_atribuciones"].values() if a["efecto_id"] == ef["id"]]
++        assert atr and {a["criterio_atribucion"] for a in atr} == {"PARTICIPACION_ENTIDAD"}
++        assert sum(Decimal(a["importe_atribuido"]) for a in atr) == Decimal(h["importe_total"])
++
++
++def test_los_ids_dependen_de_la_fecha_y_no_del_contador():
++    a = {h["fecha_hecho"]: h["id"] for h in _hechos_de(_t([_g("GA", cont=8)]), G, "GA")}
++    b = {h["fecha_hecho"]: h["id"] for h in _hechos_de(_t([_g("GA", cont=7, ult="2026-11-02")]), G, "GA")}
++    assert len(b) == 7 and all(a[f] == i for f, i in b.items())  # mismas fechas -> mismos ids aunque cambie la posicion
++
++
++def test_la_ultima_fecha_que_coincide_con_el_corte_se_genera():
++    ds = _t([_g("GA", cont=2, ini="2026-11-01", ult="2026-12-08")])
++    assert [h["fecha_hecho"] for h in _hechos_de(ds, G, "GA")] == ["2026-12-08", "2026-11-08"]
++
++
++def test_el_gasto_con_categoria_hereda_la_de_la_regla_y_el_ingreso_su_presupuestable():
++    ds = _t([_i("IA", cont=2, ini="2026-11-01"), _g("GA", cont=2, ini="2026-11-01")])
++    hi, hg = _hechos_de(ds, I, "IA")[0], _hechos_de(ds, G, "GA")[0]
++    assert hi["presupuestable"] is False and hg["presupuestable"] is True
+diff --git a/tests/migration/test_rv3_062_o3_p7_p8.py b/tests/migration/test_rv3_062_o3_p7_p8.py
+new file mode 100644
+index 0000000..494a02d
+--- /dev/null
++++ b/tests/migration/test_rv3_062_o3_p7_p8.py
+@@ -0,0 +1,243 @@
++# ============================================================
++# GAPTO MOBILE 2027
++# Fichero: test_rv3_062_o3_p7_p8.py
++# Ruta: tests/migration/test_rv3_062_o3_p7_p8.py
++# Descripcion: RV3-BIS / RV3-D007 (17ag, O3), mandato RECURRENTES_O3 F3 [F06-93]. Corpus SINTETICO sin PII, sin base de
++#              datos. Reglas nuevas de P8 (O3-R17D, O3-R27, O3-R28, O3-R29) e integridad P7 de lo inferido
++#              (rv3bis_o3_p7_p8.py) sobre el dataset de P5, y su capacidad de DETECTAR (mutaciones del dataset):
++#              marca ausente, hecho posterior al corte, con tesoreria, sin efectos, duplicado, doble conteo y
++#              huerfanos. Ademas: la disposicion R02 de ingresos_cobrados / cuotas_pagadas pasa a
++#              MATERIALIZADO_INFERIDO solo si la columna materializo algo (Q-R02-7 acotada) y la lectura del
++#              contador no cambia la clase del resto.
++# Version: 0.1.0  -- F06 1220 O3 F3 (RV3-D007; mandato RECURRENTES_O3).
++# ============================================================
++from __future__ import annotations
++
++import copy
++import importlib.util
++from decimal import Decimal
++from pathlib import Path
++
++import pytest
++
++_s61 = importlib.util.spec_from_file_location("t61_062", Path(__file__).resolve().parent /
++                                              "test_rv3_061_o3_recurrentes_p5.py")
++T61 = importlib.util.module_from_spec(_s61)
++_s61.loader.exec_module(T61)
++P5, F, O3 = T61.P5, T61.F, T61.O3
++cfg = T61.cfg  # mismos catalogos aislados que el modulo de integracion
++DOMINIO_5 = True
++DOMINIO_6 = True
++_s = importlib.util.spec_from_file_location("rv3bis_o3_p7_p8_t062", Path(P5.__file__).resolve().parent / "rv3bis_o3_p7_p8.py")
++R = importlib.util.module_from_spec(_s)
++import sys  # noqa: E402
++sys.modules["rv3bis_o3_p7_p8_t062"] = R
++_s.loader.exec_module(R)
++TH = P5.TIPOS_HECHO_SEED
++G, I = T61.G, T61.I
++
++
++def _ds(extra=None):
++    return T61._t(extra or [T61._g("GA"), T61._i("IA", cont=5, ini="2026-08-01")])
++
++
++def _res(ds):
++    return {r["id"]: r for r in R.reglas_p8(ds.filas, P5.CORTE_D, P5.FECHA_INICIO_LEDGER, TH)}
++
++
++def _mut(ds):
++    return copy.deepcopy(ds.filas)
++
++
++# ------------------------------------------------------------------ reglas nuevas sobre el dataset sano
++def test_reglas_nuevas_pasan_sobre_el_dataset_de_p5():
++    res = _res(_ds())
++    assert {k: v["estado"] for k, v in res.items()} == {"O3-R17D": "PASS", "O3-R27": "PASS", "O3-R28": "PASS", "O3-R29": "PASS"}
++
++
++def test_r17_desglose_separa_inferidos_de_reales():
++    ds = _ds([T61._g("GA"), T61._g("GP", per="PAGO UNICO", rango_pago=T61.N, cont=1, ult="2026-08-05")])
++    o = _res(ds)["O3-R17D"]["obtenido"]
++    assert o["inferidos"]["GASTO"] == 8 and o["reales"]["GASTO"] == 1 and o["total"]["GASTO"] == 9
++    assert o["hechos_inferidos"] == 8 and o["inferidos_sin_efectos"] == 0
++
++
++def test_r17_falla_si_un_hecho_inferido_pierde_su_efecto():
++    f = _mut(_ds())
++    eid = next(k for k, e in f["hecho_efectos"].items())
++    del f["hecho_efectos"][eid]
++    assert R.r17_desglose(f)["estado"] == "FAIL"
++
++
++def test_r27_detecta_hecho_inferido_sin_marca_o_nota():
++    ds = _ds()
++    f = _mut(ds)
++    hid = next(iter(R.hechos_inferidos(f)))
++    f["hechos_financieros"][hid]["notas"] = "otra cosa"
++    r = R.r27(f, P5.CORTE_D, P5.FECHA_INICIO_LEDGER, TH)
++    assert r["estado"] == "FAIL" and r["obtenido"]["incumplimientos"]["marca_y_nota_no_coinciden"] >= 1
++
++
++def test_r27_detecta_el_hecho_posterior_al_corte_o_en_seguimiento():
++    f = _mut(_ds())
++    hid = next(iter(R.hechos_inferidos(f)))
++    f["hechos_financieros"][hid]["fecha_hecho"] = "2026-12-09"
++    assert "posterior_al_corte_o_en_seguimiento" in R.r27(f, P5.CORTE_D, P5.FECHA_INICIO_LEDGER, TH)["obtenido"]["incumplimientos"]
++
++
++def test_r27_detecta_tesoreria_en_un_inferido():
++    f = _mut(_ds())
++    hid = next(iter(R.hechos_inferidos(f)))
++    f["hecho_movimientos_tesoreria"]["x"] = {"id": "x", "hecho_id": hid, "movimiento_id": "m"}
++    assert "con_tesoreria" in R.r27(f, P5.CORTE_D, P5.FECHA_INICIO_LEDGER, TH)["obtenido"]["incumplimientos"]
++
++
++def test_r27_detecta_falta_de_estimado_etiqueta_atribucion_y_tipo():
++    f = _mut(_ds())
++    hs = sorted(R.hechos_inferidos(f))
++    f["hechos_financieros"][hs[0]]["notas"] = "Reconstruido V3 sin la palabra clave"
++    for k, x in list(f["hecho_etiquetas"].items()):
++        if str(x["hecho_id"]) == hs[1]:
++            del f["hecho_etiquetas"][k]
++    ef = next(e for e in f["hecho_efectos"].values() if str(e["hecho_id"]) == hs[2])
++    for a in f["efecto_atribuciones"].values():
++        if a["efecto_id"] == ef["id"]:
++            a["importe_atribuido"] = Decimal("1")
++    f["hechos_financieros"][hs[3]]["tipo_hecho_id"] = TH["TRANSFERENCIA"]
++    inc = R.r27(f, P5.CORTE_D, P5.FECHA_INICIO_LEDGER, TH)["obtenido"]["incumplimientos"]
++    for k in ("sin_estimado_en_la_nota", "sin_etiqueta", "atribucion_no_cuadra", "tipo_no_gasto_ni_ingreso"):
++        assert inc[k] == 1, k
++
++
++def test_r27_detecta_una_version_de_marca_distinta():
++    f = _mut(_ds())
++    m = next(m for m in f["mapeos_importacion"].values() if str(m["transformacion_codigo"]).startswith(O3.CODIGO_TRANSFORMACION))
++    m["transformacion_version"] = "otra"
++    assert "versiones_de_marca_distintas" in R.r27(f, P5.CORTE_D, P5.FECHA_INICIO_LEDGER, TH)["obtenido"]["incumplimientos"]
++
++
++# ------------------------------------------------------------------ unicidad y doble conteo
++def test_r28_pasa_sin_duplicados_ni_doble_conteo():
++    o = _res(_ds())["O3-R28"]["obtenido"]
++    assert o["pares_regla_fecha_duplicados"] == 0 and o["doble_conteo"] == 0 and o["hechos_inferidos"] == 13
++
++
++def test_r28_detecta_un_par_regla_fecha_duplicado():
++    f = _mut(_ds())
++    h1, h2 = sorted(R.hechos_inferidos(f))[:2]
++    f["hechos_financieros"][h2]["fecha_hecho"] = f["hechos_financieros"][h1]["fecha_hecho"]
++    if R.hechos_inferidos(f)[h1] == R.hechos_inferidos(f)[h2]:
++        assert R.r28(f)["obtenido"]["pares_regla_fecha_duplicados"] == 1
++    else:  # distinto origen: no es duplicado; forzamos el mismo origen
++        for m in f["mapeos_importacion"].values():
++            if m["tabla_destino"] == "hechos_financieros" and m["registro_destino_id"] == h2:
++                m["registro_origen_id"] = R.hechos_inferidos(f)[h1]
++        assert R.r28(f)["obtenido"]["pares_regla_fecha_duplicados"] == 1
++
++
++def test_r28_detecta_doble_conteo_con_un_cotidiano_real():
++    # el generador desactiva su propia guardia: se compara DESPUES de generar, sobre el dataset resultante
++    ds = T61._t([T61._g("GA", cont=3, ini="2026-10-01", proveedor_id="PT"), T61._cot("C1X", "2026-09-20", 12.5)])
++    f = _mut(ds)
++    assert R.r28(f)["obtenido"]["doble_conteo"] == 0
++    cot = next(h for h, o in ((str(m["registro_destino_id"]), str(m["registro_origen_id"]))
++                              for m in f["mapeos_importacion"].values() if m["tabla_destino"] == "hechos_financieros")
++               if f["registros_origen_importacion"][o]["contenedor_origen"] == "public.gastos_cotidianos")
++    f["hechos_financieros"][cot]["fecha_hecho"] = "2026-11-03"  # a 1 dia de una ocurrencia inferida (11-02)
++    assert R.r28(f)["obtenido"]["doble_conteo"] == 1 and R.r28(f)["estado"] == "FAIL"
++
++
++@pytest.mark.parametrize("dias,doble", [(3, 1), (4, 0)])
++def test_r28_tolerancia_de_3_dias_inclusive(dias, doble):
++    ds = T61._t([T61._g("GA", cont=1, ini="2026-11-01", ult="2026-11-02", proveedor_id="PT"),
++                 T61._cot("C1X", "2026-09-20", 12.5)])
++    f = _mut(ds)
++    cot = next(str(m["registro_destino_id"]) for m in f["mapeos_importacion"].values()
++               if m["tabla_destino"] == "hechos_financieros" and
++               f["registros_origen_importacion"][str(m["registro_origen_id"])]["contenedor_origen"] == "public.gastos_cotidianos")
++    f["hechos_financieros"][cot]["fecha_hecho"] = f"2026-11-{2 + dias:02d}"
++    assert R.r28(f)["obtenido"]["doble_conteo"] == doble
++
++
++# ------------------------------------------------------------------ contraste informativo
++def test_r29_es_informativo_y_nunca_fail():
++    ds = _ds()
++    f = _mut(ds)
++    r = R.r29(f)
++    assert r["estado"] in ("PASS", "DELTA_CLASIFICADO") and r["obtenido"]["meses_con_inferidos"] == 8
++    # con un cierre de agosto de 1 EUR, lo inferido lo supera: DELTA, no FAIL
++    met = {"id": "M1", "codigo": "LEGACY_V3_GASTOS_REALES_TOTAL"}
++    f["metricas_definicion"]["M1"] = met
++    f["cierres_mensuales"]["C1"] = {"id": "C1", "periodo_desde": "2026-08-01"}
++    f["cierre_metricas"]["X1"] = {"id": "X1", "cierre_id": "C1", "metrica_id": "M1", "clave_desglose": None,
++                                  "valor_numeric": Decimal("1")}
++    r = R.r29(f)
++    assert r["estado"] == "DELTA_CLASIFICADO" and r["obtenido"]["meses_donde_lo_inferido_supera_al_cierre"] == 1
++    f["cierre_metricas"]["X1"]["valor_numeric"] = Decimal("1000")
++    assert R.r29(f)["estado"] == "PASS"
++
++
++def test_las_salidas_son_solo_agregados():
++    for r in _res(_ds()).values():
++        txt = repr(r["obtenido"])
++        assert "REGLA" not in txt and "2026-" not in txt
++
++
++# ------------------------------------------------------------------ P7
++def test_p7_integridad_sana_y_detecta_huerfanos_y_marcas_inconsistentes():
++    ds = _ds()
++    assert R.p7_integridad(ds.filas)["estado"] == "PASS"
++    f = _mut(ds)
++    hid = next(iter(R.hechos_inferidos(f)))
++    xid = next(k for k, x in f["hecho_etiquetas"].items() if str(x["hecho_id"]) == hid)
++    f["hecho_etiquetas"][xid]["hecho_id"] = "00000000-0000-0000-0000-000000000000"
++    r = R.p7_integridad(f)
++    assert r["estado"] == "FAIL" and r["fallos"]["hecho_etiquetas_huerfano"] == 1
++    f = _mut(ds)
++    for m in f["mapeos_importacion"].values():  # un hijo pierde la marca
++        if m["tabla_destino"] == "efecto_atribuciones":
++            m["transformacion_codigo"] = "RV3_P5.x"
++            break
++    assert R.p7_integridad(f)["fallos"]["efecto_atribuciones_marca_inconsistente"] == 1
++    f = _mut(ds)
++    for m in f["mapeos_importacion"].values():
++        if m["tabla_destino"] == "hechos_financieros" and str(m["transformacion_codigo"]).startswith(O3.CODIGO_TRANSFORMACION):
++            m["registro_origen_id"] = "00000000-0000-0000-0000-000000000001"
++            break
++    assert R.p7_integridad(f)["fallos"]["origen_inexistente"] == 1
++
++
++# ------------------------------------------------------------------ R02: disposicion de los dos campos
++def test_r02_los_contadores_pasan_a_materializado_inferido_solo_si_materializaron():
++    fuente = {I: {"A": {"id": "A", "ingresos_cobrados": 4}}, G: {"B": {"id": "B", "cuotas_pagadas": 3}}}
++    ds = P5.Dataset(owner=F.uuid_v3("TEST", "o", "usuarios", "u"))
++    ds.trazabilidad["o3_campos_materializados"] = [f"{I}.ingresos_cobrados", f"{G}.cuotas_pagadas"]
++    r = P5.r02_disposicion_campos(ds, fuente, set())
++    assert r["R02_por_clase"] == {"IDENTIDAD_ORIGEN": 2, "MATERIALIZADO_INFERIDO": 2} and r["R02_campos_b0"] == 4
++    # solo los ingresos materializaron: cuotas_pagadas de gastos conserva su clase anterior (aqui: CONSUMIDO)
++    ds.trazabilidad["o3_campos_materializados"] = [f"{I}.ingresos_cobrados"]
++    r = P5.r02_disposicion_campos(ds, fuente, {(G, "cuotas_pagadas")})
++    assert r["R02_por_clase"] == {"CONSUMIDO": 1, "IDENTIDAD_ORIGEN": 2, "MATERIALIZADO_INFERIDO": 1}
++
++
++def test_r02_sin_materializacion_ingresos_cobrados_sigue_control_derivado():
++    fuente = {I: {"A": {"id": "A", "ingresos_cobrados": 4}}}
++    ds = P5.Dataset(owner=F.uuid_v3("TEST", "o", "usuarios", "u"))
++    r = P5.r02_disposicion_campos(ds, fuente, set())
++    assert r["R02_por_clase"].get("CONTROL_DERIVADO") == 1 and "MATERIALIZADO_INFERIDO" not in r["R02_por_clase"]
++
++
++def test_leer_el_contador_para_decidir_no_lo_registra_como_consumido(monkeypatch):
++    leidos = set()
++    original = P5.fu.fuente_b0
++    monkeypatch.setattr(P5.fu, "fuente_b0", lambda b: P5._instrumentar(original(b), leidos))
++    _ds()
++    assert (I, "ingresos_cobrados") not in leidos and (G, "cuotas_pagadas") not in leidos
++    assert (G, "ultimo_pago_on") in leidos and (I, "ultimo_ingreso_on") in leidos
++
++
++def test_la_reconstruccion_publica_los_campos_materializados_en_la_trazabilidad():
++    ds = _ds()
++    assert ds.trazabilidad["o3_campos_materializados"] == [f"{G}.cuotas_pagadas", f"{I}.ingresos_cobrados"]
++    ds = _ds([T61._g("GA", cont=3)])  # ambigua: no materializa nada
++    assert ds.trazabilidad["o3_campos_materializados"] == []
+diff --git a/tests/migration/test_rv3_063_o3_validacion_fisica.py b/tests/migration/test_rv3_063_o3_validacion_fisica.py
+new file mode 100644
+index 0000000..154dd5e
+--- /dev/null
++++ b/tests/migration/test_rv3_063_o3_validacion_fisica.py
+@@ -0,0 +1,51 @@
++# ============================================================
++# GAPTO MOBILE 2027
++# Fichero: test_rv3_063_o3_validacion_fisica.py
++# Ruta: tests/migration/test_rv3_063_o3_validacion_fisica.py
++# Descripcion: RV3-BIS / RV3-D007 (17ag, O3), mandato RECURRENTES_O3 F3 [F06-93]. Validacion FISICA (contrato 0330..0356,
++#              triggers, FK y constraints diferidas) de un dataset sintetico con hechos INFERIDOS: se carga bajo el perfil
++#              RV3_IMPORT (gapto_migrator -> gapto_owner) en una transaccion que SIEMPRE se revierte, y se comprueba que
++#              la base acepta cada hecho inferido, sin tesoreria y con la marca en mapeos_importacion. Solo corre con un
++#              laboratorio local desechable: GAPTO_RV3_IMPORT_URL (formato clave=valor).
++# Version: 0.1.0  -- F06 1220 O3 F3 (RV3-D007; mandato RECURRENTES_O3).
++# ============================================================
++from __future__ import annotations
++
++import importlib.util
++import os
++from pathlib import Path
++
++import pytest
++
++_s61 = importlib.util.spec_from_file_location("t61_063", Path(__file__).resolve().parent /
++                                              "test_rv3_061_o3_recurrentes_p5.py")
++T61 = importlib.util.module_from_spec(_s61)
++_s61.loader.exec_module(T61)
++P5, O3 = T61.P5, T61.O3
++cfg = T61.cfg
++DOMINIO_5 = True
++DOMINIO_6 = True
++URL = os.environ.get("GAPTO_RV3_IMPORT_URL")
++
++
++@pytest.mark.skipif(not URL, reason="sin laboratorio RV3_IMPORT")
++def test_la_base_acepta_los_hechos_inferidos_y_revierte():
++    ds = T61._t([T61._g("GA"), T61._i("IA", cont=5, ini="2026-08-01"), T61._g("GY", per="ANUAL", ini="2024-01-01",
++                                                                              ult="2026-03-31", cont=3),
++                 T61._g("GZ", ini="2026-01-01", ult="2026-07-31", cont=7)])
++    n_inf = len(T61._inferidos(ds))
++    assert n_inf == 8 + 5 + 3 + 7
++    res = P5.validar_fisico(ds, URL)
++    assert res["hechos_financieros"] == len(ds.filas["hechos_financieros"]) and res["_rol"] == ("gapto_owner", "postgres")
++    assert res["movimientos_tesoreria"] == 0 and res["hecho_movimientos_tesoreria"] == 0
++    assert res["mapeos_importacion"] == len(ds.filas["mapeos_importacion"])
++    marcados = [m for m in ds.filas["mapeos_importacion"].values()
++                if str(m["transformacion_codigo"]).startswith(O3.CODIGO_TRANSFORMACION)]
++    assert marcados and all(len(m["transformacion_codigo"]) <= 160 for m in ds.filas["mapeos_importacion"].values())
++
++
++@pytest.mark.skipif(not URL, reason="sin laboratorio RV3_IMPORT")
++def test_no_queda_nada_tras_la_validacion_fisica():
++    import psycopg
++    with psycopg.connect(URL) as c:
++        assert c.execute("SELECT count(*) FROM gapto.hechos_financieros").fetchone()[0] == 0
+-- 
+2.50.0.windows.1
+
