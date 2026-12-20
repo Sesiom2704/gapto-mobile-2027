@@ -3900,6 +3900,221 @@ def omisiones_v3(ds: Dataset, fuente: dict, ctx: dict, res: dict) -> None:
             res["omisiones_ledger"] += 1
 
 
+# ------------------------------------------------------------ RV3-D007: reconstruccion de recurrentes (17ag, O3)
+# Mandato RECURRENTES_O3 F2. Las reglas recurrentes V3 elegibles producen hechos INFERIDOS <= corte, proyectados hacia
+# atras desde la ultima fecha y limitados por el contador (nucleo puro en rv3bis_recurrentes_o3.py). Sin DDL: marca por
+# mapeos_importacion.transformacion_codigo/transformacion_version (17ah T6), nota del hecho, etiqueta y ledger. Sin
+# tesoreria (no hay movimientos ni aportaciones de pago), importe vigente de la regla declarado ESTIMADO, nada dentro
+# del seguimiento ni posterior al corte, nada para rentas de contrato (17ah T2), fusiones N:1, FUERA, prestamos ni
+# reglas excluidas (esas no llegan a CREADA). Interruptor: False reproduce el dataset anterior.
+RECURRENTES_O3 = _cargar("rv3bis_recurrentes_o3")
+RECONSTRUCCION_O3_ACTIVA = True
+CONTADOR_O3 = {"public.gastos": "cuotas_pagadas", "public.ingresos": "ingresos_cobrados"}
+TOLERANCIA_DOBLE_CONTEO_DIAS = 3
+CAMPOS_MATERIALIZADO_INFERIDO = {(co, col) for co, col in CONTADOR_O3.items()}
+
+LEDGER_REGLAS.update({
+    "O3-RECON": "RV3-D007 (17ag): regla recurrente elegible -> ocurrencias INFERIDAS <= corte proyectadas desde la ultima "
+                "fecha con la periodicidad de la regla y limitadas por el contador; calendario desde el ancla (sin deriva), "
+                "dia 29-31 recortado al ultimo dia del mes, tope inferior en la fecha de inicio con registro del exceso. "
+                "Importe vigente de la regla, ESTIMADO. Sin tesoreria. Marca: transformacion_codigo "
+                "RV3BIS_P5.17AG-RECONSTRUCCION, nota del hecho y etiqueta «Reconstruido V3».",
+    "O3-NO-RECON": "RV3-D007 (17ah T1): regla recurrente NO reconstruida (ambigua, con omisiones, sin ultima fecha o sin "
+                   "contador valido, con inicio posterior a la ultima fecha o con ultima fecha posterior al corte, o sin "
+                   "categoria/atribucion decidida); queda listada para decision una a una. El origen se conserva.",
+    "O3-DOBLE-CONTEO": "RV3-D007: ocurrencia proyectada que coincide (categoria, tercero, importe, +-3 dias) con un hecho "
+                       "real de cotidiano o con un interes de cuota D8-I; no se genera.",
+})
+
+
+def _celda_sin_traza(co, col, fila, ctx):
+    """Lee una columna SIN registrarla en la evidencia de R02: la clase del campo la fija la reconstruccion solo si
+    llega a materializar (si no, la columna conserva su disposicion anterior)."""
+    return fu.normalizar(co, col, dict.get(fila, col), fila, ctx)
+
+
+def _indice_doble_conteo(ds: Dataset, fuente: dict) -> dict:
+    """(tercero, categoria, importe) -> [fechas] de hechos reales GASTO de cotidianos y de intereses de cuota D8-I."""
+    idx: dict = {}
+    hechos, efectos, terceros = ds.filas["hechos_financieros"], ds.filas["hecho_efectos"], ds.filas["hecho_terceros"]
+
+    def _alta(co, cl, rol_hecho, rol_efecto, rol_tercero):
+        h = hechos.get(fu.uuid_v3(co, cl, "hechos_financieros", rol_hecho))
+        if h is None:
+            return
+        e = efectos.get(fu.uuid_v3(co, cl, "hecho_efectos", rol_efecto))
+        if e is None or e["tipo_efecto"] != "GASTO":
+            return
+        t = terceros.get(fu.uuid_v3(co, cl, "hecho_terceros", rol_tercero)) if rol_tercero else None
+        clave = (t["tercero_id"] if t else None, e["categoria_id"], abs(Decimal(str(e["importe_delta"]))))
+        idx.setdefault(clave, []).append(RECURRENTES_O3.a_fecha(h["fecha_hecho"]))
+
+    for cl in sorted(fuente.get("public.gastos_cotidianos", {})):
+        _alta("public.gastos_cotidianos", cl, "hecho", "gasto", "VENDEDOR")
+    for cl in sorted(fuente.get("public.prestamo_cuota", {})):
+        _alta("public.prestamo_cuota", cl, "hecho.intereses", "intereses", None)
+    return idx
+
+
+def _mapear_inferido(ds: Dataset, co: str, cl: str, tabla: str, destino: str, rol: str, notas: str) -> None:
+    """Mapeo con la MARCA de inferido en transformacion_codigo/transformacion_version (17ah T6, sin DDL)."""
+    mid = fu.uuid_v3(co, cl, "mapeos_importacion", f"{tabla}.{rol}")
+    ds.add("mapeos_importacion", {
+        "id": mid, "registro_origen_id": fu.uuid_origen(co, cl), "tabla_destino": tabla, "registro_destino_id": destino,
+        "tipo_mapping": "DIVIDIDO", "transformacion_codigo": f"{RECURRENTES_O3.CODIGO_TRANSFORMACION}.{tabla}.{rol}",
+        "transformacion_version": RECURRENTES_O3.VERSION_TRANSFORMACION, "confianza": "MEDIA", "notas": notas})
+
+
+def _etiqueta_reconstruido(ds: Dataset, crear: bool = False) -> str:
+    nombre = RECURRENTES_O3.ETIQUETA
+    tid = fu.uuid_v3("RV3_ETIQUETA", nombre, "etiquetas", "etiqueta")
+    if crear:
+        ds.add("etiquetas", {"id": tid, "owner_user_id": ds.owner, "nombre": nombre}, natural=(ds.owner, nombre.lower()))
+    return tid
+
+
+def reconstruir_recurrentes_o3(ds: Dataset, fuente: dict, ctx: dict) -> dict:
+    """RV3-D007. Recorre las reglas CREADAS (una fila V3, un hecho GASTO/INGRESO esperado) y materializa sus ocurrencias
+    inferidas. Devuelve el resumen (recuentos agregados; sin importes ni nombres)."""
+    O3 = RECURRENTES_O3
+    G, I = "public.gastos", "public.ingresos"
+    tipo_de = {v: k for k, v in TIPOS_HECHO_SEED.items()}
+    disp = (ds.reglas or {}).get("disposicion", {})
+    idx = _indice_doble_conteo(ds, fuente)
+    res = {"reglas_creadas": 0, "reconstruidas": 0, "no_reconstruidas": 0, "hechos": 0, "por_tipo": {},
+           "descartadas_anteriores_al_inicio": 0, "recortes_fin_de_mes": 0, "doble_conteo_omitido": 0,
+           "por_motivo": {}, "campos_materializados": [], "importe_estimado_total": Decimal(0)}
+    vistos: set = set()
+    materializados: set = set()
+    S = ds.self_id
+
+    def no_recon(co, cl, rid, motivos, d=None):
+        res["no_reconstruidas"] += 1
+        for m in motivos:
+            res["por_motivo"][m] = res["por_motivo"].get(m, 0) + 1
+        ds.ledger.append({"regla": "O3-NO-RECON", "origen": f"{co}/{cl}", "destino": rid, "motivos": list(motivos),
+                          "contador": None if d is None else d.contador, "esperadas": None if d is None else d.esperadas})
+
+    for origen, rid in sorted(disp.get("CREADA", [])):
+        co, cl = origen.split("/", 1)
+        if co not in CONTADOR_O3:
+            continue
+        res["reglas_creadas"] += 1
+        f = fuente[co][cl]
+        regla = ds.filas["reglas_financieras"][rid]
+        vers = [v for v in ds.filas["regla_versiones"].values() if v["regla_id"] == rid]
+        tipo = tipo_de.get(vers[0]["tipo_hecho_id"]) if len(vers) == 1 else None
+        if tipo not in ("GASTO", "INGRESO") or regla["entidad_origen_id"] in ds.filas["derechos_obligaciones_financieras"]:
+            no_recon(co, cl, rid, ["NATURALEZA_NO_RECONSTRUIBLE"])  # transferencia, derecho (ISA) o regla no simple
+            continue
+        v = vers[0]
+        ult = _d(_celda(co, CAMPO_ULTIMO[co], f, ctx))
+        cnt = _celda_sin_traza(co, CONTADOR_O3[co], f, ctx)
+        omi = _celda(co, "omitido_count", f, ctx)
+        contador = int(cnt.valor) if cnt.estado == fu.CONOCIDO and cnt.valor is not None and \
+            float(cnt.valor) == int(float(cnt.valor)) else None
+        omitidos = int(omi.valor) if omi.estado == fu.CONOCIDO and omi.valor is not None else None
+        try:
+            per = str(_celda(co, "periodicidad", f, ctx).valor)
+            d = O3.decidir(per, v["vigente_desde"], ult, contador, omitidos, CORTE_D)
+        except O3.ErrorO3 as e:
+            raise ErrorP5(e.codigo, f"{co}/{cl}") from None
+        if d.estado != O3.RECONSTRUIR:
+            no_recon(co, cl, rid, d.motivos, d)
+            continue
+        cat = v["categoria_id"]
+        if tipo == "INGRESO" and cat is None:
+            no_recon(co, cl, rid, ["INGRESO_SIN_CATEGORIA"], d)
+            continue
+        viv = regla["entidad_origen_id"]  # vivienda (o ninguna): las demas entidades de regla no llegan a CREADA
+        viv_v3 = _texto(_celda(co, "referencia_vivienda_id", f, ctx)) if viv else None
+        modo_viv = VIVIENDA_ATRIBUCION_DECIDIDA.get(viv_v3) if viv else None
+        if viv and modo_viv is None and not _participacion_entidad_self_100(ds, viv):
+            no_recon(co, cl, rid, ["ATRIBUCION_ENTIDAD_COMPARTIDA_PENDIENTE"], d)
+            continue
+        imp = Decimal(str(v["importe_fijo"]))
+        presup = bool(v["presupuestable"])
+        col_u, col_c = CAMPO_ULTIMO[co], CONTADOR_O3[co]
+        nota = (f"Reconstruido V3 (17ag, RV3-D007): fecha inferida de {col_u} y {col_c}; importe vigente de la regla, "
+                f"ESTIMADO; sin tesoreria.")
+        eti = _etiqueta_reconstruido(ds)
+        generadas = 0
+        for fecha_d in d.fechas:
+            fecha = fecha_d.isoformat()
+            if fecha > CORTE_D or fecha >= FECHA_INICIO_LEDGER:  # nunca posterior al corte ni dentro del seguimiento
+                raise ErrorP5("S9_O3_OCURRENCIA_FUERA_DE_VENTANA", f"{co}/{cl} {fecha}")
+            if (rid, fecha) in vistos:
+                raise ErrorP5("S9_O3_OCURRENCIA_DUPLICADA", f"{co}/{cl} {fecha}")
+            vistos.add((rid, fecha))
+            if tipo == "GASTO" and any(abs((fecha_d - x).days) <= TOLERANCIA_DOBLE_CONTEO_DIAS
+                                       for x in idx.get((v["tercero_id"], cat, imp), [])):
+                res["doble_conteo_omitido"] += 1
+                ds.ledger.append({"regla": "O3-DOBLE-CONTEO", "origen": f"{co}/{cl}", "fecha": fecha})
+                continue
+            tag = f"o3.{fecha}"
+            hid = fu.uuid_v3(co, cl, "hechos_financieros", f"hecho.{tag}")
+            ds.add("hechos_financieros", {
+                "id": hid, "owner_user_id": ds.owner, "tipo_hecho_id": TIPOS_HECHO_SEED[tipo], "fecha_hecho": fecha,
+                "concepto": regla["nombre"], "importe_total": imp, "numero_participantes_total": None,
+                "moneda": MONEDA_V3, "localidad_id": None, "estado_localizacion": "DESCONOCIDA", "estado": "ACTIVO",
+                "anulado_at": None, "motivo_anulacion": None, "presupuestable": presup, "notas": nota})
+            _mapear_inferido(ds, co, cl, "hechos_financieros", hid, f"hecho.{tag}", f"17ag inferido {fecha}")
+            if tipo == "INGRESO" or not viv or modo_viv == "SELF_100" or modo_viv is None:
+                atr = [(S, imp, "MANUAL")]
+            else:  # PARTICIPACION (D6-V): reparto por las participaciones vigentes de la vivienda en la fecha
+                ps = [p for p in ds.filas["entidad_participaciones"].values() if p["entidad_id"] == viv
+                      and p["vigente_desde"] <= fecha and (p["vigente_hasta"] is None or p["vigente_hasta"] >= fecha)]
+                if not ps or sum(Decimal(p["porcentaje"]) for p in ps) != 100:
+                    raise ErrorP5("S9_PARTICIPACION_VIVIENDA_NO_CUADRA", f"{co}/{cl} {fecha}")
+                atr = [(p["actor_id"], imp * Decimal(p["porcentaje"]) / 100, "PARTICIPACION_ENTIDAD",
+                        Decimal(p["porcentaje"])) for p in sorted(ps, key=lambda x: x["actor_id"])]
+            eid = fu.uuid_v3(co, cl, "hecho_efectos", f"{tipo.lower()}.{tag}")
+            ds.add("hecho_efectos", {"id": eid, "hecho_id": hid, "tipo_efecto": tipo, "importe_delta": imp,
+                                     "categoria_id": cat, "estado_atribucion": "COMPLETA", "descripcion": None})
+            _mapear_inferido(ds, co, cl, "hecho_efectos", eid, f"{tipo.lower()}.{tag}", f"17ag inferido {fecha}")
+            for actor, importe, crit, *pct in atr:
+                aid = fu.uuid_v3(co, cl, "efecto_atribuciones", f"{tipo.lower()}.{tag}.{actor}")
+                ds.add("efecto_atribuciones", {"id": aid, "efecto_id": eid, "actor_id": actor, "importe_atribuido": importe,
+                                               "porcentaje_aplicado": pct[0] if pct else None,
+                                               "criterio_atribucion": crit})
+                _mapear_inferido(ds, co, cl, "efecto_atribuciones", aid, f"{tipo.lower()}.{tag}.atribucion.{actor}",
+                                 f"17ag inferido {fecha}")
+            if v["tercero_id"]:
+                xid = fu.uuid_v3(co, cl, "hecho_terceros", f"VENDEDOR.{tag}")
+                ds.add("hecho_terceros", {"id": xid, "hecho_id": hid, "tercero_id": v["tercero_id"],
+                                          "rol_en_hecho": "VENDEDOR", "principal": True})
+                _mapear_inferido(ds, co, cl, "hecho_terceros", xid, f"tercero.{tag}", f"17ag inferido {fecha}")
+            if viv:
+                yid = fu.uuid_v3(co, cl, "hecho_entidades", f"vivienda.{tag}.{viv}")
+                ds.add("hecho_entidades", {"id": yid, "hecho_id": hid, "efecto_id": None, "entidad_id": viv,
+                                           "tipo_relacion": "AFECTA_A", "principal": True, "owner_user_id": ds.owner})
+                _mapear_inferido(ds, co, cl, "hecho_entidades", yid, f"vivienda.{tag}", f"17ag inferido {fecha}")
+            _etiqueta_reconstruido(ds, crear=True)
+            lid = fu.uuid_v3(co, cl, "hecho_etiquetas", f"reconstruido.{tag}")
+            ds.add("hecho_etiquetas", {"id": lid, "hecho_id": hid, "etiqueta_id": eti}, natural=(hid, eti))
+            _mapear_inferido(ds, co, cl, "hecho_etiquetas", lid, f"reconstruido.{tag}", f"17ag inferido {fecha}")
+            generadas += 1
+            res["por_tipo"][tipo] = res["por_tipo"].get(tipo, 0) + 1
+            res["importe_estimado_total"] += imp
+        if generadas:
+            _mapear_inferido(ds, co, cl, "etiquetas", eti, "reconstruido", "17ag: etiqueta de lectura de lo inferido")
+            materializados.add((co, CONTADOR_O3[co]))
+            res["reconstruidas"] += 1
+        else:
+            res["no_reconstruidas"] += 1
+        res["hechos"] += generadas
+        res["descartadas_anteriores_al_inicio"] += d.descartadas_anteriores_al_inicio
+        res["recortes_fin_de_mes"] += d.recortes_fin_de_mes
+        ds.ledger.append({"regla": "O3-RECON", "origen": f"{co}/{cl}", "destino": rid, "periodicidad": per,
+                          "contador": d.contador, "esperadas": d.esperadas, "generadas": generadas,
+                          "descartadas_anteriores_al_inicio": d.descartadas_anteriores_al_inicio,
+                          "recortes_fin_de_mes": d.recortes_fin_de_mes, "estimado": True})
+    ds.trazabilidad["o3_campos_materializados"] = sorted(f"{c}.{col}" for c, col in materializados)
+    res["campos_materializados"] = ds.trazabilidad["o3_campos_materializados"]
+    res["importe_estimado_total"] = str(res["importe_estimado_total"])
+    return res
+
+
 def _tolerancia_formula(litros: Decimal, precio: Decimal) -> Decimal:
     """V3 calculaba el tercer valor y redondeaba/truncaba a la precision mostrada: el error admisible es una unidad
     del ultimo decimal de cada factor ponderada por el otro (nunca un umbral absoluto inventado)."""
@@ -4175,6 +4390,9 @@ def r02_disposicion_campos(ds: Dataset, fuente: dict, leidos: set) -> dict:
                     pend.setdefault(q, []).append(f"{c}.{col} ({n} filas residuales)")
                 clases["PENDIENTE_S20"] = clases.get("PENDIENTE_S20", 0) + 1
                 continue
+            if f"{c}.{col}" in ds.trazabilidad.get("o3_campos_materializados", ()):  # RV3-D007 (Q-R02-7 acotada)
+                clases["MATERIALIZADO_INFERIDO"] = clases.get("MATERIALIZADO_INFERIDO", 0) + 1
+                continue
             if (c, col) in CAMPOS_VERIFICADOS:
                 if (c, col) not in leidos:
                     raise ErrorP5("S4_VERIFICACION_NO_EJECUTADA", f"{c}.{col}")
@@ -4350,6 +4568,8 @@ def transformar(b0: dict, sha_run06: str, modo_lab: bool = False,
         ds.cierres = dominio_11_cierres(ds, fuente, ctx)
     if DOMINIO_12_R02_COMPLEMENTOS_ACTIVO:
         ds.trazabilidad["r02_complementos"] = dominio_12_r02_complementos(ds, fuente, ctx)
+    if RECONSTRUCCION_O3_ACTIVA and DOMINIO_5_ACTIVO and DOMINIO_6_ACTIVO:  # RV3-D007 (17ag, O3)
+        ds.trazabilidad["recurrentes_o3"] = reconstruir_recurrentes_o3(ds, fuente, ctx)
     if DOMINIO_12_DISPOSICION_ACTIVO:
         dominio_12_disposicion(ds, fuente)
         if DOMINIO_12_R02_ACTIVO:
