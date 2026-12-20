@@ -22,6 +22,7 @@
 // Versión: 0.10.0-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.11.0] (F06 T5 · E5 op 8 mínima, parte B, B7; CONTENCION v0.1.3 §4): el acceso «Pendiente con X» de la ficha también aparece con solo fianzas (`hayPendiente` las cuenta), con «Te debe» / «Le debes» de lo compensable (0,00 € sin compensables) y el bloque de fianzas con su nota debajo.
 // Versión: 0.11.0 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1 (ac821b5) con el historial de integ-tren-b @ 49b7048; historiales unidos, sin otro cambio que la unión.
 // Versión: 0.13.0 (F06 1217t B4 [F06-27]; rebase de cand/1217i-b4 sobre main 202f333 + C1B): une las historias de main y de la rama B4 (op 8 fianza); sin otro cambio que la union.
+// Versión: 0.14.0 (F06 1220 TERC · decisión 17bd; lámina 17bb v0.2 validada, SHA-256 8234664d…920a): la ficha de un tercero guardado pasa a PESTAÑAS General · Registros · Categorías · Clasificaciones (`Segmentado unaLinea`: una fila con letra normal, 2×2 con letra grande, 17av; la misma regla `unaFilaLegible` que Patrimonio y Deuda). General = nombre, naturaleza y «Es banco…», con pie fijo de solo «Guardar» (solo en General) y «Desactivar»/«Reactivar» al fondo de su contenido. Registros = «Uso en Gapto», «Pendiente con» y «Ver sus registros». Categorías = «Categorías habituales» y «Según tu historial» como antes (guardan al añadir o quitar). Clasificaciones (nueva) = las del tercero con ★ principal cambiable tocando otra etiqueta y «+ Añadir clasificación» (solo añadir; la hoja se extrae a components/ClasificarTercero.tsx). Cambiar de pestaña conserva lo tecleado y lo señala (punto ámbar en «General» y nota «Ir a General» en las demás); «¿Descartar cambios?» solo al salir. Tercero nuevo: solo General, sin selector, hasta guardarse. VERSION_DESFASADA: cada alta o cambio de principal relee la ficha y la lista (el row_version del tercero sube) sin tocar lo tecleado. Sin insignia de pendientes en «Registros»: `Segmentado` solo admite etiquetas de texto y no se modifica (17bd). Sin cambios de servidor.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -33,6 +34,7 @@ import { propsScrollSwipe, propsZonaSwipe, useAccionRapida, type LadoSwipe } fro
 
 import type { ClienteApi, DetalleAfinidades, NaturalezaTercero, Respuesta, ResultadoComandoTercero, Tercero } from '../api/cliente';
 import { BotonPrimario, CabeceraNavegacion, Chip, EstadoDato, Segmentado } from '../components/Basicos';
+import { EtiquetasClasificacion, HojaClasificarTercero } from '../components/ClasificarTercero';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, Tarjeta } from '../components/Formulario';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { BotonCritico, Hoja } from '../components/HojasCategoria';
@@ -44,6 +46,12 @@ import { type ClienteContratos, crearClienteContratos } from '../api/contratos';
 import { TEXTO_DUPLICADO, TEXTO_INACTIVO } from '../components/SelectorTercero';
 import { BotonSecundario, CargaArbol, SelectorCategorias } from '../components/SelectorCategorias';
 import { construirArbol } from '../domain/categoria';
+import { construirArbolClasificaciones, TEXTO_ETIQUETAS_FIJAS } from '../domain/clasificaciones';
+import {
+  hayPestanas, mostrarNotaSinGuardar, mostrarPieGuardar, mostrarPuntoGeneral, pestanaEfectiva, PESTANAS_TERCERO, type PestanaTercero,
+  TEXTO_SIN_GUARDAR_GENERAL, TEXTO_TERCERO_NUEVO_PESTANAS,
+} from '../domain/fichaTercero';
+import { usarClasificacionesTercero } from '../state/useClasificacionesTercero';
 import { diaMesIso, isoLocal } from '../domain/fechas';
 import { detalleTercero, filtrar, NATURALEZAS } from '../domain/maestros';
 import { conTotalesCompensables, fianzasDe, hayPendiente, PendienteConPersona, textoSaldo } from '../domain/reparto';
@@ -116,7 +124,11 @@ export function TercerosAjustesScreen(p: {
   const [afinidades, setAfinidades] = useState<{ fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; d: DetalleAfinidades }>({ fase: 'CARGANDO' });
   const [quitar, setQuitar] = useState<{ id: string; nombre: string } | null>(null);
   const [anadir, setAnadir] = useState(false);
+  const [pestana, setPestana] = useState<PestanaTercero>('GENERAL');
+  const [clasifAbierta, setClasifAbierta] = useState(false);
+  const [hojaClasif, setHojaClasif] = useState(false);
   const [arbol, setArbol] = useState<CargaArbol>({ fase: 'CARGANDO' });
+  const contratosApi = useMemo(() => p.contratos ?? crearClienteContratos(configApi), [p.contratos]);
   const hoyIso = isoLocal((p.ahora ?? (() => new Date()))());
 
   const cargar = useCallback(
@@ -169,6 +181,15 @@ export function TercerosAjustesScreen(p: {
   useEffect(() => {
     if (idFicha) void cargarAfinidades(idFicha);
   }, [idFicha]);
+  // 17bd: pestaña «Clasificaciones» (ficha del tercero, lista de clasificaciones y escrituras; relee la lista de terceros tras cada una).
+  const clasif = usarClasificacionesTercero({
+    contratos: contratosApi, terceroId: idFicha, activa: clasifAbierta && idFicha !== null, nuevoId: p.nuevoId, onTerceroCambiado: () => cargar(true),
+  });
+  const arbolClasif = clasif.lista ? construirArbolClasificaciones(clasif.lista) : null;
+  const elegirPestana = (v: PestanaTercero) => {
+    setPestana(v);
+    if (v === 'CLASIFICACIONES') setClasifAbierta(true);
+  };
   // F05-06 M3 (E5): lo pendiente con la persona de la ficha.
   const [pendiente, setPendiente] = useState<PendienteConPersona | null>(null);
   useEffect(() => {
@@ -188,7 +209,7 @@ export function TercerosAjustesScreen(p: {
     if (reabierto.current || !p.volverA || carga.fase !== 'OK') return;
     reabierto.current = true;
     const t = carga.lista.find((x) => x.id === p.volverA);
-    if (t) abrirEditar(t);
+    if (t) abrirEditar(t, null, 'REGISTROS');
   }, [carga]);
 
   const escribirAfinidad = async (accion: () => Promise<Respuesta<unknown>>) => {
@@ -216,17 +237,24 @@ export function TercerosAjustesScreen(p: {
     setIdAlta(p.nuevoId()); // UUID sellado al abrir: el reintento usa el MISMO
     setAviso(null);
     setCandidatos(null);
+    setPestana('GENERAL');
+    setClasifAbierta(false);
+    setHojaClasif(false);
     setVista({ v: 'NUEVO' });
   };
-  const abrirEditar = (t: Tercero, a: AvisoCaja = null) => {
+  const abrirEditar = (t: Tercero, a: AvisoCaja = null, pest: PestanaTercero = 'GENERAL') => {
     setForm({ nombre: t.nombre, naturaleza: t.naturaleza });
     setAviso(a);
     setCandidatos(null);
+    setPestana(pest);
+    setClasifAbierta(pest === 'CLASIFICACIONES');
+    setHojaClasif(false);
     setVista({ v: 'EDITAR', id: t.id });
   };
 
   const tratar = async (r: Respuesta<ResultadoComandoTercero>, base: Tercero | null, ok: string | null) => {
     const l = await cargar(true);
+    if (clasifAbierta && base) void clasif.recargar();                          // 17bd: el row_version del tercero pudo cambiar
     if (r.tipo === 'OK') {
       if (ok) return abrirEditar(r.datos.tercero, { tipo: 'OK', texto: ok });
       return setVista({ v: 'LISTA' });
@@ -246,7 +274,7 @@ export function TercerosAjustesScreen(p: {
 
   const guardar = async (forzar = false) => {
     const nombre = form.nombre.trim();
-    if (ocupado || !nombre) return;
+    if (ocupado || clasif.escribiendo || !nombre) return;
     setOcupado(true);
     setAviso(null);
     if (!actual && !forzar) {
@@ -266,6 +294,7 @@ export function TercerosAjustesScreen(p: {
       const m = await api.anadirRoles(r.datos.tercero.id, { intencion_id: p.nuevoId(), row_version_esperada: r.datos.tercero.row_version, anadir: ['ENTIDAD_FINANCIERA'] });
       if (m.tipo !== 'OK') {
         await cargar(true);
+        if (clasifAbierta) void clasif.recargar();
         setOcupado(false);
         return setAviso({ tipo: 'AVISO', texto: TEXTO_BANCO_NO_MARCADO });
       }
@@ -297,56 +326,85 @@ export function TercerosAjustesScreen(p: {
   }
   if (vista.v !== 'LISTA') {
     const nombre = form.nombre.trim();
+    const esNuevo = !actual;
+    const pest = pestanaEfectiva(pestana, esNuevo);
+    const puntoGeneral = mostrarPuntoGeneral(salida.hay, pest);
     return (
       <View testID="ajter-form" style={{ flex: 1, backgroundColor: c.background }}>
         {salida.hojaDescartar}
         <CabeceraTarea titulo={actual ? 'Editar tercero' : 'Nuevo tercero'} testIDCancelar="ajter-cancelar" onCancelar={() => salida.salir(() => setVista({ v: 'LISTA' }))} />
-        <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+        {hayPestanas(esNuevo) ? (
+          <View style={{ paddingHorizontal: espacio.l, paddingTop: espacio.s }}>
+            <View>
+              <Segmentado<PestanaTercero> testIDBase="ajter-pestana" etiquetaGrupo="Secciones del tercero" unaLinea opciones={[...PESTANAS_TERCERO]} valor={pest} onCambiar={elegirPestana} />
+              {puntoGeneral ? (
+                <View testID="ajter-pestana-punto" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no"
+                  style={{ position: 'absolute', top: espacio.xs + 5, left: espacio.xs + 7, width: 9, height: 9, borderRadius: 5, backgroundColor: c.warning }} />
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+        <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: pest === 'GENERAL' ? espacio.xxl : inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
           {aviso ? <Caja testID={aviso.tipo === 'OK' ? 'ajter-aviso-ok' : 'ajter-aviso'} aviso={aviso} /> : null}
-          <Campo etiqueta="Nombre">
-            <CampoTexto testID="ajter-nombre" etiqueta="Nombre" valor={form.nombre} maximo={120} onCambiar={(t) => { setForm({ ...form, nombre: t }); setCandidatos(null); }} />
-          </Campo>
-          <Campo etiqueta="Naturaleza">
-            <View style={ef.chips}>
-              {NATURALEZAS.map((n) => (
-                <Chip key={n.etiqueta} testID={`ajter-nat-${n.valor ?? 'NS'}`} etiqueta={n.etiqueta} seleccionado={form.naturaleza === n.valor}
-                  onPress={() => setForm({ ...form, naturaleza: n.valor })} />
-              ))}
+          {mostrarNotaSinGuardar(salida.hay, pest) ? (
+            <View testID="ajter-sin-guardar" style={{ gap: espacio.xs }}>
+              <Caja testID="ajter-sin-guardar-aviso" aviso={{ tipo: 'AVISO', texto: TEXTO_SIN_GUARDAR_GENERAL }} />
+              <Pressable testID="ajter-ir-general" accessibilityRole="button" onPress={() => elegirPestana('GENERAL')} style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
+                <Text style={[tipo.body, { color: c.accentText }]}>Ir a General</Text>
+              </Pressable>
             </View>
-          </Campo>
-          <Chip testID="ajter-banco" etiqueta="Es banco o entidad financiera" seleccionado={!!form.banco} onPress={() => setForm({ ...form, banco: !form.banco })} />
-          <Text testID="ajter-banco-ayuda" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_BANCO_AYUDA}</Text>
-          {actual ? <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_S02}</Text> : null}
-          {candidatos ? (
-            <View testID="ajter-duplicado" style={{ gap: espacio.s }}>
-              <Caja testID="ajter-duplicado-aviso" aviso={{ tipo: 'AVISO', texto: TEXTO_DUPLICADO }} />
-              <Tarjeta>
-                {candidatos.map((t, i) => (
-                  <FilaLista key={t.id} testID={`ajter-candidato-${t.id}`} titulo={t.nombre} ultima={i === candidatos.length - 1}
-                    detalle={t.enabled ? detalleTercero(t) : `Inactivo · ${TEXTO_INACTIVO}`} apagada={!t.enabled}
-                    onPress={() => abrirEditar(t)} />
-                ))}
-              </Tarjeta>
-              {candidatos.filter((t) => !t.enabled).slice(0, 1).map((t) => (
-                <BotonPrimario key="r" testID="ajter-reactivar-candidato" titulo="Reactivar" cargando={ocupado} onPress={() => void cambiarEstado(t, 'REACTIVAR')} />
-              ))}
-              {candidatos.filter((t) => t.enabled).slice(0, 1).map((t) => (
-                <BotonSecundario key="u" testID="ajter-usar-existente" titulo="Usar el existente" onPress={() => abrirEditar(t)} />
-              ))}
-              <BotonSecundario testID="ajter-crear-otro" titulo={`Crear otro «${nombre}»`} onPress={() => void guardar(true)} />
-            </View>
-          ) : (
-            <BotonPrimario testID="ajter-guardar" titulo={ocupado ? 'Guardando…' : 'Guardar'} cargando={ocupado} deshabilitado={!nombre}
-              ayuda={nombre ? undefined : 'Falta: nombre'} onPress={() => void guardar()} />
-          )}
-          {actual ? (
-            actual.enabled ? (
-              <BotonSecundario testID="ajter-desactivar" titulo="Desactivar" critico onPress={() => void cambiarEstado(actual, 'DESACTIVAR')} />
-            ) : (
-              <BotonSecundario testID="ajter-reactivar" titulo="Reactivar" onPress={() => void cambiarEstado(actual, 'REACTIVAR')} />
-            )
           ) : null}
-          {actual ? (
+
+          {pest === 'GENERAL' ? (
+            <>
+              <Campo etiqueta="Nombre">
+                <CampoTexto testID="ajter-nombre" etiqueta="Nombre" valor={form.nombre} maximo={120} onCambiar={(t) => { setForm({ ...form, nombre: t }); setCandidatos(null); }} />
+              </Campo>
+              <Campo etiqueta="Naturaleza">
+                <View style={ef.chips}>
+                  {NATURALEZAS.map((n) => (
+                    <Chip key={n.etiqueta} testID={`ajter-nat-${n.valor ?? 'NS'}`} etiqueta={n.etiqueta} seleccionado={form.naturaleza === n.valor}
+                      onPress={() => setForm({ ...form, naturaleza: n.valor })} />
+                  ))}
+                </View>
+              </Campo>
+              <Chip testID="ajter-banco" etiqueta="Es banco o entidad financiera" seleccionado={!!form.banco} onPress={() => setForm({ ...form, banco: !form.banco })} />
+              <Text testID="ajter-banco-ayuda" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_BANCO_AYUDA}</Text>
+              {actual ? <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_S02}</Text> : null}
+              {esNuevo ? <Text testID="ajter-nuevo-nota" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_TERCERO_NUEVO_PESTANAS}</Text> : null}
+              {candidatos ? (
+                <View testID="ajter-duplicado" style={{ gap: espacio.s }}>
+                  <Caja testID="ajter-duplicado-aviso" aviso={{ tipo: 'AVISO', texto: TEXTO_DUPLICADO }} />
+                  <Tarjeta>
+                    {candidatos.map((t, i) => (
+                      <FilaLista key={t.id} testID={`ajter-candidato-${t.id}`} titulo={t.nombre} ultima={i === candidatos.length - 1}
+                        detalle={t.enabled ? detalleTercero(t) : `Inactivo · ${TEXTO_INACTIVO}`} apagada={!t.enabled}
+                        onPress={() => abrirEditar(t)} />
+                    ))}
+                  </Tarjeta>
+                  {candidatos.filter((t) => !t.enabled).slice(0, 1).map((t) => (
+                    <BotonPrimario key="r" testID="ajter-reactivar-candidato" titulo="Reactivar" cargando={ocupado} onPress={() => void cambiarEstado(t, 'REACTIVAR')} />
+                  ))}
+                  {candidatos.filter((t) => t.enabled).slice(0, 1).map((t) => (
+                    <BotonSecundario key="u" testID="ajter-usar-existente" titulo="Usar el existente" onPress={() => abrirEditar(t)} />
+                  ))}
+                  <BotonSecundario testID="ajter-crear-otro" titulo={`Crear otro «${nombre}»`} onPress={() => void guardar(true)} />
+                </View>
+              ) : null}
+              {actual ? (
+                <View style={{ gap: espacio.s, marginTop: espacio.m }}>
+                  {actual.enabled ? (
+                    <BotonSecundario testID="ajter-desactivar" titulo="Desactivar" critico onPress={() => void cambiarEstado(actual, 'DESACTIVAR')} />
+                  ) : (
+                    <BotonSecundario testID="ajter-reactivar" titulo="Reactivar" onPress={() => void cambiarEstado(actual, 'REACTIVAR')} />
+                  )}
+                  <Text style={[tipo.caption, { color: c.textSecondary, textAlign: 'center' }]}>{actual.enabled ? 'Reversible: se puede reactivar. Los registros no cambian.' : 'Vuelve a ofrecerse al registrar.'}</Text>
+                </View>
+              ) : null}
+            </>
+          ) : null}
+
+          {pest === 'REGISTROS' && actual ? (
             <View testID="ajter-uso" style={{ gap: espacio.xs }}>
               <Text style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Uso en Gapto</Text>
               <Text testID="ajter-uso-texto" style={[tipo.body, { color: c.textPrimary }]}>
@@ -370,7 +428,8 @@ export function TercerosAjustesScreen(p: {
               ) : null}
             </View>
           ) : null}
-          {actual ? (
+
+          {pest === 'CATEGORIAS' && actual ? (
             <View testID="ajter-habituales" style={{ gap: espacio.s }}>
               <Text accessibilityRole="header" style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Categorías habituales</Text>
               {afinidades.fase === 'CARGANDO' ? <EstadoDato estado="CARGANDO" /> : null}
@@ -434,7 +493,37 @@ export function TercerosAjustesScreen(p: {
               ) : null}
             </View>
           ) : null}
+
+          {pest === 'CLASIFICACIONES' && actual ? (
+            <View testID="ajter-clasif" style={{ gap: espacio.s }}>
+              <Text accessibilityRole="header" style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Clasificaciones</Text>
+              {clasif.ficha.fase === 'CARGANDO' ? <EstadoDato estado="CARGANDO" testID="ajter-clasif-cargando" /> : null}
+              {clasif.ficha.fase === 'ERROR' ? (
+                <Pressable testID="ajter-clasif-error" accessibilityRole="button" onPress={() => void clasif.recargar()} style={{ minHeight: TACTIL_MIN }}>
+                  <EstadoDato estado="ERROR_CARGA" detalle="Tocar para reintentar" />
+                </Pressable>
+              ) : null}
+              {clasif.aviso && !hojaClasif ? <Caja testID="ajter-clasif-aviso" aviso={clasif.aviso} /> : null}
+              {clasif.ficha.fase === 'OK' ? (
+                <>
+                  <EtiquetasClasificacion clasificaciones={clasif.ficha.f.clasificaciones} arbol={arbolClasif} optimista={clasif.optimista} onTocar={(id) => void clasif.hacerPrincipal(id)} />
+                  {clasif.ficha.f.clasificaciones.length === 0 ? <Text testID="ajter-clasif-vacia" style={[tipo.footnote, { color: c.textSecondary }]}>Sin clasificaciones todavía.</Text> : null}
+                  {clasif.ficha.f.clasificaciones.length > 1 ? <Text testID="ajter-clasif-ayuda" style={[tipo.caption, { color: c.textSecondary }]}>Toca otra etiqueta para hacerla principal ★.</Text> : null}
+                  <Pressable testID="ajter-anadir-clasificacion" accessibilityRole="button" onPress={() => { clasif.limpiarAviso(); setHojaClasif(true); }} style={{ minHeight: TACTIL_MIN, justifyContent: 'center' }}>
+                    <Text style={[tipo.body, { color: c.accentText }]}>+ Añadir clasificación</Text>
+                  </Pressable>
+                  <Text testID="ajter-clasif-nota" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_ETIQUETAS_FIJAS}</Text>
+                </>
+              ) : null}
+            </View>
+          ) : null}
         </ScrollView>
+        {mostrarPieGuardar(pest, !!candidatos) ? (
+          <View testID="ajter-pie" style={{ borderTopWidth: 1, borderTopColor: c.borderDefault, backgroundColor: c.background, paddingHorizontal: espacio.l, paddingTop: espacio.s, paddingBottom: inset.bottom + espacio.s }}>
+            <BotonPrimario testID="ajter-guardar" titulo={ocupado ? 'Guardando…' : 'Guardar'} cargando={ocupado} deshabilitado={!nombre}
+              ayuda={nombre ? undefined : 'Falta: nombre'} onPress={() => void guardar()} />
+          </View>
+        ) : null}
         {quitar && actual ? (
           <Hoja titulo={`¿Quitar ${quitar.nombre} de ${actual.nombre}?`} testID="ajter-quitar" onCerrar={() => setQuitar(null)}>
             <Text style={[tipo.subheadline, { color: c.textPrimary }]}>{TEXTO_QUITAR(actual.nombre)}</Text>
@@ -454,6 +543,18 @@ export function TercerosAjustesScreen(p: {
             onElegir={(n) => { setAnadir(false); void guardarAfinidad(n.id); }}
             onCerrar={() => setAnadir(false)}
             buscar
+          />
+        ) : null}
+        {hojaClasif && actual && clasif.ficha.fase === 'OK' ? (
+          <HojaClasificarTercero
+            nombreTercero={actual.nombre}
+            lista={clasif.lista}
+            asignadas={clasif.ficha.f.clasificaciones.map((x) => x.clasificacion_id)}
+            aviso={clasif.aviso}
+            ocupado={clasif.escribiendo}
+            textoBoton="Añadir"
+            onGuardar={(ids) => void clasif.anadir(ids).then((ok) => { if (ok) setHojaClasif(false); })}
+            onCerrar={() => { setHojaClasif(false); clasif.limpiarAviso(); }}
           />
         ) : null}
       </View>
