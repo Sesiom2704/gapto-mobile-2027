@@ -23,6 +23,7 @@
 // Versión: 0.11.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D5 = (b): `Segmentado` pinta la opción no elegida con borde `borderStandard` 1 SOLO cuando `opciones.length === 2` (con 3 o más, sin cambios). `Chip` admite `variante="segmento"` opcional (forma de segmento: `radio.s`, borde de acento 1.5 en la elegida y `borderStandard` 1 en la no elegida, sin «✓ », mismo rol `checkbox`, estado y callbacks); sin la prop, `Chip` no cambia. `FilaChips`, `ChipAccion` y los demás no cambian.
 // Versión: 0.12.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // Versión: 0.13.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra N3 D3–D5 (t6-n3-d3d5) con el historial ya integrado; sin otro cambio que la unión.
+// Versión: 0.14.0 (F06 1220 UI3 · T1/T2 de MOCK2, decisión 17as, regla 17ao): `Segmentado` admite `unaLinea` (fila única con 4 o más opciones, sin rejilla, minimumFontScale 0,6 = ESCALA_MINIMA_CHIP) y `vertical` (lista vertical para etiquetas largas); sin ellas, sin cambios.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -258,16 +259,23 @@ export function Segmentado<T extends string | boolean>(p: {
   onCambiar: (v: T) => void;
   testIDBase: string;
   etiquetaGrupo: string;
+  /** UI3 T1 (17as): fila ÚNICA aunque haya 4 o más opciones (sin rejilla ni salto); el texto reduce la letra hasta ESCALA_MINIMA_CHIP. */
+  unaLinea?: boolean;
+  /** UI3 T2 (17as): lista vertical (una opción por línea, ancho completo) para etiquetas largas que no caben en una línea. */
+  vertical?: boolean;
 }) {
   const { tipo } = useEscala();
   const { c } = useTema();
   // Retoques 2 R5: con 4 o más opciones, rejilla de 2 columnas; todos los segmentos del mismo tamaño y el texto en
   // una sola línea (se reduce la letra si no cabe; nunca se parte ni se corta de forma irregular).
-  const rejilla = p.opciones.length >= 4;
+  // UI3: `unaLinea` y `vertical` (opt-in) sustituyen la rejilla; sin ellos, igual que antes.
+  const vertical = p.vertical === true;
+  const unaLinea = !vertical && p.unaLinea === true;
+  const rejilla = !vertical && !unaLinea && p.opciones.length >= 4;
   // N3 D5 = (b): el borde fino de la opción no elegida, SOLO con exactamente dos opciones (con 3 o más, como siempre).
   const dos = p.opciones.length === 2;
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={p.etiquetaGrupo} style={[s.segmentado, rejilla && s.segmentadoRejilla, { backgroundColor: c.surfaceSecondary }]}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={p.etiquetaGrupo} style={[s.segmentado, rejilla && s.segmentadoRejilla, vertical && s.segmentadoVertical, { backgroundColor: c.surfaceSecondary }]}>
       {p.opciones.map((o) => {
         const sel = p.valor === o.valor;
         return (
@@ -278,9 +286,9 @@ export function Segmentado<T extends string | boolean>(p: {
             accessibilityState={{ selected: sel, checked: sel }}
             accessibilityLabel={o.etiqueta}
             onPress={() => p.onCambiar(o.valor)}
-            style={[s.segmento, rejilla && s.segmentoRejilla, dos && !sel && { borderColor: c.borderStandard }, sel && { backgroundColor: c.surfacePrimary, borderColor: c.accent, borderWidth: 1.5 }]}
+            style={[s.segmento, rejilla && s.segmentoRejilla, unaLinea && s.segmentoUnaLinea, vertical && s.segmentoVertical, dos && !sel && { borderColor: c.borderStandard }, sel && { backgroundColor: c.surfacePrimary, borderColor: c.accent, borderWidth: 1.5 }]}
           >
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={unaLinea ? ESCALA_MINIMA_CHIP : 0.75}
               style={[tipo.body, { color: sel ? c.accentText : c.textPrimary, fontWeight: sel ? '600' : '400', textAlign: 'center' }]}>{o.etiqueta}</Text>
           </Pressable>
         );
@@ -312,4 +320,7 @@ const s = StyleSheet.create({
   segmento: { flex: 1, minHeight: TACTIL_MIN, borderRadius: radio.s, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', paddingHorizontal: espacio.xs },
   segmentadoRejilla: { flexWrap: 'wrap' },
   segmentoRejilla: { flexGrow: 0, flexShrink: 0, flexBasis: '48%', width: '48%' },
+  segmentadoVertical: { flexDirection: 'column' },
+  segmentoVertical: { flex: 0, alignSelf: 'stretch' },
+  segmentoUnaLinea: { minWidth: 0 },
 });

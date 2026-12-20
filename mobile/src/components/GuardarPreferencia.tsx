@@ -11,6 +11,7 @@
 // Versión: 0.4.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.5.0 (F06 T6 · S5 N1, «Ambos» al recordar; dictamen 1 Q2/A3, DF-10/13; enmienda REG-DYN N01): con dos ámbitos y el cliente con `preferenciasAmbos`, el segmentado ofrece «Ambos». Se planifica cada ámbito con la regla de siempre; si alguno cambia una preferencia existente se pide confirmación (`pref-conflicto-ambos`); las operaciones viajan en UNA llamada atómica (POST /v1/preferencias/ambos). «Guardada para A y B» solo con OK; el rechazo dice qué ámbitos y campos chocan y que no se guardó ninguna (`pref-rechazo-ambos`). «Para uno» no cambia.
 // Versión: 0.6.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+// Versión: 0.6.1 (F06 1220 UI3 · MOCK2, decisión 17as, regla 17ao): el selector de ámbito en lista vertical (`Segmentado vertical`).
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -221,6 +222,7 @@ export function GuardarPreferencia(p: {
     p.ambitos && p.ambitos.length > 1 ? (
       <Segmentado<string>
         testIDBase="pref-ambito"
+        vertical
         etiquetaGrupo="Recordar para"
         opciones={[...p.ambitos.map((a) => ({ valor: a.clave, etiqueta: `Para ${a.nombre}` })), ...(ofreceAmbos ? [{ valor: 'AMBOS', etiqueta: 'Ambos' }] : [])]}
         valor={ambos ? 'AMBOS' : ambito?.clave ?? null}
