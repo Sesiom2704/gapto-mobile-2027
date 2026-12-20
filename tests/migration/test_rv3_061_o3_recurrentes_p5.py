@@ -10,6 +10,7 @@
 #              reconstruidas con su motivo (listadas para decision); exclusiones (rentas, fusiones, FUERA, prestamos,
 #              reglas pendientes); doble conteo con cotidianos y con D8-I; atribucion por participacion; unicidad
 #              (regla, fecha); idempotencia y determinismo; interruptor; disposicion R02 MATERIALIZADO_INFERIDO.
+# Version: 0.1.1  -- 1220 RENT [SIN-ID]: el cfg apaga RENTAS_SINTETICAS_ACTIVA (O3 se prueba aislado de las rentas sinteticas).
 # Version: 0.1.0  -- F06 1220 O3 F3 (RV3-D007; mandato RECURRENTES_O3).
 # ============================================================
 from __future__ import annotations
@@ -70,7 +71,7 @@ def cfg(monkeypatch):
                  ("FECHA_INICIO_CONTRATO_VALIDADA", {}), ("PARTICIPANTE_DUPLICADO_CAPTURA", {}),
                  ("SERVICIOS_REPERCUTIDOS", {}), ("CUENTA_AHORRO", (CB, "C2")), ("ISA_TIPO_HECHO_DECIDIDO", None),
                  ("CATEGORIAS_ACTIVAS", True), ("DOMINIO_5_ACTIVO", True), ("DOMINIO_6_ACTIVO", True),
-                 ("RECONSTRUCCION_O3_ACTIVA", True)):
+                 ("RECONSTRUCCION_O3_ACTIVA", True), ("RENTAS_SINTETICAS_ACTIVA", False)):  # 1220 RENT: aisla O3 de las rentas
         monkeypatch.setattr(P5, k, v)
     real = P5.clasificar
     monkeypatch.setattr(P5, "clasificar",

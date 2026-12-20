@@ -5,7 +5,7 @@
 # Variante: P5-RV3BIS 0.39.0 (17f-1; antes 0.38.0 y 0.37.1, RV3-bis v1.3.1 §0, AJ-37). Copia de P5-HEADBASE (f7c13879…,
 #   HEAD_BASE 708893e) con los cambios de 0.37.1, 0.38.0 y 0.39.0; P5-CERT (0299505e…) y P5-HEADBASE NO se modifican ni
 #   se usan para el Paso B. CANDIDATO 1217e T3-R1 (worktree desechable desde main 3e316d5; no se integra).
-# Version: 0.39.0+O3 (VERSION no cambia; historial completo mas abajo: 0.39.0+O3, 0.39.0+17p, 0.39.0+R5, 0.39.0, 0.38.0, 0.37.1 ...)
+# Version: 0.39.0+RENT (VERSION no cambia; historial completo mas abajo: 0.39.0+RENT, 0.39.0+O3, 0.39.0+17p, 0.39.0+R5, 0.39.0, 0.38.0, 0.37.1 ...)
 # Descripcion: RV3 / P5. Transformacion B0 (y S1 por las mismas reglas) hacia
 #              el contrato fisico 0330, por dominios del plan R2:
 #                1 tenant/geografia   (IMPLEMENTADO v0.1.0)
@@ -192,6 +192,10 @@
 #     contratos HABITACION) y hecho_efectos.causa_valor_activo = NULL (17F-R3-CAUSA, 0351: P5 no crea efectos
 #     VALOR_ACTIVO; si apareciera uno, falla cerrado porque la causa no se inventa). Un valor previo distinto del
 #     defecto falla cerrado (S4_SUPERFICIE_F06_CON_VALOR): la regla no pisa nada. Sin DDL.
+# Version: 0.39.0+RENT (VERSION no cambia; el dataset de transformar() CAMBIA) -- 1220 RENT [SIN-ID] (decisiones 17aw, 17ax, 17ao; RENTAS_SINT): reconstruir_rentas_sinteticas
+#   crea, tras O3, hechos INGRESO SINTETICOS de renta por contrato de alquiler formalizado (un cobro por mes, dia 5, hasta 12 meses, importe
+#   inventado en una banda por tipo y hash del id del contrato; nucleo puro rv3bis_rentas_sint.py), con marca sin DDL
+#   RV3BIS_P5.17AW-RENTAS_SINT, etiqueta «Sintético», sin tesoreria ni tercero. Interruptor RENTAS_SINTETICAS_ACTIVA.
 # Version: 0.39.0+O3 (VERSION no cambia; el dataset de transformar() CAMBIA) -- 1220 O3 [F06-93] (decisiones 17ag, 17ah, 17ai; RV3-D007): reconstruir_recurrentes_o3
 #   reconstruye hechos INFERIDOS de las reglas recurrentes V3 (nucleo puro rv3bis_recurrentes_o3.py), con marca sin DDL en
 #   mapeos_importacion.transformacion_codigo/version, importe vigente ESTIMADO, sin tesoreria y nunca posterior al corte; R02 clasifica
@@ -4119,6 +4123,173 @@ def reconstruir_recurrentes_o3(ds: Dataset, fuente: dict, ctx: dict) -> dict:
     return res
 
 
+# ------------------------------------------------------------ RENTAS_SINT (17aw, 17ax): rentas sinteticas de contrato
+# Diseno A, sin DDL. Cada contrato ALQUILER_VIVIENDA/HABITACION FORMALIZADO con fecha de inicio, sobre una propiedad con
+# incluir_en_rentabilidad, genera un hecho INGRESO por mes (dia 5, hasta 12 meses hasta el corte) con importe INVENTADO por el
+# codigo (banda por tipo, hash del id del contrato; nucleo puro en rv3bis_rentas_sint.py). Mismo patron que O3: efecto INGRESO con
+# la categoria raiz ALQUILERES, hecho_entidades AFECTA_A a la vivienda, atribucion por las participaciones vigentes, sin
+# tesoreria ni tercero (17ax: inquilino omitido), marca en mapeos_importacion.transformacion_codigo y etiqueta «Sintético».
+# Interruptor: False reproduce el dataset anterior (hash 6cb2dbd4...).
+RENTAS_SINT = _cargar("rv3bis_rentas_sint")
+RENTAS_SINTETICAS_ACTIVA = True
+
+LEDGER_REGLAS.update({
+    "RENTAS-SINT": "RENTAS_SINT (17aw/17ax): renta SINTETICA de un contrato de alquiler FORMALIZADO: un cobro por mes (dia 5, hasta 12 "
+                   "meses hasta el corte, dentro de la vigencia del contrato), importe INVENTADO en la banda del tipo por hash del id "
+                   "del contrato; sin tesoreria ni tercero; marca transformacion_codigo RV3BIS_P5.17AW-RENTAS_SINT, nota del hecho y "
+                   "etiqueta «Sintético».",
+    "RENTAS-SINT-NO": "RENTAS_SINT: contrato sin renta sintetica y motivo (tipo sin renta, no formalizado, sin inicio, propiedad fuera de "
+                      "rentabilidad, sin meses en el rango o sin participaciones que cuadren).",
+    "RENTAS-SINT-DOBLE-CONTEO": "RENTAS_SINT: mes omitido porque la vivienda ya tiene un ingreso real de la categoria ALQUILERES ese mes.",
+})
+
+
+def _mapear_rentas(ds: Dataset, co: str, cl: str, tabla: str, destino: str, rol: str, notas: str) -> None:
+    """Mapeo con la MARCA de renta sintetica en transformacion_codigo/transformacion_version (sin DDL)."""
+    R = RENTAS_SINT
+    mid = fu.uuid_v3(co, cl, "mapeos_importacion", f"{tabla}.{rol}")
+    ds.add("mapeos_importacion", {
+        "id": mid, "registro_origen_id": fu.uuid_origen(co, cl), "tabla_destino": tabla, "registro_destino_id": destino,
+        "tipo_mapping": "DIVIDIDO", "transformacion_codigo": f"{R.CODIGO_TRANSFORMACION}.{tabla}.{rol}",
+        "transformacion_version": R.VERSION_TRANSFORMACION, "confianza": "MEDIA", "notas": notas})
+
+
+def _etiqueta_sintetico(ds: Dataset, crear: bool = False) -> str:
+    nombre = RENTAS_SINT.ETIQUETA
+    tid = fu.uuid_v3("RV3_ETIQUETA", nombre, "etiquetas", "etiqueta")
+    if crear:
+        ds.add("etiquetas", {"id": tid, "owner_user_id": ds.owner, "nombre": nombre}, natural=(ds.owner, nombre.lower()))
+    return tid
+
+
+def reconstruir_rentas_sinteticas(ds: Dataset, fuente: dict) -> dict:
+    """RENTAS_SINT. Devuelve el resumen (recuentos agregados y total sintetico; sin nombres ni claves)."""
+    R = RENTAS_SINT
+    CC = "public.contratos"
+    res = {"contratos": 0, "contratos_con_renta": 0, "viviendas_con_renta": 0, "hechos": 0, "por_tipo_contrato": {},
+           "sin_renta_por_motivo": {}, "doble_conteo_omitido": 0, "meses_sin_participaciones": 0,
+           "importe_sintetico_total": Decimal(0)}
+    cat = (ds.categorias or {}).get(("ALQUILERES",))
+    if cat is None:
+        res["sin_renta_por_motivo"]["SIN_CATEGORIA_ALQUILERES"] = len(ds.filas["contratos"])
+        res["importe_sintetico_total"] = str(res["importe_sintetico_total"])
+        return res
+    S = ds.self_id
+    # (vivienda, aaaa-mm) con ingreso real de ALQUILERES ya en el dataset (doble conteo)
+    hechos, efectos = ds.filas["hechos_financieros"], ds.filas["hecho_efectos"]
+    de_hecho, de_efecto = {}, {}
+    for x in ds.filas["hecho_entidades"].values():
+        if x["tipo_relacion"] == "AFECTA_A":
+            if x.get("efecto_id"):
+                de_efecto.setdefault(x["efecto_id"], []).append(x["entidad_id"])
+            else:
+                de_hecho.setdefault(x["hecho_id"], []).append(x["entidad_id"])
+    real: set = set()
+    for e in efectos.values():
+        if e["tipo_efecto"] == "INGRESO" and e["categoria_id"] == cat and e["hecho_id"] in hechos:
+            for viv in de_efecto.get(e["id"], []) or de_hecho.get(e["hecho_id"], []):
+                real.add((viv, str(hechos[e["hecho_id"]]["fecha_hecho"])[:7]))
+    ck_de = {fu.uuid_v3(CC, ck, "entidades", "contrato"): ck for ck in fuente.get(CC, {})}
+    eti = _etiqueta_sintetico(ds)
+    viviendas: set = set()
+    vistos: set = set()
+    for eid in sorted(ds.filas["contratos"]):
+        c = ds.filas["contratos"][eid]
+        res["contratos"] += 1
+        ck = ck_de.get(eid)
+
+        def sin(motivo):
+            res["sin_renta_por_motivo"][motivo] = res["sin_renta_por_motivo"].get(motivo, 0) + 1
+            ds.ledger.append({"regla": "RENTAS-SINT-NO", "origen": f"{CC}/{ck}", "motivo": motivo})
+
+        if ck is None:
+            raise ErrorP5("S8_RENTAS_SINT_CONTRATO_SIN_ORIGEN", eid)
+        if c["tipo_contrato"] not in R.BANDAS:
+            sin("TIPO_SIN_RENTA")
+            continue
+        if c["estado_documental"] != "FORMALIZADO":
+            sin("NO_FORMALIZADO")
+            continue
+        if c["fecha_inicio"] is None:
+            sin("SIN_FECHA_INICIO")
+            continue
+        viv = c["propiedad_entidad_id"]
+        if not ds.filas["propiedades"][viv]["incluir_en_rentabilidad"]:
+            sin("PROPIEDAD_FUERA_DE_RENTABILIDAD")
+            continue
+        fin = c["fecha_fin_real"] or c["fecha_fin_prevista"]
+        fechas = R.fechas_cobro(c["fecha_inicio"], fin, CORTE_D, FECHA_INICIO_LEDGER)
+        if not fechas:
+            sin("SIN_MESES_EN_EL_RANGO")
+            continue
+        imp = R.importe_sintetico(c["tipo_contrato"], eid)
+        todas = [p for p in ds.filas["entidad_participaciones"].values() if p["entidad_id"] == viv]
+        self_100 = _participacion_entidad_self_100(ds, viv)
+        generadas = 0
+        for fecha_d in fechas:
+            fecha = fecha_d.isoformat()
+            if fecha > CORTE_D or fecha >= FECHA_INICIO_LEDGER:
+                raise ErrorP5("S9_RENTAS_SINT_FUERA_DE_VENTANA", f"{CC}/{ck} {fecha}")
+            if (eid, fecha) in vistos:
+                raise ErrorP5("S9_RENTAS_SINT_DUPLICADA", f"{CC}/{ck} {fecha}")
+            vistos.add((eid, fecha))
+            if (viv, fecha[:7]) in real:
+                res["doble_conteo_omitido"] += 1
+                ds.ledger.append({"regla": "RENTAS-SINT-DOBLE-CONTEO", "origen": f"{CC}/{ck}", "fecha": fecha})
+                continue
+            if self_100:
+                atr = [(S, imp, "MANUAL", None)]
+            else:  # reparto por las participaciones vigentes de la vivienda en la fecha (como O3 con los gastos)
+                ps = sorted((p for p in todas if p["vigente_desde"] <= fecha
+                             and (p["vigente_hasta"] is None or p["vigente_hasta"] >= fecha)), key=lambda x: x["actor_id"])
+                if not ps or sum(Decimal(p["porcentaje"]) for p in ps) != 100:
+                    res["meses_sin_participaciones"] += 1
+                    continue
+                partes = R.reparto(imp, [Decimal(p["porcentaje"]) for p in ps])
+                atr = [(p["actor_id"], parte, "PARTICIPACION_ENTIDAD", Decimal(p["porcentaje"])) for p, parte in zip(ps, partes)]
+            tag = f"rs.{fecha}"
+            hid = fu.uuid_v3(CC, ck, "hechos_financieros", f"hecho.{tag}")
+            ds.add("hechos_financieros", {
+                "id": hid, "owner_user_id": ds.owner, "tipo_hecho_id": TIPOS_HECHO_SEED["INGRESO"], "fecha_hecho": fecha,
+                "concepto": R.CONCEPTO, "importe_total": imp, "numero_participantes_total": None, "moneda": MONEDA_V3,
+                "localidad_id": None, "estado_localizacion": "DESCONOCIDA", "estado": "ACTIVO", "anulado_at": None,
+                "motivo_anulacion": None, "presupuestable": False, "notas": R.NOTA})
+            _mapear_rentas(ds, CC, ck, "hechos_financieros", hid, f"hecho.{tag}", f"17aw sintetico {fecha}")
+            efid = fu.uuid_v3(CC, ck, "hecho_efectos", f"ingreso.{tag}")
+            ds.add("hecho_efectos", {"id": efid, "hecho_id": hid, "tipo_efecto": "INGRESO", "importe_delta": imp,
+                                     "categoria_id": cat, "estado_atribucion": "COMPLETA", "descripcion": None})
+            _mapear_rentas(ds, CC, ck, "hecho_efectos", efid, f"ingreso.{tag}", f"17aw sintetico {fecha}")
+            for actor, importe, crit, pct in atr:
+                aid = fu.uuid_v3(CC, ck, "efecto_atribuciones", f"ingreso.{tag}.{actor}")
+                ds.add("efecto_atribuciones", {"id": aid, "efecto_id": efid, "actor_id": actor, "importe_atribuido": importe,
+                                               "porcentaje_aplicado": pct, "criterio_atribucion": crit})
+                _mapear_rentas(ds, CC, ck, "efecto_atribuciones", aid, f"ingreso.{tag}.atribucion.{actor}",
+                               f"17aw sintetico {fecha}")
+            yid = fu.uuid_v3(CC, ck, "hecho_entidades", f"vivienda.{tag}.{viv}")
+            ds.add("hecho_entidades", {"id": yid, "hecho_id": hid, "efecto_id": None, "entidad_id": viv,
+                                       "tipo_relacion": "AFECTA_A", "principal": True, "owner_user_id": ds.owner})
+            _mapear_rentas(ds, CC, ck, "hecho_entidades", yid, f"vivienda.{tag}", f"17aw sintetico {fecha}")
+            _etiqueta_sintetico(ds, crear=True)
+            lid = fu.uuid_v3(CC, ck, "hecho_etiquetas", f"sintetico.{tag}")
+            ds.add("hecho_etiquetas", {"id": lid, "hecho_id": hid, "etiqueta_id": eti}, natural=(hid, eti))
+            _mapear_rentas(ds, CC, ck, "hecho_etiquetas", lid, f"sintetico.{tag}", f"17aw sintetico {fecha}")
+            generadas += 1
+            res["importe_sintetico_total"] += imp
+        if generadas:
+            _mapear_rentas(ds, CC, ck, "etiquetas", eti, "sintetico", "17aw: etiqueta de lectura de lo sintetico")
+            res["contratos_con_renta"] += 1
+            viviendas.add(viv)
+            res["por_tipo_contrato"][c["tipo_contrato"]] = res["por_tipo_contrato"].get(c["tipo_contrato"], 0) + generadas
+            res["hechos"] += generadas
+            ds.ledger.append({"regla": "RENTAS-SINT", "origen": f"{CC}/{ck}", "tipo_contrato": c["tipo_contrato"],
+                              "generadas": generadas, "sintetico": True})
+        else:
+            sin("SIN_HECHOS_GENERADOS")
+    res["viviendas_con_renta"] = len(viviendas)
+    res["importe_sintetico_total"] = str(res["importe_sintetico_total"])
+    return res
+
+
 def _tolerancia_formula(litros: Decimal, precio: Decimal) -> Decimal:
     """V3 calculaba el tercer valor y redondeaba/truncaba a la precision mostrada: el error admisible es una unidad
     del ultimo decimal de cada factor ponderada por el otro (nunca un umbral absoluto inventado)."""
@@ -4574,6 +4745,8 @@ def transformar(b0: dict, sha_run06: str, modo_lab: bool = False,
         ds.trazabilidad["r02_complementos"] = dominio_12_r02_complementos(ds, fuente, ctx)
     if RECONSTRUCCION_O3_ACTIVA and DOMINIO_5_ACTIVO and DOMINIO_6_ACTIVO:  # RV3-D007 (17ag, O3)
         ds.trazabilidad["recurrentes_o3"] = reconstruir_recurrentes_o3(ds, fuente, ctx)
+    if RENTAS_SINTETICAS_ACTIVA and DOMINIO_5_ACTIVO and DOMINIO_6_ACTIVO:  # RENTAS_SINT (17aw/17ax)
+        ds.trazabilidad["rentas_sint"] = reconstruir_rentas_sinteticas(ds, fuente)
     if DOMINIO_12_DISPOSICION_ACTIVO:
         dominio_12_disposicion(ds, fuente)
         if DOMINIO_12_R02_ACTIVO:
