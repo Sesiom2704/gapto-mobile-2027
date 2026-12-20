@@ -9,6 +9,7 @@
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.4.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-2/R15): SOLO aditivo: prop opcional `etiquetaAtras` (desde la ficha
 //   de vivienda, su nombre); sin ella, «Resumen» como antes.
+// Versión: 0.5.0 (F06 1220 PROP · decisión 17bf): el cuerpo de C1 (reparto vigente, programado, nota y «Cambiar el reparto desde una fecha») se extrae a `CuerpoTitularidad`, que reutiliza la pestaña «Titularidad» de la ficha de propiedad; `PropiedadTitularidadScreen` (retirada de la navegación) lo sigue usando sin cambios de comportamiento ni de testID.
 // ============================================================
 
 import React, { useRef, useState } from 'react';
@@ -41,46 +42,56 @@ export const TEXTO_TITULARIDAD_PAGOS = 'La titularidad no cambia quién pagó ca
 
 /** C1 · Titularidad vigente y anteriores (solo la vigente y la programada: el historial completo no lo devuelve L-PROP). */
 export function PropiedadTitularidadScreen(p: { vista: VistaPropiedad; onAtras: () => void; onCambiar: () => void; etiquetaAtras?: string }) {
-  const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
-  const t = p.vista.titularidad;
   return (
     <View testID="prop-titularidad" style={{ flex: 1, backgroundColor: c.background }}>
       <CabeceraNavegacion titulo="Titularidad" atras={{ etiqueta: p.etiquetaAtras ?? 'Resumen', onPress: p.onAtras }} testIDAtras="prop-tit-atras" />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
-        <RotuloGrupo texto="Vigente" />
-        <Tarjeta testID="prop-tit-vigente">
-          {t.partes.length === 0 ? (
-            <View style={s.fila}>
-              <Text testID="prop-tit-sin-indicar" style={[tipo.body, { color: c.textSecondary }]}>Sin indicar</Text>
-            </View>
-          ) : (
-            t.partes.map((x, i) => (
-              <View key={x.actor_id} testID={`prop-tit-parte-${x.yo ? 'yo' : x.tercero_id}`} style={[s.fila, i < t.partes.length - 1 && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[tipo.body, { color: c.textPrimary }]}>{x.yo ? 'Tú' : x.nombre ?? 'Sin nombre'}</Text>
-                  {t.desde ? <Text style={[tipo.caption, { color: c.textSecondary }]}>{`Desde ${diaMesAnioIso(t.desde)}`}</Text> : null}
-                </View>
-                <Text style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{formatearPorcentaje(x.porcentaje)}</Text>
-              </View>
-            ))
-          )}
-        </Tarjeta>
-        {p.vista.cambio_programado ? (
-          <>
-            <RotuloGrupo texto="Programado" />
-            <Text testID="prop-tit-programado" style={[tipo.body, { color: c.textPrimary }]}>
-              {`Desde el ${diaMesAnioIso(p.vista.cambio_programado.desde!)}: ${textoTitularidad(p.vista.cambio_programado)}`}
-            </Text>
-          </>
-        ) : null}
-        <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_TITULARIDAD_PAGOS}</Text>
-        <Tarjeta>
-          <FilaLista testID="prop-tit-cambiar" titulo="Cambiar el reparto desde una fecha" ultima onPress={p.onCambiar} />
-        </Tarjeta>
+        <CuerpoTitularidad vista={p.vista} onCambiar={p.onCambiar} />
       </ScrollView>
     </View>
+  );
+}
+
+/** Cuerpo de C1: reparto vigente, programado, nota y la acción de cambiar (lo comparten la pantalla retirada y la pestaña «Titularidad»). */
+export function CuerpoTitularidad(p: { vista: VistaPropiedad; onCambiar: () => void }) {
+  const { tipo } = useEscala();
+  const { c } = useTema();
+  const t = p.vista.titularidad;
+  return (
+    <>
+      <RotuloGrupo texto="Vigente" />
+      <Tarjeta testID="prop-tit-vigente">
+        {t.partes.length === 0 ? (
+          <View style={s.fila}>
+            <Text testID="prop-tit-sin-indicar" style={[tipo.body, { color: c.textSecondary }]}>Sin indicar</Text>
+          </View>
+        ) : (
+          t.partes.map((x, i) => (
+            <View key={x.actor_id} testID={`prop-tit-parte-${x.yo ? 'yo' : x.tercero_id}`} style={[s.fila, i < t.partes.length - 1 && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[tipo.body, { color: c.textPrimary }]}>{x.yo ? 'Tú' : x.nombre ?? 'Sin nombre'}</Text>
+                {t.desde ? <Text style={[tipo.caption, { color: c.textSecondary }]}>{`Desde ${diaMesAnioIso(t.desde)}`}</Text> : null}
+              </View>
+              <Text style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{formatearPorcentaje(x.porcentaje)}</Text>
+            </View>
+          ))
+        )}
+      </Tarjeta>
+      {p.vista.cambio_programado ? (
+        <>
+          <RotuloGrupo texto="Programado" />
+          <Text testID="prop-tit-programado" style={[tipo.body, { color: c.textPrimary }]}>
+            {`Desde el ${diaMesAnioIso(p.vista.cambio_programado.desde!)}: ${textoTitularidad(p.vista.cambio_programado)}`}
+          </Text>
+        </>
+      ) : null}
+      <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_TITULARIDAD_PAGOS}</Text>
+      <Tarjeta>
+        <FilaLista testID="prop-tit-cambiar" titulo="Cambiar el reparto desde una fecha" ultima onPress={p.onCambiar} />
+      </Tarjeta>
+    </>
   );
 }
 

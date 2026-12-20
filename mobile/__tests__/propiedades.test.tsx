@@ -11,6 +11,7 @@
 //   RETIRADO (`inicio="LISTA"`): la app ya abre el Resumen de patrimonio y estas pruebas siguen cubriendo las tareas, que la nueva ficha
 //   reutiliza. Cambia SOLO la prueba de la raíz, por requisito nuevo (14t-1, no por adaptarse a un defecto): «Patrimonio» abre el Resumen
 //   de patrimonio (sin «atrás») y el alta se abre desde «+ Nueva propiedad» de Mis viviendas; la barra se oculta igual durante el alta.
+// Versión: 0.3.0 (F06 1220 PROP · decisión 17bf): «Editar datos», «Titularidad», «Revisar valor» y «Histórico» abren la ficha con pestañas (PropiedadEditarScreen): las pruebas pasan por la pestaña correspondiente; el guardado de Datos deja la ficha abierta con «Datos guardados.»; la intención de la acción parcial pasa a ser la 2.ª (la ficha usa la 1.ª para Datos).
 // ============================================================
 
 import './tiempos_rn';
@@ -290,6 +291,7 @@ test('nueva valoración: sin «Compra»; petición exacta con la versión vista;
   await pulsar('prop-fila-p1');
   await waitFor(() => expect(screen.getByTestId('prop-ficha')).toBeTruthy());
   await pulsar('prop-accion-valor');
+  await pulsar('prop-val-historico-nueva');                // 17bf: Revisar valor abre la pestaña Valor; «Añadir valoración» abre la pantalla de siempre
   expect(screen.queryByTestId('prop-val-metodo-COMPRA')).toBeNull();
   await escribir('prop-val-valor', '250.000,00');
   await pulsar('prop-val-hoy');
@@ -297,9 +299,10 @@ test('nueva valoración: sin «Compra»; petición exacta con la versión vista;
   await escribir('prop-val-fuente', 'Tasadora');
   await pulsar('prop-val-guardar');
   expect(srv.llamadas[0]).toEqual({ ruta: 'valoracion', cuerpo: {
-    intencion_id: '00000000-0000-4000-8000-000000000001', row_version_esperada: 3, valor_total: '250000.00', fecha_valoracion: HOY, metodo: 'TASACION', fuente: 'Tasadora', notas: null,
+    intencion_id: '00000000-0000-4000-8000-000000000002', row_version_esperada: 3, valor_total: '250000.00', fecha_valoracion: HOY, metodo: 'TASACION', fuente: 'Tasadora', notas: null,
   } });
-  expect(screen.getByTestId('prop-valor-estimado-importe').props.children).toBe('250.000,00 €');
+  await waitFor(() => expect(screen.getByTestId('prop-valor-estimado-pestana')).toBeTruthy());
+  expect(within(screen.getByTestId('prop-valor-estimado-pestana')).getByText('250.000,00 €')).toBeTruthy();   // la ficha muestra la vista devuelta, en la pestaña Valor
 });
 
 test('histórico B2 (reciente primero, sin fecha al final), solo lectura: «Añadir valoración» abre D3', async () => {
@@ -336,7 +339,7 @@ test('nuevo reparto: fecha ≥ hoy, titularidad_vista completa; VERSION_DESFASAD
   srv.forzar({ tipo: 'RECHAZADO', codigo: 'VERSION_DESFASADA', mensaje: '', detalle: { motivo: 'TITULARIDAD_CAMBIADA' } });
   await pulsar('prop-tit-guardar');
   expect(srv.llamadas[0].cuerpo).toEqual({
-    intencion_id: '00000000-0000-4000-8000-000000000001', row_version_esperada: 3, modo: 'SOLO_MIA', desde: '2027-01-01', partes: null,
+    intencion_id: '00000000-0000-4000-8000-000000000002', row_version_esperada: 3, modo: 'SOLO_MIA', desde: '2027-01-01', partes: null,
     titularidad_vista: [{ actor_id: YO, porcentaje: '50.0000' }, { actor_id: 'act-laura', porcentaje: '50.0000' }],
   });
   expect(screen.getByTestId('prop-conflicto')).toBeTruthy();
@@ -363,7 +366,7 @@ test('nuevo reparto aceptado: el cambio programado aparece en la titularidad y e
   await escribir(`tit-pct-${ACME}`, '40');
   await pulsar('prop-tit-guardar');
   expect(srv.llamadas[0].cuerpo.partes).toEqual([{ yo: true, porcentaje: '60.0000' }, { tercero_id: ACME, porcentaje: '40.0000' }]);
-  expect(screen.getByTestId('prop-titularidad')).toBeTruthy();
+  expect(screen.getByTestId('prop-editar')).toBeTruthy();    // 17bf: se vuelve a la pestaña Titularidad de la ficha
   expect(screen.getByTestId('prop-tit-programado').props.children).toBe('Desde el 1 ene 2027: Tú 60 % · Acme SL 40 %');
 });
 
@@ -381,7 +384,8 @@ test('editar datos: solo se envía lo cambiado; vaciar un dato lo borra (null); 
   await escribir('prop-editar-habitaciones', '');
   await pulsar('prop-editar-guardar');
   expect(srv.llamadas[0].cuerpo).toEqual({ intencion_id: '00000000-0000-4000-8000-000000000001', row_version_esperada: 2, nombre: 'Piso Calle Mayor', habitaciones: null });
-  expect(screen.getByTestId('prop-ficha')).toBeTruthy();
+  expect(screen.getByTestId('prop-editar-aviso-ok')).toBeTruthy();   // 17bf: la ficha sigue abierta y avisa «Datos guardados.»
+  expect(screen.queryByTestId('prop-editar-guardar-cab')).toBeNull();  // sin «Guardar» en la cabecera
 });
 
 test('modo oscuro: la ficha se pinta con los tokens del tema oscuro', async () => {

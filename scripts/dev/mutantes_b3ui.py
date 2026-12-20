@@ -24,6 +24,7 @@
 #   no cambian.
 # Version: 0.4.1 (F06 1220 UI2 [F06-33], I6-01 aplicada por 17ao; cambio de arnes N1): M-B3UI-20 reanclado a la linea de PatrimonioScreens.tsx tras 17z
 #   (`causa(t.motivos_no_exhaustivo, p.datos.hoy)`); el mutante sigue siendo el mismo (recuento junto a «No están todos»).
+# Version: 0.4.2 (F06 1220 PROP, decision 17bf, regla 17ao; cambio de arnes N1): M-B3UI-22 reanclado: `volverDeGestion` ya no lo usa ninguna gestion (Titularidad e Historico son pestañas de la ficha); el mismo invariante R15 (la vuelta de una gestion cae en la misma ficha de Patrimonio, no en la ficha antigua) pasa a la salida de la ficha con pestañas (`onCerrar` de la tarea FICHA). Mismos discriminantes (R15).
 # ============================================================
 from __future__ import annotations
 
@@ -98,8 +99,8 @@ MUTANTES = [
     # B3-UI diseño tras S-PROX (decision 14t): una por guarda nueva
     ("M-B3UI-21", PROPS, "R15 la gestion no deja la ficha en la pestaña Más (vuelve a Resumen)",
      "pestana: 'MAS' as const } : x)));", "pestana: 'RESUMEN' as const } : x)));"),
-    ("M-B3UI-22", PROPS, "R15 la vuelta de una gestion abre la ficha antigua",
-     "const volverDeGestion = () => setNivel(raiz === 'PAT' ? 'PAT' : 'FICHA');", "const volverDeGestion = () => setNivel('FICHA');"),
+    ("M-B3UI-22", PROPS, "R15 la vuelta de una gestion (ficha con pestañas) abre la ficha antigua",
+     "onCerrar={() => setTarea(null)}\n          renderContratos", "onCerrar={() => { setTarea(null); setNivel('FICHA'); }}\n          renderContratos"),
     ("M-B3UI-23", PROPS, "R15 la pila de Patrimonio no se conserva al gestionar (vuelve al Resumen)",
      "pila={raiz === 'PAT' ? pilaPat : undefined}", "pila={undefined}"),
     ("M-B3UI-24", PAT, "R7 el contenedor de la barra no se estira (ancho 0)",

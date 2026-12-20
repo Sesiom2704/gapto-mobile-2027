@@ -25,6 +25,7 @@
 // Versión: 0.13.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra N3 D3–D5 (t6-n3-d3d5) con el historial ya integrado; sin otro cambio que la unión.
 // Versión: 0.14.0 (F06 1220 UI3 · T1/T2 de MOCK2, decisión 17as, regla 17ao): `Segmentado` admite `unaLinea` (fila única con 4 o más opciones, sin rejilla, minimumFontScale 0,6 = ESCALA_MINIMA_CHIP) y `vertical` (lista vertical para etiquetas largas); sin ellas, sin cambios.
 // Versión: 0.15.0 (F06 1220 UI4 · decisión 17av): `Segmentado unaLinea` ya no encoge hasta 0,6: con letra normal, fila única; si la etiqueta más larga no cabe a ESCALA_LEGIBLE_SEGMENTADO (0,75) (letra grande), pasa a rejilla 2x2 (2 filas de 2).
+// Versión: 0.16.0 (F06 1220 PROP · decisión 17bf): `Segmentado` admite `pestanas` (opt-in): el grupo pasa a rol `tablist` y cada opción a rol `tab` con `selected`; sin la prop, `radiogroup`/`radio` como siempre.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -264,6 +265,8 @@ export function Segmentado<T extends string | boolean>(p: {
   unaLinea?: boolean;
   /** UI3 T2 (17as): lista vertical (una opción por línea, ancho completo) para etiquetas largas que no caben en una línea. */
   vertical?: boolean;
+  /** 17bf: selector de pestañas de una ficha (rol tablist/tab). */
+  pestanas?: boolean;
 }) {
   const { tipo } = useEscala();
   const { c } = useTema();
@@ -283,15 +286,15 @@ export function Segmentado<T extends string | boolean>(p: {
   // N3 D5 = (b): el borde fino de la opción no elegida, SOLO con exactamente dos opciones (con 3 o más, como siempre).
   const dos = p.opciones.length === 2;
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={p.etiquetaGrupo} onLayout={pideUnaLinea ? (e) => setAnchoMedido(e.nativeEvent.layout.width) : undefined} style={[s.segmentado, rejilla && s.segmentadoRejilla, vertical && s.segmentadoVertical, { backgroundColor: c.surfaceSecondary }]}>
+    <View accessibilityRole={p.pestanas ? 'tablist' : 'radiogroup'} accessibilityLabel={p.etiquetaGrupo} onLayout={pideUnaLinea ? (e) => setAnchoMedido(e.nativeEvent.layout.width) : undefined} style={[s.segmentado, rejilla && s.segmentadoRejilla, vertical && s.segmentadoVertical, { backgroundColor: c.surfaceSecondary }]}>
       {p.opciones.map((o) => {
         const sel = p.valor === o.valor;
         return (
           <Pressable
             key={String(o.valor)}
             testID={`${p.testIDBase}-${String(o.valor)}`}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: sel, checked: sel }}
+            accessibilityRole={p.pestanas ? 'tab' : 'radio'}
+            accessibilityState={p.pestanas ? { selected: sel } : { selected: sel, checked: sel }}
             accessibilityLabel={o.etiqueta}
             onPress={() => p.onCambiar(o.valor)}
             style={[s.segmento, rejilla && s.segmentoRejilla, unaLinea && s.segmentoUnaLinea, vertical && s.segmentoVertical, dos && !sel && { borderColor: c.borderStandard }, sel && { backgroundColor: c.surfacePrimary, borderColor: c.accent, borderWidth: 1.5 }]}
