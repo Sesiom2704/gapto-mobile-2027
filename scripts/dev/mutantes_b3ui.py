@@ -22,6 +22,8 @@
 #   en el Resumen (D1), caminos del inventario (alta, otras propiedades, gestion en Más, acceso sin resumen) y la prueba
 #   del sistema de diseño (relleno de FilaNav, FilaCifra, filas de Comparar y de la ficha de deuda). Los 20 anteriores
 #   no cambian.
+# Version: 0.4.1 (F06 1220 UI2 [F06-33], I6-01 aplicada por 17ao; cambio de arnes N1): M-B3UI-20 reanclado a la linea de PatrimonioScreens.tsx tras 17z
+#   (`causa(t.motivos_no_exhaustivo, p.datos.hoy)`); el mutante sigue siendo el mismo (recuento junto a «No están todos»).
 # ============================================================
 from __future__ import annotations
 
@@ -91,8 +93,8 @@ MUTANTES = [
      "  SALDOS_NO_EXPUESTOS: 'Hay saldos de rentas que aún no se muestran.',"),
     # B3-UI reanclaje (13p-3, sobre el candidato de la Tanda I): la pantalla nunca muestra un recuento
     ("M-B3UI-20", PANT, "O-E4-01 la hoja Te deben muestra un recuento junto a «No están todos» (13p-3: sin recuento)",
-     "No están todos. {causa(t.motivos_no_exhaustivo)}",
-     "No están todos ({t.motivos_no_exhaustivo.length}). {causa(t.motivos_no_exhaustivo)}"),
+     "No están todos. {causa(t.motivos_no_exhaustivo, p.datos.hoy)}",
+     "No están todos ({t.motivos_no_exhaustivo.length}). {causa(t.motivos_no_exhaustivo, p.datos.hoy)}"),
     # B3-UI diseño tras S-PROX (decision 14t): una por guarda nueva
     ("M-B3UI-21", PROPS, "R15 la gestion no deja la ficha en la pestaña Más (vuelve a Resumen)",
      "pestana: 'MAS' as const } : x)));", "pestana: 'RESUMEN' as const } : x)));"),

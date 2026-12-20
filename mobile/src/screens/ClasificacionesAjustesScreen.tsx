@@ -16,6 +16,7 @@
 //   con éxito o INDETERMINADO invalida las cachés (árbol, fichas de terceros, selectores).
 // Versión: 0.1.0 (F06 0912K CAT-CLAS, implementación a riesgo; decisión 09w)
 // Versión: 0.2.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-05 / BINT-V21-14): el árbol solo instala la respuesta de su ÚLTIMA lectura y si no hubo invalidación desde que salió (`lectorVigente`).
+// Versión: 0.3.0 (F06 1220 UI2, decisión 17ak U-08): la ficha con subclasificaciones dentro lleva, sobre «Ver lo que hay dentro», el rótulo literal de U-08 (`TEXTO_U08_SUBCATEGORIAS`).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -31,7 +32,7 @@ import { Hoja } from '../components/HojasCategoria';
 import {
   ancestrosClasificacion, type ArbolClasificaciones, cadenaActivaClasificacion, construirArbolClasificaciones, descendientesActivosClasificacion,
   destinosMoverClasificacion, hijosClasificacion, nombreRepetidoClasificacion, primerAncestroInactivo, rutaClasificacion, TEXTO_RAMA_CLASIF,
-  TEXTO_RAMA_TERCEROS, textoCuantas, textoDentroActivas,
+  TEXTO_RAMA_TERCEROS, TEXTO_U08_SUBCATEGORIAS, textoCuantas, textoDentroActivas,
 } from '../domain/clasificaciones';
 import { textoErrorContrato } from '../domain/contratos';
 import { ejecutarEdicion, planEdicion, type RespuestaPaso, textoGuardadoAMedias } from '../domain/edicionSecuencial';
@@ -267,6 +268,9 @@ export function ClasificacionesAjustesScreen(p: {
         <Migas testID="clas-ficha-migas" nombres={['Clasificaciones', ...migas.map((m) => m.nombre)]} />
         <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
           <FilaDatoClas testID="clas-ficha-estado" etiqueta="Estado" valor={nf.enabled ? 'Activa' : 'Desactivada'} />
+          {dentro.length > 0 ? (
+            <Text testID="clas-ficha-u08" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_U08_SUBCATEGORIAS}</Text>
+          ) : null}
           {dentro.length > 0 ? (
             <FilaClas testID="clas-ficha-dentro" titulo="Ver lo que hay dentro" subtitulo={textoCuantas(dentro.length)} onPress={() => { setNivel(nf.clasificacion_id); setFicha(null); }} />
           ) : null}
