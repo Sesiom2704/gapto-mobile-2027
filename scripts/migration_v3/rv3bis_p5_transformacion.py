@@ -5,7 +5,7 @@
 # Variante: P5-RV3BIS 0.39.0 (17f-1; antes 0.38.0 y 0.37.1, RV3-bis v1.3.1 §0, AJ-37). Copia de P5-HEADBASE (f7c13879…,
 #   HEAD_BASE 708893e) con los cambios de 0.37.1, 0.38.0 y 0.39.0; P5-CERT (0299505e…) y P5-HEADBASE NO se modifican ni
 #   se usan para el Paso B. CANDIDATO 1217e T3-R1 (worktree desechable desde main 3e316d5; no se integra).
-# Version: 0.39.0+RENT (VERSION no cambia; historial completo mas abajo: 0.39.0+RENT, 0.39.0+O3, 0.39.0+17p, 0.39.0+R5, 0.39.0, 0.38.0, 0.37.1 ...)
+# Version: 0.39.0+RECON (VERSION no cambia; historial completo mas abajo: 0.39.0+RECON, 0.39.0+RENT, 0.39.0+O3, 0.39.0+17p, 0.39.0+R5, 0.39.0, 0.38.0, 0.37.1 ...)
 # Descripcion: RV3 / P5. Transformacion B0 (y S1 por las mismas reglas) hacia
 #              el contrato fisico 0330, por dominios del plan R2:
 #                1 tenant/geografia   (IMPLEMENTADO v0.1.0)
@@ -192,6 +192,11 @@
 #     contratos HABITACION) y hecho_efectos.causa_valor_activo = NULL (17F-R3-CAUSA, 0351: P5 no crea efectos
 #     VALOR_ACTIVO; si apareciera uno, falla cerrado porque la causa no se inventa). Un valor previo distinto del
 #     defecto falla cerrado (S4_SUPERFICIE_F06_CON_VALOR): la regla no pisa nada. Sin DDL.
+# Version: 0.39.0+RECON (VERSION no cambia; el dataset de transformar() CAMBIA) -- 1220 RECON [SIN-ID] (decision 17az, T-O3-04): reconstruir_recon_obs
+#   reconstruye, tras O3 y RENT, las 12 reglas que O3 dejo en O3-NO-RECON y el propietario marco «reconstruir» fila a fila (tabla RECON_OBS_REGLAS:
+#   solo identificadores y modo; la hoja y sus observaciones reales viven en datos_v3_local). Modos CONTADOR, ESPERADAS, GEMELA, OMISION, INGRESO y
+#   TRANSFERENCIA (nucleo puro rv3bis_recon_obs.py), marca sin DDL RV3BIS_P5.17AZ-RECON_OBS, nota «Reconstruido V3 (17az ...) ESTIMADO», etiqueta
+#   «Reconstruido V3», sin tesoreria, doble conteo D8-I +-3 dias. Las reglas 2, 6, 12 y 14 de la hoja NO se tocan. Interruptor RECONSTRUCCION_OBS_ACTIVA.
 # Version: 0.39.0+RENT (VERSION no cambia; el dataset de transformar() CAMBIA) -- 1220 RENT [SIN-ID] (decisiones 17aw, 17ax, 17ao; RENTAS_SINT): reconstruir_rentas_sinteticas
 #   crea, tras O3, hechos INGRESO SINTETICOS de renta por contrato de alquiler formalizado (un cobro por mes, dia 5, hasta 12 meses, importe
 #   inventado en una banda por tipo y hash del id del contrato; nucleo puro rv3bis_rentas_sint.py), con marca sin DDL
@@ -4290,6 +4295,239 @@ def reconstruir_rentas_sinteticas(ds: Dataset, fuente: dict) -> dict:
     return res
 
 
+# ------------------------------------------------------------ RECON_OBS (17az, T-O3-04): reglas decididas «reconstruir» fila a fila
+# Las 12 reglas que O3 dejo en O3-NO-RECON y que el propietario marco «reconstruir» en la hoja LOCAL de 16 reglas
+# (decision 17az; la hoja, sus observaciones y sus fechas reales viven solo en datos_v3_local, NUNCA aqui). Aqui solo consta
+# CUAL es el modo de cada regla (identificadores V3, como RODANTES_VALIDADOS), no importes, nombres ni fechas. Las reglas 2, 6,
+# 12 y 14 de la hoja (decision «no») NO figuran: siguen en O3-NO-RECON. Mismo patron que O3 (sin DDL; marca propia por
+# mapeos_importacion.transformacion_codigo/version, nota «Reconstruido V3 ... ESTIMADO», etiqueta «Reconstruido V3», sin
+# tesoreria, nunca posterior al corte, doble conteo D8-I +-3 dias con cotidianos y cuotas). Nucleo puro: rv3bis_recon_obs.py.
+RECON_OBS = _cargar("rv3bis_recon_obs")
+RECONSTRUCCION_OBS_ACTIVA = True
+_RO = RECON_OBS
+RECON_OBS_REGLAS = {
+    ("public.gastos", "GASTO-WIPJQR"): (_RO.ESPERADAS, None),        # T-O3-04-A
+    ("public.gastos", "GASTO-K3WQ44"): (_RO.ESPERADAS, None),        # T-O3-04-A
+    ("public.gastos", "GASTO-5ABP4V"): (_RO.GEMELA, ("public.gastos", "gasto-kf857i")),  # T-O3-04-B
+    ("public.gastos", "GASTO-4XMP5O"): (_RO.CONTADOR, None),         # opcion b) tal cual
+    ("public.gastos", "GASTO-WR2WFJ"): (_RO.CONTADOR, None),         # nº de cobros fijado
+    ("public.gastos", "GASTO-E97DIW"): (_RO.CONTADOR, None),         # nº de cobros fijado
+    ("public.gastos", "gasto-3qw646"): (_RO.OMISION, None),
+    ("public.gastos", "gasto-hbr34s"): (_RO.OMISION, None),
+    ("public.gastos", "GASTO-OKZ0M0"): (_RO.OMISION, None),
+    ("public.gastos", "gasto-wsd3tv"): (_RO.OMISION, None),
+    ("public.ingresos", "INGRESO-MX5Q04"): (_RO.INGRESO, None),      # ingreso recurrente, no deuda
+    ("public.gastos", "gasto-qv6ysw"): (_RO.TRANSFERENCIA, None),    # T-O3-04-C
+}
+
+LEDGER_REGLAS.update({
+    "RECON-OBS": "RV3-D007 (17az, T-O3-04): regla recurrente decidida «reconstruir» por el propietario -> ocurrencias INFERIDAS <= corte "
+                 "segun su modo (CONTADOR, ESPERADAS, GEMELA, OMISION, INGRESO, TRANSFERENCIA). Importe vigente, ESTIMADO. Sin tesoreria. "
+                 "Marca: transformacion_codigo RV3BIS_P5.17AZ-RECON_OBS, nota del hecho y etiqueta «Reconstruido V3». No edita el "
+                 "O3-NO-RECON anterior de la regla (O3 no la reconstruyo; esta lo hace por decision).",
+    "RECON-OBS-NO": "RV3-D007 (17az): regla decidida «reconstruir» que NO se puede reconstruir (motivo explicito); queda en O3-NO-RECON.",
+    "RECON-OBS-DOBLE-CONTEO": "RV3-D007 (17az): ocurrencia que coincide (categoria, tercero, importe, +-3 dias) con un hecho real de "
+                              "cotidiano o con un interes de cuota D8-I; no se genera.",
+})
+
+
+def _mapear_recon(ds: Dataset, co: str, cl: str, tabla: str, destino: str, rol: str, notas: str) -> None:
+    """Mapeo con la MARCA 17AZ de inferido (sin DDL) en transformacion_codigo/transformacion_version."""
+    mid = fu.uuid_v3(co, cl, "mapeos_importacion", f"{tabla}.{rol}")
+    ds.add("mapeos_importacion", {
+        "id": mid, "registro_origen_id": fu.uuid_origen(co, cl), "tabla_destino": tabla, "registro_destino_id": destino,
+        "tipo_mapping": "DIVIDIDO", "transformacion_codigo": f"{RECON_OBS.CODIGO_TRANSFORMACION}.{tabla}.{rol}",
+        "transformacion_version": RECON_OBS.VERSION_TRANSFORMACION, "confianza": "MEDIA", "notas": notas})
+
+
+def reconstruir_recon_obs(ds: Dataset, fuente: dict, ctx: dict) -> dict:
+    """RECON_OBS (17az). Recorre `RECON_OBS_REGLAS` y materializa las ocurrencias inferidas de las reglas que O3 dejo sin
+    reconstruir. Devuelve el resumen (recuentos agregados; sin importes ni nombres)."""
+    RO, O3 = RECON_OBS, RECURRENTES_O3
+    tipo_de = {v: k for k, v in TIPOS_HECHO_SEED.items()}
+    disp = (ds.reglas or {}).get("disposicion", {})
+    creada = dict(disp.get("CREADA", []))
+    idx = _indice_doble_conteo(ds, fuente)
+    o3_recon = {e["origen"]: e for e in ds.ledger if e.get("regla") == "O3-RECON"}
+    res = {"reglas_dirigidas": 0, "ausentes_en_la_fuente": 0, "reconstruidas": 0, "no_reconstruidas": 0, "hechos": 0,
+           "por_tipo": {}, "por_modo": {},
+           "descartadas_anteriores_al_inicio": 0, "recortes_fin_de_mes": 0, "saltadas_por_omision": 0,
+           "omisiones_sin_efecto": 0, "doble_conteo_omitido": 0, "por_motivo": {}, "campos_materializados": [],
+           "importe_estimado_total": Decimal(0)}
+    ocupadas: set = set()
+    materializados: set = set()
+    S = ds.self_id
+
+    def no_recon(co, cl, motivos):
+        res["no_reconstruidas"] += 1
+        for m in motivos:
+            res["por_motivo"][m] = res["por_motivo"].get(m, 0) + 1
+        ds.ledger.append({"regla": "RECON-OBS-NO", "origen": f"{co}/{cl}", "motivos": list(motivos)})
+
+    for (co, cl), (modo, gemela) in sorted(RECON_OBS_REGLAS.items()):
+        origen = f"{co}/{cl}"
+        if cl not in fuente.get(co, {}):  # la regla dirigida no esta en esta fuente (corpus sinteticos): no aplica
+            res["ausentes_en_la_fuente"] += 1
+            continue
+        res["reglas_dirigidas"] += 1
+        if co not in CONTADOR_O3 or origen not in creada:
+            no_recon(co, cl, ["REGLA_NO_CREADA"])
+            continue
+        if origen in o3_recon:  # la reconstruyo O3: no se duplica
+            no_recon(co, cl, ["YA_RECONSTRUIDA_POR_O3"])
+            continue
+        f = fuente[co][cl]
+        rid = creada[origen]
+        regla = ds.filas["reglas_financieras"][rid]
+        vers = [v for v in ds.filas["regla_versiones"].values() if v["regla_id"] == rid]
+        if len(vers) != 1:
+            no_recon(co, cl, ["REGLA_CON_VARIAS_VERSIONES"])
+            continue
+        v = vers[0]
+        tipo_regla = tipo_de.get(v["tipo_hecho_id"])
+        es_derecho = regla["entidad_origen_id"] in ds.filas["derechos_obligaciones_financieras"]
+        if modo == RO.INGRESO:
+            ok, tipo = tipo_regla in ("REEMBOLSO", "INGRESO"), "INGRESO"
+        elif modo == RO.TRANSFERENCIA:
+            ok, tipo = tipo_regla == "TRANSFERENCIA", "TRANSFERENCIA"
+        else:
+            ok, tipo = tipo_regla in ("GASTO", "INGRESO") and not es_derecho, tipo_regla
+        if not ok:
+            no_recon(co, cl, ["NATURALEZA_NO_RECONSTRUIBLE"])
+            continue
+        ult = _d(_celda(co, CAMPO_ULTIMO[co], f, ctx))
+        col_cont = CONTADOR_O3[co]
+        cnt = _celda_sin_traza(co, col_cont, f, ctx)
+        contador = int(cnt.valor) if cnt.estado == fu.CONOCIDO and cnt.valor is not None and \
+            float(cnt.valor) == int(float(cnt.valor)) else None
+        omi = _celda(co, "ultimo_omitido_on", f, ctx)
+        omisiones = [O3.a_fecha(str(omi.valor))] if modo == RO.OMISION and omi.estado == fu.CONOCIDO and \
+            omi.valor is not None and _texto(omi) else []
+        viv = None if es_derecho else regla["entidad_origen_id"]
+        gem_cuotas = gem_inicio = adq = None
+        if modo == RO.GEMELA:
+            gorigen = f"{gemela[0]}/{gemela[1]}"
+            ge = o3_recon.get(gorigen)
+            if ge is not None and ge.get("contador") is not None:
+                gem_cuotas = ge["contador"] - ge.get("descartadas_anteriores_al_inicio", 0)
+                gv = [x for x in ds.filas["regla_versiones"].values() if x["regla_id"] == creada.get(gorigen)]
+                gem_inicio = gv[0]["vigente_desde"] if len(gv) == 1 else None
+            adq = ds.filas["propiedades"].get(viv, {}).get("fecha_adquisicion") if viv else None
+        cuentas_ok = modo != RO.TRANSFERENCIA or (
+            v["cuenta_salida_esperada_id"] in ds.filas["cuentas"] and v["cuenta_entrada_esperada_id"] in ds.filas["cuentas"]
+            and v["cuenta_salida_esperada_id"] != v["cuenta_entrada_esperada_id"]
+            and ds.filas["cuentas"][v["cuenta_salida_esperada_id"]]["moneda"] ==
+            ds.filas["cuentas"][v["cuenta_entrada_esperada_id"]]["moneda"])
+        try:
+            per = str(_celda(co, "periodicidad", f, ctx).valor)
+            d = RO.decidir_obs(modo, per, v["vigente_desde"], ult, contador, CORTE_D, omisiones, gem_cuotas, gem_inicio, adq,
+                               cuentas_ok)
+        except (RO.ErrorRecon, O3.ErrorO3) as e:
+            raise ErrorP5(e.codigo, origen) from None
+        if d.estado != RO.RECONSTRUIR:
+            no_recon(co, cl, d.motivos)
+            continue
+        cat = v["categoria_id"]
+        modo_viv = None
+        if viv and tipo == "GASTO":
+            viv_v3 = _texto(_celda(co, "referencia_vivienda_id", f, ctx))
+            modo_viv = VIVIENDA_ATRIBUCION_DECIDIDA.get(viv_v3)
+            if modo_viv is None and not _participacion_entidad_self_100(ds, viv):
+                no_recon(co, cl, ["ATRIBUCION_ENTIDAD_COMPARTIDA_PENDIENTE"])
+                continue
+        presup = bool(v["presupuestable"]) and tipo != "TRANSFERENCIA"
+        imp = Decimal(str(v["importe_fijo"]))
+        col_u, col_c = CAMPO_ULTIMO[co], CONTADOR_O3[co]
+        nota = (f"Reconstruido V3 (17az, RV3-D007, T-O3-04, modo {modo}): fecha inferida de {col_u} y {col_c}; importe vigente "
+                f"de la regla, ESTIMADO; sin tesoreria.")
+        if tipo == "TRANSFERENCIA":
+            nota += (f" Cuenta de salida {v['cuenta_salida_esperada_id']}, cuenta de entrada {v['cuenta_entrada_esperada_id']} "
+                     f"(las de la regla V3).")
+        eti = _etiqueta_reconstruido(ds)
+        generadas = 0
+        for fecha_d in d.fechas:
+            fecha = fecha_d.isoformat()
+            if fecha > CORTE_D or fecha >= FECHA_INICIO_LEDGER:  # nunca posterior al corte ni dentro del seguimiento
+                raise ErrorP5("S9_RECON_OCURRENCIA_FUERA_DE_VENTANA", f"{origen} {fecha}")
+            if (rid, fecha) in ocupadas:
+                raise ErrorP5("S9_RECON_OCURRENCIA_DUPLICADA", f"{origen} {fecha}")
+            ocupadas.add((rid, fecha))
+            if tipo == "GASTO" and any(abs((x - fecha_d).days) <= TOLERANCIA_DOBLE_CONTEO_DIAS
+                                       for x in idx.get((v["tercero_id"], cat, imp)) or ()):
+                res["doble_conteo_omitido"] += 1
+                ds.ledger.append({"regla": "RECON-OBS-DOBLE-CONTEO", "origen": origen, "fecha": fecha})
+                continue
+            tag = f"recon.{fecha}"
+            hid = fu.uuid_v3(co, cl, "hechos_financieros", f"hecho.{tag}")
+            moneda = ds.filas["cuentas"][v["cuenta_salida_esperada_id"]]["moneda"] if tipo == "TRANSFERENCIA" else MONEDA_V3
+            ds.add("hechos_financieros", {
+                "id": hid, "owner_user_id": ds.owner, "tipo_hecho_id": TIPOS_HECHO_SEED[tipo], "fecha_hecho": fecha,
+                "concepto": regla["nombre"], "importe_total": imp, "numero_participantes_total": None,
+                "moneda": moneda, "localidad_id": None, "estado_localizacion": "DESCONOCIDA", "estado": "ACTIVO",
+                "anulado_at": None, "motivo_anulacion": None, "presupuestable": presup, "notas": nota})
+            _mapear_recon(ds, co, cl, "hechos_financieros", hid, f"hecho.{tag}", f"17az inferido {fecha}")
+            if tipo != "TRANSFERENCIA":  # la transferencia es neutra: sin efectos ni tesoreria (como D6-T)
+                if tipo == "INGRESO" or not viv or modo_viv in ("SELF_100", None):
+                    atr = [(S, imp, "MANUAL")]
+                else:  # PARTICIPACION (D6-V): reparto por las participaciones vigentes de la vivienda en la fecha
+                    ps = [p for p in ds.filas["entidad_participaciones"].values() if p["entidad_id"] == viv
+                          and p["vigente_desde"] <= fecha and (p["vigente_hasta"] is None or p["vigente_hasta"] >= fecha)]
+                    if not ps or sum(Decimal(p["porcentaje"]) for p in ps) != 100:
+                        raise ErrorP5("S9_PARTICIPACION_VIVIENDA_NO_CUADRA", f"{origen} {fecha}")
+                    atr = [(p["actor_id"], imp * Decimal(p["porcentaje"]) / 100, "PARTICIPACION_ENTIDAD",
+                            Decimal(p["porcentaje"])) for p in sorted(ps, key=lambda x: x["actor_id"])]
+                eid = fu.uuid_v3(co, cl, "hecho_efectos", f"{tipo.lower()}.{tag}")
+                ds.add("hecho_efectos", {"id": eid, "hecho_id": hid, "tipo_efecto": tipo, "importe_delta": imp,
+                                         "categoria_id": cat, "estado_atribucion": "COMPLETA", "descripcion": None})
+                _mapear_recon(ds, co, cl, "hecho_efectos", eid, f"{tipo.lower()}.{tag}", f"17az inferido {fecha}")
+                for actor, importe, crit, *pct in atr:
+                    aid = fu.uuid_v3(co, cl, "efecto_atribuciones", f"{tipo.lower()}.{tag}.{actor}")
+                    ds.add("efecto_atribuciones", {"id": aid, "efecto_id": eid, "actor_id": actor, "importe_atribuido": importe,
+                                                   "porcentaje_aplicado": pct[0] if pct else None,
+                                                   "criterio_atribucion": crit})
+                    _mapear_recon(ds, co, cl, "efecto_atribuciones", aid, f"{tipo.lower()}.{tag}.atribucion.{actor}",
+                                  f"17az inferido {fecha}")
+                if v["tercero_id"]:
+                    xid = fu.uuid_v3(co, cl, "hecho_terceros", f"VENDEDOR.{tag}")
+                    ds.add("hecho_terceros", {"id": xid, "hecho_id": hid, "tercero_id": v["tercero_id"],
+                                              "rol_en_hecho": "VENDEDOR", "principal": True})
+                    _mapear_recon(ds, co, cl, "hecho_terceros", xid, f"tercero.{tag}", f"17az inferido {fecha}")
+                if viv:
+                    yid = fu.uuid_v3(co, cl, "hecho_entidades", f"vivienda.{tag}.{viv}")
+                    ds.add("hecho_entidades", {"id": yid, "hecho_id": hid, "efecto_id": None, "entidad_id": viv,
+                                               "tipo_relacion": "AFECTA_A", "principal": True, "owner_user_id": ds.owner})
+                    _mapear_recon(ds, co, cl, "hecho_entidades", yid, f"vivienda.{tag}", f"17az inferido {fecha}")
+            _etiqueta_reconstruido(ds, crear=True)
+            lid = fu.uuid_v3(co, cl, "hecho_etiquetas", f"reconstruido.{tag}")
+            ds.add("hecho_etiquetas", {"id": lid, "hecho_id": hid, "etiqueta_id": eti}, natural=(hid, eti))
+            _mapear_recon(ds, co, cl, "hecho_etiquetas", lid, f"reconstruido.{tag}", f"17az inferido {fecha}")
+            res["por_tipo"][tipo] = res["por_tipo"].get(tipo, 0) + 1
+            res["importe_estimado_total"] += imp
+            generadas += 1
+        if generadas:
+            _mapear_recon(ds, co, cl, "etiquetas", eti, "reconstruido", "17az: etiqueta de lectura de lo inferido")
+            materializados.add((co, CONTADOR_O3[co]))
+            res["reconstruidas"] += 1
+            res["por_modo"][modo] = res["por_modo"].get(modo, 0) + 1
+        else:
+            res["no_reconstruidas"] += 1
+        res["hechos"] += generadas
+        res["descartadas_anteriores_al_inicio"] = res["descartadas_anteriores_al_inicio"] + d.descartadas_anteriores_al_inicio
+        res["recortes_fin_de_mes"] += d.recortes_fin_de_mes
+        res["saltadas_por_omision"] += d.saltadas_por_omision
+        res["omisiones_sin_efecto"] += d.omisiones_sin_efecto
+        ds.ledger.append({"regla": "RECON-OBS", "origen": origen, "destino": rid, "modo": modo, "periodicidad": per,
+                          "contador": d.contador, "objetivo": d.objetivo, "esperadas": d.esperadas, "generadas": generadas,
+                          "descartadas_anteriores_al_inicio": d.descartadas_anteriores_al_inicio,
+                          "saltadas_por_omision": d.saltadas_por_omision, "omisiones_sin_efecto": d.omisiones_sin_efecto,
+                          "recortes_fin_de_mes": d.recortes_fin_de_mes, "estimado": True})
+    previos = set(ds.trazabilidad.get("o3_campos_materializados", ()))
+    ds.trazabilidad["o3_campos_materializados"] = sorted(previos | {f"{c}.{col}" for c, col in materializados})
+    res["campos_materializados"] = sorted(f"{c}.{col}" for c, col in materializados)
+    res["importe_estimado_total"] = str(res["importe_estimado_total"])
+    return res
+
+
 def _tolerancia_formula(litros: Decimal, precio: Decimal) -> Decimal:
     """V3 calculaba el tercer valor y redondeaba/truncaba a la precision mostrada: el error admisible es una unidad
     del ultimo decimal de cada factor ponderada por el otro (nunca un umbral absoluto inventado)."""
@@ -4747,6 +4985,8 @@ def transformar(b0: dict, sha_run06: str, modo_lab: bool = False,
         ds.trazabilidad["recurrentes_o3"] = reconstruir_recurrentes_o3(ds, fuente, ctx)
     if RENTAS_SINTETICAS_ACTIVA and DOMINIO_5_ACTIVO and DOMINIO_6_ACTIVO:  # RENTAS_SINT (17aw/17ax)
         ds.trazabilidad["rentas_sint"] = reconstruir_rentas_sinteticas(ds, fuente)
+    if RECONSTRUCCION_OBS_ACTIVA and RECONSTRUCCION_O3_ACTIVA and DOMINIO_5_ACTIVO and DOMINIO_6_ACTIVO:  # RECON_OBS (17az, T-O3-04)
+        ds.trazabilidad["recon_obs"] = reconstruir_recon_obs(ds, fuente, ctx)
     if DOMINIO_12_DISPOSICION_ACTIVO:
         dominio_12_disposicion(ds, fuente)
         if DOMINIO_12_R02_ACTIVO:
