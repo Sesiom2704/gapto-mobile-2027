@@ -4,6 +4,7 @@
 // Ruta: mobile/__tests__/propiedad_ficha_pestanas.test.tsx
 // Descripción: Ficha de propiedad con pestañas (decisión 17bf; lámina 17be v0.1 bloque PROPIEDAD): selector Datos · Titularidad · Valor · Contratos con rol tablist; pie fijo «Guardar» solo en Datos y sin «Guardar» en la cabecera; cambios sin guardar de Datos conservados y señalados al cambiar de pestaña (punto con texto y «Ir a Datos»); «¿Descartar cambios?» solo al salir (Cancelar y atrás de Android); `row_version` compartida: tras un guardado parcial (valoración, reparto) el «Guardar» de Datos usa la versión NUEVA sin pisar lo tecleado, y VERSION_DESFASADA avisa antes de perder los cambios al recargar; pura: `vistaMasReciente`, `hayCambiosDatos` y las reglas de pie, punto y nota.
 // Versión: 0.1.0 (F06 1220 PROP · decisión 17bf)
+// Versión: 0.2.0 (F06 1221 CLI-17BU · decisión 17bu-5): el aviso de descarte tiene el formato de Nuevo gasto («¿Descartar los cambios de esta propiedad? …», «Seguir aquí» / «Salir»).
 // ============================================================
 
 import './tiempos_rn';
@@ -171,7 +172,7 @@ test('«¿Descartar cambios?» solo al salir: sin cambios cierra; con cambios (e
   await pulsar('prop-pestana-VALOR');
   expect(screen.queryByTestId('descartar-cambios')).toBeNull();                 // cambiar de pestaña no pregunta
   await pulsar('prop-editar-cancelar');
-  expect(screen.getByText('¿Descartar cambios?')).toBeTruthy();
+  expect(screen.getByText('¿Descartar los cambios de esta propiedad? Los datos introducidos se perderán.')).toBeTruthy(); // 17bu-5: aviso de Nuevo gasto
   await pulsar('descartar-cambios-seguir');
   expect(onCerrar).not.toHaveBeenCalled();
   await pulsar('prop-editar-cancelar');

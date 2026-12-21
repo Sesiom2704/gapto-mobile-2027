@@ -12,6 +12,7 @@
 // Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.8.0 (F06 1221 PIES-FIJOS-17bf, punto 2): «Guardar» del formulario pasa a un pie fijo (`PieFijo` de components/FichaPestanas) con «Falta: …» dentro del pie; mismos testID (`ajplt-guardar`, `ajplt-falta`), mismas reglas y mismo payload; el contenido deja de margen el alto medido del pie; los cambios sin guardar se conservan y «¿Descartar cambios?» solo pregunta al salir. Sin pestañas (un solo envío, lámina 17be).
 // Versión: 0.9.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
+// Versión: 0.10.0 (F06 1221 CLI-17BU · decisión 17bu-5): el aviso al descartar cambios sin guardar pasa al formato de Nuevo gasto («¿Descartar esta plantilla? Los datos introducidos se perderán.», «Seguir aquí» / «Salir») al principio del contenido (`usarCambiosSinGuardar` con `enLinea` 'CLASICOS' y `panelEnLinea`; mismos testID `descartar-cambios`, `-seguir`, `-descartar`); sin cambiar reglas de guardado.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -26,7 +27,7 @@ import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato } from '../co
 import { OpcionBotonA, OpcionesBotonA } from '../components/OpcionesBotonA';
 import { FormularioContexto, SelectorContexto } from '../components/Contextos';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoSelector, CampoTexto, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
-import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
+import { usarAvisoArriba, usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { BotonSecundario, SelectorCategorias } from '../components/SelectorCategorias';
 import { PieFijo, usarAltoPie } from '../components/FichaPestanas';
 import { SelectorIconos } from '../components/SelectorIconos';
@@ -96,7 +97,8 @@ export function PlantillasAjustesScreen(p: {
   const [carga, setCarga] = useState<Carga>({ fase: 'CARGANDO' });
   const [vista, setVista] = useState<Vista>({ v: 'LISTA' });
   const [form, setForm] = useState<FormularioPlantilla>(FORMULARIO_PLANTILLA_NUEVO);
-  const salida = usarCambiosSinGuardar(vista.v === 'FORM', form, p.onCambiosSinGuardar);
+  const salida = usarCambiosSinGuardar(vista.v === 'FORM', form, p.onCambiosSinGuardar, 'esta plantilla', 'CLASICOS');
+  const refArriba = usarAvisoArriba(salida.preguntando);
   const [aviso, setAviso] = useState<AvisoP>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -302,13 +304,13 @@ export function PlantillasAjustesScreen(p: {
     const cuentaGuardadaFuera = form.cuentaId !== null && !cuentas.some((x) => x.cuenta_id === form.cuentaId);
     return (
       <View testID="ajplt-form" style={{ flex: 1, backgroundColor: c.background }}>
-        {salida.hojaDescartar}
         <CabeceraTarea
           titulo={base ? 'Editar plantilla' : 'Nueva plantilla'}
           testIDCancelar="ajplt-cancelar"
           onCancelar={() => salida.salir(() => (base ? abrirDetalle(base.id) : setVista({ v: 'LISTA' })))}
         />
-        <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: Math.max(pie.alto, espacio.xl) }]} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={refArriba} contentContainerStyle={[ef.cuerpo, { paddingBottom: Math.max(pie.alto, espacio.xl) }]} keyboardShouldPersistTaps="handled">
+          {salida.panelEnLinea}
           {bloqueAviso(aviso, 'ajplt-form')}
           <Campo etiqueta="Nombre">
             <CampoTexto testID="ajplt-nombre" etiqueta="Nombre" marcador="Ej.: Compra semanal" valor={form.nombre} maximo={LONGITUD_NOMBRE_PLANTILLA} onCambiar={(x) => cambiar({ nombre: x })} />

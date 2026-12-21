@@ -25,6 +25,7 @@
 // Versión: 0.14.0 (F06 1220 TERC · decisión 17bd; lámina 17bb v0.2 validada, SHA-256 8234664d…920a): la ficha de un tercero guardado pasa a PESTAÑAS General · Registros · Categorías · Clasificaciones (`Segmentado unaLinea`: una fila con letra normal, 2×2 con letra grande, 17av; la misma regla `unaFilaLegible` que Patrimonio y Deuda). General = nombre, naturaleza y «Es banco…», con pie fijo de solo «Guardar» (solo en General) y «Desactivar»/«Reactivar» al fondo de su contenido. Registros = «Uso en Gapto», «Pendiente con» y «Ver sus registros». Categorías = «Categorías habituales» y «Según tu historial» como antes (guardan al añadir o quitar). Clasificaciones (nueva) = las del tercero con ★ principal cambiable tocando otra etiqueta y «+ Añadir clasificación» (solo añadir; la hoja se extrae a components/ClasificarTercero.tsx). Cambiar de pestaña conserva lo tecleado y lo señala (punto ámbar en «General» y nota «Ir a General» en las demás); «¿Descartar cambios?» solo al salir. Tercero nuevo: solo General, sin selector, hasta guardarse. VERSION_DESFASADA: cada alta o cambio de principal relee la ficha y la lista (el row_version del tercero sube) sin tocar lo tecleado. Sin insignia de pendientes en «Registros»: `Segmentado` solo admite etiquetas de texto y no se modifica (17bd). Sin cambios de servidor.
 // Versión: 0.15.0 (F06 1220 INTEG11 · decisión 17bf): el selector de pestañas, la nota «Ir a General» y el pie fijo «Guardar» pasan al componente común components/FichaPestanas.tsx (el mismo de la ficha de propiedad); mismos textos, testID y comportamiento (el selector pasa a rol tablist/tab de accesibilidad).
 // Versión: 0.16.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
+// Versión: 0.17.0 (F06 1221 CLI-17BU · decisión 17bu-5): el aviso al descartar cambios sin guardar pasa al formato de Nuevo gasto («¿Descartar este tercero? Los datos introducidos se perderán.», «Seguir aquí» / «Salir») al principio del contenido (`usarCambiosSinGuardar` con `enLinea` 'CLASICOS' y `panelEnLinea`; mismos testID `descartar-cambios`, `-seguir`, `-descartar`); sin cambiar reglas de guardado.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -39,7 +40,7 @@ import { BotonPrimario, CabeceraNavegacion, EstadoDato, Segmentado } from '../co
 import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { EtiquetasClasificacion, HojaClasificarTercero } from '../components/ClasificarTercero';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, Tarjeta } from '../components/Formulario';
-import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
+import { usarAvisoArriba, usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { NotaSinGuardar, PieFijo, SelectorPestanas } from '../components/FichaPestanas';
 import { BotonCritico, Hoja } from '../components/HojasCategoria';
 import { configApi } from '../api/config';
@@ -120,7 +121,8 @@ export function TercerosAjustesScreen(p: {
   const [filtro, setFiltro] = useState<Filtro>('TODOS');
   const [texto, setTexto] = useState('');
   const [form, setForm] = useState<Form>({ nombre: '', naturaleza: null });
-  const salida = usarCambiosSinGuardar(vista.v === 'NUEVO' || vista.v === 'EDITAR', form, p.onCambiosSinGuardar);
+  const salida = usarCambiosSinGuardar(vista.v === 'NUEVO' || vista.v === 'EDITAR', form, p.onCambiosSinGuardar, 'este tercero', 'CLASICOS');
+  const refArriba = usarAvisoArriba(salida.preguntando);
   const [idAlta, setIdAlta] = useState<string | null>(null);
   const [aviso, setAviso] = useState<AvisoCaja>(null);
   const [candidatos, setCandidatos] = useState<Tercero[] | null>(null);
@@ -335,13 +337,13 @@ export function TercerosAjustesScreen(p: {
     const puntoGeneral = mostrarPuntoGeneral(salida.hay, pest);
     return (
       <View testID="ajter-form" style={{ flex: 1, backgroundColor: c.background }}>
-        {salida.hojaDescartar}
         <CabeceraTarea titulo={actual ? 'Editar tercero' : 'Nuevo tercero'} testIDCancelar="ajter-cancelar" onCancelar={() => salida.salir(() => setVista({ v: 'LISTA' }))} />
         {hayPestanas(esNuevo) ? (
           <SelectorPestanas<PestanaTercero> testIDBase="ajter-pestana" etiquetaGrupo="Secciones del tercero" opciones={PESTANAS_TERCERO} valor={pest} onCambiar={elegirPestana}
             punto={puntoGeneral} />
         ) : null}
-        <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: pest === 'GENERAL' ? espacio.xxl : inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={refArriba} contentContainerStyle={[ef.cuerpo, { paddingBottom: pest === 'GENERAL' ? espacio.xxl : inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+          {salida.panelEnLinea}
           {aviso ? <Caja testID={aviso.tipo === 'OK' ? 'ajter-aviso-ok' : 'ajter-aviso'} aviso={aviso} /> : null}
           {mostrarNotaSinGuardar(salida.hay, pest) ? (
             <NotaSinGuardar testID="ajter-sin-guardar" testIDIr="ajter-ir-general" texto={TEXTO_SIN_GUARDAR_GENERAL} irA="Ir a General" onIr={() => elegirPestana('GENERAL')} />

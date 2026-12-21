@@ -13,13 +13,14 @@
 // Versión: 0.5.2 (F06 1220 UI3 · MOCK2, decisión 17as, regla 17ao): «Se aplica a» en lista vertical (`Segmentado vertical`): las etiquetas largas no caben en una línea.
 // Versión: 0.5.3 (F06 1220 PREF, decisión 17ba, revoca MOCK2 T2 de 17ao): «Se aplica a» deja de usar `vertical`; vuelve a `Segmentado` y rige la regla de fila (una fila con letra normal si cabe, 2x2 si no o con letra grande).
 // Versión: 0.6.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
+// Versión: 0.7.0 (F06 1221 CLI-17BU · decisión 17bu-5): el aviso al descartar cambios sin guardar pasa al formato de Nuevo gasto («¿Descartar esta preferencia? Los datos introducidos se perderán.», «Seguir aquí» / «Salir») al principio del contenido (`usarCambiosSinGuardar` con `enLinea` 'CLASICOS' y `panelEnLinea`; mismos testID `descartar-cambios`, `-seguir`, `-descartar`); sin cambiar reglas de guardado.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
+import { usarAvisoArriba, usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 
 import type { ClienteApi, CuentaElegible, CuentaPago, Preferencia, Respuesta, ResultadoComandoPreferencia, Tercero, TiposRegistro } from '../api/cliente';
 import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
@@ -106,7 +107,8 @@ export function PreferenciasAjustesScreen(p: {
   const [ocupado, setOcupado] = useState(false);
   // Formulario (S02 / S06)
   const [form, setForm] = useState<FormularioPreferencia>(FORMULARIO_NUEVO);
-  const salida = usarCambiosSinGuardar(vista.v === 'NUEVA' || vista.v === 'EDITAR', form, p.onCambiosSinGuardar);
+  const salida = usarCambiosSinGuardar(vista.v === 'NUEVA' || vista.v === 'EDITAR', form, p.onCambiosSinGuardar, 'esta preferencia', 'CLASICOS');
+  const refArriba = usarAvisoArriba(salida.preguntando);
   const [idAlta, setIdAlta] = useState<string | null>(null);
   const [avisoForm, setAvisoForm] = useState<Aviso>(null);
   const [conflicto, setConflicto] = useState<Preferencia | null>(null);
@@ -345,7 +347,6 @@ export function PreferenciasAjustesScreen(p: {
     };
     return (
       <View testID="ajpref-form" style={{ flex: 1, backgroundColor: c.background }}>
-        {salida.hojaDescartar}
         <View style={[s.cabTarea, { paddingTop: inset.top + espacio.s, borderBottomColor: c.borderDefault }]}>
           <BotonTexto
             testID="ajpref-form-cancelar"
@@ -357,7 +358,8 @@ export function PreferenciasAjustesScreen(p: {
           </Text>
           <View style={{ width: 72 }} />
         </View>
-        <ScrollView contentContainerStyle={[s.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={refArriba} contentContainerStyle={[s.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+          {salida.panelEnLinea}
           {avisoForm ? <Caja testID="ajpref-form-aviso" aviso={avisoForm} /> : null}
 
           {base ? (

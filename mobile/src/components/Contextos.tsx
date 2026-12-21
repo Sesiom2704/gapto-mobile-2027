@@ -10,6 +10,7 @@
 // Versión: 0.4.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 puntos 5 y 6): el selector de contexto se abre a pantalla completa con `PantallaSelector` («Cerrar» arriba a la derecha, mismo `testID` `contexto-cerrar`; cierra el teclado al abrirse). Props, callbacks, filtro y «Nuevo contexto» sin cambios.
 // Versión: 0.4.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.5.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
+// Versión: 0.6.0 (F06 1221 CLI-17BU · decisión 17bu-5): el aviso al descartar cambios sin guardar pasa al formato de Nuevo gasto («¿Descartar este contexto? Los datos introducidos se perderán.», «Seguir aquí» / «Salir») al principio del contenido (`usarCambiosSinGuardar` con `enLinea` 'CLASICOS' y `panelEnLinea`; mismos testID `descartar-cambios`, `-seguir`, `-descartar`); sin cambiar reglas de guardado.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -25,7 +26,7 @@ import { useEscala, useTema } from '../theme/tema';
 import { espacio, TACTIL_MIN } from '../theme/tokens';
 import { BotonPrimario, EstadoDato } from './Basicos';
 import { OpcionBotonA } from './OpcionesBotonA';
-import { usarCambiosSinGuardar } from './CambiosSinGuardar';
+import { usarAvisoArriba, usarCambiosSinGuardar } from './CambiosSinGuardar';
 import { CampoFecha } from './CampoFecha';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef } from './Formulario';
 import { PantallaSelector } from './PantallaSelector';
@@ -88,7 +89,8 @@ export function FormularioContexto(p: {
   const { c } = useTema();
   const inset = useSafeAreaInsets();
   const [f, setF] = useState<FormCtx>(formDe(p.existente));
-  const salida = usarCambiosSinGuardar(true, f, p.onCambiosSinGuardar);
+  const salida = usarCambiosSinGuardar(true, f, p.onCambiosSinGuardar, 'este contexto', 'CLASICOS');
+  const refArriba = usarAvisoArriba(salida.preguntando);
   const [aviso, setAviso] = useState<AvisoCaja>(p.avisoInicial ?? null);
   const [ocupado, setOcupado] = useState(false);
   const idAlta = useRef<string>(p.existente ? p.existente.id : p.nuevoId());
@@ -118,9 +120,9 @@ export function FormularioContexto(p: {
 
   return (
     <View testID={p.testID ?? 'form-contexto'} style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
-      {salida.hojaDescartar}
       <CabeceraTarea titulo={p.existente ? 'Editar contexto' : 'Nuevo contexto'} testIDCancelar="ctx-cancelar" onCancelar={() => salida.salir(p.onCancelar)} />
-      <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={refArriba} contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+        {salida.panelEnLinea}
         {aviso ? <Caja testID={aviso.tipo === 'OK' ? 'ctx-aviso-ok' : 'ctx-aviso'} aviso={aviso} /> : null}
         <Campo etiqueta="Nombre">
           <CampoTexto testID="ctx-nombre" etiqueta="Nombre" marcador="Ej.: Finde Cartagena" valor={f.nombre} maximo={120} onCambiar={(t) => setF({ ...f, nombre: t })} />

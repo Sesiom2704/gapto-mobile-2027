@@ -16,13 +16,14 @@
 //   relee por id y nunca repite el alta. Si la marca no se aplica, la categoría queda creada y se dice (U-05).
 // Versión: 0.5.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-02/D-03): la recuperación puede terminar DETENIDA (STOP y aviso, la categoría existe: se cierra con el aviso) o NO_ENVIADA (sin identidad o sin poder guardar el flujo antes del primer envío: no salió nada).
 // Versión: 0.6.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
+// Versión: 0.7.0 (F06 1221 CLI-17BU · decisión 17bu-5): el aviso al descartar cambios sin guardar pasa al formato de Nuevo gasto («¿Descartar esta categoría? Los datos introducidos se perderán.», «Seguir aquí» / «Salir») al principio del contenido (`usarCambiosSinGuardar` con `enLinea` 'CLASICOS' y `panelEnLinea`; mismos testID `descartar-cambios`, `-seguir`, `-descartar`); sin cambiar reglas de guardado.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
 import React, { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
+import { usarAvisoArriba, usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 
 import type { AltaCategoria, ClienteApi } from '../api/cliente';
 import {
@@ -74,7 +75,8 @@ export function NuevaCategoriaScreen(p: {
   const [selector, setSelector] = useState<'UBICACION' | 'ICONO' | null>(null);
   const [envio, setEnvio] = useState<Envio>({ fase: 'EDITANDO' });
   const [errorNombre, setErrorNombre] = useState<string | null>(null);
-  const salida = usarCambiosSinGuardar(true, { nombre, padre, ambito, presupuestable, iconKey, vivienda }, p.onCambiosSinGuardar);
+  const salida = usarCambiosSinGuardar(true, { nombre, padre, ambito, presupuestable, iconKey, vivienda }, p.onCambiosSinGuardar, 'esta categoría', 'CLASICOS');
+  const refArriba = usarAvisoArriba(salida.preguntando);
   const [aviso, setAviso] = useState<string | null>(null);
   const enVuelo = useRef(false);
 
@@ -142,7 +144,6 @@ export function NuevaCategoriaScreen(p: {
 
   return (
     <KeyboardAvoidingView testID="nueva-categoria-pantalla" style={{ flex: 1, backgroundColor: c.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      {salida.hojaDescartar}
       <View style={[s.cab, { paddingTop: inset.top + espacio.s, borderBottomColor: c.borderDefault }]}>
         <View style={{ width: TACTIL_MIN }} />
         <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary }]}>Nueva categoría</Text>
@@ -151,7 +152,8 @@ export function NuevaCategoriaScreen(p: {
           <Ionicons name="close" size={24} color={c.textSecondary} />
         </Pressable>
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.form, { paddingBottom: inset.bottom + espacio.xxl }]}>
+      <ScrollView ref={refArriba} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.form, { paddingBottom: inset.bottom + espacio.xxl }]}>
+        {salida.panelEnLinea}
         <Campo etiqueta="Nombre" error={errorNombre ?? undefined}>
           <TextInput
             testID="alta-nombre"

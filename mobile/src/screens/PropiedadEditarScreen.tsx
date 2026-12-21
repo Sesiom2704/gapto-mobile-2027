@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 Lote 12 · B1 Propiedad, N1)
 // Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.2.0 (F06 1220 PROP · decisión 17bf): ficha con pestañas y pie fijo «Guardar» solo en Datos; se quita el «Guardar» de la cabecera. `ConflictoPropiedad` admite `aviso` (cambios que se perderían al recargar).
+// Versión: 0.3.0 (F06 1221 CLI-17BU · decisión 17bu-5): el aviso al descartar cambios sin guardar pasa al formato de Nuevo gasto («¿Descartar los cambios de esta propiedad? Los datos introducidos se perderán.», «Seguir aquí» / «Salir») al principio del contenido (`usarCambiosSinGuardar` con `enLinea` 'CLASICOS' y `panelEnLinea`; mismos testID `descartar-cambios`, `-seguir`, `-descartar`); sin cambiar reglas de guardado.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -15,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ClienteApi } from '../api/cliente';
 import type { ClientePropiedades, VistaPropiedad } from '../api/propiedades';
 import { BotonPrimario, EstadoDato } from '../components/Basicos';
-import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
+import { usarAvisoArriba, usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { AvisoCaja, CabeceraTarea, Caja, estilosFormulario as ef, FilaLista, Tarjeta } from '../components/Formulario';
 import { NotaSinGuardar, PieFijo, SelectorPestanas, usarAltoPie } from '../components/FichaPestanas';
 import {
@@ -75,7 +76,8 @@ export function PropiedadEditarScreen(p: {
   const sinCambios = Object.keys(cambios).length === 0;
   const hay = hayCambiosDatos(vista, f);
   // La señal se publica como `{ hay }` (no el formulario): tras guardar Datos el formulario base cambia y no debe contar como «sin guardar».
-  const salida = usarCambiosSinGuardar(true, { hay });
+  const salida = usarCambiosSinGuardar(true, { hay }, undefined, 'los cambios de esta propiedad', 'CLASICOS');
+  const refArriba = usarAvisoArriba(salida.preguntando);
   const cerrar = () => salida.salir(() => p.onCerrar(huboCambio.current));
   const cerrarRef = useRef(cerrar);
   cerrarRef.current = cerrar;
@@ -152,13 +154,13 @@ export function PropiedadEditarScreen(p: {
 
   return (
     <View testID="prop-editar" style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
-      {salida.hojaDescartar}
       <CabeceraTarea titulo={vista.nombre} testIDCancelar="prop-editar-cancelar" onCancelar={cerrar} />
       {hayPestanas(esNueva) ? (
         <SelectorPestanas<PestanaPropiedad> testIDBase="prop-pestana" etiquetaGrupo="Secciones de la propiedad" opciones={PESTANAS_PROPIEDAD} valor={pest}
           onCambiar={setPestana} punto={mostrarPuntoDatos(hay, pest)} textoPunto="Datos: cambios sin guardar" />
       ) : null}
-      <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: pieVisible ? Math.max(pie.alto, espacio.xl) : inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={refArriba} contentContainerStyle={[ef.cuerpo, { paddingBottom: pieVisible ? Math.max(pie.alto, espacio.xl) : inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+        {salida.panelEnLinea}
         {aviso ? <Caja testID={aviso.tipo === 'OK' ? 'prop-editar-aviso-ok' : 'prop-editar-aviso'} aviso={aviso} /> : null}
         {mostrarNotaSinGuardar(hay, pest) ? <NotaSinGuardar testID="prop-sin-guardar" texto={TEXTO_SIN_GUARDAR_DATOS} irA="Ir a Datos" onIr={irADatos} /> : null}
 

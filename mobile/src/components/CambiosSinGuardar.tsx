@@ -9,11 +9,12 @@
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.4.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (F4): «¿Descartar cambios?» se cierra también con ✕ y tocando fuera; las dos vías y el escape equivalen a «Seguir editando» (`onSeguir`), NUNCA a «Descartar». Etiqueta veraz «Seguir editando» (literal existente). Se añade `accessibilityViewIsModal`. «Descartar» y «Seguir editando» se conservan.
 // Versión: 0.5.0 (F06 1221 UI-1221B T1 · 17bk N6, corrección de Moisés): opción `enLinea` (5.º parámetro): el aviso se devuelve como `panelEnLinea` (el `PanelDescartar` de Nuevo gasto, con sus testIDs `confirmar-salida`/`seguir`/`descartar`), para colocarlo al principio del contenido del formulario, y `hojaDescartar` queda en null. Sin `enLinea` no cambia nada.
+// Versión: 0.6.0 (F06 1221 CLI-17BU · decisión 17bu-5): `enLinea` admite 'CLASICOS' (el panel de Nuevo gasto con los testID `descartar-cambios`, `descartar-cambios-seguir` y `descartar-cambios-descartar` de Ajustes) y `usarAvisoArriba` devuelve la ref de la lista que sube al principio cuando hay salida pendiente, para que el aviso se vea.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useEscala, useTema } from '../theme/tema';
@@ -53,7 +54,7 @@ export interface SalidaFormulario {
  * la misma hoja guarda la salida del formulario por «Cancelar»/«Atrás»/cerrar (`salir`): Descartar ejecuta la salida,
  * Seguir editando no cambia nada.
  */
-export function usarCambiosSinGuardar(abierto: boolean, form: unknown, publicar?: (hay: boolean) => void, objeto?: string, enLinea?: boolean): SalidaFormulario {
+export function usarCambiosSinGuardar(abierto: boolean, form: unknown, publicar?: (hay: boolean) => void, objeto?: string, enLinea?: boolean | 'CLASICOS'): SalidaFormulario {
   const inicial = useRef<string | null>(null);
   const [pendiente, setPendiente] = useState<(() => void) | null>(null);
   const actual = JSON.stringify(form);
@@ -76,7 +77,12 @@ export function usarCambiosSinGuardar(abierto: boolean, form: unknown, publicar?
     a?.();
   };
   const panelEnLinea = pendiente && objeto && enLinea ? (
-    <PanelDescartar texto={textoDescartar(objeto)} onSalir={descartar} onSeguir={() => setPendiente(null)} />
+    enLinea === 'CLASICOS' ? (
+      <PanelDescartar texto={textoDescartar(objeto)} onSalir={descartar} onSeguir={() => setPendiente(null)}
+        testID="descartar-cambios" testIDSeguir="descartar-cambios-seguir" testIDSalir="descartar-cambios-descartar" />
+    ) : (
+      <PanelDescartar texto={textoDescartar(objeto)} onSalir={descartar} onSeguir={() => setPendiente(null)} />
+    )
   ) : null;
   const hojaDescartar = enLinea && objeto ? null : pendiente && objeto ? (
     <PanelDescartarSuperior texto={textoDescartar(objeto)} onSalir={descartar} onSeguir={() => setPendiente(null)} />
@@ -91,6 +97,15 @@ export function usarCambiosSinGuardar(abierto: boolean, form: unknown, publicar?
     />
   ) : null;
   return { hay, salir, hojaDescartar, panelEnLinea, preguntando: pendiente !== null };
+}
+
+/** Ref de la lista del formulario: con una salida pendiente sube al principio, donde está el aviso en línea (17bu-5). */
+export function usarAvisoArriba(preguntando: boolean) {
+  const ref = useRef<ScrollViewInstance | null>(null);
+  useEffect(() => {
+    if (preguntando) ref.current?.scrollTo({ y: 0, animated: false });
+  }, [preguntando]);
+  return ref;
 }
 
 /** Hoja «¿Descartar cambios?» (Q-UX-06). */

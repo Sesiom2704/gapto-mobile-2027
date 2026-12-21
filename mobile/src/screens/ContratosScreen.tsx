@@ -13,6 +13,7 @@
 // Versión: 0.2.1-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.5.0] (F06 T5 · op 8, H-MAP-01; PROPUESTA_HMAP01 v0.1, pendiente de mandato N1): el cliente de la fianza por defecto es UNO por proceso (`clienteFianzaApp`), no uno por montaje de `ContratosFlujo`; así `colaFianzaDe` devuelve siempre la misma instancia de la partición de fianzas. El cliente inyectado (pruebas) no cambia.
 // Versión: 0.5.0 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1 (ac821b5) con las rentas de M3: el detalle muestra el bloque de rentas (o la fila «Renta y fianza») y, además, la fila «Fianza ›»; el flujo tiene los destinos RENTAS y FIANZA. Unión sin otro cambio (la fila «Renta y fianza» de la op 8 ya está en la rama de M3 y no se duplica).
 // Versión: 0.6.0 (F06 1221 UI-1221B T3 · decisión 17bl; lámina 17bi v0.1 validada): el detalle del contrato pasa de hoja larga a cuatro pestañas Resumen · Personas · Condiciones · Fianza (`SelectorPestanas` de components/FichaPestanas) con pie fijo según el estado (`pieDeContrato`): firmado y abierto → «Prorrogar» + «Más» (cambio de inquilino y terminar, o su explicación si no se puede); borrador → «Completar y firmar» + «Cancelar borrador»; terminado o cancelado → sin pie. Sin «Guardar»: ninguna pestaña edita. Con la renta asociada y registrada manda su bloque y el pie no ofrece nada (misma regla de hoy). La pestaña elegida sube al flujo (`ContratosFlujo`) y se conserva al volver de Tercero, Servicios, Rentas o Fianza. La pestaña Fianza resume el estado leyendo la ficha con el cliente de fianza ÚNICO del flujo (solo lectura; sin segundo cliente). Mismos testID, reglas, textos y payloads de las acciones.
+// Versión: 0.7.0 (F06 1221 CLI-17BU · decisión 17bu-3): el Resumen añade la fila «Renta mensual» (`contrato-resumen-renta`) con el importe de la regla de renta que el cliente de rentas ya recibe, solo con las rentas disponibles y la renta en estado OK; sin servidor ni DDL.
 // ============================================================
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -21,7 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi } from '../api/cliente';
 import type { ClienteContratos, ContratoDetalle, ContratosPropiedad, FilaContrato, ResultadoContrato } from '../api/contratos';
-import type { AmpliacionContratoL2, ClienteRentas } from '../api/rentas';
+import type { AmpliacionContratoL2, ClienteRentas, RentaContrato } from '../api/rentas';
 import { rentasAsociadas, useRentasDisponiblesOpcional } from '../state/rentasApp';
 import { RentaContratoBloque, RentasFlujo, type DestinoRenta } from './RentasScreens';
 import { configApi } from '../api/config';
@@ -36,7 +37,7 @@ import { PieFijo, SelectorPestanas, usarAltoPie } from '../components/FichaPesta
 import { Hoja } from '../components/HojasCategoria';
 import type { FichaFianza } from '../api/fianza';
 import {
-  PESTANAS_CONTRATO, pieDeContrato, PestanaContrato, resumenFianza, resumenPersonas, TEXTO_BORRADOR_BANDA, TEXTO_CONTRATO_SIN_EDITAR,
+  PESTANAS_CONTRATO, pieDeContrato, PestanaContrato, resumenFianza, resumenPersonas, resumenRenta, TEXTO_BORRADOR_BANDA, TEXTO_CONTRATO_SIN_EDITAR,
   TEXTO_FIANZA_ABRIR_AYUDA, TEXTO_FIANZA_NO_LEIDA,
 } from '../domain/contrato_pestanas';
 import {
@@ -214,6 +215,22 @@ export function ContratoDetalleScreen(p: {
     return () => { vivo = false; };
   }, [p.clienteFianza, idFz, p.refresco, ct?.row_version]);
 
+  // 17bu-3: «Renta mensual» del Resumen, con el dato de la renta que el cliente de rentas ya recibe (solo lectura; sin rentas disponibles no se pide).
+  const [rentaRes, setRentaRes] = useState<RentaContrato | null>(null);
+  useEffect(() => {
+    if (!conRentas || !p.rentas || !idFz) { setRentaRes(null); return; }
+    let vivo = true;
+    void (async () => {
+      try {
+        const r = await Promise.resolve(p.rentas!.renta(idFz));
+        if (vivo) setRentaRes(r && r.tipo === 'OK' ? r.datos : null);
+      } catch {
+        if (vivo) setRentaRes(null);
+      }
+    })();
+    return () => { vivo = false; };
+  }, [conRentas, p.rentas, idFz, p.refresco, ct?.row_version]);
+
   /** La intención es la misma mientras el contenido es el mismo (replay idempotente). */
   const intencion = (clave: string) => (intenciones.current[clave] ??= p.nuevoId());
 
@@ -361,6 +378,7 @@ export function ContratoDetalleScreen(p: {
             <Text testID="contrato-unidad" style={[tipo.body, { color: c.textSecondary }]}>{unidad}</Text>
             <Text testID="contrato-situacion" style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{textoSituacion(ct)}</Text>
             <FilaInfo testID="contrato-fechas" etiqueta="Del" valor={`${diaMesAnioIso(ct.fecha_inicio)}${ct.fecha_fin_real ? ` al ${diaMesAnioIso(ct.fecha_fin_real)}` : ct.fecha_fin_prevista ? ` al ${diaMesAnioIso(ct.fecha_fin_prevista)}` : ''}`} />
+            {resumenRenta(rentaRes) ? <FilaInfo testID="contrato-resumen-renta" etiqueta="Renta mensual" valor={resumenRenta(rentaRes)!} /> : null}
             {ct.fin_previsto_vencido ? <Text testID="contrato-fin-vencido" style={[tipo.footnote, { color: c.warningText }]}>Fin previsto vencido · termina o prorroga</Text> : null}
             {ct.renta_registrada && !conRentas ? <Text testID="contrato-renta-registrada" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_RENTA_REGISTRADA}</Text> : null}
             <Tarjeta>

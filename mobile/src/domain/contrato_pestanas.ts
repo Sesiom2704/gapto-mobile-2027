@@ -7,10 +7,12 @@
 //   ficha de fianza (solo lectura). La regla del pie respeta la de hoy: con la renta asociada y registrada manda su bloque («Prorrogar un año» / «Terminar»), y el pie no
 //   inventa acciones. Todo es cliente: no hay servidor ni DDL nuevos.
 // Versión: 0.1.0 (F06 1221 UI-1221B T3 · decisión 17bl)
+// Versión: 0.2.0 (F06 1221 CLI-17BU · decisión 17bu-3): `resumenRenta`: «Renta mensual» del Resumen, solo con la renta registrada y en estado OK (dato que el cliente de rentas ya recibe; sin servidor ni DDL).
 // ============================================================
 
 import type { ContratoDetalle } from '../api/contratos';
 import type { FichaFianza } from '../api/fianza';
+import type { RentaContrato } from '../api/rentas';
 import { formatearEur } from './importe';
 
 export type PestanaContrato = 'RESUMEN' | 'PERSONAS' | 'CONDICIONES' | 'FIANZA';
@@ -69,4 +71,10 @@ export function resumenFianza(f: FichaFianza | null): { estado: string; importe:
     case 'RECUPERACION_TERMINADA': return { estado: 'Recuperada', importe: imp, fecha };
     default: return { estado: 'Los datos de la fianza no cuadran', importe: null, fecha: null };
   }
+}
+
+/** «Renta mensual» del Resumen (17bu-3): el importe de la regla de renta, solo si la renta está en estado OK; si no, null (no se inventa nada). */
+export function resumenRenta(r: Pick<RentaContrato, 'estado_renta' | 'regla'> | null): string | null {
+  if (!r || r.estado_renta !== 'OK' || !r.regla) return null;
+  return formatearEur(r.regla.importe);
 }
