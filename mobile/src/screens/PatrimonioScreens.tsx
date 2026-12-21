@@ -24,6 +24,7 @@
 // Versión: 0.2.1 (F06 1219 PATv2 · integración local sobre main 202f333, decisión 17af; F06-33): une 0.1.1 (PAT500 de main: clave «sin-contraparte») con la UI v2 (0.2.0); el arreglo del 500 ya estaba en main, sin cambio de código.
 // Versión: 0.2.2 (F06 1220 UI · diagnóstico 17z, prueba iPhone PAT-02): el pie «A dd-mm-aaaa · calculado al abrir.» sale SIEMPRE que hay lectura (antes solo con neto calculable: con el neto «no aplica» no había fecha) y las causas del Resumen («No se sabe de quién es el dd-mm-aaaa.») dicen la fecha en lugar de «esa fecha».
 // Versión: 0.2.3 (F06 1220 UI3 · MOCK2, decisión 17as, regla 17ao): las pestañas de la ficha de vivienda van en UNA sola línea (`Segmentado unaLinea`).
+// Versión: 0.3.0 (F06 1221 CLI · decisiones 17aa, 17as, 17w y 17at, regla 17ao): «Te deben y debes» y «Cuentas» pasan de hoja a pantalla propia (TeDebenScreens, CuentasPatScreens) con ficha de contraparte y ficha de cuenta; el Resumen las abre con `onTeDeben` / `onCuentas` y, sin ellas, conserva las hojas de antes. Niveles nuevos de la pila (TE_DEBEN, CONTRAPARTE, CUENTAS, CUENTA) y props opcionales `cuentas`, `movimientos`, `onSaldar` y `onInmersiva`. Sin cambio de lecturas ni de semántica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -31,7 +32,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { ClienteApi } from '../api/cliente';
+import type { ClienteApi, Respuesta } from '../api/cliente';
 import type { ClienteContratos } from '../api/contratos';
 import type { BasePat, ClientePat, ResumenPat, SeriePat } from '../api/patrimonio_pat';
 import { CabeceraNavegacion, EstadoDato, Segmentado } from '../components/Basicos';
@@ -75,7 +76,12 @@ import {
 } from '../domain/pat_vista';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
+import type { ClienteCuentas } from '../api/cuentas';
+import type { MovimientosCuenta } from '../api/patrimonio_b3';
+import type { LadoDeuda } from '../domain/te_deben_vista';
+import { CuentasPatScreen, FichaCuentaPatScreen } from './CuentasPatScreens';
 import { FichaDeudaScreen, MisDeudasScreen } from './DeudasScreens';
+import { ContraparteFichaScreen, TeDebenMenuScreen } from './TeDebenScreens';
 
 type Carga<T> = { fase: 'CARGANDO' } | { fase: 'ERROR'; mensaje: string } | { fase: 'OK'; datos: T };
 
@@ -90,7 +96,11 @@ export type NivelPat =
   | { n: 'COMPARAR' }
   | { n: 'EVOLUCION' }
   | { n: 'DEUDAS' }
-  | { n: 'DEUDA'; id: string; desde: 'DEUDAS' };
+  | { n: 'DEUDA'; id: string; desde: 'DEUDAS' }
+  | { n: 'TE_DEBEN' }
+  | { n: 'CONTRAPARTE'; clave: string; lado: LadoDeuda }
+  | { n: 'CUENTAS' }
+  | { n: 'CUENTA'; id: string; nombre: string };
 type Nivel = NivelPat;
 
 /** Una propiedad de la lista de propiedades (L-PROP) que no tiene fila en el análisis: se gestiona desde «Otras propiedades». */
@@ -147,6 +157,14 @@ export function PatrimonioFlujo(p: {
   onNuevaPropiedad?: () => void;
   /** D2: propiedades de la lista de propiedades; las que no tienen fila en el análisis salen en «Otras propiedades». */
   otrasPropiedades?: OtraPropiedad[];
+  /** 17w: ficha de cuenta (GET /v1/cuentas/{id}/ficha y edición de nombre y banco); sin él la ficha se ve sin «Editar». */
+  cuentas?: ClienteCuentas;
+  /** 17w: movimientos de una cuenta por página (L-MOV-CUENTA); sin él la pestaña dice que no están disponibles. */
+  movimientos?: (cuentaId: string, pagina: number) => Promise<Respuesta<MovimientosCuenta>>;
+  /** 17aa: abre A2 «Saldar» con el tercero (solo con `SALDAR_EXPUESTO`, que hoy está apagado). */
+  onSaldar?: (t: { terceroId: string; nombre: string }) => void;
+  /** 17w: la edición de la cuenta oculta la barra inferior. */
+  onInmersiva?: (x: boolean) => void;
 }) {
   const [pilaLocal, setPilaLocal] = useState<Nivel[]>([{ n: 'RESUMEN' }]);
   const pila = p.pila ?? pilaLocal;
@@ -171,11 +189,21 @@ export function PatrimonioFlujo(p: {
   if (arriba.n === 'EVOLUCION') return <EvolucionScreen pat={p.pat} hoy={hoy} base={base} onBase={setBase} onAtras={atras} />;
   if (arriba.n === 'DEUDAS')
     return <MisDeudasScreen pat={p.pat} base={base} onBase={setBase} onAtras={atras} onAbrir={(id) => ir({ n: 'DEUDA', id, desde: 'DEUDAS' })} />;
+  if (arriba.n === 'TE_DEBEN')
+    return <TeDebenMenuScreen pat={p.pat} hoy={hoy} base={base} onBase={setBase} onAtras={atras} onAbrir={(clave, lado) => ir({ n: 'CONTRAPARTE', clave, lado })} />;
+  if (arriba.n === 'CONTRAPARTE')
+    return <ContraparteFichaScreen key={arriba.clave} pat={p.pat} hoy={hoy} clave={arriba.clave} ladoInicial={arriba.lado} baseInicial={base} onAtras={atras} onLiquidar={p.onSaldar} />;
+  if (arriba.n === 'CUENTAS')
+    return <CuentasPatScreen pat={p.pat} hoy={hoy} base={base} onBase={setBase} onAtras={atras} onAbrir={(id, nombre) => ir({ n: 'CUENTA', id, nombre })} />;
+  if (arriba.n === 'CUENTA')
+    return <FichaCuentaPatScreen key={arriba.id} pat={p.pat} cliente={p.cliente} contratos={p.contratos} cuentas={p.cuentas} movimientos={p.movimientos} nuevoId={p.nuevoId}
+      hoy={hoy} id={arriba.id} nombre={arriba.nombre} baseInicial={base} onAtras={atras} onInmersiva={p.onInmersiva} />;
   if (arriba.n === 'DEUDA')
     return <FichaDeudaScreen pat={p.pat} cliente={p.cliente} contratos={p.contratos} nuevoId={p.nuevoId} id={arriba.id} baseInicial={base} etiquetaAtras="Mis deudas" onAtras={atras} />;
   return (
     <ResumenPatrimonioScreen pat={p.pat} hoy={hoy} base={base} onBase={setBase} onAtras={p.onSalir}
-      onViviendas={() => ir({ n: 'VIVIENDAS' })} onDeudas={() => ir({ n: 'DEUDAS' })} onEvolucion={() => ir({ n: 'EVOLUCION' })} />
+      onViviendas={() => ir({ n: 'VIVIENDAS' })} onDeudas={() => ir({ n: 'DEUDAS' })} onEvolucion={() => ir({ n: 'EVOLUCION' })}
+      onCuentas={() => ir({ n: 'CUENTAS' })} onTeDeben={() => ir({ n: 'TE_DEBEN' })} />
   );
 }
 
@@ -192,6 +220,10 @@ export function ResumenPatrimonioScreen(p: {
   onViviendas: () => void;
   onDeudas: () => void;
   onEvolucion: () => void;
+  /** 17w: abre «Cuentas» como pantalla. Sin él, la hoja de antes. */
+  onCuentas?: () => void;
+  /** 17aa: abre «Te deben y debes» como menú. Sin él, la hoja de antes. */
+  onTeDeben?: () => void;
 }) {
   const { tipo } = useEscala();
   const { c } = useTema();
@@ -237,9 +269,9 @@ export function ResumenPatrimonioScreen(p: {
             </View>
             <Tarjeta testID="pat-resumen-lineas">
               <FilaCifra testID="pat-linea-viviendas" etiqueta="Viviendas" cifra={cifraAgregado(b.propiedades)} onPress={p.onViviendas} />
-              <FilaCifra testID="pat-linea-cuentas" etiqueta="Cuentas" cifra={cifraAgregado(b.cuentas)} onPress={() => setHoja('CUENTAS')} />
+              <FilaCifra testID="pat-linea-cuentas" etiqueta="Cuentas" cifra={cifraAgregado(b.cuentas)} onPress={() => (p.onCuentas ? p.onCuentas() : setHoja('CUENTAS'))} />
               <FilaCifra testID="pat-linea-deudas" etiqueta="Deudas" cifra={cifraAgregado(b.deudas)} onPress={p.onDeudas} />
-              <FilaCifra testID="pat-linea-te-deben" etiqueta="Te deben y debes" cifra={cifraAgregado(b.posiciones)} onPress={() => setHoja('TE_DEBEN')} ultima />
+              <FilaCifra testID="pat-linea-te-deben" etiqueta="Te deben y debes" cifra={cifraAgregado(b.posiciones)} onPress={() => (p.onTeDeben ? p.onTeDeben() : setHoja('TE_DEBEN'))} ultima />
             </Tarjeta>
             <Tarjeta testID="pat-resumen-que-falta">
               <FilaNav testID="pat-que-falta" titulo="Qué falta" detalle="Lo que aún no suma en tu patrimonio y por qué" onPress={() => setHoja('QUE_FALTA')} ultima />

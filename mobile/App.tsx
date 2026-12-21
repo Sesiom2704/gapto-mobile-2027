@@ -33,6 +33,7 @@
 // Versión: 0.24.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.23.0 de B7 (UXF C1 · P11) y la 0.23.0 de B6 (S-AUD-1 fase 2, decisión 13p-4); sin otro cambio que la unión.
 // Versión: 0.25.0 (F06 C1-A1 bloque B · F06-18; decisión 17i, base apilada sobre KO-SWIPE): ruta del detalle canónico desde el cuadro de la hipoteca: `onAbrirCuota` abre PrevisionDetalleScreen (etiqueta de retorno «Hipoteca») y al cerrarlo sube `retornoCuota`, que hace releer la hipoteca (G-ID-RETORNO).
 // Versión: 0.26.0 (F06-19 · 1217i A2; integración INTEG: sobre 0.25.0 de C1-A1): A2 «Saldar» oculto: `SaldarScreen` solo se monta con `rutaSaldarMontable()` (`SALDAR_EXPUESTO = false`); `abrirSaldar` ignora la apertura con el flag apagado (F-02/F-03). Sin llamadas a /saldar.
+// Versión: 0.27.0 (F06 1221 CLI · decisiones 17aa y 17w, regla 17ao): Patrimonio recibe `onSaldar={abrirSaldar}` para «Liquidar» desde la ficha de contraparte; con `SALDAR_EXPUESTO = false` ni se ofrece ni abre nada (`abrirSaldar` ignora la apertura). Sin otro cambio.
 // Versión: 0.27.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-1; integración PAT v2, decisión 17af): la pestaña Patrimonio abre el Resumen de
 //   patrimonio (lo decide PropiedadesScreen 0.11.0). SOLO aditivo aquí: prop opcional `pat` (cliente de las vistas patrimoniales,
 //   para las pruebas de la raíz), que se pasa a Patrimonio.
@@ -217,7 +218,7 @@ export function Raiz(p: {
         {patrimonioVisto ? (
           <View style={[s.raiz, destino !== 'PATRIMONIO' && s.oculto]}>
             <PropiedadesScreen cliente={p.cliente} propiedades={propiedades} nuevoId={p.nuevoId} ahora={p.ahora} onInmersiva={setInmersivaPat}
-              onCambios={() => setRefresco((n) => n + 1)} onIrActividad={() => setDestino('DIA')} pat={p.pat}
+              onCambios={() => setRefresco((n) => n + 1)} onIrActividad={() => setDestino('DIA')} pat={p.pat} onSaldar={abrirSaldar}
               onAbrirCuota={(id) => abrirPrevision(id, 'Hipoteca')} retornoCuota={retornoCuota} />
           </View>
         ) : null}

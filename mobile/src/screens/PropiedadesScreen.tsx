@@ -24,6 +24,7 @@
 //   vuelven a la misma ficha, en la pestaña Más. La lista y la ficha antiguas quedan RETIRADAS: no se alcanzan desde la app y
 //   su código se conserva (modo `inicio` = 'LISTA', solo para las pruebas de las tareas que ya existían). Sin lecturas nuevas.
 // Versión: 0.12.0 (F06 1220 PROP · decisión 17bf; lámina 17be v0.1 bloque PROPIEDAD): «Editar datos», «Titularidad», «Revisar valor», «Histórico de valoraciones» y «Contratos» abren UNA ficha con pestañas Datos · Titularidad · Valor · Contratos (PropiedadEditarScreen, tarea inmersiva `FICHA` con su pestaña inicial) en lugar de cinco pantallas; cada guardado de la ficha devuelve la vista nueva del servidor (`onActualizada`: ficha, lista y coste se releen sin cerrarla). Los niveles TITULARIDAD e HISTORICO y las tareas EDITAR, REPARTO y VALOR sueltas ya no se alcanzan desde la app (sus pantallas se conservan). Sin lecturas nuevas.
+// Versión: 0.13.0 (F06 1221 CLI · decisiones 17aa y 17w, regla 17ao): SOLO aditivo: pasa a PatrimonioFlujo el cliente de cuentas (`cuentas`, por prop opcional; por defecto el de `configApi`), los movimientos de una cuenta (`patrimonioB3.movimientosCuenta`), `onSaldar` (A2 «Saldar», oculto tras SALDAR_EXPUESTO) y `onInmersiva` para la ficha de cuenta. Nada más cambia.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -33,6 +34,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi } from '../api/cliente';
 import { ClienteContratos, crearClienteContratos } from '../api/contratos';
+import { ClienteCuentas, crearClienteCuentas } from '../api/cuentas';
 import type { Hipoteca } from '../api/hipoteca';
 import { configApi } from '../api/config';
 import { ClientePatrimonio, Coste, crearClientePatrimonio } from '../api/patrimonio';
@@ -91,6 +93,10 @@ export function PropiedadesScreen(p: {
   onIrActividad?: () => void;
   /** B3-UI: cliente de las vistas patrimoniales y Mis deudas (por prop en tests; por defecto, el de `configApi`). */
   pat?: ClientePat;
+  /** 17w: cliente de la ficha de cuenta y la edición de nombre y banco (por prop en tests; por defecto, el de `configApi`). */
+  cuentas?: ClienteCuentas;
+  /** 17aa: abre A2 «Saldar» con el tercero (App lo cablea; con `SALDAR_EXPUESTO` apagado no se ofrece). */
+  onSaldar?: (t: { terceroId: string; nombre: string }) => void;
   /** D1: 'PAT' (por defecto) abre el Resumen de patrimonio. 'LISTA' es el modo RETIRADO (lista y ficha antiguas), solo para pruebas. */
   inicio?: 'PAT' | 'LISTA';
 }) {
@@ -110,6 +116,7 @@ export function PropiedadesScreen(p: {
   const patrimonioB3 = useMemo(() => p.patrimonioB3 ?? crearClientePatrimonioB3(configApi), [p.patrimonioB3]);
   const contratos = useMemo(() => p.contratos ?? crearClienteContratos(configApi), [p.contratos]);
   const pat = useMemo(() => p.pat ?? crearClientePat(configApi), [p.pat]);
+  const cuentasCli = useMemo(() => p.cuentas ?? crearClienteCuentas(configApi), [p.cuentas]);
   /** E14: acción pedida desde «Más» de la vivienda; se aplica cuando la ficha de gestión ya está cargada. */
   const [accionPendiente, setAccionPendiente] = useState<AccionGestion | null>(null);
   const [coste, setCoste] = useState<Coste | null | undefined>(undefined);
@@ -314,6 +321,8 @@ export function PropiedadesScreen(p: {
     return (
       <PatrimonioFlujo pat={pat} cliente={p.cliente} contratos={contratos} nuevoId={p.nuevoId} ahora={p.ahora}
         onSalir={raiz === 'LISTA' ? () => setNivel('LISTA') : undefined} onGestionar={gestionar}
+        cuentas={cuentasCli} movimientos={patrimonioB3.movimientosCuenta ? (id, pagina) => patrimonioB3.movimientosCuenta!(id, pagina) : undefined}
+        onSaldar={p.onSaldar} onInmersiva={p.onInmersiva}
         pila={raiz === 'PAT' ? pilaPat : undefined} onPila={raiz === 'PAT' ? setPilaPat : undefined}
         gestion={raiz === 'PAT' ? gestionDe : undefined}
         onNuevaPropiedad={raiz === 'PAT' ? () => setTarea({ t: 'ALTA' }) : undefined}
