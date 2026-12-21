@@ -14,6 +14,9 @@
 #   revela el recuento) y `motivos_no_exhaustivo` con la causa generica SALDOS_NO_EXPUESTOS.
 # Version: 0.2.1 (F06 1217q PAT500 · F06-91): contraparte NULL (carga real RV3-BIS: 4 posiciones) ya no rompe L-PAT-F ni
 #   L-PAT-A/resumen con 500 INTERNO (`uuid.UUID('None')`): entrada unica con actor_id y nombre nulos.
+#   Version: 0.3.0 (F06 1221 LPATF · decisiones 17aa y 17as, regla 17ao; sin DDL): aditivo `contrapartes[].tercero_id` y, por
+#   posicion, `detalle.tercero_id` y `detalle.fecha_origen` (fecha_inicio_seguimiento; None si no consta). Sin esos campos el cliente
+#   no mostraba «+90 dias», el orden por antiguedad ni «Liquidar». Ni el contenido ni el orden de lo existente cambian.
 # ============================================================
 
 from __future__ import annotations
@@ -35,6 +38,28 @@ def _nombres(sesion, actores: list[uuid.UUID]) -> dict[uuid.UUID, str | None]:
         return dict(cur.fetchall())
 
 
+def _terceros(sesion, actores: list[uuid.UUID]) -> dict[uuid.UUID, str | None]:
+    """actor -> tercero_id (str) o None si el actor no tiene tercero. Solo lectura."""
+    if not actores:
+        return {}
+    with sesion.conexion.cursor() as cur:
+        cur.execute("SELECT a.id, a.tercero_id FROM gapto.actores_financieros a WHERE a.id = ANY(%s)", (actores,))
+        return {a: (None if t is None else str(t)) for a, t in cur.fetchall()}
+
+
+def _fechas_origen(sesion, posiciones: list[uuid.UUID]) -> dict[uuid.UUID, str | None]:
+    """posicion -> fecha de origen (ISO) o None. Origen = `fecha_inicio_seguimiento` de la posicion: en el alta ordinaria
+    es la fecha del hecho que la origina (saldo_apertura 0 y fecha = fecha_hecho); con apertura > 0 (carga legacy) es la
+    fecha desde la que se sigue y por tanto una COTA INFERIOR de antiguedad, nunca posterior al origen real. NULL en
+    BD (apertura desconocida) -> None: el cliente no marca «+90 dias» ni ordena por antiguedad con ella."""
+    if not posiciones:
+        return {}
+    with sesion.conexion.cursor() as cur:
+        cur.execute("SELECT p.entidad_id, p.fecha_inicio_seguimiento FROM gapto.derechos_obligaciones_financieras p "
+                    "WHERE p.entidad_id = ANY(%s)", (posiciones,))
+        return {e: (None if f is None else str(f)) for e, f in cur.fetchall()}
+
+
 def leer(sesion, hoy: dt.date, *, rentas_expuestas: bool) -> dict[str, Any]:
     yo = c.actor_self(sesion)
     props = stocks.propiedades(sesion, hoy, yo)
@@ -48,6 +73,17 @@ def leer(sesion, hoy: dt.date, *, rentas_expuestas: bool) -> dict[str, Any]:
     actores = sorted({uuid.UUID(p.detalle["contraparte_actor_id"]) for p in visibles
                       if p.detalle["contraparte_actor_id"] is not None}, key=str)
     nombres = _nombres(sesion, actores)
+    terceros = _terceros(sesion, actores)
+    origenes = _fechas_origen(sesion, [p.id for p in visibles])
+
+    def _json_posicion(p) -> dict[str, Any]:
+        """p.json() + (aditivo, en `detalle`) `tercero_id` de la contraparte y `fecha_origen`; nada existente cambia."""
+        j = p.json()
+        ca = p.detalle["contraparte_actor_id"]
+        j["detalle"] = {**j["detalle"], "tercero_id": None if ca is None else terceros.get(uuid.UUID(ca)),
+                        "fecha_origen": origenes.get(p.id)}
+        return j
+
     contrapartes = []
     # contraparte_actor_id es NULLABLE en el contrato fisico (0120): las posiciones sin contraparte (cargas externas) se
     # agrupan al final en una sola entrada con `actor_id` y `nombre` nulos, en lugar de romper la vista (500 INTERNO).
@@ -62,7 +98,8 @@ def leer(sesion, hoy: dt.date, *, rentas_expuestas: bool) -> dict[str, Any]:
             "debes": {b: c.agregado_json(c.agregar(
                 [p for p in stocks._base(suyas, b) if p.detalle["tipo"] == "OBLIGACION_PAGO"], b, vacio=c.NO_APLICA))
                 for b in c.BASES},
-            "posiciones": [p.json() for p in suyas],
+            "posiciones": [_json_posicion(p) for p in suyas],
+            "tercero_id": None if actor is None else terceros.get(actor),     # aditivo (1221 LPATF); None = «Sin dato»
         })
     motivos_exh = ([c.NO_EXPUESTOS] if ocultas else [])                 # 13p-3: causa generica, sin recuento
     return {

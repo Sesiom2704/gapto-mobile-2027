@@ -8,6 +8,7 @@
 // Versión: 0.2.1 (F06 1217q PAT500 · F06-91): `contrapartes[].actor_id` admite null (posiciones sin contraparte de la carga real).
 // Versión: 0.2.2 (F06 1220 UI · decisión 17ae): `DeudaPat.cuotas_pagadas` opcional y aditivo (tercer dato de la tarjeta de deuda); el servidor aún no lo envía.
 // Versión: 0.2.3 (F06 1221 CLI · decisiones 17aa y 17as): `contrapartes[].tercero_id` opcional y aditivo (para «Liquidar» desde la ficha de contraparte); el servidor aún no lo envía.
+// Versión: 0.2.4 (F06 1221 LPATF · decisiones 17aa y 17as): el servidor ya envía `contrapartes[].tercero_id` y, por posición, `detalle.tercero_id` y `detalle.fecha_origen` (L-PAT-F 0.3.0, aditivo, null si no consta); tipo `DetallePosicionTeDeben` opcional y sin cambio de pantallas.
 // ============================================================
 
 import { ConfigApi, crearLlamada, Respuesta } from './cliente';
@@ -61,6 +62,15 @@ export interface NetoPat {
   deduplicadas?: { id: string; nombre: string | null; motivo: string; financiacion_id: string }[];
 }
 
+/** L-PAT-F, `posiciones[].detalle` (aditivo 1221 LPATF): `fecha_origen` ISO (fecha_inicio_seguimiento) o null; `tercero_id` de la contraparte o null. */
+export interface DetallePosicionTeDeben {
+  tipo?: 'DERECHO_COBRO' | 'OBLIGACION_PAGO';
+  contraparte_actor_id?: string | null;
+  tercero_id?: string | null;
+  fecha_origen?: string | null;
+  eliminada_en_total?: boolean;
+}
+
 /** L-PAT-F. */
 export interface TeDebenPat {
   hoy: string;
@@ -70,7 +80,7 @@ export interface TeDebenPat {
   motivos_no_exhaustivo: string[];
   te_deben: Record<BasePat, AgregadoPat>;
   debes: Record<BasePat, AgregadoPat>;
-  contrapartes: { actor_id: string | null; nombre: string | null; /** 1221 CLI, aditivo: tercero de la contraparte (el servidor aún no lo envía; sin él no hay «Liquidar»). */ tercero_id?: string | null; te_debe: Record<BasePat, AgregadoPat>; debes: Record<BasePat, AgregadoPat>; posiciones: ComponentePat[] }[];
+  contrapartes: { actor_id: string | null; nombre: string | null; /** 1221 LPATF, aditivo: tercero de la contraparte; null en «Sin dato» (sin él no hay «Liquidar»). */ tercero_id?: string | null; te_debe: Record<BasePat, AgregadoPat>; debes: Record<BasePat, AgregadoPat>; posiciones: ComponentePat[] }[];
   deduplicadas: { id: string; nombre: string | null; motivo: string; financiacion_id: string }[];
 }
 
