@@ -11,6 +11,7 @@
 #   Solo toca ficheros del repositorio de trabajo; nada de bases ni red.
 # Uso: python -X utf8 scripts/dev/mutantes_pies.py --evidencia <carpeta> [--solo M-PIES-01,M-PIES-02]
 # Version: 0.1.0 (F06 1221 PIES-FIJOS-17bf)
+# Version: 0.1.1 (F06 1221 PEST-4): reanclaje de M-PIES-20 (el PieFijo de Nueva cuenta queda dentro de `mostrarPieCrearCuenta(pest) ? (…)`: dos espacios mas de sangria); mismo invariante, mismo discriminante.
 # ============================================================
 from __future__ import annotations
 
@@ -76,7 +77,7 @@ MUTANTES = [
     ("M-PIES-19", PLT, "17bf Plantillas: «Falta: …» no sale dentro del pie",
      "textoFalta={falta} testIDFalta=\"ajplt-falta\"", "textoFalta={null} testIDFalta=\"ajplt-falta\""),
     ("M-PIES-20", NUEVA, "17bf Nueva cuenta: «Crear cuenta» se habilita siempre",
-     "cargando={ocupado} deshabilitado={falta.length > 0}\n        ayuda={textoFaltas(falta)", "cargando={ocupado} deshabilitado={false}\n        ayuda={textoFaltas(falta)"),
+     "cargando={ocupado} deshabilitado={falta.length > 0}\n          ayuda={textoFaltas(falta)", "cargando={ocupado} deshabilitado={false}\n          ayuda={textoFaltas(falta)"),
     ("M-PIES-21", NUEVA, "17bf Nueva cuenta: «Falta: …» no sale dentro del pie",
      "textoFalta={textoFaltas(falta)} testIDFalta=\"cuenta-nueva-faltas\"", "textoFalta={null} testIDFalta=\"cuenta-nueva-faltas\""),
     ("M-PIES-22", COMUN, "17bf el pie fijo no pinta «Falta: …»",
