@@ -98,17 +98,20 @@ describe('A2 · detalle del contrato', () => {
     expect(screen.getByTestId('contrato-unidad').props.children).toBe('Habitación 1 · Piso Ejemplo');
     expect(screen.getByTestId('contrato-situacion').props.children).toBe('Firmado · vigente');
     expect(screen.getByTestId('contrato-fechas-valor').props.children).toBe('1 sep 2026 al 31 ago 2027');
+    await pulsar('contrato-pestana-PERSONAS');
     expect(screen.getByTestId('contrato-persona-pp5-detalle').props.children).toBe('Agencia');
     expect(screen.getByTestId('contrato-persona-pp3-detalle').props.children).toBe('Inquilino · principal');
     expect(screen.getByTestId('contrato-persona-pp1-titulo').props.children).toBe('Tú');
     expect(screen.getByTestId('contrato-persona-pp2-detalle').props.children).toBe('Arrendador');
     expect(screen.getByTestId('contrato-persona-pp4-detalle').props.children).toBe('Avalista');
+    await pulsar('contrato-pestana-CONDICIONES');
     expect(screen.getByTestId('contrato-clausula-valor').props.children).toBe('Revisión anual por IPC');
     expect(screen.getByTestId('contrato-clausula-primera-valor').props.children).toBe('1 sep 2027');
     expect(screen.getByTestId('contrato-servicios-detalle').props.children).toBe('Internet incluido · luz: reparto en cada factura');
     expect(screen.getByTestId('contrato-renta-fianza-valor').props.children).toBe('Se añadirán con la parte de cobros');
     expect(screen.getByTestId('contrato-renta-fianza').props.children[0].props.children).toBe('Renta y fianza');
     expect(screen.queryByText(/€/)).toBeNull();
+    await pulsar('contrato-pestana-PERSONAS');
     await pulsar('contrato-persona-pp3');
     expect(onTercero).toHaveBeenCalledWith('t0000000-0000-4000-8000-000000000003');
   });
@@ -158,7 +161,8 @@ describe('C2 · prórroga', () => {
 describe('C3 · terminar', () => {
   test('último día real; personas y servicios terminan ese día; la habitación queda libre al día siguiente; nada se borra', async () => {
     const { contratos } = montarDetalle();
-    await waitFor(() => screen.getByTestId('contrato-terminar-abrir'));
+    await waitFor(() => screen.getByTestId('contrato-mas'));
+    await pulsar('contrato-mas');
     await pulsar('contrato-terminar-abrir');
     expect(screen.getByTestId('contrato-terminar-personas-valor').props.children).toBe('Su vigencia acaba ese día');
     expect(screen.getByTestId('contrato-terminar-servicios-valor').props.children).toBe('Terminan ese día');
@@ -173,7 +177,8 @@ describe('C3 · terminar', () => {
   test('FECHA_FIN_ANTERIOR_A_VIGENCIA del servidor se muestra con su texto y deja la pantalla abierta', async () => {
     const contratos = clienteContratos({ terminarContrato: jest.fn(async () => rechazo('FECHA_FIN_ANTERIOR_A_VIGENCIA', 'x')) });
     montarDetalle(contratos);
-    await waitFor(() => screen.getByTestId('contrato-terminar-abrir'));
+    await waitFor(() => screen.getByTestId('contrato-mas'));
+    await pulsar('contrato-mas');
     await pulsar('contrato-terminar-abrir');
     await escribir('contrato-terminar-dia', '31/01/2027');
     await pulsar('contrato-terminar-confirmar');
@@ -198,6 +203,8 @@ describe('C3b · terminación bloqueada (contrato de V3 con renta)', () => {
     for (const esquema of ['light', 'dark'] as const) {
       const contratos = conRenta();
       const { unmount } = render(envolver(<ContratoDetalleScreen contratos={contratos} contratoId="c1" nuevoId={nuevoId} ahora={AHORA} onAtras={jest.fn()} />, esquema));
+      await waitFor(() => screen.getByTestId('contrato-mas'));
+      await pulsar('contrato-mas');
       await waitFor(() => screen.getByTestId('contrato-terminacion-bloqueada'));
       expect(screen.getByTestId('contrato-terminacion-bloqueada-titulo').props.children).toBe('No se puede terminar todavía.');
       expect(screen.getByTestId('contrato-terminacion-bloqueada-texto').props.children)
@@ -215,7 +222,8 @@ describe('C3b · terminación bloqueada (contrato de V3 con renta)', () => {
   test('si el servidor responde RENTA_PENDIENTE_DE_F06_04 (estado desfasado) muestra el mismo texto', async () => {
     const contratos = clienteContratos({ terminarContrato: jest.fn(async () => rechazo('OPERACION_NO_PERMITIDA_EN_ESTADO', 'x', { motivo: 'RENTA_PENDIENTE_DE_F06_04' })) });
     montarDetalle(contratos);
-    await waitFor(() => screen.getByTestId('contrato-terminar-abrir'));
+    await waitFor(() => screen.getByTestId('contrato-mas'));
+    await pulsar('contrato-mas');
     await pulsar('contrato-terminar-abrir');
     await escribir('contrato-terminar-dia', '31/01/2027');
     await pulsar('contrato-terminar-confirmar');
@@ -282,7 +290,8 @@ describe('C4 · borrador', () => {
 describe('C1 · cambio de inquilino', () => {
   test('pide el último día del actual y la entrada del nuevo (posterior); la renta no se copia; continúa con el contrato nuevo', async () => {
     const { onSucesor } = montarDetalle();
-    await waitFor(() => screen.getByTestId('contrato-sucesor-abrir'));
+    await waitFor(() => screen.getByTestId('contrato-mas'));
+    await pulsar('contrato-mas');
     await pulsar('contrato-sucesor-abrir');
     expect(screen.getByTestId('contrato-sucesor-inquilino-valor').props.children).toBe('Carlos Ruiz');
     expect(screen.getByText('Último día de Carlos Ruiz')).toBeTruthy();
@@ -301,6 +310,8 @@ describe('C1 · cambio de inquilino', () => {
   test('solo se ofrece en contratos de habitación y vigentes', async () => {
     montarDetalle(clienteContratos({ contrato: jest.fn(async () => ok({ contrato: detalle({ tipo: 'VIVIENDA_COMPLETA', habitacion: null }) })) }));
     await waitFor(() => screen.getByTestId('contrato-prorrogar-abrir'));
+    await pulsar('contrato-mas');
+    expect(screen.getByTestId('contrato-terminar-abrir')).toBeTruthy();
     expect(screen.queryByTestId('contrato-sucesor-abrir')).toBeNull();
   });
 });
@@ -309,7 +320,8 @@ describe('C1 · cambio de inquilino', () => {
 test('VERSION_DESFASADA al guardar recarga el contrato y avisa', async () => {
   const contratos = clienteContratos({ terminarContrato: jest.fn(async () => rechazo('VERSION_DESFASADA', 'x')) });
   montarDetalle(contratos);
-  await waitFor(() => screen.getByTestId('contrato-terminar-abrir'));
+  await waitFor(() => screen.getByTestId('contrato-mas'));
+  await pulsar('contrato-mas');
   await pulsar('contrato-terminar-abrir');
   await escribir('contrato-terminar-dia', '31/01/2027');
   await pulsar('contrato-terminar-confirmar');
@@ -343,11 +355,14 @@ test('flujo: de un contrato a la ficha de una persona y vuelta; y a los servicio
   render(envolver(<ContratosFlujo cliente={clienteApi()} contratos={contratos} propiedad={vista()} nuevoId={nuevoId} ahora={AHORA} onSalir={jest.fn()} />));
   await waitFor(() => screen.getByTestId('contrato-fila-c1'));
   await pulsar('contrato-fila-c1');
-  await waitFor(() => screen.getByTestId('contrato-persona-pp3'));
+  await waitFor(() => screen.getByTestId('contrato-pestana-PERSONAS'));
+  await pulsar('contrato-pestana-PERSONAS');
   await pulsar('contrato-persona-pp3');
   await waitFor(() => screen.getByTestId('tercero-ficha'));
   await pulsar('tercero-ficha-atras');
   await waitFor(() => screen.getByTestId('contrato-detalle'));
+  expect(screen.getByTestId('contrato-persona-pp3')).toBeTruthy(); // 17bl: la pestaña elegida se conserva al volver de Tercero
+  await pulsar('contrato-pestana-CONDICIONES');
   await pulsar('contrato-servicios');
   await waitFor(() => screen.getByTestId('contrato-servicios-lista'));
   expect(screen.getByTestId('contrato-servicio-fila-s-luz-detalle').props.children).toBe('Reparto en cada factura · desde sep 2026');

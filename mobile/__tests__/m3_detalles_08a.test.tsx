@@ -88,6 +88,8 @@ describe('ficha del contrato con rentas (08a 2 y 3)', () => {
     render(<Marco><ContratoDetalleScreen contratos={contratosFalsos(contrato())} contratoId={CONTRATO} nuevoId={nuevoId} ahora={AHORA} onAtras={jest.fn()}
       rentas={rentasFalsas()} onRentas={jest.fn()} /></Marco>);
     await asentar();
+    await act(async () => fireEvent.press(screen.getByTestId('contrato-pestana-CONDICIONES')));
+    await asentar();
     for (const id of ['contrato-clausula', 'contrato-clausula-primera', 'renta-lleva', 'renta-fin-actual', 'renta-importe']) {
       expect([id, plano(id).paddingHorizontal]).toEqual([id, espacio.m]);
     }

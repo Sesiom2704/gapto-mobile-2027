@@ -111,7 +111,9 @@ describe('flag apagado (sonda 404): nada de rentas en el cliente', () => {
     render(<Marco><ContratoDetalleScreen contratos={contratosFalsos()} contratoId={CONTRATO} nuevoId={nuevoId} ahora={AHORA} onAtras={jest.fn()} rentas={rentas} onRentas={jest.fn()} /></Marco>);
     await asentar();
     expect(screen.getByTestId('contrato-renta-registrada').props.children).toBe(TEXTO_RENTA_REGISTRADA);
+    await pulsar('contrato-mas'); // 17bl: C3b vive en «Más» del pie
     expect(screen.getByTestId('contrato-terminacion-bloqueada')).toBeTruthy();
+    await pulsar('contrato-pestana-CONDICIONES');
     expect(screen.queryByTestId('renta-bloque')).toBeNull();
     expect(rentas.renta).not.toHaveBeenCalled();
   });
@@ -138,10 +140,12 @@ describe('flag encendido', () => {
     const ct = contrato({ duracion: { modo: 'LLEVA', desde: '2024-09-01', hasta: HOY, anios: 2, meses: 3, dias: 6 }, fin_actual: '2027-08-31' });
     render(<Marco><ContratoDetalleScreen contratos={contratosFalsos(ct)} contratoId={CONTRATO} nuevoId={nuevoId} ahora={AHORA} onAtras={jest.fn()} rentas={rentas} onRentas={onRentas} /></Marco>);
     await asentar();
+    expect(screen.queryByTestId('contrato-renta-registrada')).toBeNull();
+    expect(screen.queryByTestId('contrato-pie')).toBeNull(); // con la renta registrada manda su bloque: el pie no ofrece nada
+    await pulsar('contrato-pestana-CONDICIONES');
     expect(screen.getByTestId('renta-bloque')).toBeTruthy();
     expect(screen.getByText('2 años y 3 meses · desde el inicio')).toBeTruthy();
     expect(screen.queryByTestId('contrato-terminacion-bloqueada')).toBeNull();
-    expect(screen.queryByTestId('contrato-renta-registrada')).toBeNull();
     await pulsar('renta-prorrogar');
     expect(onRentas).toHaveBeenCalledWith({ t: 'A12' });
     await pulsar('renta-terminar');

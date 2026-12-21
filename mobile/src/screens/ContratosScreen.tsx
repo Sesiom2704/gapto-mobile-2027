@@ -12,6 +12,7 @@
 // Versión: 0.2.0-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.5.0] (F06 T5 · E5 op 8 mínima, parte B, B7; CONTRATO_E5_OP8_MIN v0.2.3 §7): fila «Fianza ›» en el detalle (A2, prop opcional `onFianza`) y paso `FIANZA` del flujo con `FianzaScreen` (cliente de la fianza inyectable, `colaFianzaDe` para la partición de fianzas de COLA-AR y aviso de pruebas en desarrollo). La fila «Renta y fianza» y el resto del detalle no cambian.
 // Versión: 0.2.1-OP8 [numeración de la rama t6-t5-e5-op8; integrada en la 0.5.0] (F06 T5 · op 8, H-MAP-01; PROPUESTA_HMAP01 v0.1, pendiente de mandato N1): el cliente de la fianza por defecto es UNO por proceso (`clienteFianzaApp`), no uno por montaje de `ContratosFlujo`; así `colaFianzaDe` devuelve siempre la misma instancia de la partición de fianzas. El cliente inyectado (pruebas) no cambia.
 // Versión: 0.5.0 (F06 0912L tanda A · A4, rama ta-a4-fianzas, mandato 7c343d8b…; contrato §A4.1 bis): integra la op 8 v1 (ac821b5) con las rentas de M3: el detalle muestra el bloque de rentas (o la fila «Renta y fianza») y, además, la fila «Fianza ›»; el flujo tiene los destinos RENTAS y FIANZA. Unión sin otro cambio (la fila «Renta y fianza» de la op 8 ya está en la rama de M3 y no se duplica).
+// Versión: 0.6.0 (F06 1221 UI-1221B T3 · decisión 17bl; lámina 17bi v0.1 validada): el detalle del contrato pasa de hoja larga a cuatro pestañas Resumen · Personas · Condiciones · Fianza (`SelectorPestanas` de components/FichaPestanas) con pie fijo según el estado (`pieDeContrato`): firmado y abierto → «Prorrogar» + «Más» (cambio de inquilino y terminar, o su explicación si no se puede); borrador → «Completar y firmar» + «Cancelar borrador»; terminado o cancelado → sin pie. Sin «Guardar»: ninguna pestaña edita. Con la renta asociada y registrada manda su bloque y el pie no ofrece nada (misma regla de hoy). La pestaña elegida sube al flujo (`ContratosFlujo`) y se conserva al volver de Tercero, Servicios, Rentas o Fianza. La pestaña Fianza resume el estado leyendo la ficha con el cliente de fianza ÚNICO del flujo (solo lectura; sin segundo cliente). Mismos testID, reglas, textos y payloads de las acciones.
 // ============================================================
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -30,6 +31,13 @@ import { BotonPrimario, BotonTexto, CabeceraNavegacion, Chip, EstadoDato } from 
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { CampoFechaIso, FilaInfo, SolapeInfo } from '../components/OpcionesContrato';
 import { BotonSecundario } from '../components/SelectorCategorias';
+import { PieFijo, SelectorPestanas, usarAltoPie } from '../components/FichaPestanas';
+import { Hoja } from '../components/HojasCategoria';
+import type { FichaFianza } from '../api/fianza';
+import {
+  PESTANAS_CONTRATO, pieDeContrato, PestanaContrato, resumenFianza, resumenPersonas, TEXTO_BORRADOR_BANDA, TEXTO_CONTRATO_SIN_EDITAR,
+  TEXTO_FIANZA_ABRIR_AYUDA, TEXTO_FIANZA_NO_LEIDA,
+} from '../domain/contrato_pestanas';
 import {
   agruparContratos, detalleFilaContrato, etiquetaUnidad, resumenOcupacion, solapadosDeDetalle, textoClausulaDetalle, textoCoincide, textoErrorContrato,
   textoRolPersona, textoSituacion, textoSolapeDetalle, TEXTO_BORRADOR_AYUDA, TEXTO_FIN_VENCIDO, TEXTO_MIENTRAS_TANTO, TEXTO_PRORROGA_AYUDA, TEXTO_RENTA_FIANZA_FILA,
@@ -150,10 +158,21 @@ export function ContratoDetalleScreen(p: {
   /** F06-04a M3: cliente de rentas (solo si están asociadas) y salida a sus pantallas. */
   rentas?: ClienteRentas | null;
   onRentas?: (d: DestinoRenta) => void;
+  /** 17bl: pestaña elegida (la guarda el flujo para conservarla al volver de Tercero, Servicios, Rentas o Fianza). Sin ella, estado propio. */
+  pestana?: PestanaContrato;
+  onPestana?: (v: PestanaContrato) => void;
+  /** 17bl: el cliente de fianza ÚNICO del flujo, solo para leer el resumen de la pestaña Fianza. */
+  fianza?: ClienteFianza;
 }) {
   const { tipo } = useEscala();
   const { c } = useTema();
   const inset = useSafeAreaInsets();
+  const pie = usarAltoPie();
+  const [pestanaPropia, setPestanaPropia] = useState<PestanaContrato>('RESUMEN');
+  const pest = p.pestana ?? pestanaPropia;
+  const elegirPestana = (v: PestanaContrato) => { setPestanaPropia(v); p.onPestana?.(v); };
+  const [masAbierto, setMasAbierto] = useState(false);
+  const [fichaFz, setFichaFz] = useState<FichaFianza | null | 'ERROR'>(null);
   const hoyIso = isoLocal(p.ahora());
   const conRentas = useRentasDisponiblesOpcional(p.rentas) && !!p.rentas && !!p.onRentas;
   const [ct, setCt] = useState<ContratoDetalle | null>(null);
@@ -178,6 +197,21 @@ export function ContratoDetalleScreen(p: {
     else setError(true);
   }, [p.contratoId]);
   useEffect(() => { void cargar(); }, [cargar, p.refresco]);
+  // 17bl: resumen de la fianza (solo lectura, con el cliente único del flujo); si no hay cliente o falla, la pestaña solo ofrece abrirla.
+  const idFz = ct?.contrato_id ?? null;
+  useEffect(() => {
+    if (!p.fianza || !idFz) return;
+    let vivo = true;
+    void (async () => {
+      try {
+        const r = await Promise.resolve(p.fianza!.ficha(idFz));
+        if (vivo) setFichaFz(r && r.tipo === 'OK' ? r.datos : 'ERROR');
+      } catch {
+        if (vivo) setFichaFz('ERROR');
+      }
+    })();
+    return () => { vivo = false; };
+  }, [p.fianza, idFz, p.refresco, ct?.row_version]);
 
   /** La intención es la misma mientras el contenido es el mismo (replay idempotente). */
   const intencion = (clave: string) => (intenciones.current[clave] ??= p.nuevoId());
@@ -295,13 +329,19 @@ export function ContratoDetalleScreen(p: {
     );
   }
 
-  // ---------------- A2 / C4 / C3b · detalle
+  // ---------------- A2 / C4 / C3b · detalle con pestañas (17bi)
   const vigentes = ct?.personas.filter((x) => x.vigente_hasta === null) ?? [];
-  const abierto = ct !== null && ct.estado_documental === 'FORMALIZADO' && ct.fecha_fin_real === null;
+  const piePrevisto = ct ? pieDeContrato(ct, conRentas, !!p.onSucesor) : null;
+  const resPers = ct ? resumenPersonas(ct) : null;
+  const resFz = fichaFz && fichaFz !== 'ERROR' ? resumenFianza(fichaFz) : null;
+  const desdeMas = (accion: () => void) => { setMasAbierto(false); accion(); };
   return (
     <View testID="contrato-detalle" style={{ flex: 1, backgroundColor: c.background }}>
       <CabeceraNavegacion titulo={ct?.nombre ?? 'Contrato'} atras={{ etiqueta: p.etiquetaAtras ?? 'Contratos', onPress: p.onAtras }} testIDAtras="contrato-detalle-atras" />
-      <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
+      {ct ? (
+        <SelectorPestanas<PestanaContrato> testIDBase="contrato-pestana" etiquetaGrupo="Secciones del contrato" opciones={PESTANAS_CONTRATO} valor={pest} onCambiar={elegirPestana} />
+      ) : null}
+      <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: Math.max(piePrevisto ? pie.alto : 0, inset.bottom + espacio.xxl) }]}>
         {ct === null && !error ? <EstadoDato estado="CARGANDO" testID="contrato-cargando" /> : null}
         {error ? <BotonTexto testID="contrato-error" titulo="No se pudo cargar. Tocar para reintentar" onPress={() => void cargar()} /> : null}
         {aviso ? <Caja testID="contrato-detalle-aviso" aviso={aviso} /> : null}
@@ -309,20 +349,37 @@ export function ContratoDetalleScreen(p: {
           <SolapeInfo testID="contrato-detalle-solape" titulo={TEXTO_YA_ALQUILADA_TITULO} intro={ct ? textoCoincide({ tipo: ct.tipo, habitacion: ct.habitacion, inicio: ct.fecha_inicio }, { tipo: 'VIVIENDA_COMPLETA' }) : ''}
             filas={solape} aviso={`${TEXTO_YA_ALQUILADA_AVISO} Sigue como borrador.`} />
         ) : null}
-        {ct ? (
+        {ct && pest === 'RESUMEN' ? (
           <>
+            {ct.estado_documental === 'BORRADOR' ? (
+              <View testID="contrato-borrador" style={{ gap: espacio.s }}>
+                <Caja testID="contrato-borrador-banda" aviso={{ tipo: 'AVISO', texto: TEXTO_BORRADOR_BANDA }} />
+                <Text testID="contrato-borrador-ayuda" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_BORRADOR_AYUDA}</Text>
+              </View>
+            ) : null}
             <Text testID="contrato-unidad" style={[tipo.body, { color: c.textSecondary }]}>{unidad}</Text>
             <Text testID="contrato-situacion" style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{textoSituacion(ct)}</Text>
             <FilaInfo testID="contrato-fechas" etiqueta="Del" valor={`${diaMesAnioIso(ct.fecha_inicio)}${ct.fecha_fin_real ? ` al ${diaMesAnioIso(ct.fecha_fin_real)}` : ct.fecha_fin_prevista ? ` al ${diaMesAnioIso(ct.fecha_fin_prevista)}` : ''}`} />
             {ct.fin_previsto_vencido ? <Text testID="contrato-fin-vencido" style={[tipo.footnote, { color: c.warningText }]}>Fin previsto vencido · termina o prorroga</Text> : null}
             {ct.renta_registrada && !conRentas ? <Text testID="contrato-renta-registrada" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_RENTA_REGISTRADA}</Text> : null}
-
-            <RotuloGrupo texto="Personas" />
+            <Tarjeta>
+              <FilaLista testID="contrato-resumen-personas" titulo={resPers?.principal ?? 'Personas'} detalle={`${resPers?.total ?? 0} ${resPers?.total === 1 ? 'persona' : 'personas'}`} onPress={() => elegirPestana('PERSONAS')} />
+              <FilaLista testID="contrato-resumen-fianza" titulo="Fianza" detalle={resFz ? resFz.estado : 'Recepción, depósito y recuperación'} ultima onPress={() => elegirPestana('FIANZA')} />
+            </Tarjeta>
+            {piePrevisto ? <Text testID="contrato-sin-editar" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_CONTRATO_SIN_EDITAR}</Text> : null}
+          </>
+        ) : null}
+        {ct && pest === 'PERSONAS' ? (
+          <>
             {vigentes.map((x) => (
               <FilaLista key={x.persona_id} testID={`contrato-persona-${x.persona_id}`} titulo={x.actor.yo ? 'Tú' : x.actor.nombre ?? 'Persona'} detalle={textoRolPersona(x)}
                 onPress={() => { if (x.actor.tercero_id) p.onTercero?.(x.actor.tercero_id); }} />
             ))}
-            <RotuloGrupo texto="Condiciones" />
+            <Text testID="contrato-personas-nota" style={[tipo.footnote, { color: c.textSecondary }]}>Tocar una persona abre su ficha de tercero; «atrás» vuelve a esta pestaña.</Text>
+          </>
+        ) : null}
+        {ct && pest === 'CONDICIONES' ? (
+          <>
             <FilaInfo testID="contrato-clausula" etiqueta="Revisión" valor={textoClausulaDetalle(ct.clausula)} sangria />
             {ct.clausula?.fecha_primera_revision ? <FilaInfo testID="contrato-clausula-primera" etiqueta="Primera" valor={diaMesAnioIso(ct.clausula.fecha_primera_revision)} sangria /> : null}
             {p.onTratamientos && ct.estado_documental !== 'CANCELADO' && ct.fecha_fin_real === null ? (
@@ -335,40 +392,63 @@ export function ContratoDetalleScreen(p: {
             ) : (
               <FilaInfo testID="contrato-renta-fianza" etiqueta={TEXTO_RENTA_FIANZA_TITULO} valor={TEXTO_RENTA_FIANZA_FILA} sangria />
             )}
+          </>
+        ) : null}
+        {ct && pest === 'FIANZA' ? (
+          <>
+            {resFz ? (
+              <Tarjeta testID="contrato-fianza-resumen">
+                <FilaInfo testID="contrato-fianza-estado" etiqueta="Estado" valor={resFz.estado} />
+                {resFz.importe ? <FilaInfo testID="contrato-fianza-importe" etiqueta="Importe" valor={resFz.importe} /> : null}
+                {resFz.fecha ? <FilaInfo testID="contrato-fianza-fecha" etiqueta="Recibida el" valor={diaMesAnioIso(resFz.fecha)} /> : null}
+              </Tarjeta>
+            ) : p.fianza && fichaFz === 'ERROR' ? (
+              <Text testID="contrato-fianza-no-leida" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_FIANZA_NO_LEIDA}</Text>
+            ) : null}
             {p.onFianza ? (
-              <FilaLista testID="contrato-fianza" titulo="Fianza" detalle="Recepción, depósito y recuperación" onPress={() => p.onFianza!(ct)} />
+              <FilaLista testID="contrato-fianza" titulo="Abrir la fianza" detalle="Recepción, depósito y recuperación" onPress={() => p.onFianza!(ct)} />
             ) : null}
-
-            {ct.estado_documental === 'BORRADOR' ? (
-              <View testID="contrato-borrador" style={{ gap: espacio.m }}>
-                <Text testID="contrato-borrador-ayuda" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_BORRADOR_AYUDA}</Text>
-                <BotonPrimario testID="contrato-firmar" titulo="Completar y firmar" cargando={ocupado}
-                  onPress={() => void resolver('formalizar', (id) => p.contratos.formalizarContrato(ct.contrato_id, { intencion_id: id, row_version_esperada: ct.row_version }))} />
-                <BotonSecundario testID="contrato-cancelar-borrador-abrir" titulo="Cancelar borrador" critico onPress={() => { setMotivo(''); setTarea('CANCELAR'); }} />
-              </View>
-            ) : null}
-
-            {abierto && !(conRentas && ct.renta_registrada) ? (
-              <View style={{ gap: espacio.m }}>
-                <BotonSecundario testID="contrato-prorrogar-abrir" titulo="Prorrogar" onPress={() => { setNuevoFin(''); setMotivo(''); setTarea('PRORROGAR'); }} />
-                {ct.tipo === 'HABITACION' && p.onSucesor ? (
-                  <BotonSecundario testID="contrato-sucesor-abrir" titulo="Cambio de inquilino" onPress={() => { setUltimoDia(''); setNuevoInicio(''); setTarea('SUCESOR'); }} />
-                ) : null}
-                {ct.terminable.terminable ? (
-                  <BotonSecundario testID="contrato-terminar-abrir" titulo="Terminar contrato" critico onPress={() => { setUltimoDia(''); setTarea('TERMINAR'); }} />
-                ) : (
-                  <View testID="contrato-terminacion-bloqueada" style={{ gap: espacio.s }}>
-                    <Text testID="contrato-terminacion-bloqueada-titulo" style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{TEXTO_TERMINACION_BLOQUEADA_TITULO}</Text>
-                    <Text testID="contrato-terminacion-bloqueada-texto" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_TERMINACION_BLOQUEADA_DETALLE}</Text>
-                    <BotonPrimario testID="contrato-terminar-bloqueado" titulo="Terminar contrato" deshabilitado ayuda={TEXTO_TERMINACION_BLOQUEADA_DETALLE} onPress={() => undefined} />
-                    <Text testID="contrato-mientras-tanto" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_MIENTRAS_TANTO}</Text>
-                  </View>
-                )}
-              </View>
-            ) : null}
+            <Text testID="contrato-fianza-ayuda" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_FIANZA_ABRIR_AYUDA}</Text>
           </>
         ) : null}
       </ScrollView>
+      {ct && piePrevisto ? (
+        <PieFijo testID="contrato-pie" onLayout={pie.onLayout}>
+          {piePrevisto.tipo === 'BORRADOR' ? (
+            <View style={{ gap: espacio.s }}>
+              <BotonPrimario testID="contrato-firmar" titulo="Completar y firmar" cargando={ocupado}
+                onPress={() => void resolver('formalizar', (id) => p.contratos.formalizarContrato(ct.contrato_id, { intencion_id: id, row_version_esperada: ct.row_version }))} />
+              <BotonSecundario testID="contrato-cancelar-borrador-abrir" titulo="Cancelar borrador" critico onPress={() => { setMotivo(''); setTarea('CANCELAR'); }} />
+            </View>
+          ) : (
+            <View style={sl.pieFila}>
+              <View style={{ flex: 1 }}>
+                <BotonPrimario testID="contrato-prorrogar-abrir" titulo="Prorrogar" onPress={() => { setNuevoFin(''); setMotivo(''); setTarea('PRORROGAR'); }} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <BotonSecundario testID="contrato-mas" titulo="Más" onPress={() => setMasAbierto(true)} />
+              </View>
+            </View>
+          )}
+        </PieFijo>
+      ) : null}
+      {ct && piePrevisto?.tipo === 'ABIERTO' && masAbierto ? (
+        <Hoja titulo="Más acciones" testID="contrato-mas-hoja" onCerrar={() => setMasAbierto(false)}>
+          {piePrevisto.conSucesor ? (
+            <BotonSecundario testID="contrato-sucesor-abrir" titulo="Cambio de inquilino" onPress={() => desdeMas(() => { setUltimoDia(''); setNuevoInicio(''); setTarea('SUCESOR'); })} />
+          ) : null}
+          {piePrevisto.terminable ? (
+            <BotonSecundario testID="contrato-terminar-abrir" titulo="Terminar contrato" critico onPress={() => desdeMas(() => { setUltimoDia(''); setTarea('TERMINAR'); })} />
+          ) : (
+            <View testID="contrato-terminacion-bloqueada" style={{ gap: espacio.s }}>
+              <Text testID="contrato-terminacion-bloqueada-titulo" style={[tipo.bodyEmphasis, { color: c.textPrimary }]}>{TEXTO_TERMINACION_BLOQUEADA_TITULO}</Text>
+              <Text testID="contrato-terminacion-bloqueada-texto" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_TERMINACION_BLOQUEADA_DETALLE}</Text>
+              <BotonPrimario testID="contrato-terminar-bloqueado" titulo="Terminar contrato" deshabilitado ayuda={TEXTO_TERMINACION_BLOQUEADA_DETALLE} onPress={() => undefined} />
+              <Text testID="contrato-mientras-tanto" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_MIENTRAS_TANTO}</Text>
+            </View>
+          )}
+        </Hoja>
+      ) : null}
     </View>
   );
 }
@@ -414,11 +494,13 @@ export function ContratosFlujo(p: {
   const [destino, setDestino] = useState<Destino>({ t: 'LISTA' });
   const fianza = useMemo(() => p.clienteFianza ?? clienteFianzaApp(), [p.clienteFianza]);
   const [refresco, setRefresco] = useState(0);
+  /** 17bl: pestaña del detalle de un contrato; sobrevive a Tercero, Servicios, Rentas y Fianza (el detalle se desmonta al ir a ellas). */
+  const [pestanaContrato, setPestanaContrato] = useState<{ id: string; v: PestanaContrato } | null>(null);
   const rec = rentasAsociadas(p.cliente);
   const inmersivo = destino.t === 'ALTA' || destino.t === 'SUCESOR' || destino.t === 'RENTAS';
   useEffect(() => { p.onInmersiva?.(inmersivo); }, [inmersivo]);
   const ir = (d: Destino) => setDestino(d);
-  const volverLista = () => { setRefresco((n) => n + 1); ir({ t: 'LISTA' }); };
+  const volverLista = () => { setRefresco((n) => n + 1); setPestanaContrato(null); ir({ t: 'LISTA' }); };
 
   if (destino.t === 'ALTA') {
     return <ContratoAltaScreen cliente={p.cliente} contratos={p.contratos} propiedad={p.propiedad} propiedades={p.propiedades} nuevoId={p.nuevoId} ahora={p.ahora}
@@ -455,6 +537,7 @@ export function ContratosFlujo(p: {
   if (destino.t === 'DETALLE') {
     const id = destino.id;
     return <ContratoDetalleScreen contratos={p.contratos} contratoId={id} nuevoId={p.nuevoId} ahora={p.ahora} refresco={refresco} onAtras={volverLista}
+      pestana={pestanaContrato?.id === id ? pestanaContrato.v : 'RESUMEN'} onPestana={(v) => setPestanaContrato({ id, v })} fianza={fianza}
       onCambios={() => setRefresco((n) => n + 1)} onTercero={(t) => ir({ t: 'TERCERO', id: t, volver: { t: 'DETALLE', id } })}
       onTratamientos={(ct) => ir({ t: 'TRATAMIENTOS', ct })} onSucesor={(s) => ir({ t: 'SUCESOR', s })}
       rentas={rec?.rentas ?? null} onRentas={rec ? (d) => ir({ t: 'RENTAS', id, d }) : undefined}
@@ -466,6 +549,7 @@ export function ContratosFlujo(p: {
 
 const sl = StyleSheet.create({
   chipsColumna: { gap: espacio.s },
+  pieFila: { flexDirection: 'row', gap: espacio.m },
   // 08a (5): la sangria de las filas de la lista (FilaLista, espacio.m) y de «Servicios de la propiedad».
   sangria: { paddingHorizontal: espacio.m },
 });
