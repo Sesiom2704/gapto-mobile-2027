@@ -58,7 +58,7 @@ MUTANTES = [
     ("M-BA-14", BAS, "17bn la etiqueta «Parcial» de EstadoDato lleva borde", "<View style={s.chipEstado}>", "<View style={[s.chipEstado, { borderWidth: 1, borderColor: c.warning }]}>"),
     ("M-BA-15", CATEG, "17bn el filtro de categorias usa el boton A", "<Segmentado<Filtro>", "<OpcionesBotonA<Filtro>"),
     ("M-BA-16", TERC, "17bn el filtro de terceros usa el boton A", "<Segmentado<Filtro>", "<OpcionesBotonA<Filtro>"),
-    ("M-BA-17", PEST, "17bn las pestanas de ficha usan el boton A", "<Segmentado<T> testIDBase", "<OpcionesBotonA<T> testIDBase"),
+    ("M-BA-17", PEST, "17bn las pestanas de ficha usan el boton A", "<Segmentado<T> testIDBase={p.testIDBase} etiquetaGrupo={p.etiquetaGrupo} unaLinea pestanas", "<OpcionesBotonA<T> testIDBase={p.testIDBase} etiquetaGrupo={p.etiquetaGrupo} unaLinea pestanas"),
     ("M-BA-18", PER, "17bn el chip de periodo usa el boton A", "<Chip relleno={relleno} crecer testID={`${p.testID}-mes`} etiqueta=\"Mes ▾\"", "<OpcionBotonA relleno={relleno} crecer testID={`${p.testID}-mes`} etiqueta=\"Mes ▾\""),
     ("M-BA-19", ACT, "17bn el filtro de tipo de Actividad usa el boton A", "<Chip key={t} relleno={relleno} testID={`filtro-tipo-${t}`}", "<OpcionBotonA key={t} relleno={relleno} testID={`filtro-tipo-${t}`}"),
     ("M-BA-20", REG, "17bn «¿Cuenta para el presupuesto?» vuelve a Segmentado", "<OpcionesBotonA<boolean>\n            testIDBase=\"presupuestable\"", "<Segmentado<boolean>\n            testIDBase=\"presupuestable\""),
