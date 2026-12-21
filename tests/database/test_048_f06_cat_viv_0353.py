@@ -29,6 +29,9 @@
 #              DISCRIMINACIÓN CONTRA 0352 (WM 12C.2). Sobre una base en 0352
 #              fallan la huella, el contrato, el comportamiento y la aplicacion
 #              simulada (no existe la columna): el modulo solo pasa con 0353.
+# Versión: 0.4.1  -- F06 1221 FIX-GATE [F06-56] (decision 17bt): con la 0357 presente, retirar_0357 termina en RESET ROLE y el DROP FUNCTION
+#                    de _retirar_columna corria como rol de sesion; un rol NO superusuario (neondb_owner) no es propietario de las
+#                    funciones (de gapto_owner) y fallaba. Se restaura SET ROLE gapto_owner tras retirar_0357 (el rol del fixture). Sin cambio de asercion.
 # Versión: 0.4.0  -- F06 T4 P-RB206-1 (mandato 753bebb2… §2.6): con 0356 aplicada (marca: funcion
 #                    fn_borrar_memo_cuadro_hipoteca) la huella CURRENT es la de 0356. Solo cambia la eleccion del head.
 # Versión: 0.3.0  -- F06 T3-F06 Bloque 3 F06-02/03 (L-06-T3, mandato v1.2 §5): con 0355 aplicada (marca:
@@ -291,6 +294,7 @@ def test_0353_runtime_no_ve_la_marca_ajena(esc: Escenario) -> None:
 # ------------------------------------------------------------------ aplicación simulada (filas preexistentes)
 def _retirar_columna(db: psycopg.Connection) -> None:
     retirar_0357(db)                                       # L-06-A1: primero la 0357 local, si esta
+    db.execute("SET ROLE gapto_owner")                     # FIX-GATE: retirar_0357 termina en RESET ROLE; las funciones son de gapto_owner
     if _head_0354(db):
         # T3-F06 F06-01H: vuelta al estado de 0352 dentro de la transaccion revertida (sin los objetos de 0354)
         for f in ("fn_guard_cuota_inmutable_no_abierta()", "fn_guard_prevision_cuota_no_reabrible()",
