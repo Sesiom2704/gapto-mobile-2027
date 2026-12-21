@@ -88,8 +88,10 @@ async function altaCorriente(srv: ReturnType<typeof servidor>, desmarcarTodo: bo
   fireEvent.press(await screen.findByTestId('cap-nueva-cuenta'));
   await screen.findByTestId('cuenta-nueva');
   fireEvent.press(screen.getByTestId('cuenta-tipo-CORRIENTE'));
+  fireEvent.press(screen.getByTestId('cuenta-nueva-pestana-PODRA'));   // 17bp-a: «Podrá» tiene su pestaña en el alta
   for (const k of REGISTRO) expect(screen.getByTestId(`cuenta-podra-${k}`).props.value).toBe(true);   // Gapto propone por tipo
   if (desmarcarTodo) for (const k of REGISTRO) fireEvent(screen.getByTestId(`cuenta-podra-${k}`), 'valueChange', false);
+  fireEvent.press(screen.getByTestId('cuenta-nueva-pestana-DATOS'));
   fireEvent.press(screen.getByTestId('cuenta-banco'));
   fireEvent.press(await screen.findByTestId(`tercero-${BANCO}`));
   fireEvent.changeText(screen.getByTestId('cuenta-nombre'), 'Nueva corriente');

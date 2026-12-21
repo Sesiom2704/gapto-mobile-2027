@@ -6,14 +6,16 @@
 // Versión: 0.1.0 (F06 1220 PROP · decisión 17bf)
 // Versión: 0.2.0 (F06 1220 INTEG11 · decisión 17bf): `PieFijo` admite `children` (pie del alta de propiedad con `BotonesPaso`); unificado con la ficha de tercero (TercerosAjustesScreen lo usa); `NotaSinGuardar` admite `testIDIr`; `SelectorPestanas` acepta `opciones` solo lectura; sin otro cambio.
 // Versión: 0.3.0 (F06 1221 PIES-FIJOS-17bf): `PieFijo` admite `textoFalta` / `testIDFalta` («Falta: …» dentro del pie, bajo el botón) para los formularios de una pantalla (Plantillas, Nueva cuenta, Editar cuenta); sin otro cambio.
+// Versión: 0.4.0 (F06 1221 PEST-4 · decisiones 17bp-b y 17bq-4): `SelectorPestanas` con 4 o más pestañas sigue la regla de `domain/pestanas_regla`: una fila, todas del mismo ancho, texto a 12 px con puntos suspensivos si no cabe; con letra grande, 2×2. Con 2 o 3 pestañas, sin cambios (mismos testID, roles y punto).
 // ============================================================
 
 import React, { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { modoPestanas, TAMANO_PESTANA_FILA } from '../domain/pestanas_regla';
 import { useEscala, useTema } from '../theme/tema';
-import { espacio, TACTIL_MIN } from '../theme/tokens';
+import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { BotonPrimario, Segmentado } from './Basicos';
 import { Caja } from './Formulario';
 
@@ -30,10 +32,22 @@ export function SelectorPestanas<T extends string>(p: {
   textoPunto?: string;
 }) {
   const { c } = useTema();
+  const { tipo } = useEscala();
+  const { fontScale } = useWindowDimensions();
+  // Tamaño REAL de la letra del cuerpo (`tipo` ya compensa fontScale y RN lo reaplica al pintar), como en `Segmentado`.
+  const letraPintada = ((tipo.body.fontSize as number) ?? 17) * (Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1);
+  const modo = modoPestanas(p.opciones.length, letraPintada);
   return (
     <View style={{ paddingHorizontal: espacio.l, paddingTop: espacio.s }}>
       <View>
-        <Segmentado<T> testIDBase={p.testIDBase} etiquetaGrupo={p.etiquetaGrupo} unaLinea pestanas opciones={[...p.opciones]} valor={p.valor} onCambiar={p.onCambiar} />
+        {modo === 'FILA' ? (
+          <FilaPestanas<T> testIDBase={p.testIDBase} etiquetaGrupo={p.etiquetaGrupo} opciones={p.opciones} valor={p.valor} onCambiar={p.onCambiar} />
+        ) : modo === 'REJILLA' ? (
+          // 2×2 con letra grande: la rejilla de `Segmentado` (sin `unaLinea`).
+          <Segmentado<T> testIDBase={p.testIDBase} etiquetaGrupo={p.etiquetaGrupo} pestanas opciones={[...p.opciones]} valor={p.valor} onCambiar={p.onCambiar} />
+        ) : (
+          <Segmentado<T> testIDBase={p.testIDBase} etiquetaGrupo={p.etiquetaGrupo} unaLinea pestanas opciones={[...p.opciones]} valor={p.valor} onCambiar={p.onCambiar} />
+        )}
         {p.punto ? (
           <View testID={`${p.testIDBase}-punto`} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no"
             accessibilityLabel={p.textoPunto ?? 'Cambios sin guardar'}
@@ -43,6 +57,37 @@ export function SelectorPestanas<T extends string>(p: {
     </View>
   );
 }
+
+/** Fila única de 4 o más pestañas (17bp-b): mismo ancho (flex 1, base 0), texto a 12 px en una línea con puntos suspensivos. */
+function FilaPestanas<T extends string>(p: {
+  testIDBase: string;
+  etiquetaGrupo: string;
+  opciones: readonly { valor: T; etiqueta: string }[];
+  valor: T;
+  onCambiar: (v: T) => void;
+}) {
+  const { c } = useTema();
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel={p.etiquetaGrupo} style={[f.fila, { backgroundColor: c.surfaceSecondary }]}>
+      {p.opciones.map((o) => {
+        const sel = p.valor === o.valor;
+        return (
+          <Pressable key={o.valor} testID={`${p.testIDBase}-${o.valor}`} accessibilityRole="tab" accessibilityState={{ selected: sel }} accessibilityLabel={o.etiqueta}
+            onPress={() => p.onCambiar(o.valor)}
+            style={[f.pestana, sel && { backgroundColor: c.surfacePrimary, borderColor: c.accent, borderWidth: 1.5 }]}>
+            <Text numberOfLines={1} ellipsizeMode="tail" allowFontScaling={false}
+              style={{ fontSize: TAMANO_PESTANA_FILA, color: sel ? c.accentText : c.textPrimary, fontWeight: sel ? '600' : '400', textAlign: 'center', alignSelf: 'stretch' }}>{o.etiqueta}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const f = StyleSheet.create({
+  fila: { flexDirection: 'row', borderRadius: radio.m, padding: espacio.xs, gap: espacio.xs },
+  pestana: { flex: 1, flexBasis: 0, minWidth: 0, minHeight: TACTIL_MIN, borderRadius: radio.s, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', paddingHorizontal: espacio.xs },
+});
 
 /** «Tienes cambios sin guardar en Datos.» + «Ir a Datos». */
 export function NotaSinGuardar(p: { testID: string; /** testID del enlace (por omisión `<testID>-ir`). */ testIDIr?: string; texto: string; irA: string; onIr: () => void }) {

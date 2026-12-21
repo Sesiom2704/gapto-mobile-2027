@@ -216,10 +216,12 @@ describe('Nueva cuenta (K2, K4, K5)', () => {
   test('la propuesta de la tarjeta es editable y se envía lo confirmado', async () => {
     const f = await abrirNueva();
     fireEvent.press(screen.getByTestId('cuenta-tipo-CREDITO'));
+    fireEvent.press(screen.getByTestId('cuenta-nueva-pestana-PODRA'));   // 17bp-a: «Podrá» tiene su pestaña
     expect(screen.getByTestId('cuenta-podra-PAGAR_GASTO').props.value).toBe(true);
     expect(screen.getByTestId('cuenta-podra-TRANSFERIR_ENTRADA').props.value).toBe(true);
     expect(screen.getByTestId('cuenta-podra-RECIBIR_INGRESO').props.value).toBe(false);
     fireEvent(screen.getByTestId('cuenta-podra-TRANSFERIR_ENTRADA'), 'valueChange', false);
+    fireEvent.press(screen.getByTestId('cuenta-nueva-pestana-DATOS'));
     fireEvent.press(screen.getByTestId('cuenta-banco'));
     fireEvent.press(await screen.findByTestId(`tercero-${OTRO_BANCO}`));
     fireEvent.changeText(screen.getByTestId('cuenta-nombre'), 'Tarjeta Crédito');

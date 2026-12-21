@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F06 0912N, rama ta-cuentas-o1o3)
 // Versión: 0.2.0 (F06 1221 PIES-FIJOS-17bf, punto 2): «Crear cuenta» pasa a un pie fijo (`PieFijo` de components/FichaPestanas) con «Falta: …» dentro del pie; mismos testID (`cuenta-crear`, `cuenta-nueva-faltas`), mismas reglas y mismo payload; el contenido deja de margen el alto medido del pie. Sin pestañas (alta lineal, lámina 17be).
 // Versión: 0.3.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
+// Versión: 0.4.0 (F06 1221 PEST-4 · decisión 17bp-a): el alta usa el formato de la ficha con pestañas Datos · Podrá (`SelectorPestanas`, base `cuenta-nueva-pestana`); «Podrá» (`cuenta-podra`) pasa a su pestaña; el pie «Crear cuenta» solo en Datos; sin Historial (solo en la ficha de una cuenta ya creada) y sin «Condiciones» (F07). Mismos testID, reglas y payload; el borrador es UNO y se conserva al cambiar de pestaña.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -18,7 +19,7 @@ import type { ClienteCuentas, FichaCuenta, OpcionesAlta } from '../api/cuentas';
 import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
 import { OpcionesBotonA } from '../components/OpcionesBotonA';
 import { CampoFecha } from '../components/CampoFecha';
-import { PieFijo, usarAltoPie } from '../components/FichaPestanas';
+import { PieFijo, SelectorPestanas, usarAltoPie } from '../components/FichaPestanas';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoSelector, CampoTexto, estilosFormulario as ef, RotuloGrupo } from '../components/Formulario';
 import { SelectorTercero } from '../components/SelectorTercero';
@@ -28,8 +29,11 @@ import {
   textoRechazo, TIPOS,
 } from '../domain/cuentas_alta';
 import { ayer, ddmmaaaaAIso, isoLocal } from '../domain/fechas';
+import { mostrarPieCrearCuenta, type PestanaAlta, PESTANAS_ALTA_CUENTA } from '../domain/fichaCuenta';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio } from '../theme/tokens';
+
+const TEXTO_PODRA_SIN_TIPO = 'Elige primero el tipo de cuenta en Datos: «Podrá» se propone según el tipo.';
 
 type Carga = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; datos: OpcionesAlta };
 type ModoFecha = 'HOY' | 'AYER' | 'OTRA' | null;
@@ -55,6 +59,7 @@ export function NuevaCuentaScreen(p: {
   const [aviso, setAviso] = useState<AvisoCaja>(null);
   const [ocupado, setOcupado] = useState(false);
   const [creada, setCreada] = useState<FichaCuenta | null>(null);
+  const [pest, setPest] = useState<PestanaAlta>('DATOS');
   const intencion = useRef<{ id: string; huella: string } | null>(null);
   const pie = usarAltoPie();
   // El borrador de partida se fija al cargar las opciones (con «Tú» al 100 %): solo cuenta lo que el usuario cambie después.
@@ -138,7 +143,10 @@ export function NuevaCuentaScreen(p: {
   return (
     <View style={[s.raiz, { backgroundColor: c.background, paddingTop: inset.top }]}>
       <CabeceraTarea titulo="Nueva cuenta" onCancelar={() => salida.salir(() => p.onCerrar(null))} testIDCancelar="cuenta-nueva-cancelar" />
-      <ScrollView testID="cuenta-nueva" contentContainerStyle={[ef.cuerpo, { paddingBottom: Math.max(pie.alto, espacio.xl) }]} keyboardShouldPersistTaps="handled">
+      {/* 17bp-a: el alta con el formato de la ficha: Datos · Podrá (sin Historial; «Condiciones» es de F07). */}
+      <SelectorPestanas<PestanaAlta> testIDBase="cuenta-nueva-pestana" etiquetaGrupo="Secciones de la cuenta" opciones={PESTANAS_ALTA_CUENTA} valor={pest} onCambiar={setPest} />
+      <ScrollView testID="cuenta-nueva" contentContainerStyle={[ef.cuerpo, { paddingBottom: mostrarPieCrearCuenta(pest) ? Math.max(pie.alto, espacio.xl) : inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+        {pest === 'DATOS' ? (<>
         <RotuloGrupo texto="Tipo" />
         {TIPOS.map((t) => (
           <Pressable key={t.tipo} testID={`cuenta-tipo-${t.tipo}`} accessibilityRole="radio" accessibilityState={{ selected: b.tipo === t.tipo }}
@@ -213,8 +221,10 @@ export function NuevaCuentaScreen(p: {
               { testID: 'cuenta-fecha-otra', etiqueta: 'Otra fecha', seleccionado: modoFecha === 'OTRA', onPress: () => elegirFecha('OTRA') },
             ]} />
         </Campo>
+        </>) : null}
 
-        {opcion ? (
+        {pest === 'PODRA' && !opcion ? <Text testID="cuenta-podra-sin-tipo" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_PODRA_SIN_TIPO}</Text> : null}
+        {pest === 'PODRA' && opcion ? (
           <View testID="cuenta-podra">
             <RotuloGrupo texto="Podrá" />
             {CAPACIDADES_ALTA.map((k) => (
@@ -228,12 +238,14 @@ export function NuevaCuentaScreen(p: {
           </View>
         ) : null}
 
-        {aviso ? <Caja aviso={aviso} testID="cuenta-nueva-aviso" /> : null}
+        {aviso && pest === 'DATOS' ? <Caja aviso={aviso} testID="cuenta-nueva-aviso" /> : null}
       </ScrollView>
       {/* 17bf punto 2: «Crear cuenta» en pie fijo; lo que falta, dentro del pie. */}
-      <PieFijo testID="cuenta-nueva-pie" testIDBoton="cuenta-crear" titulo="Crear cuenta" cargando={ocupado} deshabilitado={falta.length > 0}
-        ayuda={textoFaltas(falta) ?? undefined} onLayout={pie.onLayout} onPress={() => void crear()}
-        textoFalta={textoFaltas(falta)} testIDFalta="cuenta-nueva-faltas" />
+      {mostrarPieCrearCuenta(pest) ? (
+        <PieFijo testID="cuenta-nueva-pie" testIDBoton="cuenta-crear" titulo="Crear cuenta" cargando={ocupado} deshabilitado={falta.length > 0}
+          ayuda={textoFaltas(falta) ?? undefined} onLayout={pie.onLayout} onPress={() => void crear()}
+          textoFalta={textoFaltas(falta)} testIDFalta="cuenta-nueva-faltas" />
+      ) : null}
       {salida.hojaDescartar}
     </View>
   );
