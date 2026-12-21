@@ -8,6 +8,7 @@
 // Versión: 0.2.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: la hoja de activar o desactivar capacidad recibe `onCerrar` = `setHoja(null)` (el callback exacto de su «Cancelar», que se retira; también con `ocupado`, como en B).
 // Versión: 0.3.0 (F06 0912N · UX-4 Cuentas, rama ta-cuentas-o1o3; CONTRATO_F06-UX4_CUENTAS_v0.8): prop opcional `altaCuentas`; SOLO con ella aparecen «+ Nueva cuenta» en la lista (NuevaCuentaScreen, O1) y «Editar» en el detalle de una cuenta activa (EditarCuentaScreen, O3: nombre y banco). App no la pasa (mandato 0912N «Exponer nada»): sin ella la pantalla no cambia. Sin «Cerrar cuenta», «Ajustar saldo» ni «Deshacer ajuste».
 // Versión: 0.4.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-18, dictamen 33; CONTRATO_F06-UX4_CUENTAS_v0.8 l. 123): N3, solo texto: con `altaCuentas` el detalle de una cuenta sin configurar muestra `TEXTO_NO_DEDUCE_ALTA_NUEVA` (fiel al alta que propone por tipo y a las cuentas existentes); sin ella, `TEXTO_NO_DEDUCE` como antes. `sin_configurar` y las capacidades no cambian.
+// Versión: 0.5.0 (F06 1221 PIES-FIJOS-17bf, punto 3; lámina 17be v0.1): con `altaCuentas`, «Editar» abre la ficha de cuenta con pestañas Datos · Podrá · Historial (EditarCuentaScreen con `pestanas`): este componente sigue siendo dueño de la carga de las capacidades y del historial y de la hoja de confirmación de «Podrá» (los cuerpos de A2/B1 y de B4 y la hoja se extraen a funciones compartidas con las vistas sueltas; mismos testID). Un cambio de «Podrá» devuelve la `row_version` nueva y la ficha la usa en su «Guardar». Sin `altaCuentas` nada cambia.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -104,11 +105,14 @@ export function CuentasCapacidadesScreen(p: {
     setVista({ v: 'DETALLE', id });
     void cargarDetalle(id);
   };
-  const abrirHistorial = async (id: string) => {
-    setVista({ v: 'HISTORIAL', id });
+  const cargarHistorial = async (id: string) => {
     setHistorial({ fase: 'CARGANDO' });
     const r = await p.cliente.historialCapacidades(id);
     setHistorial(r.tipo === 'OK' ? { fase: 'OK', datos: r.datos.entradas } : { fase: 'ERROR' });
+  };
+  const abrirHistorial = async (id: string) => {
+    setVista({ v: 'HISTORIAL', id });
+    await cargarHistorial(id);
   };
 
   // ---------------------------------------------------------------- A3 / A4
@@ -153,6 +157,139 @@ export function CuentasCapacidadesScreen(p: {
     if (r.tipo === 'OK') setFormCuenta({ v: 'EDITAR', ficha: r.datos });
     else setAviso(avisoRechazo(r));
   };
+  // ---------------------------------------------------------------- cuerpos compartidos (vistas sueltas y pestañas de la ficha, 17bf)
+  const cuerpoHistorial = (id: string) => (
+    <>
+      {historial.fase === 'CARGANDO' ? <EstadoDato testID="cap-historial-cargando" estado="CARGANDO" /> : null}
+      {historial.fase === 'ERROR' ? (
+        <Pressable testID="cap-historial-error" accessibilityRole="button" onPress={() => void abrirHistorial(id)} style={{ minHeight: TACTIL_MIN }}>
+          <EstadoDato estado="ERROR_CARGA" detalle="Tocar para reintentar" />
+        </Pressable>
+      ) : null}
+      {historial.fase === 'OK' && historial.datos.length === 0 ? (
+        <Text testID="cap-historial-vacio" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_HISTORIAL_VACIO}</Text>
+      ) : null}
+      {historial.fase === 'OK' && historial.datos.length > 0 ? (
+        <Tarjeta testID="cap-historial-lista">
+          {historial.datos.map((e, i) => {
+            const l = lineaHistorial(e);
+            return (
+              <View key={`${e.cuando}-${i}`} testID={`cap-historial-${i}`} style={[s.fila, i < historial.datos.length - 1 && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>
+                <Text style={[tipo.body, { color: c.textPrimary }]}>{l.titulo}</Text>
+                <Text style={[tipo.caption, { color: c.textSecondary }]}>{l.detalle}</Text>
+              </View>
+            );
+          })}
+        </Tarjeta>
+      ) : null}
+      <Text testID="cap-historial-pie" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_PIE_HISTORIAL}</Text>
+    </>
+  );
+
+  const xDetalle = detalle.fase === 'OK' ? detalle.datos : null;
+  const editableDetalle = xDetalle?.estado === 'ACTIVA';
+  const filaCapacidad = (k: CapacidadNodo, i: number, n: number, soloLectura: boolean) => (
+    <View key={k.codigo} testID={`cap-${k.codigo}`} style={[s.filaCap, i < n - 1 && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[tipo.body, { color: soloLectura ? c.textSecondary : c.textPrimary }]}>{k.etiqueta}</Text>
+        <Text testID={`cap-${k.codigo}-efecto`} style={[tipo.caption, { color: c.textSecondary }]}>{k.efecto}</Text>
+      </View>
+      {soloLectura ? (
+        <Text testID={`cap-${k.codigo}-estado`} style={[tipo.subheadline, { color: c.textSecondary }]}>{k.permitida ? 'Sí' : 'No'}</Text>
+      ) : (
+        <Switch
+          testID={`cap-${k.codigo}-interruptor`}
+          accessibilityLabel={k.etiqueta}
+          accessibilityHint={k.efecto}
+          value={k.permitida}
+          disabled={!editableDetalle || ocupado}
+          onValueChange={() => {
+            if (xDetalle) void abrirHoja(xDetalle, k);
+          }}
+          trackColor={{ false: c.borderStandard, true: c.accent }}
+          thumbColor={c.surfacePrimary}
+          ios_backgroundColor={c.borderStandard}
+        />
+      )}
+    </View>
+  );
+
+  /** Cuerpo de «Qué puede hacer» (A2/B1). `enPestana`: dentro de la ficha (17bf) no lleva «Historial de cambios ›» (es una pestaña) ni «Editar» (ya se está editando). */
+  const cuerpoDetalle = (id: string, enPestana: boolean) => {
+    const x = xDetalle;
+    return (
+      <>
+        {detalle.fase === 'CARGANDO' ? <EstadoDato testID="cap-detalle-cargando" estado="CARGANDO" /> : null}
+        {detalle.fase === 'ERROR' ? (
+          <Pressable testID="cap-detalle-error" accessibilityRole="button" onPress={() => void cargarDetalle(id)} style={{ minHeight: TACTIL_MIN }}>
+            <EstadoDato estado="ERROR_CARGA" detalle="Tocar para reintentar" />
+          </Pressable>
+        ) : null}
+        {aviso ? <Caja testID="cap-aviso" aviso={aviso} /> : null}
+        {x && x.sin_configurar ? (
+          <View testID="cap-sin-configurar" style={[s.banda, { backgroundColor: c.surfaceSecondary }]}>
+            <Text style={[tipo.subheadline, { color: c.textPrimary }]}>{avisoSinConfigurar(x)}</Text>
+          </View>
+        ) : null}
+        {x && !editableDetalle ? <Caja testID="cap-no-editable" aviso={{ tipo: 'AVISO', texto: TEXTO_NO_EDITABLE_ESTADO }} /> : null}
+        {x ? (
+          <>
+            <View style={{ gap: espacio.s }}>
+              <RotuloGrupo texto="Qué puede hacer" />
+              <Tarjeta testID="cap-registro">{x.capacidades.map((k, i) => filaCapacidad(k, i, x.capacidades.length, false))}</Tarjeta>
+              {x.sin_configurar ? <Text testID="cap-no-deduce" style={[tipo.footnote, { color: c.textSecondary }]}>{p.altaCuentas ? TEXTO_NO_DEDUCE_ALTA_NUEVA : TEXTO_NO_DEDUCE}</Text> : null}
+            </View>
+            <View style={{ gap: espacio.s }}>
+              <RotuloGrupo texto="Otras" />
+              <Tarjeta testID="cap-otras">{x.otras.map((k, i) => filaCapacidad(k, i, x.otras.length, true))}</Tarjeta>
+            </View>
+            {enPestana ? null : (
+              <Tarjeta>
+                <FilaLista testID="cap-abrir-historial" titulo="Historial de cambios" ultima onPress={() => void abrirHistorial(x.cuenta_id)} />
+              </Tarjeta>
+            )}
+            {!enPestana && p.altaCuentas && editableDetalle ? <BotonTexto titulo="Editar" testID="cap-editar-cuenta" onPress={() => void abrirEdicion(x.cuenta_id)} /> : null}
+          </>
+        ) : null}
+      </>
+    );
+  };
+
+  /** Hoja de confirmación de «Podrá» (A3/A4), sobre la vista suelta o sobre la ficha con pestañas. */
+  const hojaCapacidad = () => {
+    const x = xDetalle;
+    const textos = hoja && x ? textosHoja(hoja.capacidad, x.nombre, hoja.permitir) : null;
+    const impacto = hoja && x && hoja.impacto?.fase === 'OK' ? lineasImpacto(hoja.impacto.datos, hoja.capacidad, x.nombre) : [];
+    const impactoListo = hoja ? hoja.permitir || hoja.impacto?.fase === 'OK' : false;
+    if (!(hoja && x && textos)) return null;
+    return (
+      <Hoja titulo={textos.titulo} testID={hoja.permitir ? 'cap-hoja-activar' : 'cap-hoja-desactivar'} onCerrar={() => setHoja(null)}>
+        <Text testID="cap-hoja-consecuencia" style={[tipo.body, { color: c.textPrimary }]}>{`${textos.consecuencia} ${TEXTO_YA_REGISTRADO}`}</Text>
+        {!hoja.permitir && hoja.impacto?.fase === 'CARGANDO' ? <EstadoDato testID="cap-impacto-cargando" estado="CARGANDO" /> : null}
+        {!hoja.permitir && hoja.impacto?.fase === 'ERROR' ? (
+          <Pressable testID="cap-impacto-error" accessibilityRole="button" onPress={() => { const k = x.capacidades.find((y) => y.codigo === hoja.capacidad); if (k) void abrirHoja(x, k); }} style={{ minHeight: TACTIL_MIN }}>
+            <EstadoDato estado="ERROR_CARGA" detalle="Tocar para reintentar" />
+          </Pressable>
+        ) : null}
+        {impacto.length > 0 ? (
+          <View testID="cap-impacto" style={[s.banda, { backgroundColor: c.partialSurface }]}>
+            <Text style={[tipo.subheadline, { color: c.textPrimary, fontWeight: '600' }]}>{TEXTO_DEJA_DE_FUNCIONAR}</Text>
+            {impacto.map((l, i) => (
+              <Text key={i} testID={`cap-impacto-${i}`} style={[tipo.subheadline, { color: c.textPrimary }]}>{`· ${l}`}</Text>
+            ))}
+            <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_QUEDARAN}</Text>
+          </View>
+        ) : null}
+        {hoja.permitir ? (
+          <BotonPrimario testID="cap-hoja-confirmar" titulo={textos.boton} cargando={ocupado} deshabilitado={ocupado} onPress={() => void confirmar(x, hoja)} />
+        ) : (
+          <BotonCritico testID="cap-hoja-confirmar" titulo={textos.boton} deshabilitado={ocupado || !impactoListo} onPress={() => void confirmar(x, hoja)} />
+        )}
+      </Hoja>
+    );
+  };
+
+  // ---------------------------------------------------------------- F06 0912N · alta y edición (solo con `altaCuentas`; la edición es la ficha con pestañas, 17bf)
   if (p.altaCuentas && formCuenta?.v === 'NUEVA') {
     return (
       <NuevaCuentaScreen cuentas={p.altaCuentas.cuentas} cliente={p.cliente} contratos={p.altaCuentas.contratos} nuevoId={p.altaCuentas.nuevoId}
@@ -163,6 +300,13 @@ export function CuentasCapacidadesScreen(p: {
     return (
       <EditarCuentaScreen ficha={formCuenta.ficha} cuentas={p.altaCuentas.cuentas} cliente={p.cliente} contratos={p.altaCuentas.contratos}
         nuevoId={p.altaCuentas.nuevoId}
+        pestanas={{
+          podra: cuerpoDetalle(formCuenta.ficha.cuenta_id, true),
+          historial: cuerpoHistorial(formCuenta.ficha.cuenta_id),
+          superposiciones: hojaCapacidad(),
+          versionCapacidades: xDetalle?.row_version ?? null,
+          onPestana: (v) => { if (v === 'HISTORIAL') void cargarHistorial(formCuenta.ficha.cuenta_id); },
+        }}
         onCerrar={(x) => { setFormCuenta(null); if (x) { void cargarDetalle(x.cuenta_id, true); void cargarLista(true); } }} />
     );
   }
@@ -174,29 +318,7 @@ export function CuentasCapacidadesScreen(p: {
       <View testID="cap-historial" style={{ flex: 1, backgroundColor: c.background }}>
         <CabeceraNavegacion titulo="Historial de cambios" atras={{ etiqueta: nombre, onPress: () => setVista({ v: 'DETALLE', id: vista.id }) }} testIDAtras="cap-historial-atras" />
         <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
-          {historial.fase === 'CARGANDO' ? <EstadoDato testID="cap-historial-cargando" estado="CARGANDO" /> : null}
-          {historial.fase === 'ERROR' ? (
-            <Pressable testID="cap-historial-error" accessibilityRole="button" onPress={() => void abrirHistorial(vista.id)} style={{ minHeight: TACTIL_MIN }}>
-              <EstadoDato estado="ERROR_CARGA" detalle="Tocar para reintentar" />
-            </Pressable>
-          ) : null}
-          {historial.fase === 'OK' && historial.datos.length === 0 ? (
-            <Text testID="cap-historial-vacio" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_HISTORIAL_VACIO}</Text>
-          ) : null}
-          {historial.fase === 'OK' && historial.datos.length > 0 ? (
-            <Tarjeta testID="cap-historial-lista">
-              {historial.datos.map((e, i) => {
-                const l = lineaHistorial(e);
-                return (
-                  <View key={`${e.cuando}-${i}`} testID={`cap-historial-${i}`} style={[s.fila, i < historial.datos.length - 1 && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>
-                    <Text style={[tipo.body, { color: c.textPrimary }]}>{l.titulo}</Text>
-                    <Text style={[tipo.caption, { color: c.textSecondary }]}>{l.detalle}</Text>
-                  </View>
-                );
-              })}
-            </Tarjeta>
-          ) : null}
-          <Text testID="cap-historial-pie" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_PIE_HISTORIAL}</Text>
+          {cuerpoHistorial(vista.id)}
         </ScrollView>
       </View>
     );
@@ -204,97 +326,13 @@ export function CuentasCapacidadesScreen(p: {
 
   // ---------------------------------------------------------------- A2 / B1 detalle
   if (vista.v === 'DETALLE') {
-    const x = detalle.fase === 'OK' ? detalle.datos : null;
-    const editable = x?.estado === 'ACTIVA';
-    const filaCapacidad = (k: CapacidadNodo, i: number, n: number, soloLectura: boolean) => (
-      <View key={k.codigo} testID={`cap-${k.codigo}`} style={[s.filaCap, i < n - 1 && { borderBottomColor: c.borderDefault, borderBottomWidth: StyleSheet.hairlineWidth }]}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={[tipo.body, { color: soloLectura ? c.textSecondary : c.textPrimary }]}>{k.etiqueta}</Text>
-          <Text testID={`cap-${k.codigo}-efecto`} style={[tipo.caption, { color: c.textSecondary }]}>{k.efecto}</Text>
-        </View>
-        {soloLectura ? (
-          <Text testID={`cap-${k.codigo}-estado`} style={[tipo.subheadline, { color: c.textSecondary }]}>{k.permitida ? 'Sí' : 'No'}</Text>
-        ) : (
-          <Switch
-            testID={`cap-${k.codigo}-interruptor`}
-            accessibilityLabel={k.etiqueta}
-            accessibilityHint={k.efecto}
-            value={k.permitida}
-            disabled={!editable || ocupado}
-            onValueChange={() => {
-              if (x) void abrirHoja(x, k);
-            }}
-            trackColor={{ false: c.borderStandard, true: c.accent }}
-            thumbColor={c.surfacePrimary}
-            ios_backgroundColor={c.borderStandard}
-          />
-        )}
-      </View>
-    );
-    const textos = hoja && x ? textosHoja(hoja.capacidad, x.nombre, hoja.permitir) : null;
-    const impacto = hoja && x && hoja.impacto?.fase === 'OK' ? lineasImpacto(hoja.impacto.datos, hoja.capacidad, x.nombre) : [];
-    const impactoListo = hoja ? hoja.permitir || hoja.impacto?.fase === 'OK' : false;
     return (
       <View testID="cap-detalle" style={{ flex: 1, backgroundColor: c.background }}>
-        <CabeceraNavegacion titulo={x?.nombre ?? 'Cuenta'} atras={{ etiqueta: 'Cuentas', onPress: () => setVista({ v: 'LISTA' }) }} testIDAtras="cap-detalle-atras" />
+        <CabeceraNavegacion titulo={xDetalle?.nombre ?? 'Cuenta'} atras={{ etiqueta: 'Cuentas', onPress: () => setVista({ v: 'LISTA' }) }} testIDAtras="cap-detalle-atras" />
         <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
-          {detalle.fase === 'CARGANDO' ? <EstadoDato testID="cap-detalle-cargando" estado="CARGANDO" /> : null}
-          {detalle.fase === 'ERROR' ? (
-            <Pressable testID="cap-detalle-error" accessibilityRole="button" onPress={() => void cargarDetalle(vista.id)} style={{ minHeight: TACTIL_MIN }}>
-              <EstadoDato estado="ERROR_CARGA" detalle="Tocar para reintentar" />
-            </Pressable>
-          ) : null}
-          {aviso ? <Caja testID="cap-aviso" aviso={aviso} /> : null}
-          {x && x.sin_configurar ? (
-            <View testID="cap-sin-configurar" style={[s.banda, { backgroundColor: c.surfaceSecondary }]}>
-              <Text style={[tipo.subheadline, { color: c.textPrimary }]}>{avisoSinConfigurar(x)}</Text>
-            </View>
-          ) : null}
-          {x && !editable ? <Caja testID="cap-no-editable" aviso={{ tipo: 'AVISO', texto: TEXTO_NO_EDITABLE_ESTADO }} /> : null}
-          {x ? (
-            <>
-              <View style={{ gap: espacio.s }}>
-                <RotuloGrupo texto="Qué puede hacer" />
-                <Tarjeta testID="cap-registro">{x.capacidades.map((k, i) => filaCapacidad(k, i, x.capacidades.length, false))}</Tarjeta>
-                {x.sin_configurar ? <Text testID="cap-no-deduce" style={[tipo.footnote, { color: c.textSecondary }]}>{p.altaCuentas ? TEXTO_NO_DEDUCE_ALTA_NUEVA : TEXTO_NO_DEDUCE}</Text> : null}
-              </View>
-              <View style={{ gap: espacio.s }}>
-                <RotuloGrupo texto="Otras" />
-                <Tarjeta testID="cap-otras">{x.otras.map((k, i) => filaCapacidad(k, i, x.otras.length, true))}</Tarjeta>
-              </View>
-              <Tarjeta>
-                <FilaLista testID="cap-abrir-historial" titulo="Historial de cambios" ultima onPress={() => void abrirHistorial(x.cuenta_id)} />
-              </Tarjeta>
-              {p.altaCuentas && editable ? <BotonTexto titulo="Editar" testID="cap-editar-cuenta" onPress={() => void abrirEdicion(x.cuenta_id)} /> : null}
-            </>
-          ) : null}
+          {cuerpoDetalle(vista.id, false)}
         </ScrollView>
-
-        {hoja && x && textos ? (
-          <Hoja titulo={textos.titulo} testID={hoja.permitir ? 'cap-hoja-activar' : 'cap-hoja-desactivar'} onCerrar={() => setHoja(null)}>
-            <Text testID="cap-hoja-consecuencia" style={[tipo.body, { color: c.textPrimary }]}>{`${textos.consecuencia} ${TEXTO_YA_REGISTRADO}`}</Text>
-            {!hoja.permitir && hoja.impacto?.fase === 'CARGANDO' ? <EstadoDato testID="cap-impacto-cargando" estado="CARGANDO" /> : null}
-            {!hoja.permitir && hoja.impacto?.fase === 'ERROR' ? (
-              <Pressable testID="cap-impacto-error" accessibilityRole="button" onPress={() => { const k = x.capacidades.find((y) => y.codigo === hoja.capacidad); if (k) void abrirHoja(x, k); }} style={{ minHeight: TACTIL_MIN }}>
-                <EstadoDato estado="ERROR_CARGA" detalle="Tocar para reintentar" />
-              </Pressable>
-            ) : null}
-            {impacto.length > 0 ? (
-              <View testID="cap-impacto" style={[s.banda, { backgroundColor: c.partialSurface }]}>
-                <Text style={[tipo.subheadline, { color: c.textPrimary, fontWeight: '600' }]}>{TEXTO_DEJA_DE_FUNCIONAR}</Text>
-                {impacto.map((l, i) => (
-                  <Text key={i} testID={`cap-impacto-${i}`} style={[tipo.subheadline, { color: c.textPrimary }]}>{`· ${l}`}</Text>
-                ))}
-                <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_QUEDARAN}</Text>
-              </View>
-            ) : null}
-            {hoja.permitir ? (
-              <BotonPrimario testID="cap-hoja-confirmar" titulo={textos.boton} cargando={ocupado} deshabilitado={ocupado} onPress={() => void confirmar(x, hoja)} />
-            ) : (
-              <BotonCritico testID="cap-hoja-confirmar" titulo={textos.boton} deshabilitado={ocupado || !impactoListo} onPress={() => void confirmar(x, hoja)} />
-            )}
-          </Hoja>
-        ) : null}
+        {hojaCapacidad()}
       </View>
     );
   }

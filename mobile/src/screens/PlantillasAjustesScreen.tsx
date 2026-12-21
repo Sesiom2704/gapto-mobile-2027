@@ -10,6 +10,7 @@
 // Versión: 0.6.0 (F06 T1 UX-1 · M-03, Q-UX-06: publica la señal «hay cambios sin guardar» de su formulario (`usarCambiosSinGuardar`; prop opcional `onCambiosSinGuardar`); sin cambios de escritura).
 // Versión: 0.7.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): salir del formulario con cambios por «Cancelar» pregunta «¿Descartar cambios?» (Descartar / Seguir editando, `salir` de `usarCambiosSinGuardar`); sin cambios sale sin preguntar.
 // Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.8.0 (F06 1221 PIES-FIJOS-17bf, punto 2): «Guardar» del formulario pasa a un pie fijo (`PieFijo` de components/FichaPestanas) con «Falta: …» dentro del pie; mismos testID (`ajplt-guardar`, `ajplt-falta`), mismas reglas y mismo payload; el contenido deja de margen el alto medido del pie; los cambios sin guardar se conservan y «¿Descartar cambios?» solo pregunta al salir. Sin pestañas (un solo envío, lámina 17be).
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +26,7 @@ import { FormularioContexto, SelectorContexto } from '../components/Contextos';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoSelector, CampoTexto, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { BotonSecundario, SelectorCategorias } from '../components/SelectorCategorias';
+import { PieFijo, usarAltoPie } from '../components/FichaPestanas';
 import { SelectorIconos } from '../components/SelectorIconos';
 import { SelectorTercero } from '../components/SelectorTercero';
 import { Arbol, ancestros, construirArbol, elegible, motivoNoSeleccionable, visibleEnRegistro } from '../domain/categoria';
@@ -97,6 +99,7 @@ export function PlantillasAjustesScreen(p: {
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [ocupado, setOcupado] = useState(false);
   const ids = useRef<{ plantilla: string; accion: string } | null>(null);
+  const pie = usarAltoPie();
 
   const cargar = useCallback(
     async (silencioso = false): Promise<Datos | null> => {
@@ -303,7 +306,7 @@ export function PlantillasAjustesScreen(p: {
           testIDCancelar="ajplt-cancelar"
           onCancelar={() => salida.salir(() => (base ? abrirDetalle(base.id) : setVista({ v: 'LISTA' })))}
         />
-        <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: Math.max(pie.alto, espacio.xl) }]} keyboardShouldPersistTaps="handled">
           {bloqueAviso(aviso, 'ajplt-form')}
           <Campo etiqueta="Nombre">
             <CampoTexto testID="ajplt-nombre" etiqueta="Nombre" marcador="Ej.: Compra semanal" valor={form.nombre} maximo={LONGITUD_NOMBRE_PLANTILLA} onCambiar={(x) => cambiar({ nombre: x })} />
@@ -375,10 +378,11 @@ export function PlantillasAjustesScreen(p: {
             </>
           ) : null}
           <Text testID="ajplt-check" style={[tipo.footnote, { color: faltas.includes('proponer') ? c.textPrimary : c.textSecondary }]}>{TEXTO_CHECK_PLANTILLA}</Text>
-          {falta ? <Text testID="ajplt-falta" style={[tipo.footnote, { color: c.textSecondary }]}>{falta}</Text> : null}
-          <BotonPrimario testID="ajplt-guardar" titulo={ocupado ? 'Guardando…' : 'Guardar'} cargando={ocupado} deshabilitado={faltas.length > 0}
-            ayuda={falta ?? (faltas.length > 0 ? TEXTO_CHECK_PLANTILLA : undefined)} onPress={() => void guardar()} />
         </ScrollView>
+        {/* 17bf punto 2: «Guardar» en pie fijo; lo que falta, dentro del pie. */}
+        <PieFijo testID="ajplt-pie" testIDBoton="ajplt-guardar" titulo={ocupado ? 'Guardando…' : 'Guardar'} cargando={ocupado} deshabilitado={faltas.length > 0}
+          ayuda={falta ?? (faltas.length > 0 ? TEXTO_CHECK_PLANTILLA : undefined)} onLayout={pie.onLayout} onPress={() => void guardar()}
+          textoFalta={falta} testIDFalta="ajplt-falta" />
 
         {overlay === 'CATEGORIA' && t ? (
           <SelectorCategorias

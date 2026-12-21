@@ -18,6 +18,9 @@
 # Version: 0.1.0 (F06 T1 UX-1)
 # Version: 0.2.0 (F06 T1 UX-1 · DUD-UX1-01, lote 26): mutantes MU-DUD01-01..03 de la salida por «Cancelar»
 #   con cambios (`salir` de usarCambiosSinGuardar y su uso en el alta de categoria).
+# Version: 0.3.0 (F06 1221 PIES-FIJOS-17bf · MANT): reanclaje de los cuatro mutantes heredados NO_CLASIFICABLE al mismo invariante en el codigo
+#   actual, sin tocar discriminantes: MU-DUD01-01 (`salir` de CambiosSinGuardar ya incluye `Keyboard.dismiss` con `objeto`), MU-M04-02a/b
+#   (`recordado` de GuardarPreferencia tiene la rama `ambos`/`ambitos`), MU-M09-04 (la condicion vive en `hayPendienteTotal` de domain/reparto.ts).
 # ============================================================
 
 from __future__ import annotations
@@ -39,6 +42,7 @@ APP = "mobile/App.tsx"
 PRE = "mobile/src/domain/preferencias.ts"
 GPR = "mobile/src/components/GuardarPreferencia.tsx"
 PCO = "mobile/src/components/PendienteCompacto.tsx"
+REP = "mobile/src/domain/reparto.ts"
 INT = "mobile/src/domain/intencion.ts"
 FEC = "mobile/src/domain/fechas.ts"
 M03 = "jest:__tests__/ux1_m03_mas.test.tsx::"
@@ -60,7 +64,7 @@ MUTANTES = [
      [M03 + "vuelve al menú"], None),
     # ---------------------------------------------------------------- DUD-UX1-01 (salida por «Cancelar»)
     ("MU-DUD01-01", "DUD-01: `salir` sale sin comprobar los cambios",
-     [(CSG, "    if (hay) setPendiente(() => accion);\n    else accion();", "    accion();")],
+     [(CSG, "    if (hay) {\n      if (objeto) Keyboard.dismiss();\n      setPendiente(() => accion);\n    } else accion();", "    accion();")],
      [M03 + "DUD-UX1-01"], None),
     ("MU-DUD01-02", "DUD-01: el alta de categoria vuelve a salir por `onCancelar` sin pasar por `salir`",
      [(NCA, "onPress={() => salida.salir(p.onCancelar)}", "onPress={p.onCancelar}")],
@@ -73,10 +77,10 @@ MUTANTES = [
      [(PRE, "  const presupuestable = f.presupuestable !== (p?.presupuestable ?? null);", "  const presupuestable = false;")],
      [M04 + "O-M04-01"], None),
     ("MU-M04-02a", "M-04: se anula la comparacion con la preferencia guardada (nunca «Recordado»)",
-     [(GPR, "  const recordado = fase.f === 'EDITANDO' && lista !== null && yaRecordado(", "  const recordado = false && lista !== null && yaRecordado(")],
+     [(GPR, "  const recordado = fase.f === 'EDITANDO' && lista !== null && (ambos && p.ambitos", "  const recordado = false && lista !== null && (ambos && p.ambitos")],
      [M04 + "O-M04-02"], None),
     ("MU-M04-02b", "M-04: se invierte la comparacion con la preferencia guardada",
-     [(GPR, "  const recordado = fase.f === 'EDITANDO' && lista !== null && yaRecordado(", "  const recordado = fase.f === 'EDITANDO' && lista !== null && !yaRecordado(")],
+     [(GPR, "  const recordado = fase.f === 'EDITANDO' && lista !== null && (ambos && p.ambitos", "  const recordado = fase.f === 'EDITANDO' && lista !== null && !(ambos && p.ambitos")],
      [M04 + "O-M04-02"], None),
     ("MU-M04-03", "M-04: escribe una preferencia al montar la tarjeta",
      [(GPR, "        const l = await p.cliente.listarPreferencias();\n        if (vivo && l.tipo === 'OK') setLista(l.datos);",
@@ -96,7 +100,7 @@ MUTANTES = [
      [(PCO, "  conIndice.sort((a, b) => {", "  [].sort((a: any, b: any) => {")],
      [M09 + "O-M09-02"], None),
     ("MU-M09-04", "M-09: muestra el componente con SIN_POSICIONES",
-     [(PCO, "  return p.neto_estado !== 'SIN_POSICIONES' && p.posiciones.length > 0;", "  return true;")],
+     [(REP, "  return (p.neto_estado !== 'SIN_POSICIONES' && p.posiciones.length > 0) || fianzasDe(p).length > 0;", "  return true;")],
      [M09 + "O-M09-03", M09 + "MU-M09-04"], None),
     # ---------------------------------------------------------------- M-07 (adicionales)
     ("MU-M07-01", "M-07/D-M2-04: esFechaIso vuelve a `new Date(a, m - 1, d)` (0–99 → 1900–1999)",

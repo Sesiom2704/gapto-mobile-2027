@@ -4,6 +4,7 @@
 // Ruta: mobile/src/screens/NuevaCuentaScreen.tsx
 // Descripción: F06 0912N · UX-4 Cuentas · «Nueva cuenta» (O1; lámina CUE v0.7 K2, K4 y K5; CONTRATO_F06-UX4_CUENTAS_v0.8 §2). Tipo (cuatro, ninguno marcado al entrar; «Tarjeta de crédito» = CREDITO), banco con el buscador de bancos de siempre («+ Crear banco» lo marca ENTIDAD_FINANCIERA; Efectivo no lo pide), nombre, de quién es (solo tuya o compartida, suma 100 %), saldo de partida con su fecha (Hoy · Ayer · Otra fecha, ninguna marcada; vacío = desconocido, nunca 0) y «Podrá» con la propuesta del tipo editable antes de crear. Lo que falta, en «Falta: …» bajo «Crear cuenta». La intención se conserva mientras el contenido no cambie (reintento = replay del servidor). Sin «Cerrar cuenta», «Ajustar saldo» ni «Deshacer ajuste». NO expuesta: solo se abre desde CuentasCapacidadesScreen con la prop `altaCuentas`, que App no pasa (mandato 0912N «Exponer nada»).
 // Versión: 0.1.0 (F06 0912N, rama ta-cuentas-o1o3)
+// Versión: 0.2.0 (F06 1221 PIES-FIJOS-17bf, punto 2): «Crear cuenta» pasa a un pie fijo (`PieFijo` de components/FichaPestanas) con «Falta: …» dentro del pie; mismos testID (`cuenta-crear`, `cuenta-nueva-faltas`), mismas reglas y mismo payload; el contenido deja de margen el alto medido del pie. Sin pestañas (alta lineal, lámina 17be).
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -15,6 +16,7 @@ import type { ClienteContratos } from '../api/contratos';
 import type { ClienteCuentas, FichaCuenta, OpcionesAlta } from '../api/cuentas';
 import { BotonPrimario, BotonTexto, Chip, EstadoDato, Segmentado } from '../components/Basicos';
 import { CampoFecha } from '../components/CampoFecha';
+import { PieFijo, usarAltoPie } from '../components/FichaPestanas';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoSelector, CampoTexto, estilosFormulario as ef, RotuloGrupo } from '../components/Formulario';
 import { SelectorTercero } from '../components/SelectorTercero';
@@ -52,6 +54,7 @@ export function NuevaCuentaScreen(p: {
   const [ocupado, setOcupado] = useState(false);
   const [creada, setCreada] = useState<FichaCuenta | null>(null);
   const intencion = useRef<{ id: string; huella: string } | null>(null);
+  const pie = usarAltoPie();
   // El borrador de partida se fija al cargar las opciones (con «Tú» al 100 %): solo cuenta lo que el usuario cambie después.
   const salida = usarCambiosSinGuardar(carga.fase === 'OK' && creada === null, b, undefined, 'esta cuenta');
 
@@ -133,7 +136,7 @@ export function NuevaCuentaScreen(p: {
   return (
     <View style={[s.raiz, { backgroundColor: c.background, paddingTop: inset.top }]}>
       <CabeceraTarea titulo="Nueva cuenta" onCancelar={() => salida.salir(() => p.onCerrar(null))} testIDCancelar="cuenta-nueva-cancelar" />
-      <ScrollView testID="cuenta-nueva" contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]} keyboardShouldPersistTaps="handled">
+      <ScrollView testID="cuenta-nueva" contentContainerStyle={[ef.cuerpo, { paddingBottom: Math.max(pie.alto, espacio.xl) }]} keyboardShouldPersistTaps="handled">
         <RotuloGrupo texto="Tipo" />
         {TIPOS.map((t) => (
           <Pressable key={t.tipo} testID={`cuenta-tipo-${t.tipo}`} accessibilityRole="radio" accessibilityState={{ selected: b.tipo === t.tipo }}
@@ -224,10 +227,11 @@ export function NuevaCuentaScreen(p: {
         ) : null}
 
         {aviso ? <Caja aviso={aviso} testID="cuenta-nueva-aviso" /> : null}
-        <BotonPrimario titulo="Crear cuenta" testID="cuenta-crear" cargando={ocupado} deshabilitado={falta.length > 0}
-          ayuda={textoFaltas(falta) ?? undefined} onPress={() => void crear()} />
-        {textoFaltas(falta) ? <Text testID="cuenta-nueva-faltas" style={[tipo.footnote, { color: c.warningText }]}>{textoFaltas(falta)}</Text> : null}
       </ScrollView>
+      {/* 17bf punto 2: «Crear cuenta» en pie fijo; lo que falta, dentro del pie. */}
+      <PieFijo testID="cuenta-nueva-pie" testIDBoton="cuenta-crear" titulo="Crear cuenta" cargando={ocupado} deshabilitado={falta.length > 0}
+        ayuda={textoFaltas(falta) ?? undefined} onLayout={pie.onLayout} onPress={() => void crear()}
+        textoFalta={textoFaltas(falta)} testIDFalta="cuenta-nueva-faltas" />
       {salida.hojaDescartar}
     </View>
   );
