@@ -19,6 +19,8 @@
 #   0356 dentro de una transaccion que se deshace siempre (nada persiste).
 # Version: 0.1.0 (F06 0912L A1; mandato 7c343d8b… A1.2-A1.3)
 # Version: 0.1.1 (F06 1217r2 INTEG2): renumerado de test_052 a test_055 (numeracion contigua, test_026).
+# Version: 0.2.0 (GATE-0357 1221 [SIN-ID], decision 17bl-4): el runner 0.25.0 REGISTRA la 0357 (T-GATE-01 a); ENV-DEV sigue
+#              sin conocerla (HEAD_AUTORIZADO_ENVDEV).
 # ============================================================
 
 from __future__ import annotations
@@ -571,10 +573,13 @@ def test_0357_fichero_forma_y_decision_10e():
         assert prohibido not in cuerpo, prohibido
 
 
-def test_0357_no_se_declara_en_la_cadena_certificada_ni_en_envdev():
-    """Decision 10e: ni run_clean_room ni HEAD_AUTORIZADO_ENVDEV conocen 0357."""
+def test_0357_registrada_en_el_runner_y_no_en_envdev():
+    """Decision 17bl-4: run_clean_room (>= 0.25.0) declara 0357 (contrato, huellas, tests exigidos); ENV-DEV no la conoce."""
     runner = (RAIZ / "scripts" / "postgres" / "run_clean_room.py").read_text(encoding="utf-8")
-    assert '"0357"' not in runner
+    assert 'CONTRATOS_POR_HEAD = {' in runner and '"0357": CONTRATO_0357_PROVISIONAL,' in runner
+    assert 'HUELLAS_D111_POR_HEAD["0357"] = HUELLAS_D111_0357_PROVISIONAL' in runner
+    assert '"0356", "0357")' in runner                                  # HEADS_QUE_EXIGEN_REFERENCIA_D111
+    assert '"test_055_f06_04b_0357_revision_renta"' in runner            # TESTS_EXIGIDOS_POR_HEAD["0357"]
     boot = (RAIZ / "scripts" / "dev" / "bootstrap_dev_db.py").read_text(encoding="utf-8")
     assert "0357" not in boot
 
