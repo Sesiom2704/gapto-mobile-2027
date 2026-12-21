@@ -161,6 +161,13 @@
 # Version: 0.17.0 (F06 T3 · cadena de noche 21->22-11, T-C MANT N1 RK-ARN-02; dictamen del 21-11 §3 y AJ-03): S18
 #   reanclado a la indentacion real de la linea (16 espacios): misma mutacion (solo se audita el nodo raiz de la
 #   RAMA) y mismo discriminante (test_155); ahora produce codigo sintacticamente valido.
+# Version: 0.18.0 (F06 1221 LPATF · T-I7-01 (a); reanclaje de arnes, sin tocar el comportamiento del servidor):
+#   I16 reanclado al texto vigente de COLUMNAS_EDITABLES (la tupla pasó a tener `codigo` en otra linea: el patron
+#   anterior ya no aparecia -> NO_CLASIFICABLE): misma mutacion (sin icon_key) y mismos discriminantes (test_154, test_159).
+#   I24 (traduccion por el texto ingles del mensaje) salia VIVO porque test_159 solo ejercitaba la defensa residual con el
+#   idioma del servidor (ingles); test_159 0.3.0 la ejercita tambien con lc_messages=es_ES y el mutante muere. Nuevo:
+#   argumentos opcionales (ids de mutante) para lanzar un subconjunto; el preflight corre entonces solo los ficheros de
+#   test de los discriminantes elegidos. Sin argumentos, todo igual que antes.
 # ============================================================
 
 from __future__ import annotations
@@ -422,7 +429,7 @@ MUTANTES = [
     ("I15", "cambiar_icono reactiva la categoria",
      [(SERV, '{"icon_key": icon_key}))', '{"icon_key": icon_key, "enabled": True}))')], [T159]),
     ("I16", "icon_key fuera de COLUMNAS_EDITABLES",
-     [(REPO, '"ambito", "icon_key", "asociada_vivienda"})', '"ambito", "asociada_vivienda"})')], [T154, T159]),
+     [(REPO, '"ambito", "icon_key", "asociada_vivienda",\n', '"ambito", "asociada_vivienda",\n')], [T154, T159]),
     ("I17", "ICONO_CATEGORIA_NO_VALIDO como 409",
      [(ERRH, '"ICONO_CATEGORIA_NO_VALIDO": (422,', '"ICONO_CATEGORIA_NO_VALIDO": (409,')], [T159]),
     ("I18", "comparacion con la clave persistida antes del row_version",
@@ -612,10 +619,18 @@ def main() -> None:
         sys.exit("Falta GAPTO_TEST_DATABASE_URL (base local desechable).")
     if recuperar_si_pendiente():
         sys.exit("Habia un mutante pendiente: restaurado y verificado. Resultado NO-PASS; relanzar.")
-    if correr([T150, T152, T153, T154, T155, T156, T157, T158, T159, T160, T161, T162, T163, T164, T166]) != 0:
+    ids = sys.argv[1:]
+    seleccion = [m for m in MUTANTES if not ids or m[0] in ids]
+    if ids and len(seleccion) != len(set(ids)):
+        sys.exit(f"Identificadores desconocidos: {sorted(set(ids) - {m[0] for m in MUTANTES})}")
+    if ids:
+        preflight = sorted({t for m in seleccion for t in m[3]})
+    else:
+        preflight = [T150, T152, T153, T154, T155, T156, T157, T158, T159, T160, T161, T162, T163, T164, T166]
+    if correr(preflight) != 0:
         sys.exit("PREFLIGHT ROJO: no se muta nada.")
     veredictos = []
-    for mid, desc, cambios, tests in MUTANTES:
+    for mid, desc, cambios, tests in seleccion:
         ficheros = sorted({c[0] for c in cambios})
         originales = {f: (RAIZ / f).read_bytes() for f in ficheros}
         textos = {f: b.decode("utf-8") for f, b in originales.items()}

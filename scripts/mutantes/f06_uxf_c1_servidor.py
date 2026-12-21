@@ -18,6 +18,12 @@
 #   tests/api SOLO bajo el cerrojo AD-05 (lo toma quien invoca el arnes).
 # Uso: python scripts/mutantes/f06_uxf_c1_servidor.py --salida C:/DEV/evidencia_uxf_c1/mut/servidor_<ts> [--solo ...]
 # Version: 0.1.0 (F06 TU-F06 B7 · UXF C1 · P11; mandato C1 v1.1)
+# Version: 0.2.0 (F06 1221 LPATF · T-I7-02 (b); reanclaje de arnes, sin tocar el servidor): KO-SWIPE movio la multiplicidad de
+#   `n_hips != 1` (boton_cuota.py) a `multiplicidad.clasificar` (solo ACTIVAS). M-C1-39 (INVALIDO: el patron ya no existia y su
+#   oraculo `test_t_c1_39b_c_varias_hipotecas_no_habilita` tampoco) pasa a quitar la rama `multiplicidad.clasificar(...)` de
+#   `evaluar`, con el oraculo vigente `test_t_c1_39b_varias_hipotecas_activas_no_habilita`. M-C1-40 (mismo origen: SQL y
+#   oraculo desaparecidos) se reanclo a su equivalente vigente: contar tambien las CERRADAS en `COLUMNAS_DETALLE`
+#   (multiplicidad.py), oraculo `test_t_c1_39c_...` (las cerradas no cuentan). Resto del catalogo sin cambios.
 # ============================================================
 from __future__ import annotations
 
@@ -39,6 +45,7 @@ HOSTS_LAB = {"127.0.0.1", "localhost", "::1"}
 TIMEOUT_PYTEST = 2400
 JOURNAL = pathlib.Path("C:/DEV/evidencia_uxf_c1/mut/_journal_servidor.json")
 BOTON = "backend/app/hipotecas/boton_cuota.py"
+MULT = "backend/app/hipotecas/multiplicidad.py"
 LECT = "backend/app/previsiones/lecturas.py"
 APP = "backend/app/api/app.py"
 T = "tests/api/test_380_f06_uxf_c1_detalle_cuota.py::"
@@ -142,11 +149,14 @@ CATALOGO: tuple[Mutante, ...] = (
             '    elif estado_prevision != "ABIERTA":\n        accion = no(MOTIVO_TERMINAL, CODIGO_TERMINAL)\n',
             (T + "test_t_c1_36_terminal_y_ambigua_es_terminal",), "PREVISION_TERMINAL"),
     Mutante("M-C1-39", "sin la guarda de multiplicidad", BOTON,
-            "    elif n_hips != 1:\n        accion = no(MOTIVO_SIN_IDENTIDAD, CODIGO_VARIAS)\n", "",
-            (T + "test_t_c1_39b_c_varias_hipotecas_no_habilita",), "VARIAS_HIPOTECAS"),
-    Mutante("M-C1-40", "multiplicidad contando solo las activas", BOTON,
-            "AND f2.tipo_financiacion = 'HIPOTECA'), \"", "AND f2.tipo_financiacion = 'HIPOTECA' AND f2.estado = 'ACTIVA'), \"",
-            (T + "test_t_c1_39b_c_varias_hipotecas_no_habilita[activa_y_cerrada]",), "VARIAS_HIPOTECAS"),
+            "    elif (mult := multiplicidad.clasificar(n_activas, unica_activa, fid, n_cerradas, n_hips, estado_fin)) not in (\n"
+            "            None, multiplicidad.ABSTENCION):\n"
+            "        accion = no(MOTIVO_SIN_IDENTIDAD, mult)   # VARIAS_HIPOTECAS o IDENTIDAD_NO_ACREDITADA (§1.4 paso 3)\n", "",
+            (T + "test_t_c1_39b_varias_hipotecas_activas_no_habilita",), "VARIAS_HIPOTECAS"),
+    Mutante("M-C1-40", "multiplicidad contando tambien las cerradas (KO-SWIPE: solo cuentan las ACTIVAS)", MULT,
+            "\"(SELECT count(*) FROM acts WHERE est = 'ACTIVA'), (SELECT min(hid::text) FROM acts WHERE est = 'ACTIVA'), \"",
+            "\"(SELECT count(*) FROM acts), (SELECT min(hid::text) FROM acts WHERE est = 'ACTIVA'), \"",
+            (T + "test_t_c1_39c_activa_y_cerrada_multiplicidad_conforme_solo_activas",), "VARIAS_HIPOTECAS"),
     Mutante("M-C1-45", "se quita el apagado de las acciones de la renta (_ampliar_rentas)", APP,
             "                if detalle and isinstance(f.get(\"acciones\"), dict):",
             "                if False and detalle and isinstance(f.get(\"acciones\"), dict):",

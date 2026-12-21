@@ -20,7 +20,10 @@
 #   CHECK de 0340 ejercitada sin API ni biblioteca, via _escribir sobre
 #   actualizar e insertar, traducida por identidad de constraint (AJ-S4-07;
 #   mutante I23).
-# Version: 0.2.0
+#   v0.3.0 (F06 1221 LPATF · T-I7-01, reanclaje de mutantes_f05_01 I24): la defensa residual del CHECK se ejercita TAMBIEN
+#   con lc_messages=es_ES (R-LOCALE, como test_160): sin ello el mutante I24 (traduccion por el texto INGLES del mensaje)
+#   era equivalente en un servidor en ingles y salia VIVO. Sin cambio de comportamiento del servidor.
+# Version: 0.3.0
 # ============================================================
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ import json
 import re
 import uuid
 
+import psycopg
 import pytest
 
 import f05_01_helpers as fh
@@ -302,3 +306,42 @@ def test_defensa_residual_check_icon_key_traducida_por_identidad(ctx, valor):
     assert _fila(owner, cid) == antes
     assert h.leer(owner, "SELECT count(*) FROM gapto.categorias_financieras WHERE id=%s", (nuevo,)) == [(0,)]
     assert fh.auditorias(owner, cid) == [] and fh.auditorias(owner, nuevo) == []
+
+
+@pytest.mark.parametrize("lc", ["C", "es_ES"])
+@pytest.mark.parametrize("valor", ["", " hogar.casa"])
+def test_defensa_residual_check_icon_key_se_traduce_en_cualquier_idioma(ctx, monkeypatch, lc, valor):
+    """R-LOCALE: la traduccion del CHECK de 0340 es por identidad de constraint, no por el texto (localizable) del
+    mensaje. Con lc_messages=es_ES el mensaje de PostgreSQL no contiene el texto ingles «violates check constraint»; una
+    traduccion por texto deja de reconocerlo (mutante I24)."""
+    owner, _, _ = ctx
+    with psycopg.connect(h.dsn(), autocommit=True) as c:
+        puede = c.execute("SELECT r.rolsuper OR has_parameter_privilege(current_user, 'lc_messages', 'SET') "
+                          "FROM pg_roles r WHERE r.rolname = current_user").fetchone()[0]
+    if not puede:
+        pytest.skip("R-LOCALE: el rol de conexion no puede fijar lc_messages (parametro de superusuario)")
+    cid = fh.crear_categoria(owner, "Agua", "GASTO", icon_key="hogar.agua")
+    antes = _fila(owner, cid)
+    nuevo = uuid.uuid4()
+    dsn = h.dsn_con_lc_messages(h.dsn(), lc)
+    sonda = ""
+    with psycopg.connect(dsn, autocommit=True) as c:
+        try:
+            c.execute("SELECT 1/0")
+        except psycopg.errors.DivisionByZero as exc:
+            sonda = exc.diag.message_primary or ""
+    assert {"C": "division by zero", "es_ES": "división por cero"}[lc] in sonda, f"lc_messages={lc}: {sonda!r}"
+    monkeypatch.setenv("GAPTO_TEST_DATABASE_URL", dsn)
+
+    def operacion(s):
+        return (
+            servicio._escribir(s, lambda: repo.actualizar(s, cid, {"icon_key": valor})),
+            servicio._escribir(s, lambda: repo.insertar(
+                s, categoria_id=nuevo, parent_id=None, nombre="X", ambito="GASTO",
+                presupuestable_default=False, icon_key=valor)),
+        )
+
+    esperado = servicio.Rechazo(ICONO_NO_VALIDO)
+    assert fh.en_transaccion(owner, operacion) == (esperado, esperado)
+    assert _fila(owner, cid) == antes
+
