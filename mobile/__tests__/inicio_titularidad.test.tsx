@@ -23,7 +23,7 @@ import { PropiedadesScreen } from '../src/screens/PropiedadesScreen';
 import { PropiedadFichaScreen } from '../src/screens/PropiedadFichaScreen';
 import { PropiedadInicioScreen } from '../src/screens/PropiedadInicioScreen';
 import { ProveedorTema } from '../src/theme/tema';
-import { salirConCambios, salirSinCambios } from './descartar_8b';
+import { salirConCambiosEnLinea, salirSinCambios } from './descartar_8b';
 
 const YO = 'f0000000-0000-4000-8000-0000000000ff';
 const ANA = 'a0000000-0000-4000-8000-0000000000a1';
@@ -268,5 +268,5 @@ test('8b: alta de propiedad: sin datos cierra sin preguntar; con el nombre escri
   onCerrar = jest.fn();
   envolver(<PropiedadAltaScreen cliente={clienteTerceros()} propiedades={propiedadesAlta().api} nuevoId={() => 'alta-1'} ahora={AHORA} onCerrar={onCerrar} />);
   await escribir('prop-alta-nombre', 'Piso Centro');
-  await salirConCambios('prop-alta-cancelar', onCerrar, null, 'prop-alta');
+  await salirConCambiosEnLinea('prop-alta-cancelar', onCerrar, null, 'prop-alta', 'esta propiedad');
 });

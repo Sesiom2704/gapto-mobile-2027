@@ -8,6 +8,7 @@
 // Versión: 0.3.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B12): con `objeto`, la salida con cambios muestra el panel de gasto e ingreso (`PanelDescartarSuperior`: «¿Descartar <objeto>? Los datos introducidos se perderán.», «Seguir aquí» / «Salir»), arriba y con el teclado cerrado, en lugar de la hoja inferior. Sin `objeto` (Ajustes anteriores a 8b) no cambia nada.
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.4.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (F4): «¿Descartar cambios?» se cierra también con ✕ y tocando fuera; las dos vías y el escape equivalen a «Seguir editando» (`onSeguir`), NUNCA a «Descartar». Etiqueta veraz «Seguir editando» (literal existente). Se añade `accessibilityViewIsModal`. «Descartar» y «Seguir editando» se conservan.
+// Versión: 0.5.0 (F06 1221 UI-1221B T1 · 17bk N6, corrección de Moisés): opción `enLinea` (5.º parámetro): el aviso se devuelve como `panelEnLinea` (el `PanelDescartar` de Nuevo gasto, con sus testIDs `confirmar-salida`/`seguir`/`descartar`), para colocarlo al principio del contenido del formulario, y `hojaDescartar` queda en null. Sin `enLinea` no cambia nada.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -20,7 +21,7 @@ import { espacio, radio } from '../theme/tokens';
 import { BotonPrimario, Velo } from './Basicos';
 import type { Destino } from './BarraInferior';
 import { BotonSecundario } from './SelectorCategorias';
-import { PanelDescartarSuperior, textoDescartar } from './PanelDescartar';
+import { PanelDescartar, PanelDescartarSuperior, textoDescartar } from './PanelDescartar';
 
 export type AccionBarra = { tipo: 'IR'; destino: Destino } | { tipo: 'MENU_MAS' } | { tipo: 'PREGUNTAR' };
 
@@ -40,6 +41,10 @@ export interface SalidaFormulario {
   salir: (accion: () => void) => void;
   /** La hoja «¿Descartar cambios?» mientras hay una salida pendiente de confirmar (o null). */
   hojaDescartar: React.ReactNode;
+  /** Con `enLinea`: el mismo aviso que Nuevo gasto («Seguir aquí» / «Salir»), para ponerlo al principio del contenido. */
+  panelEnLinea: React.ReactNode;
+  /** Hay una salida pendiente de confirmar. */
+  preguntando: boolean;
 }
 
 /**
@@ -48,7 +53,7 @@ export interface SalidaFormulario {
  * la misma hoja guarda la salida del formulario por «Cancelar»/«Atrás»/cerrar (`salir`): Descartar ejecuta la salida,
  * Seguir editando no cambia nada.
  */
-export function usarCambiosSinGuardar(abierto: boolean, form: unknown, publicar?: (hay: boolean) => void, objeto?: string): SalidaFormulario {
+export function usarCambiosSinGuardar(abierto: boolean, form: unknown, publicar?: (hay: boolean) => void, objeto?: string, enLinea?: boolean): SalidaFormulario {
   const inicial = useRef<string | null>(null);
   const [pendiente, setPendiente] = useState<(() => void) | null>(null);
   const actual = JSON.stringify(form);
@@ -70,7 +75,10 @@ export function usarCambiosSinGuardar(abierto: boolean, form: unknown, publicar?
     setPendiente(null);
     a?.();
   };
-  const hojaDescartar = pendiente && objeto ? (
+  const panelEnLinea = pendiente && objeto && enLinea ? (
+    <PanelDescartar texto={textoDescartar(objeto)} onSalir={descartar} onSeguir={() => setPendiente(null)} />
+  ) : null;
+  const hojaDescartar = enLinea && objeto ? null : pendiente && objeto ? (
     <PanelDescartarSuperior texto={textoDescartar(objeto)} onSalir={descartar} onSeguir={() => setPendiente(null)} />
   ) : pendiente ? (
     <HojaDescartarCambios
@@ -82,7 +90,7 @@ export function usarCambiosSinGuardar(abierto: boolean, form: unknown, publicar?
       onSeguir={() => setPendiente(null)}
     />
   ) : null;
-  return { hay, salir, hojaDescartar };
+  return { hay, salir, hojaDescartar, panelEnLinea, preguntando: pendiente !== null };
 }
 
 /** Hoja «¿Descartar cambios?» (Q-UX-06). */

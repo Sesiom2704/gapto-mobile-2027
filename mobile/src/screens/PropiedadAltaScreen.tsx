@@ -12,11 +12,12 @@
 // Versión: 0.7.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta propiedad?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.8.0 (F06 1220 INTEG11 · decisión 17bf punto 2): los botones del asistente pasan a un pie fijo (`PieFijo` de components/FichaPestanas): «Continuar: ¿De quién es?» en el paso 1 y «‹ Atrás» + «Crear» (antes «Guardar») en el paso 2; mismos testID, mismas reglas y payload; el contenido deja de margen el alto medido del pie. Sin selector de pestañas (la propiedad nueva no existe todavía).
+// Versión: 0.9.0 (F06 1221 UI-1221B T1 · 17bk N6, corrección de Moisés): el aviso al descartar pasa al formato de Nuevo gasto: el panel «¿Descartar esta propiedad? Los datos introducidos se perderán.» («Seguir aquí» / «Salir», testIDs `confirmar-salida`/`seguir`/`descartar`) va al principio del contenido, como en el alta de gasto, y no como capa superior. Mismas reglas: sin datos sale sin preguntar; «Seguir aquí» no cierra ni pierde nada; «Salir» cierra con null.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
-import React, { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi } from '../api/cliente';
@@ -80,7 +81,11 @@ export function PropiedadAltaScreen(p: {
   const nuevaClave = () => `p${++claves.current}`;
   // 8b: datos del alta (no el paso ni los avisos) para «¿Descartar cambios?».
   const pie = usarAltoPie();
-  const salida = usarCambiosSinGuardar(paso !== 'GUARDADA', { datos, tit }, undefined, 'esta propiedad');
+  const salida = usarCambiosSinGuardar(paso !== 'GUARDADA', { datos, tit }, undefined, 'esta propiedad', true);
+  const scrollRef = useRef<ScrollViewInstance | null>(null);
+  useEffect(() => {
+    if (salida.preguntando) scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [salida.preguntando]);
 
   const faltasDatos = faltaDatos(datos);
   const adquisicion = datos.adquisicion.trim() ? ddmmaaaaAIso(datos.adquisicion) : null;
@@ -160,13 +165,14 @@ export function PropiedadAltaScreen(p: {
   const enDatos = paso === 'DATOS';
   return (
     <View testID="prop-alta" style={[StyleSheet.absoluteFill, { backgroundColor: c.background }]}>
-      {salida.hojaDescartar}
       {enDatos ? (
         <CabeceraTarea titulo="Nueva propiedad" testIDCancelar="prop-alta-cancelar" onCancelar={() => salida.salir(() => p.onCerrar(null))} />
       ) : (
         <CabeceraAtras titulo="Nueva propiedad" onAtras={() => setPaso('DATOS')} />
       )}
-      <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: Math.max(pie.alto, espacio.xl) }]} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scrollRef} contentContainerStyle={[ef.cuerpo, { paddingBottom: Math.max(pie.alto, espacio.xl) }]} keyboardShouldPersistTaps="handled">
+        {/* 17bk N6: el aviso de Nuevo gasto («Seguir aquí» / «Salir»), al principio del contenido. */}
+        {salida.panelEnLinea}
         {/* Tandas 2-3 (REG-PASOS A4): la barra común sustituye al texto «Paso 1 de 2 · Datos»; la pantalla final no es paso. */}
         <BarraPasos testID="prop-alta-paso" nombres={PASOS_ALTA_PROPIEDAD}
           estados={estadosPasos(2, enDatos ? 0 : 1, enDatos ? 0 : 1, [faltasDatos.length === 0, faltasTit.length === 0 && !futuro])}

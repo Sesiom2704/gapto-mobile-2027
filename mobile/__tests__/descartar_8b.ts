@@ -7,6 +7,7 @@
 //   «Seguir editando» no cierra ni pierde nada y «Descartar» cierra con el valor de «sin guardar».
 // Versión: 0.1.0 (F06 T6 · cola del 27-11, 8b)
 // Versión: 0.2.0 (F06 T6 · 8b, W1′ de ADENDA_06): el panel tiene el formato de gasto e ingreso: «¿Descartar <objeto>? Los datos introducidos se perderán.» con «Seguir aquí» / «Salir», y al abrirlo se cierra el teclado. Mismos testIDs.
+// Versión: 0.3.0 (F06 1221 UI-1221B T1 · 17bk N6): `salirConCambiosEnLinea`: el aviso en el formato de Nuevo gasto (panel al principio del contenido, testIDs `confirmar-salida`/`seguir`/`descartar`, sin capa superior `descartar-cambios`).
 // ============================================================
 
 import { act, fireEvent, screen } from '@testing-library/react-native';
@@ -39,5 +40,26 @@ export async function salirConCambios(cancelarId: string, onCerrar: jest.Mock, e
   expect(onCerrar).not.toHaveBeenCalled();
   await pulsar(cancelarId);
   await pulsar('descartar-cambios-descartar');
+  expect(onCerrar).toHaveBeenCalledWith(esperado);
+}
+
+/** El aviso de Nuevo gasto (17bk N6): `confirmar-salida` / `seguir` / `descartar`, dentro del contenido; no la capa superior. */
+export async function salirConCambiosEnLinea(cancelarId: string, onCerrar: jest.Mock, esperado: unknown, pantallaId: string, objeto: string) {
+  const teclado = jest.spyOn(Keyboard, 'dismiss');
+  await pulsar(cancelarId);
+  expect(screen.getByTestId('confirmar-salida')).toBeTruthy();
+  expect(screen.queryByTestId('descartar-cambios')).toBeNull();
+  expect(teclado).toHaveBeenCalled();
+  teclado.mockRestore();
+  expect(screen.getByText(`¿Descartar ${objeto}? Los datos introducidos se perderán.`)).toBeTruthy();
+  expect(screen.getByText('Seguir aquí')).toBeTruthy();
+  expect(screen.getByText('Salir')).toBeTruthy();
+  expect(onCerrar).not.toHaveBeenCalled();
+  await pulsar('seguir');
+  expect(screen.queryByTestId('confirmar-salida')).toBeNull();
+  expect(screen.getByTestId(pantallaId)).toBeTruthy();
+  expect(onCerrar).not.toHaveBeenCalled();
+  await pulsar(cancelarId);
+  await pulsar('descartar');
   expect(onCerrar).toHaveBeenCalledWith(esperado);
 }
