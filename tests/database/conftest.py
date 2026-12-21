@@ -15,6 +15,7 @@
 #
 #              No abre ni cierra transacciones por su cuenta: los tests que
 #              gestionan la suya propia siguen funcionando igual.
+# Versión: 0.2.1  -- FIX-GATE 1221 [F06-56] (17bt): la DSN del fixture `db` es DsnRedactada (repr sin la cadena; ver tests/backend/conftest.py).
 # Versión: 0.2.0
 # ============================================================
 
@@ -27,6 +28,14 @@ import pytest
 from psycopg import pq
 
 
+class DsnRedactada(str):
+    """str cuyo repr NO revela la cadena. pytest imprime los ARGUMENTOS de los frames de un traceback (y los locales con -l) con repr:
+    una DSN con contrasena acabaria en el JUnit (incidencia GATE-NEON-2, FIX-GATE 1221). Para psycopg es un str normal."""
+
+    def __repr__(self) -> str:
+        return "<DSN redactada>"
+
+
 @pytest.fixture(scope="session")
 def db() -> psycopg.Connection:
     """Abre una conexión nueva contra la BD desechable de integración."""
@@ -37,6 +46,7 @@ def db() -> psycopg.Connection:
             "apuntarse implícitamente a una base no identificada."
         )
 
+    dsn = DsnRedactada(dsn)
     with psycopg.connect(dsn, autocommit=True) as connection:
         yield connection
 

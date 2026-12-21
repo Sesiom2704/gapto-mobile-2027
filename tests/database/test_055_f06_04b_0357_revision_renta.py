@@ -18,6 +18,7 @@
 #   La base de GAPTO_TEST_DATABASE_URL tiene la cadena con 0357; para probar la migration, cada test la revierte a
 #   0356 dentro de una transaccion que se deshace siempre (nada persiste).
 # Version: 0.1.0 (F06 0912L A1; mandato 7c343d8b… A1.2-A1.3)
+# Version: 0.1.2 (FIX-GATE 1221 [F06-56], 17bt): _dsn() devuelve una str con repr redactado (los argumentos de un traceback no vuelcan la DSN).
 # Version: 0.1.1 (F06 1217r2 INTEG2): renumerado de test_052 a test_055 (numeracion contigua, test_026).
 # Version: 0.2.0 (GATE-0357 1221 [SIN-ID], decision 17bl-4): el runner 0.25.0 REGISTRA la 0357 (T-GATE-01 a); ENV-DEV sigue
 #              sin conocerla (HEAD_AUTORIZADO_ENVDEV).
@@ -42,11 +43,19 @@ SUBTIPO = "gapto.trg_entidades__subtipo_unico, gapto.trg_propiedades__subtipo_un
 from sucesora_0357 import REVERTIR_A_0356  # noqa: E402  (fuente unica, L-06-A1)
 
 
+class _DsnRedactada(str):
+    """str cuyo repr NO revela la cadena. pytest imprime los ARGUMENTOS de los frames de un traceback (y los locales con -l) con repr:
+    una DSN con contrasena acabaria en el JUnit (incidencia GATE-NEON-2, FIX-GATE 1221). Para psycopg es un str normal."""
+
+    def __repr__(self) -> str:
+        return "<DSN redactada>"
+
+
 def _dsn() -> str:
     dsn = os.getenv("GAPTO_TEST_DATABASE_URL")
     if not dsn:
         pytest.fail("Falta GAPTO_TEST_DATABASE_URL")
-    return dsn
+    return _DsnRedactada(dsn)
 
 
 def cuerpo_0357() -> str:

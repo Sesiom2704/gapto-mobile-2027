@@ -16,6 +16,10 @@
 #                  esto un RLS que ocultara filas daria un falso verde). La
 #                  base se borra al final.
 #              El flag no cambia HEAD_AUTORIZADO_ENVDEV (lo fija test_044); el test es independiente del head.
+# Version: 0.1.3 -- FIX-GATE 1221 [F06-56] (decision 17bt): el test con base ya no puede volcar la DSN (con contrasena) en el traceback/JUnit:
+#                   pytest imprime los ARGUMENTOS de cada frame (p. ej. _exigir_local(dsn)). Se valida el host en el propio test sin pasar
+#                   la DSN a B._exigir_local y todo fallo se relanza como AssertionError con mensaje REDACTADO y `from None`.
+#                   Cubierto por test_057 (DSN sintetica con contrasena, --showlocals).
 # Version: 0.1.0 -- cola 1217i R6F (F06-93; T-R6-01 a) del runbook R6).
 # Version: 0.1.2 -- 1217o R6-0356: sin cambio de logica; el head autorizado pasa a 0356 (test_044 0.9.0) y la cadena de la base desechable llega a 0356.
 # Version: 0.1.1 -- 1217n R6-0355: sin cambio de logica; el head autorizado pasa a 0355 (test_044 0.8.0) y este test sigue su valor
@@ -27,6 +31,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import pathlib
+import re
 import sys
 
 import pytest
@@ -92,14 +97,31 @@ def _filas_de_dominio(conn) -> dict[str, int]:
     return {t: conn.execute(f"SELECT count(*) FROM gapto.{t}").fetchone()[0] for t in sorted(tablas)}
 
 
+def _redactar(texto: str) -> str:
+    """Quita contrasenas de cadenas de conexion (URL o clave=valor) de un mensaje."""
+    texto = re.sub(r"(postgres(?:ql)?://[^:@/\s]*:)[^@\s]*@", r"\1<REDACTADO>@", texto)
+    return re.sub(r"(?i)(password\s*=\s*)\S+", r"\1<REDACTADO>", texto)
+
+
 def test_base_creada_sin_fixtures_queda_sin_filas_de_dominio(monkeypatch, capsys) -> None:
+    # Ninguna DSN vive en variables de ESTE frame ni se pasa como argumento a funciones que puedan fallar a la vista de pytest.
+    try:
+        _base_creada_sin_fixtures_queda_sin_filas(monkeypatch, capsys)
+    except (Exception, SystemExit) as exc:  # Failed (pytest.fail) es BaseException y pasa tal cual: no lleva DSN
+        raise AssertionError(f"{type(exc).__name__}: {_redactar(str(exc))}") from None
+
+
+def _base_creada_sin_fixtures_queda_sin_filas(monkeypatch, capsys) -> None:
     import psycopg
     from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
     dsn = os.getenv("GAPTO_TEST_DATABASE_URL")
     if not dsn:
         pytest.fail("Falta GAPTO_TEST_DATABASE_URL (cluster LOCAL desechable).")
-    partes = B._exigir_local(dsn)  # rechaza hosts remotos
+    host = conninfo_to_dict(dsn).get("host", "")
+    if not (host.startswith("/") or host in B.HOSTS_LOCALES):  # misma regla que B._exigir_local, sin pasarle la DSN
+        sys.exit(f"RECHAZADO: host '{host}' no es local. Este test solo opera en PostgreSQL local.")
+    partes = conninfo_to_dict(dsn)
     partes["dbname"] = "postgres"
     admin = make_conninfo(**partes)
     monkeypatch.setattr(B, "BASE_DEV", _BASE_T052)

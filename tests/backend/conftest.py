@@ -19,6 +19,8 @@
 #   Los tests exigen GAPTO_TEST_DATABASE_URL. No se apunta implicitamente a
 #   ninguna base: una suite que se autoconfigura acaba escribiendo donde no
 #   debe.
+# Version: 0.9.1
+#   0.9.1 (FIX-GATE 1221 [F06-56], 17bt): el fixture `dsn` devuelve DsnRedactada (repr sin la cadena): un test que falle con `dsn` como argumento ya no vuelca la contrasena en el traceback/JUnit.
 # Version: 0.9.0
 #   0.9.0 (F04-06 B5): fixture del servicio de correccion agregada.
 # Version: 0.8.0
@@ -80,6 +82,14 @@ from app.services.transferencias_service import TransferenciasService  # noqa: E
 ROL_RUNTIME = "gapto_runtime"
 
 
+class DsnRedactada(str):
+    """str cuyo repr NO revela la cadena. pytest imprime los ARGUMENTOS de los frames de un traceback (y los locales con -l) con repr:
+    una DSN con contrasena acabaria en el JUnit (incidencia GATE-NEON-2, FIX-GATE 1221). Para psycopg es un str normal."""
+
+    def __repr__(self) -> str:
+        return "<DSN redactada>"
+
+
 @pytest.fixture(scope="session")
 def dsn() -> str:
     valor = os.getenv("GAPTO_TEST_DATABASE_URL")
@@ -88,7 +98,7 @@ def dsn() -> str:
             "Falta GAPTO_TEST_DATABASE_URL; los tests del motor nunca deben "
             "apuntarse implicitamente a una base no identificada."
         )
-    return valor
+    return DsnRedactada(valor)
 
 
 @pytest.fixture(scope="session")
