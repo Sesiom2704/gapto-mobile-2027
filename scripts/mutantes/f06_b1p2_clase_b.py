@@ -4,11 +4,12 @@
 # Fichero: f06_b1p2_clase_b.py
 # Ruta: scripts/mutantes/f06_b1p2_clase_b.py
 # Descripcion: F06-51 · B1-P2 · arnes B1 NUEVO de mutantes de la clase B (A1-14 (c) y (e), A1-15, A1-20 / MP-12, A1-25, A1-26)
-#   sobre `backend/app/alquileres/revision.py` y sobre la 0357 (`64eb14bd…`, WITH CHECK D-099). Reutiliza SIN modificarlo el
+#   sobre `backend/app/alquileres/revision.py` y sobre la 0357 (`13d48b54…` (corregida por FIX-0357; antes `64eb14bd…`), WITH CHECK D-099). Reutiliza SIN modificarlo el
 #   motor de `f06_0912l_a1.py` (journal durable fuera del repo, restauracion verificada por SHA-256, control sin mutacion,
 #   base loopback). Cada mutante es una sustitucion de texto EXACTO (una sola aparicion o INVALIDO).
 # Requisitos: GAPTO_TEST_DATABASE_URL (postgresql://, loopback) con la cadena hasta 0357; --salida fuera del repositorio.
 # Uso: python -X utf8 scripts/mutantes/f06_b1p2_clase_b.py --salida C:/DEV/evidencia_1217k/b1p2_<ts>/mutantes_b [--solo M-...]
+# Version: 0.1.3 (FIX-0357 1221 [F06-56]: referencia al SHA de la 0357 corregida, 13d48b54...)
 # Version: 0.1.2 (F06 1217r2 INTEG2): referencia renumerada a test_055 (antes test_052).
 # Version: 0.1.1 (F06-51 B1-P2; referencias a test_054 tras T-P2-05)
 # Version: 0.1.0 (F06-51 B1-P2; matriz de B1 A1-14/15/20/25/26; decision 17j-1)

@@ -57,6 +57,12 @@
 # ROLE DRIFT, que es correcto y deliberado. En ese caso se usa --desde 0002
 # y el clean-room demuestra reproducibilidad DE LA BASE, no de la instancia.
 # Reproducir tambien la instancia exige un proyecto nuevo.
+# Versión: 0.26.0 -- F06 1221 FIX-0357 [F06-56] (decisiones 17br/17bs, T-NEON-02; mandato N1). La 0357 se CORRIGE (no estaba
+#                    publicada): sus cuatro GRANT pasan a ejecutarse bajo SET ROLE gapto_owner (el RESET ROLE se mueve tras ellos);
+#                    sin DDL nuevo. Nuevo SHA-256 de la 0357: 13d48b544be7f6a0e780d1dee933cd8baded6af465e6da1f02481948ae42e999
+#                    (antes 64eb14bdf9568c9cdf524002cbb51ddac728648e3cba18bb24a3437060d52e78). Contrato fisico y las ocho huellas
+#                    D-111 de 0357 MEDIDAS de nuevo en un replay local 0001..0357 (PostgreSQL 17.5): IGUALES a las de 0.25.0 (h7_grants
+#                    no incluye el otorgante; los privilegios son los mismos). Solo cambia VERSION_RUNNER y los comentarios.
 # Versión: 0.25.0 -- F06 1221 GATE-0357 (decision 17bl-4, T-GATE-01 a; mandato N1). Se REGISTRA la 0357 como head
 #                    certificable: CONTRATOS_POR_HEAD['0357'], HUELLAS_D111_POR_HEAD['0357'] (huellas D-111 MEDIDAS en un
 #                    replay local 0001..0357 sobre PostgreSQL 17.5 desechable, iguales a las provisionales de 0.24.0),
@@ -326,7 +332,7 @@ from pathlib import Path
 
 # Version del runner que se materializa en el manifest. Debe coincidir con la
 # primera linea "Versión:" de la cabecera; test_040 lo comprueba.
-VERSION_RUNNER = "0.25.0"
+VERSION_RUNNER = "0.26.0"
 
 try:
     import psycopg
@@ -437,8 +443,8 @@ CONTRATO_0355 = {**CONTRATO_0354}
 # tablas, columnas, indices, FK, policies, ACL ni constraint triggers nuevos.
 CONTRATO_0356 = {**CONTRATO_0355, "funciones": 35, "triggers_no_internos": 68}
 
-# 0357 (ta-a1-04b, SHA 64eb14bd...2e78). Medido en local (PostgreSQL 17.5, replay 0001..0357, GATE-0357 1221) y
-# registrado como head en 0.25.0; la certificacion de proveedor (Neon/Supabase) sigue pendiente. El nombre
+# 0357 (ta-a1-04b, SHA 13d48b54...e999, corregida por FIX-0357). Medido en local (PostgreSQL 17.5, replay 0001..0357, GATE-0357 1221
+# y repetido en FIX-0357 1221 con el mismo resultado) y registrado como head desde 0.25.0; la certificacion de proveedor (Neon/Supabase) sigue pendiente. El nombre
 # _PROVISIONAL se conserva por compatibilidad con test_053.
 CONTRATO_0357_PROVISIONAL = {**CONTRATO_0356, "tablas": 82, "force_rls": 77, "policies": 84,
                              "foreign_keys": 181, "unique_constraints": 44, "exclude_constraints": 13,

@@ -5,7 +5,7 @@
 # Descripcion: F06-51 · B1-P2 · MP-07 de la matriz D-217 v0.4 («Atomicidad y rollback fisico del DDL de 0357»), parte LOCAL.
 #   Diseno de la matriz: colision premeditada con el ULTIMO objeto con nombre propio que crea la 0357 (el indice
 #   `ix_renta_revisiones__tope`, l.450) en una base desechable, de modo que la migration falle a mitad SIN editar su SQL
-#   (`64eb14bd…` intacto); tras el fallo, retirada de la colision y aplicacion limpia.
+#   (`13d48b54…` intacto (FIX-0357; antes `64eb14bd…`)); tras el fallo, retirada de la colision y aplicacion limpia.
 #   Oraculo (matriz MP-07): (+) tras el fallo no existe ninguna de las dos tablas nuevas, FORCE sigue en 75, no existen
 #   `ux_contratos__regla_renta` ni el CHECK nuevo ni la funcion del trigger, y los datos no cambian; la aplicacion posterior
 #   deja FORCE en 77; (−) cualquier objeto parcial. Mas una guarda ESTATICA del fichero: una sola transaccion (un BEGIN; y un
@@ -13,6 +13,7 @@
 #   Alcance: la base de pruebas con la 0357 (head local); todo dentro de una transaccion que se deshace siempre (nada
 #   persiste). El cuerpo se ejecuta tal como esta en disco, para que los mutantes de texto de la 0357 lo vean. NO es la
 #   evidencia Neon de MP-07 (T-MP07-01, AUT-MP07 pendiente: sin Neon en este mandato).
+# Version: 0.1.2 (FIX-0357 1221 [F06-56]: referencia al SHA de la 0357 corregida, 13d48b54...)
 # Version: 0.1.1 (F06-51 B1-P2; renumerado 060 -> 054 por T-P2-05: contiguo con el 053 de RUN0357 en la integracion)
 # Version: 0.1.0 (F06-51 B1-P2; matriz D-217 v0.4 MP-07; decision 17j-1)
 # ============================================================

@@ -104,6 +104,8 @@
 --   rige_desde ya la persiste). No cambia GRANT de tablas existentes.
 --
 -- Version: 0.1.0 (F06 0912L A1, contrato tanda A v0.2.2 §A1.2/§A1.2 bis; decision 10e, solo local): migration nueva.
+-- Version: 0.1.1 (T-NEON-02, decisiones 17br/17bs, FIX-0357 1221): corregida por T-NEON-02, no publicada. Los cuatro GRANT del
+--   apartado 6 pasan a ejecutarse bajo SET ROLE gapto_owner y el RESET ROLE se mueve tras ellos. Mismo contrato, sin DDL nuevo.
 -- ============================================================
 
 BEGIN;
@@ -464,15 +466,18 @@ CREATE POLICY tenant_isolation ON gapto.renta_revisiones
 
 COMMENT ON TABLE gapto.renta_revisiones IS 'F06-04b 0357: revision anual de la renta (APLICADA / NO_APLICADA), append-only, con rectificacion por fila nueva (N1A §3.2; AD2 §1-§2).';
 
-RESET ROLE;
-
 -- ============================================================
 -- 6) GRANTs: historico sin UPDATE/DELETE; tope solo con cierre de vigente_hasta.
+-- Corregida por T-NEON-02 (17br/17bs, no publicada): los GRANT se ejecutan bajo SET ROLE gapto_owner
+-- (propietario de las tablas); con RESET ROLE antes, un rol no superusuario miembro de gapto_owner
+-- (INHERIT FALSE, p. ej. neondb_owner) no concedia nada (aviso, no error) y el POSTCHECK veia NULL.
 -- ============================================================
 GRANT SELECT, INSERT ON gapto.renta_revisiones TO gapto_runtime;
 GRANT SELECT, INSERT ON gapto.contrato_topes_renta TO gapto_runtime;
 GRANT UPDATE (vigente_hasta) ON gapto.contrato_topes_renta TO gapto_runtime;
 GRANT SELECT ON gapto.renta_revisiones, gapto.contrato_topes_renta TO gapto_backup;
+
+RESET ROLE;
 
 DO $postcheck_0357$
 DECLARE

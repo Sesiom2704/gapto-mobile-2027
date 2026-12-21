@@ -14,6 +14,7 @@
 # Version: 0.2.0 (INTEG2 1217r2 [F06-16]: la 0357 es SOLO LOCAL por decision 10e (test_055: ni run_clean_room ni ENV-DEV la
 #              conocen), asi que se excluye de la cobertura del runner y se exige que NO este registrada como head;
 #              antes el test exigia registrarla al integrar la rama. Registrarla es un mandato propio (T-P2-06).)
+# Version: 0.3.1 (FIX-0357 1221 [F06-56], 17br/17bs: el runner 0.26.0 reancla el SHA de la 0357 corregida; la version minima exigida sube a 0.26.0)
 # Version: 0.3.0 (GATE-0357 1221 [SIN-ID], decision 17bl-4 T-GATE-01 a: se revierte la exclusion de 0.2.0; el runner 0.25.0
 #              registra la 0357 con contrato, huellas D-111 medidas en replay local, referencia exigida y tests exigidos,
 #              y este test lo exige (test_la_0357_esta_registrada_como_head_con_huellas_medidas).)
@@ -136,4 +137,4 @@ def test_huellas_y_contrato_de_0357_son_los_medidos_en_replay_local():
 
 
 def test_version_del_runner_declara_0357():
-    assert runner.VERSION_RUNNER >= "0.25.0"
+    assert runner.VERSION_RUNNER >= "0.26.0"
