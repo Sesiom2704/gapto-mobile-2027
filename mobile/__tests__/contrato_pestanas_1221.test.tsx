@@ -197,7 +197,7 @@ describe('detalle del contrato con pestañas', () => {
 describe('pestaña Fianza', () => {
   test('resume el estado con la ficha del cliente de fianza y «Abrir la fianza» abre su pantalla (una sola lectura)', async () => {
     const fz = clienteFz();
-    const props = montar(detalle(), { fianza: fz });
+    const props = montar(detalle(), { clienteFianza: fz });
     await waitFor(() => expect(fz.ficha).toHaveBeenCalledWith('c1'));
     await pulsar('contrato-pestana-FIANZA');
     await waitFor(() => screen.getByTestId('contrato-fianza-estado'));
@@ -211,14 +211,14 @@ describe('pestaña Fianza', () => {
   });
 
   test('el Resumen enseña el estado de la fianza y su fila lleva a la pestaña', async () => {
-    montar(detalle(), { fianza: clienteFz() });
+    montar(detalle(), { clienteFianza: clienteFz() });
     await waitFor(() => expect(screen.getByTestId('contrato-resumen-fianza-detalle').props.children).toBe('Recibida · sin depositar'));
     await pulsar('contrato-resumen-fianza');
     expect(screen.getByTestId('contrato-pestana-FIANZA').props.accessibilityState.selected).toBe(true);
   });
 
   test('si la ficha no se puede leer, no se inventa nada: nota y «Abrir la fianza»', async () => {
-    montar(detalle(), { fianza: clienteFz('ERROR') });
+    montar(detalle(), { clienteFianza: clienteFz('ERROR') });
     await waitFor(() => screen.getByTestId('contrato-pestana-FIANZA'));
     await pulsar('contrato-pestana-FIANZA');
     await waitFor(() => screen.getByTestId('contrato-fianza-no-leida'));

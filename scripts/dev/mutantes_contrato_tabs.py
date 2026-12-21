@@ -62,11 +62,11 @@ MUTANTES = [
     ("M-CTB-16", SCR, "17bl «Más» no ofrece el cambio de inquilino en habitaciones",
      "{piePrevisto.conSucesor ? (", "{false ? ("),
     ("M-CTB-17", SCR, "17bl el resumen de fianza no se lee (el efecto nunca consulta la ficha)",
-     "if (!p.fianza || !idFz) return;", "if (true) return;"),
+     "if (!p.clienteFianza || !idFz) return;", "if (true) return;"),
     ("M-CTB-18", SCR, "17bl el flujo no guarda la pestaña elegida",
      "onPestana={(v) => setPestanaContrato({ id, v })}", "onPestana={(v) => setPestanaContrato(null)}"),
     ("M-CTB-19", SCR, "17bl el flujo no pasa el cliente de fianza unico al detalle (no hay resumen)",
-     "setPestanaContrato({ id, v })} fianza={fianza}", "setPestanaContrato({ id, v })}"),
+     "setPestanaContrato({ id, v })} clienteFianza={fianza}", "setPestanaContrato({ id, v })}"),
     ("M-CTB-20", SCR, "17bl el pie del borrador no ofrece cancelar",
      "<BotonSecundario testID=\"contrato-cancelar-borrador-abrir\" titulo=\"Cancelar borrador\" critico onPress={() => { setMotivo(''); setTarea('CANCELAR'); }} />\n            </View>\n          ) : (", "<></>\n            </View>\n          ) : ("),
 ]

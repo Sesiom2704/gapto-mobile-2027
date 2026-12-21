@@ -162,7 +162,7 @@ export function ContratoDetalleScreen(p: {
   pestana?: PestanaContrato;
   onPestana?: (v: PestanaContrato) => void;
   /** 17bl: el cliente de fianza ÚNICO del flujo, solo para leer el resumen de la pestaña Fianza. */
-  fianza?: ClienteFianza;
+  clienteFianza?: ClienteFianza;
 }) {
   const { tipo } = useEscala();
   const { c } = useTema();
@@ -200,18 +200,18 @@ export function ContratoDetalleScreen(p: {
   // 17bl: resumen de la fianza (solo lectura, con el cliente único del flujo); si no hay cliente o falla, la pestaña solo ofrece abrirla.
   const idFz = ct?.contrato_id ?? null;
   useEffect(() => {
-    if (!p.fianza || !idFz) return;
+    if (!p.clienteFianza || !idFz) return;
     let vivo = true;
     void (async () => {
       try {
-        const r = await Promise.resolve(p.fianza!.ficha(idFz));
+        const r = await Promise.resolve(p.clienteFianza!.ficha(idFz));
         if (vivo) setFichaFz(r && r.tipo === 'OK' ? r.datos : 'ERROR');
       } catch {
         if (vivo) setFichaFz('ERROR');
       }
     })();
     return () => { vivo = false; };
-  }, [p.fianza, idFz, p.refresco, ct?.row_version]);
+  }, [p.clienteFianza, idFz, p.refresco, ct?.row_version]);
 
   /** La intención es la misma mientras el contenido es el mismo (replay idempotente). */
   const intencion = (clave: string) => (intenciones.current[clave] ??= p.nuevoId());
@@ -402,7 +402,7 @@ export function ContratoDetalleScreen(p: {
                 {resFz.importe ? <FilaInfo testID="contrato-fianza-importe" etiqueta="Importe" valor={resFz.importe} /> : null}
                 {resFz.fecha ? <FilaInfo testID="contrato-fianza-fecha" etiqueta="Recibida el" valor={diaMesAnioIso(resFz.fecha)} /> : null}
               </Tarjeta>
-            ) : p.fianza && fichaFz === 'ERROR' ? (
+            ) : p.clienteFianza && fichaFz === 'ERROR' ? (
               <Text testID="contrato-fianza-no-leida" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_FIANZA_NO_LEIDA}</Text>
             ) : null}
             {p.onFianza ? (
@@ -537,7 +537,7 @@ export function ContratosFlujo(p: {
   if (destino.t === 'DETALLE') {
     const id = destino.id;
     return <ContratoDetalleScreen contratos={p.contratos} contratoId={id} nuevoId={p.nuevoId} ahora={p.ahora} refresco={refresco} onAtras={volverLista}
-      pestana={pestanaContrato?.id === id ? pestanaContrato.v : 'RESUMEN'} onPestana={(v) => setPestanaContrato({ id, v })} fianza={fianza}
+      pestana={pestanaContrato?.id === id ? pestanaContrato.v : 'RESUMEN'} onPestana={(v) => setPestanaContrato({ id, v })} clienteFianza={fianza}
       onCambios={() => setRefresco((n) => n + 1)} onTercero={(t) => ir({ t: 'TERCERO', id: t, volver: { t: 'DETALLE', id } })}
       onTratamientos={(ct) => ir({ t: 'TRATAMIENTOS', ct })} onSucesor={(s) => ir({ t: 'SUCESOR', s })}
       rentas={rec?.rentas ?? null} onRentas={rec ? (d) => ir({ t: 'RENTAS', id, d }) : undefined}
