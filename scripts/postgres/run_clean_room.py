@@ -57,6 +57,14 @@
 # ROLE DRIFT, que es correcto y deliberado. En ese caso se usa --desde 0002
 # y el clean-room demuestra reproducibilidad DE LA BASE, no de la instancia.
 # Reproducir tambien la instancia exige un proyecto nuevo.
+# Versión: 0.27.0 -- F06 1221 FIX-GATE [F06-56] (decision 17bt, T-NEON-03 a; mandato N1). Exclusion EXPLICITA y AUDITABLE de dos
+#                    modulos del gate de PROVEEDOR: TESTS_SOLO_LOCALES_EN_GATE_PROVEEDOR (test_052 y test_056, con su motivo:
+#                    requieren host local / CREATE ROLE y SET SESSION AUTHORIZATION, no disponibles para neondb_owner). Solo actua
+#                    con --gate-proveedor (que exige --proyecto): sin el flag nada cambia y en local los dos modulos siguen
+#                    corriendo y fallando si el contrato se rompe. Con el flag, el veredicto exige que el JUnit contenga TODO
+#                    modulo de tests/database y tests/backend salvo esos dos (un tercero ausente = razon de fallo) y el
+#                    manifiesto escribe `gate_proveedor` con la lista, el motivo y los modulos ausentes. Nuevo --listar-exclusiones-gate
+#                    (imprime los --ignore de pytest). Sin DDL; no cambia ninguna huella ni contrato.
 # Versión: 0.26.0 -- F06 1221 FIX-0357 [F06-56] (decisiones 17br/17bs, T-NEON-02; mandato N1). La 0357 se CORRIGE (no estaba
 #                    publicada): sus cuatro GRANT pasan a ejecutarse bajo SET ROLE gapto_owner (el RESET ROLE se mueve tras ellos);
 #                    sin DDL nuevo. Nuevo SHA-256 de la 0357: 13d48b544be7f6a0e780d1dee933cd8baded6af465e6da1f02481948ae42e999
@@ -332,7 +340,7 @@ from pathlib import Path
 
 # Version del runner que se materializa en el manifest. Debe coincidir con la
 # primera linea "Versión:" de la cabecera; test_040 lo comprueba.
-VERSION_RUNNER = "0.26.0"
+VERSION_RUNNER = "0.27.0"
 
 try:
     import psycopg
@@ -721,6 +729,53 @@ HUELLAS_D111_0357_PROVISIONAL = {
 
 # F06 1221 GATE-0357: se registra la 0357 como head (huellas medidas en replay local; proveedor pendiente).
 HUELLAS_D111_POR_HEAD["0357"] = HUELLAS_D111_0357_PROVISIONAL
+
+# F06 1221 FIX-GATE (decision 17bt): modulos que NO se ejecutan en un gate de PROVEEDOR, por limitacion del proveedor y no por
+# decision de calidad. Conjunto EXPLICITO Y FINITO (test_057 lo fija literalmente): ampliarlo es un cambio revisado.
+# En local estos modulos SIGUEN corriendo y fallan si el contrato se rompe; la exclusion solo se acepta con --gate-proveedor.
+TESTS_SOLO_LOCALES_EN_GATE_PROVEEDOR = {
+    "test_052_envdev_sin_fixtures": (
+        "requiere host local / CREATE ROLE y SET SESSION AUTHORIZATION, no disponibles para neondb_owner: el bootstrap de "
+        "ENV-DEV rechaza hosts remotos (_exigir_local) por diseno"),
+    "test_056_f06_fix0357_grants_no_superusuario": (
+        "requiere host local / CREATE ROLE y SET SESSION AUTHORIZATION, no disponibles para neondb_owner: crea un rol no "
+        "superusuario y ejecuta la 0357 con SET SESSION AUTHORIZATION; en el proveedor el replay real de la 0357 con "
+        "neondb_owner (no superusuario) ya ejercita el mismo efecto"),
+}
+DIRECTORIOS_DE_SUITE_GATE = ("tests/database", "tests/backend")
+
+
+def modulos_de_la_suite(raiz: Path) -> set[str]:
+    """Modulos test_* de la suite del gate (tests/database y tests/backend), leidos del disco."""
+    return {f.stem for d in DIRECTORIOS_DE_SUITE_GATE
+            for f in (raiz / d).rglob("test_*.py")}
+
+
+def argumentos_pytest_gate_proveedor() -> list[str]:
+    """--ignore de pytest para el gate de proveedor: exactamente los modulos de TESTS_SOLO_LOCALES_EN_GATE_PROVEEDOR."""
+    return [f"--ignore=tests/database/{m}.py" for m in sorted(TESTS_SOLO_LOCALES_EN_GATE_PROVEEDOR)]
+
+
+def razones_gate_proveedor(junit: dict, modulos_repo: set[str]) -> list[str]:
+    """Con --gate-proveedor: todo modulo de la suite debe estar en el JUnit salvo los declarados como solo locales."""
+    ejecutados = set(junit.get("modulos_ejecutados") or ())
+    ausentes = sorted(modulos_repo - ejecutados - set(TESTS_SOLO_LOCALES_EN_GATE_PROVEEDOR))
+    return [f"gate de proveedor: el JUnit no contiene {m} y no esta declarado como solo local "
+            "(la exclusion no se amplia sin un cambio revisado)" for m in ausentes]
+
+
+def bloque_gate_proveedor(activo: bool, junit: dict | None) -> dict:
+    """Bloque del manifiesto que deja por escrito la exclusion de modulos solo locales y su motivo."""
+    if not activo:
+        return {"activo": False}
+    return {
+        "activo": True,
+        "excluidos_solo_locales": dict(sorted(TESTS_SOLO_LOCALES_EN_GATE_PROVEEDOR.items())),
+        "ausentes_del_junit": sorted(set(TESTS_SOLO_LOCALES_EN_GATE_PROVEEDOR)
+                                     - set((junit or {}).get("modulos_ejecutados") or ())),
+        "decision": "17bt (FIX-GATE, runner 0.27.0)",
+    }
+
 
 def tests_exigidos_de(head):
     """Modulos de test que el head declarado obliga a haber ejecutado."""
@@ -1171,7 +1226,9 @@ def etiqueta_veredicto(scope: str, primera: str, head: str, ok: bool) -> str:
 
 def veredicto(head: str, primera: str, scope: str, fallos: list[str],
               junit: dict | None, base_virgen: bool,
-              huellas_d111: dict | None = None) -> tuple[str, list[str]]:
+              huellas_d111: dict | None = None,
+              gate_proveedor: bool = False,
+              modulos_repo: set[str] | None = None) -> tuple[str, list[str]]:
     """Un unico resultado, y las razones exactas si no es PASS.
 
     D-180. Hasta 0.10.2 solo existia el veredicto de instancia, de modo que un
@@ -1205,6 +1262,13 @@ def veredicto(head: str, primera: str, scope: str, fallos: list[str],
         if junit["failures"] or junit["errors"]:
             razones.append(
                 f"la suite no esta verde: failures={junit['failures']} errors={junit['errors']}")
+
+    # F06 1221 FIX-GATE: exclusion explicita de modulos solo locales; solo con --gate-proveedor y con la lista de la suite.
+    if gate_proveedor and not faltan_junit:
+        if modulos_repo is None:
+            razones.append("gate de proveedor: falta la lista de modulos de la suite (fail-closed)")
+        else:
+            razones.extend(razones_gate_proveedor(junit, modulos_repo))
 
     # D-187 DEC-8, condicion 1: tests exigidos por el head.
     exigidos = tests_exigidos_de(head)
@@ -1286,7 +1350,18 @@ def main() -> int:
                         help="ruta del manifest JSON a escribir (fase 1)")
     parser.add_argument("--completar-manifiesto", default=None, dest="completar",
                         help="ruta de un manifest de fase 1 al que adjuntar el JUnit")
+    parser.add_argument("--gate-proveedor", action="store_true", dest="gate_proveedor",
+                        help="la suite se ejecuto en un PROVEEDOR con las exclusiones declaradas en "
+                             "TESTS_SOLO_LOCALES_EN_GATE_PROVEEDOR (se escriben con su motivo en el manifest)")
+    parser.add_argument("--listar-exclusiones-gate", action="store_true", dest="listar_exclusiones",
+                        help="imprime los --ignore de pytest del gate de proveedor y sale")
     args = parser.parse_args()
+
+    if args.listar_exclusiones:
+        for modulo, motivo in sorted(TESTS_SOLO_LOCALES_EN_GATE_PROVEEDOR.items()):
+            print(f"# {modulo}: {motivo}")
+        print(" ".join(argumentos_pytest_gate_proveedor()))
+        return 0
 
     if args.manifiesto and not args.head:
         sys.exit("--manifiesto exige --head: el veredicto se compone con la migration final declarada.")
@@ -1305,6 +1380,9 @@ def main() -> int:
         print(f"AVISO: el JUnit {args.junit} vive dentro del repositorio. Se leera "
               "igualmente, pero no sobrevivira a una descarga limpia: conservalo "
               "fuera antes de cerrar el paquete de evidencia.")
+
+    if args.gate_proveedor and not (args.junit or args.completar):
+        sys.exit("--gate-proveedor solo tiene sentido con --junit / --completar-manifiesto.")
 
     if args.completar:
         if not args.junit:
@@ -1392,8 +1470,13 @@ def main() -> int:
             print("  - las ocho huellas han cambiado entre la fase 1 y la fase 2")
             return 1
         virgen = fase1["observado"]["base_virgen_al_empezar"] if fase1 else vacia
+        proyecto_decl = args.proyecto or (fase1["declarado"]["proyecto"] if fase1 else None)
+        if args.gate_proveedor and not proyecto_decl:
+            sys.exit("--gate-proveedor exige un proveedor declarado (--proyecto, o el de la fase 1): en local no se excluye nada.")
+        modulos_repo = modulos_de_la_suite(raiz) if args.gate_proveedor else None
         resultado, razones = veredicto(
-            args.head, primera, scope, fallos, junit, virgen, huellas_d111)
+            args.head, primera, scope, fallos, junit, virgen, huellas_d111,
+            gate_proveedor=args.gate_proveedor, modulos_repo=modulos_repo)
         observado = {
             "base": base,
             "motor": version.split(" on ")[0],
@@ -1407,6 +1490,7 @@ def main() -> int:
             "roles_creados_en_esta_ejecucion": creo_roles,
             "base_virgen_al_empezar": virgen,
             "suite": junit,
+            "gate_proveedor": bloque_gate_proveedor(args.gate_proveedor, junit),
         }
         declarado = {
             "head_declarado": args.head,

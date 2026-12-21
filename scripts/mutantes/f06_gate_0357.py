@@ -3,7 +3,7 @@
 # GAPTO MOBILE 2027
 # Fichero: f06_gate_0357.py
 # Ruta: scripts/mutantes/f06_gate_0357.py
-# Descripcion: Arnes de mutantes del REGISTRO de la 0357 en scripts/postgres/run_clean_room.py (0.26.0; GATE-0357 1221,
+# Descripcion: Arnes de mutantes del REGISTRO de la 0357 en scripts/postgres/run_clean_room.py (0.27.0; GATE-0357 1221,
 #   decision 17bl-4 T-GATE-01 a). Cada mutante es una sustitucion de texto EXACTO (debe aparecer UNA sola vez, o es
 #   INVALIDO) que quita o altera el registro; el oraculo es tests/database/test_053 mas el test de fichero de test_055
 #   (sin base de datos). Un mutante esta MUERTO si pytest termina con codigo != 0 (con 1 = fallo de test).
@@ -20,6 +20,7 @@
 #   journal pendiente al arrancar -> restaura, verifica SHA-256 y aborta; restauracion verificada tras cada mutante;
 #   preflight: runner sin cambios respecto al SHA declarado y control sin mutacion VERDE.
 # Uso: python -X utf8 -I scripts/mutantes/f06_gate_0357.py --salida <dir_evidencia>
+# Version: 0.1.2 (FIX-GATE 1221 [F06-56]: G-09 reanclado a VERSION_RUNNER 0.27.0; sigue mutando a 0.24.0)
 # Version: 0.1.1 (FIX-0357 1221 [F06-56]: G-09 reanclado a VERSION_RUNNER 0.26.0; sigue mutando a 0.24.0)
 # Version: 0.1.0 (GATE-0357 1221 [SIN-ID])
 # ============================================================
@@ -50,7 +51,7 @@ MUTANTES = [
     ("G-06", '             "test_051_f06_t4_0356_g2_dedup",\n             "test_055_f06_04b_0357_revision_renta"),', '             "test_051_f06_t4_0356_g2_dedup"),'),
     ("G-07", '"funciones": 36, "triggers_no_internos": 70,', '"funciones": 35, "triggers_no_internos": 70,'),
     ("G-08", 'CONTRATO_POR_DEFECTO = CONTRATO_0355', 'CONTRATO_POR_DEFECTO = CONTRATO_0357_PROVISIONAL'),
-    ("G-09", 'VERSION_RUNNER = "0.26.0"', 'VERSION_RUNNER = "0.24.0"'),
+    ("G-09", 'VERSION_RUNNER = "0.27.0"', 'VERSION_RUNNER = "0.24.0"'),
 ]
 
 
