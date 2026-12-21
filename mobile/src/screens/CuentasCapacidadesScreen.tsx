@@ -9,6 +9,7 @@
 // Versión: 0.3.0 (F06 0912N · UX-4 Cuentas, rama ta-cuentas-o1o3; CONTRATO_F06-UX4_CUENTAS_v0.8): prop opcional `altaCuentas`; SOLO con ella aparecen «+ Nueva cuenta» en la lista (NuevaCuentaScreen, O1) y «Editar» en el detalle de una cuenta activa (EditarCuentaScreen, O3: nombre y banco). App no la pasa (mandato 0912N «Exponer nada»): sin ella la pantalla no cambia. Sin «Cerrar cuenta», «Ajustar saldo» ni «Deshacer ajuste».
 // Versión: 0.4.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-18, dictamen 33; CONTRATO_F06-UX4_CUENTAS_v0.8 l. 123): N3, solo texto: con `altaCuentas` el detalle de una cuenta sin configurar muestra `TEXTO_NO_DEDUCE_ALTA_NUEVA` (fiel al alta que propone por tipo y a las cuentas existentes); sin ella, `TEXTO_NO_DEDUCE` como antes. `sin_configurar` y las capacidades no cambian.
 // Versión: 0.5.0 (F06 1221 PIES-FIJOS-17bf, punto 3; lámina 17be v0.1): con `altaCuentas`, «Editar» abre la ficha de cuenta con pestañas Datos · Podrá · Historial (EditarCuentaScreen con `pestanas`): este componente sigue siendo dueño de la carga de las capacidades y del historial y de la hoja de confirmación de «Podrá» (los cuerpos de A2/B1 y de B4 y la hoja se extraen a funciones compartidas con las vistas sueltas; mismos testID). Un cambio de «Podrá» devuelve la `row_version` nueva y la ficha la usa en su «Guardar». Sin `altaCuentas` nada cambia.
+// Versión: 0.6.0 (F06 1221 UI-1221B T2 · decisión 17bl): App pasa `altaCuentas` SOLO a esta pantalla de Ajustes › Cuentas (no a la lista del formulario de registro, `FaltaCuenta`/`PanelCuentas`, ni a Patrimonio). Respeta el interruptor `cuentas_ux4` del servidor sin consultarlo: «+ Nueva cuenta» solo aparece si `opcionesAlta` responde; «Editar» solo si responde la ficha de la cuenta; si no, el detalle se ve y «Editar» se sustituye por la nota «Editar el nombre y el banco aún no está disponible.» (como la ficha de Patrimonio, 17w) y la lista dice que crear cuentas aún no está disponible. Sin `altaCuentas` nada cambia.
 // ============================================================
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -43,10 +44,14 @@ import {
   TEXTO_YA_REGISTRADO,
   textosHoja,
 } from '../domain/capacidades';
+import { TEXTO_EDITAR_NO_DISPONIBLE } from '../domain/cuentas_vista';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { EditarCuentaScreen } from './EditarCuentaScreen';
 import { NuevaCuentaScreen } from './NuevaCuentaScreen';
+
+/** 17bl: con el interruptor `cuentas_ux4` apagado la lista lo dice en lugar de ofrecer «+ Nueva cuenta». */
+export const TEXTO_NUEVA_NO_DISPONIBLE = 'Crear una cuenta nueva aún no está disponible.';
 
 type Carga<T> = { fase: 'CARGANDO' } | { fase: 'ERROR' } | { fase: 'OK'; datos: T };
 type Vista = { v: 'LISTA' } | { v: 'DETALLE'; id: string } | { v: 'HISTORIAL'; id: string };
@@ -58,7 +63,7 @@ export function CuentasCapacidadesScreen(p: {
   /** Etiqueta de «‹ Atrás» de la lista (Ajustes o el formulario de registro que la abrió, B2). */
   etiquetaAtras: string;
   onInmersiva?: (x: boolean) => void;
-  /** F06 0912N: alta y edición de cuentas (O1/O3). NO expuesto: App no lo pasa. */
+  /** F06 0912N: alta y edición de cuentas (O1/O3). 17bl: solo lo pasa App a Ajustes › Cuentas. */
   altaCuentas?: { cuentas: ClienteCuentas; contratos: ClienteContratos; nuevoId: () => string; ahora: () => Date };
 }) {
   const { tipo } = useEscala();
@@ -72,6 +77,17 @@ export function CuentasCapacidadesScreen(p: {
   const [aviso, setAviso] = useState<AvisoCaja>(null);
   const [ocupado, setOcupado] = useState(false);
   const [formCuenta, setFormCuenta] = useState<{ v: 'NUEVA' } | { v: 'EDITAR'; ficha: FichaCuenta } | null>(null);
+
+  /** 17bl: el interruptor `cuentas_ux4` se deduce de lo que responde el servidor (sin respuesta OK, no se ofrece). */
+  const [puertaAlta, setPuertaAlta] = useState<'PENDIENTE' | 'SI' | 'NO'>('PENDIENTE');
+  const [fichaEdicion, setFichaEdicion] = useState<'PENDIENTE' | 'SI' | 'NO'>('PENDIENTE');
+  const cuentasAlta = p.altaCuentas?.cuentas;
+  useEffect(() => {
+    if (!cuentasAlta) return;
+    let vivo = true;
+    void cuentasAlta.opcionesAlta().then((r) => { if (vivo) setPuertaAlta(r.tipo === 'OK' ? 'SI' : 'NO'); }, () => { if (vivo) setPuertaAlta('NO'); });
+    return () => { vivo = false; };
+  }, [cuentasAlta]);
 
   const cargarLista = useCallback(async (silencioso = false) => {
     if (!silencioso) setLista({ fase: 'CARGANDO' });
@@ -95,8 +111,8 @@ export function CuentasCapacidadesScreen(p: {
   };
 
   useEffect(() => {
-    p.onInmersiva?.(hoja !== null);
-  }, [hoja]);
+    p.onInmersiva?.(hoja !== null || formCuenta !== null);
+  }, [hoja, formCuenta]);
   useEffect(() => () => p.onInmersiva?.(false), []);
 
   const abrirDetalle = (id: string) => {
@@ -104,6 +120,10 @@ export function CuentasCapacidadesScreen(p: {
     setHoja(null);
     setVista({ v: 'DETALLE', id });
     void cargarDetalle(id);
+    if (p.altaCuentas) {
+      setFichaEdicion('PENDIENTE');
+      void p.altaCuentas.cuentas.fichaCuenta(id).then((f) => setFichaEdicion(f.tipo === 'OK' ? 'SI' : 'NO'), () => setFichaEdicion('NO'));
+    }
   };
   const cargarHistorial = async (id: string) => {
     setHistorial({ fase: 'CARGANDO' });
@@ -248,7 +268,8 @@ export function CuentasCapacidadesScreen(p: {
                 <FilaLista testID="cap-abrir-historial" titulo="Historial de cambios" ultima onPress={() => void abrirHistorial(x.cuenta_id)} />
               </Tarjeta>
             )}
-            {!enPestana && p.altaCuentas && editableDetalle ? <BotonTexto titulo="Editar" testID="cap-editar-cuenta" onPress={() => void abrirEdicion(x.cuenta_id)} /> : null}
+            {!enPestana && p.altaCuentas && editableDetalle && fichaEdicion === 'SI' ? <BotonTexto titulo="Editar" testID="cap-editar-cuenta" onPress={() => void abrirEdicion(x.cuenta_id)} /> : null}
+            {!enPestana && p.altaCuentas && editableDetalle && fichaEdicion === 'NO' ? <Text testID="cap-editar-no" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_EDITAR_NO_DISPONIBLE}</Text> : null}
           </>
         ) : null}
       </>
@@ -356,7 +377,8 @@ export function CuentasCapacidadesScreen(p: {
     <View testID="pantalla-cuentas" style={{ flex: 1, backgroundColor: c.background }}>
       <CabeceraNavegacion titulo="Cuentas" atras={{ etiqueta: p.etiquetaAtras, onPress: p.onAtras }} testIDAtras="cap-atras" />
       <ScrollView contentContainerStyle={[ef.cuerpo, { paddingBottom: inset.bottom + espacio.xxl }]}>
-        {p.altaCuentas ? <BotonTexto titulo="+ Nueva cuenta" testID="cap-nueva-cuenta" onPress={() => setFormCuenta({ v: 'NUEVA' })} /> : null}
+        {p.altaCuentas && puertaAlta === 'SI' ? <BotonTexto titulo="+ Nueva cuenta" testID="cap-nueva-cuenta" onPress={() => setFormCuenta({ v: 'NUEVA' })} /> : null}
+        {p.altaCuentas && puertaAlta === 'NO' ? <Text testID="cap-nueva-cuenta-no" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_NUEVA_NO_DISPONIBLE}</Text> : null}
         {lista.fase === 'CARGANDO' ? <EstadoDato testID="cap-cargando" estado="CARGANDO" /> : null}
         {lista.fase === 'ERROR' ? (
           <Pressable testID="cap-error" accessibilityRole="button" onPress={() => void cargarLista()} style={{ minHeight: TACTIL_MIN }}>

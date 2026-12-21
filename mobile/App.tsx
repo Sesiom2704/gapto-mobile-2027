@@ -33,6 +33,7 @@
 // Versión: 0.24.0 (ENSAYO SAUD1 F5 · AJ-C25-21; regla P7): une la 0.23.0 de B7 (UXF C1 · P11) y la 0.23.0 de B6 (S-AUD-1 fase 2, decisión 13p-4); sin otro cambio que la unión.
 // Versión: 0.25.0 (F06 C1-A1 bloque B · F06-18; decisión 17i, base apilada sobre KO-SWIPE): ruta del detalle canónico desde el cuadro de la hipoteca: `onAbrirCuota` abre PrevisionDetalleScreen (etiqueta de retorno «Hipoteca») y al cerrarlo sube `retornoCuota`, que hace releer la hipoteca (G-ID-RETORNO).
 // Versión: 0.26.0 (F06-19 · 1217i A2; integración INTEG: sobre 0.25.0 de C1-A1): A2 «Saldar» oculto: `SaldarScreen` solo se monta con `rutaSaldarMontable()` (`SALDAR_EXPUESTO = false`); `abrirSaldar` ignora la apertura con el flag apagado (F-02/F-03). Sin llamadas a /saldar.
+// Versión: 0.28.0 (F06 1221 UI-1221B T2 · decisión 17bl): la pantalla Ajustes › Cuentas (`pantallaMas === 'CUENTAS'`) recibe `altaCuentas`: «+ Nueva cuenta» y la ficha de cuenta con pestañas (Datos · Podrá · Historial). Es el ÚNICO sitio que la pasa (la lista del formulario de registro y Patrimonio no); prop opcional `cuentasAlta` de `Raiz` para las pruebas (por defecto, el cliente de `configApi`).
 // Versión: 0.27.0 (F06 1221 CLI · decisiones 17aa y 17w, regla 17ao): Patrimonio recibe `onSaldar={abrirSaldar}` para «Liquidar» desde la ficha de contraparte; con `SALDAR_EXPUESTO = false` ni se ofrece ni abre nada (`abrirSaldar` ignora la apertura). Sin otro cambio.
 // Versión: 0.27.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-1; integración PAT v2, decisión 17af): la pestaña Patrimonio abre el Resumen de
 //   patrimonio (lo decide PropiedadesScreen 0.11.0). SOLO aditivo aquí: prop opcional `pat` (cliente de las vistas patrimoniales,
@@ -50,6 +51,7 @@ import { ClienteApi, crearCliente } from './src/api/cliente';
 import type { ClientePat } from './src/api/patrimonio_pat';
 import { ClientePropiedades, crearClientePropiedades } from './src/api/propiedades';
 import { crearClienteContratos } from './src/api/contratos';
+import { ClienteCuentas, crearClienteCuentas } from './src/api/cuentas';
 import { crearClienteRentas } from './src/api/rentas';
 import { asociarRentas, rentasAsociadas } from './src/state/rentasApp';
 import { RentasFlujo, type DestinoRenta } from './src/screens/RentasScreens';
@@ -109,6 +111,8 @@ export function Raiz(p: {
   propiedades?: ClientePropiedades;
   /** B3-UI: cliente de las vistas patrimoniales (por prop en tests; por defecto, el de `configApi` dentro de Patrimonio). */
   pat?: ClientePat;
+  /** 17bl: cliente de cuentas del alta y la ficha de Ajustes › Cuentas (por prop en tests; por defecto, el de `configApi`). */
+  cuentasAlta?: ClienteCuentas;
   onDesconectar?: () => void;
   /** UXF C1 §19.1 punto 2: época de la autenticación vigente (la da `AppConCredencial`). */
   autenticacion?: () => string | null;
@@ -167,6 +171,11 @@ export function Raiz(p: {
   const [rentaApp, setRentaApp] = useState<{ contratoId: string; inicial: DestinoRenta; clave: number } | null>(null);
   const abrirRenta = useCallback((contratoId: string, inicial: DestinoRenta) => setRentaApp({ contratoId, inicial, clave: Date.now() }), []);
   const recRentas = rentasAsociadas(p.cliente);
+  /** 17bl: alta y ficha de cuenta con pestañas; solo se le pasa a Ajustes › Cuentas. */
+  const altaCuentas = useMemo(
+    () => ({ cuentas: p.cuentasAlta ?? crearClienteCuentas(configApi, g1Fetch(fetch)), contratos: recRentas?.contratos ?? crearClienteContratos(configApi, g1Fetch(fetch)), nuevoId: p.nuevoId, ahora: p.ahora }),
+    [p.cuentasAlta, recRentas?.contratos, p.nuevoId, p.ahora],
+  );
   const [retornoCuota, setRetornoCuota] = useState(0);
   const abrirPrevision = useCallback((id: string, desde: string, abrirRegistro: { importe: string | null } | null = null) =>
     setPrevision({ id, abrirRegistro, desde, clave: Date.now() }), []);
@@ -301,7 +310,7 @@ export function Raiz(p: {
             />
           ) : null}
           {pantallaMas === 'CUENTAS' ? (
-            <CuentasCapacidadesScreen cliente={p.cliente} etiquetaAtras="Ajustes" onAtras={() => setPantallaMas('AJUSTES')} onInmersiva={setInmersivaMas} />
+            <CuentasCapacidadesScreen cliente={p.cliente} etiquetaAtras="Ajustes" onAtras={() => setPantallaMas('AJUSTES')} onInmersiva={setInmersivaMas} altaCuentas={altaCuentas} />
           ) : null}
           {pantallaMas === 'PREFERENCIAS' ? (
             <PreferenciasAjustesScreen
