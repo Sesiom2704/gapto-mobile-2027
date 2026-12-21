@@ -7,6 +7,7 @@
 // Versión: 0.1.1 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): el texto y los iconos con significado usan los tokens de rol (`accentText`, `criticalText`, `positiveText`, `warningText`); los rellenos semánticos siguen solo como relleno, borde o fondo.
 // Versión: 0.1.2 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.1.3 (F06 1220 UI3 · MOCK2, decisión 17as, regla 17ao): «Decimales» (0–6) en UNA sola línea (`Segmentado unaLinea`).
+// Versión: 0.2.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -17,7 +18,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FormNuevaMagnitud, MagnitudCatalogo, subtituloCatalogo, validarNuevaMagnitud, visible } from '../domain/magnitud';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
-import { BotonPrimario, BotonTexto, Segmentado } from './Basicos';
+import { BotonPrimario, BotonTexto } from './Basicos';
+import { OpcionesBotonA } from './OpcionesBotonA';
 import { AYUDA_OBLIGATORIEDAD } from './HojasMagnitud';
 import { BotonSecundario } from './SelectorCategorias';
 
@@ -155,9 +157,8 @@ export function NuevaMagnitud(p: {
           />
           {v.errorUnidad ? <Text testID="nuevamag-error-unidad" style={[tipo.footnote, { color: c.criticalText }]}>{v.errorUnidad}</Text> : null}
           <Text style={[tipo.footnote, { color: c.textSecondary }]}>Decimales</Text>
-          <Segmentado<string>
+          <OpcionesBotonA<string>
             testIDBase="nuevamag-decimales"
-            unaLinea
             etiquetaGrupo="Decimales"
             opciones={[0, 1, 2, 3, 4, 5, 6].map((d) => ({ valor: String(d), etiqueta: String(d) }))}
             valor={form.decimales === null ? null : String(form.decimales)}
@@ -165,7 +166,7 @@ export function NuevaMagnitud(p: {
           />
           <Text style={[tipo.footnote, { color: c.textSecondary }]}>{NOTA_INMUTABLES}</Text>
           <Text style={[tipo.footnote, { color: c.textSecondary }]}>{`En ${p.categoria}`}</Text>
-          <Segmentado<boolean>
+          <OpcionesBotonA<boolean>
             testIDBase="nuevamag-obligatoria"
             etiquetaGrupo={`En ${p.categoria}`}
             opciones={[{ valor: true, etiqueta: 'Obligatoria' }, { valor: false, etiqueta: 'Opcional' }]}

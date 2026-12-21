@@ -17,6 +17,7 @@
 // Versión: 0.11.0 (F06-19 · 1217i A2): botón «Saldar varias deudas» OCULTO tras `SALDAR_EXPUESTO = false` (F-01); con el flag de prueba encendido solo se pinta si el GET de Saldar responde OK con elegibles (F-05: un 404 no pinta nada ni error). Con el flag apagado no hay llamadas a /saldar.
 // Versión: 0.12.0 (F06 T5 · E5 op 8 mínima, parte B, B7; CONTENCION v0.1.3 §4 y PE-V023-05): bloque «Fianzas (no se compensan)» (`FianzasNoCompensables`) con `no_compensables`, sin swipe ni acción; con fianzas y sin compensables no se dice «No tienes nada pendiente» y «Te debe» / «Le debes» son 0,00 €. Subtotales y neto, solo de lo compensable (los del servidor).
 // Versión: 0.13.0 (F06 1217t B4 [F06-27]; rebase de cand/1217i-b4 sobre main 202f333 + C1B): une las historias de main y de la rama B4 (op 8 fianza); sin otro cambio que la union.
+// Versión: 0.14.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -29,7 +30,8 @@ import { botonSaldarVisible } from '../domain/saldar';
 import { FilaDeslizable, accesibilidadLados, propsScrollSwipe, propsZonaSwipe, type LadoSwipe } from '../components/AccionRapida';
 import { useAccionFinanciera } from '../components/ColaAccionRapida';
 import { textosCobroPago } from '../domain/textosCola';
-import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { FianzasNoCompensables } from '../components/FianzasNoCompensables';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { CampoFecha } from '../components/CampoFecha';
@@ -305,7 +307,7 @@ export function PendienteConScreen(p: {
               {cuentas.fase === 'OK' ? (
                 <View style={s.chips}>
                   {cuentas.lista.map((x) => (
-                    <Chip key={x.cuenta_id} testID={`accion-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={cuentaId === x.cuenta_id}
+                    <OpcionBotonA key={x.cuenta_id} testID={`accion-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={cuentaId === x.cuenta_id}
                       onPress={() => editar(() => setCuenta(x.cuenta_id))} />
                   ))}
                 </View>

@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F05-D052 paso 2 · C-03 UI C2)
 // Versión: 0.2.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.2.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.3.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useState } from 'react';
@@ -29,7 +30,8 @@ import {
 } from '../domain/reembolso';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio } from '../theme/tokens';
-import { BotonPrimario, BotonTexto, Chip } from './Basicos';
+import { BotonPrimario, BotonTexto } from './Basicos';
+import { OpcionBotonA } from './OpcionesBotonA';
 import { CabeceraTarea, Campo, Inicial, s, SelectorPersona } from './Reparto';
 import { formatearImporteAlTeclear } from '../domain/importe';
 
@@ -65,8 +67,8 @@ export function ReembolsoHoja(p: {
         </Campo>
         <Campo etiqueta={TEXTO_CUANTO}>
           <View style={s.chips}>
-            <Chip testID="reembolso-todo" etiqueta={TEXTO_TODO(p.total)} seleccionado={r.modo === 'TODO'} onPress={() => setR((x) => ({ ...x, modo: 'TODO' }))} />
-            <Chip testID="reembolso-otra" etiqueta={TEXTO_OTRA_CANTIDAD} seleccionado={r.modo === 'OTRA'} onPress={() => setR((x) => ({ ...x, modo: 'OTRA' }))} />
+            <OpcionBotonA testID="reembolso-todo" etiqueta={TEXTO_TODO(p.total)} seleccionado={r.modo === 'TODO'} onPress={() => setR((x) => ({ ...x, modo: 'TODO' }))} />
+            <OpcionBotonA testID="reembolso-otra" etiqueta={TEXTO_OTRA_CANTIDAD} seleccionado={r.modo === 'OTRA'} onPress={() => setR((x) => ({ ...x, modo: 'OTRA' }))} />
           </View>
           {r.modo === 'OTRA' ? (
             <View style={[s.fila, { backgroundColor: c.surfacePrimary, borderColor: c.borderStandard, borderWidth: 1 }]}>

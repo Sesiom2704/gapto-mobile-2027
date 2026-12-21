@@ -5,6 +5,7 @@
 // Descripción: F06 0912N · UX-4 Cuentas · «Nueva cuenta» (O1; lámina CUE v0.7 K2, K4 y K5; CONTRATO_F06-UX4_CUENTAS_v0.8 §2). Tipo (cuatro, ninguno marcado al entrar; «Tarjeta de crédito» = CREDITO), banco con el buscador de bancos de siempre («+ Crear banco» lo marca ENTIDAD_FINANCIERA; Efectivo no lo pide), nombre, de quién es (solo tuya o compartida, suma 100 %), saldo de partida con su fecha (Hoy · Ayer · Otra fecha, ninguna marcada; vacío = desconocido, nunca 0) y «Podrá» con la propuesta del tipo editable antes de crear. Lo que falta, en «Falta: …» bajo «Crear cuenta». La intención se conserva mientras el contenido no cambie (reintento = replay del servidor). Sin «Cerrar cuenta», «Ajustar saldo» ni «Deshacer ajuste». NO expuesta: solo se abre desde CuentasCapacidadesScreen con la prop `altaCuentas`, que App no pasa (mandato 0912N «Exponer nada»).
 // Versión: 0.1.0 (F06 0912N, rama ta-cuentas-o1o3)
 // Versión: 0.2.0 (F06 1221 PIES-FIJOS-17bf, punto 2): «Crear cuenta» pasa a un pie fijo (`PieFijo` de components/FichaPestanas) con «Falta: …» dentro del pie; mismos testID (`cuenta-crear`, `cuenta-nueva-faltas`), mismas reglas y mismo payload; el contenido deja de margen el alto medido del pie. Sin pestañas (alta lineal, lámina 17be).
+// Versión: 0.3.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -14,7 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ClienteApi, Tercero } from '../api/cliente';
 import type { ClienteContratos } from '../api/contratos';
 import type { ClienteCuentas, FichaCuenta, OpcionesAlta } from '../api/cuentas';
-import { BotonPrimario, BotonTexto, Chip, EstadoDato, Segmentado } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { OpcionesBotonA } from '../components/OpcionesBotonA';
 import { CampoFecha } from '../components/CampoFecha';
 import { PieFijo, usarAltoPie } from '../components/FichaPestanas';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
@@ -161,7 +163,7 @@ export function NuevaCuentaScreen(p: {
         </Campo>
 
         <Campo etiqueta="De quién es">
-          <Segmentado<boolean> testIDBase="cuenta-reparto" etiquetaGrupo="De quién es" valor={b.compartida}
+          <OpcionesBotonA<boolean> testIDBase="cuenta-reparto" etiquetaGrupo="De quién es" valor={b.compartida}
             opciones={[{ valor: false, etiqueta: 'Solo tuya' }, { valor: true, etiqueta: 'Compartida' }]}
             onCambiar={(v) => setB({ ...b, compartida: v, partes: v || !yo ? b.partes : partesSoloTuya(yo) })} />
           {b.compartida ? (

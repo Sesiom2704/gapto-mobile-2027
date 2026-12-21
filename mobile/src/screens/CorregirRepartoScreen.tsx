@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F05-D051 paso 8; lámina B D-F0507L-03): la posición de cada parte se lee con su estado. Pendiente: «Te debe · pendiente X» («Sin determinar» si no se conoce); CERRADA: «Te debe · 0,00 € · Saldado» y, si su importe inicial no se conoció, debajo «Importe inicial desconocido». Ninguna CERRADA dice «Sin determinar». Etiqueta accesible con el mismo texto.
 // Versión: 0.3.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.4.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -14,7 +15,8 @@ import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi } from '../api/cliente';
-import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { Aviso, Bloque, CabeceraTarea, Campo, FilaRevision, Inicial, OpcionAtenuada, s } from '../components/Reparto';
 import { formatearEur, formatearImporteAlTeclear } from '../domain/importe';
 import {
@@ -168,10 +170,10 @@ export function CorregirRepartoScreen(p: { cliente: ClienteApi; hechoId: string;
           <Campo etiqueta="Motivo obligatorio">
             <View style={s.chips}>
               {MOTIVOS_CORRECCION.map((m) => (
-                <Chip key={m} testID={`corregir-motivo-${MOTIVOS_CORRECCION.indexOf(m)}`} etiqueta={m} seleccionado={!motivoOtro && motivo === m}
+                <OpcionBotonA key={m} testID={`corregir-motivo-${MOTIVOS_CORRECCION.indexOf(m)}`} etiqueta={m} seleccionado={!motivoOtro && motivo === m}
                   onPress={() => editar(() => { setMotivoOtro(false); setMotivo(m); })} />
               ))}
-              <Chip testID="corregir-motivo-otro" etiqueta="Otro…" seleccionado={motivoOtro} onPress={() => editar(() => { setMotivoOtro(true); setMotivo(''); })} />
+              <OpcionBotonA testID="corregir-motivo-otro" etiqueta="Otro…" seleccionado={motivoOtro} onPress={() => editar(() => { setMotivoOtro(true); setMotivo(''); })} />
             </View>
             {motivoOtro ? (
               <TextInput testID="corregir-motivo-texto" accessibilityLabel="Motivo" value={motivo} onChangeText={(t) => editar(() => setMotivo(t))} editable={!bloqueado}

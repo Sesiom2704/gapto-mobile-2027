@@ -7,6 +7,7 @@
 //   Ficha de contraparte: pestañas Posiciones · Histórico · Más; posiciones abiertas con «+90 días» solo con fecha; «Liquidar» solo con el flag del cliente (SALDAR_EXPUESTO), la acción cableada y el tercero conocido (reutiliza A2 «Saldar»; nunca en un toque: la revisión y la confirmación son de A2).
 //   Fuera de la v1 (17as): asignar contraparte a «Sin dato», recordatorios, histórico de liquidaciones y notas (requieren servidor).
 // Versión: 0.1.0 (F06 1221 CLI · decisiones 17aa y 17as, regla 17ao)
+// Versión: 0.2.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): etiqueta de estado solo con color, sin fondo ni borde.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -135,8 +136,8 @@ function FilaContraparteVista(p: { f: FilaContraparte; ultima: boolean; onPress:
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: espacio.s, flexWrap: 'wrap' }}>
           <Text style={[tipo.body, { color: c.textPrimary }]}>{f.nombre}</Text>
           {f.antigua ? (
-            <View testID={`contraparte-${f.clave}-antigua`} style={[st.marca, { backgroundColor: c.partialSurface }]}>
-              <Text style={[tipo.caption, { color: c.textPrimary }]}>{TEXTO_ANTIGUA}</Text>
+            <View testID={`contraparte-${f.clave}-antigua`} style={st.marca}>
+              <Text style={[tipo.caption, { color: c.warningText }]}>{TEXTO_ANTIGUA}</Text>
             </View>
           ) : null}
         </View>
@@ -220,8 +221,8 @@ export function ContraparteFichaScreen(p: {
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: espacio.s, flexWrap: 'wrap' }}>
                         <Text style={[tipo.body, { color: c.textPrimary }]}>{x.nombre}</Text>
                         {x.antigua ? (
-                          <View testID={`posicion-${x.id}-antigua`} style={[st.marca, { backgroundColor: c.partialSurface }]}>
-                            <Text style={[tipo.caption, { color: c.textPrimary }]}>{TEXTO_ANTIGUA}</Text>
+                          <View testID={`posicion-${x.id}-antigua`} style={st.marca}>
+                            <Text style={[tipo.caption, { color: c.warningText }]}>{TEXTO_ANTIGUA}</Text>
                           </View>
                         ) : null}
                       </View>
@@ -266,5 +267,5 @@ const st = StyleSheet.create({
   entrada: { flex: 1, borderRadius: radio.l, padding: espacio.m, gap: espacio.xs, minHeight: TACTIL_MIN + 48 },
   buscador: { minHeight: TACTIL_MIN, borderRadius: radio.m, borderWidth: 1, paddingHorizontal: espacio.m },
   avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  marca: { borderRadius: radio.pill, paddingHorizontal: espacio.s, paddingVertical: 2 },
+  marca: { paddingVertical: 2 },
 });

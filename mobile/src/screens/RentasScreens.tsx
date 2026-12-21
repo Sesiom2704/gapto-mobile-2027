@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F06-04a M3 noche 07→08 (mandato f65023a8…, contrato v0.4.1 a82d4fd7…, decisión 07l)): A2 «Vivienda / Tu parte» (D-M3-08) con los campos aditivos de L-REN-01 (`vivienda`, `tu_parte`) y el reparto de la última cuenta usada (L-CTA): «Vivienda ‹nombre› · 50 % tuya · 50 % Simón», «Cobrado en ‹cuenta› · 50 % tú · 50 % Simón», «Tu parte X de Y» y la nota; cada línea solo si el dato viene. B7 muestra también «Tu parte».
 // Versión: 0.3.0 (F06-04a M3 · rebase sobre integ-m2-h4-pc (reanudacion 0808, mandato 7fea013a…; decision 08a, N3)): «No se cobró este mes» crítico (rojo) y centrado; «Terminar contrato» de A9 centrado; «Lleva», «Fin actual» y «Renta mensual» con la sangría de PERSONAS.
 // Versión: 0.3.1 (F06 0912D · integ-tren-b, mandato 190381b7…; AJ-SET-APA-04 sobre código de M3): `tipo`/`importe` se leen con useEscala(), como en la migración mecánica de escala; sin cambio de tamaños ni de comportamiento.
+// Versión: 0.4.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -26,7 +27,8 @@ import type {
   ResultadoCobroRenta,
   TareaAlquiler,
 } from '../api/rentas';
-import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato, Segmentado, Velo } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato, Velo } from '../components/Basicos';
+import { OpcionesBotonA } from '../components/OpcionesBotonA';
 import { Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, RotuloGrupo } from '../components/Formulario';
 import { CampoFechaIso, FilaInfo, OpcionFila } from '../components/OpcionesContrato';
 import { diaMesAnioIso, isoLocal } from '../domain/fechas';
@@ -652,7 +654,7 @@ function TerminarScreen(p: { rentas: ClienteRentas; contratoId: string; nombre: 
       {rechazo ? <CajaRechazo testID="renta-a10-rechazo" t={rechazo} /> : null}
       {aviso ? <Caja testID="renta-a10-aviso" aviso={{ tipo: 'AVISO', texto: aviso }} /> : null}
       <Campo etiqueta="Último día del contrato">
-        <Segmentado testIDBase="renta-a10-dia" etiquetaGrupo="Último día" valor={opcion} opciones={[{ valor: 'FIN_DE_MES', etiqueta: 'Fin de mes' }, { valor: 'DIA_15', etiqueta: 'Día 15' }]}
+        <OpcionesBotonA testIDBase="renta-a10-dia" etiquetaGrupo="Último día" valor={opcion} opciones={[{ valor: 'FIN_DE_MES', etiqueta: 'Fin de mes' }, { valor: 'DIA_15', etiqueta: 'Día 15' }]}
           onCambiar={(o) => { if (valida) { setDia(ajustarDia(dia, o)); setVersion((n) => n + 1); setRechazo(null); } }} />
         <CampoFechaIso key={`d${version}`} testID="renta-a10-fecha" etiqueta="Último día, día barra mes barra año" iso={dia} hoyIso={hoy} onCambiar={(f) => { setDia(f); setRechazo(null); }} />
       </Campo>

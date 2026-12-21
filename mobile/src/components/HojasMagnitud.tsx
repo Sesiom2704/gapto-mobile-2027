@@ -10,6 +10,7 @@
 // Versión: 0.5.0 (F06-M1 Tokens, V1 con anillo (F06-D003; dictamen PT-01..PT-12 del 2026-11-05)): `Pildora` separa el texto (rol: `accentText` / `warningText`) del borde (relleno: `accent` / `warning`); los errores usan `criticalText`.
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: Añadir, Obligatoriedad, Quitar, Renombrar, Deshabilitar (con impacto), ¿Deshabilitar? y Rehabilitar reciben `onCerrar` = `onCancelar` (el callback exacto de su «Cancelar», que se retira). `HojaAsociarPendiente` no cambia: «Ahora no» es una decisión, no un cierre (dictamen N3 Q1). Sin guardas nuevas ni retiradas.
+// Versión: 0.7.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useState } from 'react';
@@ -18,7 +19,8 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { FilaImpacto, MagnitudCatalogo } from '../domain/magnitud';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio } from '../theme/tokens';
-import { BotonPrimario, Segmentado } from './Basicos';
+import { BotonPrimario } from './Basicos';
+import { OpcionesBotonA } from './OpcionesBotonA';
 import { Aviso, BotonCritico, Hoja } from './HojasCategoria';
 import { BotonSecundario } from './SelectorCategorias';
 
@@ -81,7 +83,7 @@ export function HojaAnadirExistente(p: {
         <Aviso testID="anadir-aviso-deshabilitada" texto={avisoDeshabilitada(obligatoria)} />
       )}
       <Text style={[tipo.footnote, { color: c.textSecondary }]}>{`En ${p.categoria}`}</Text>
-      <Segmentado<boolean>
+      <OpcionesBotonA<boolean>
         testIDBase="anadir-obligatoria"
         etiquetaGrupo={`En ${p.categoria}`}
         opciones={[{ valor: true, etiqueta: 'Obligatoria' }, { valor: false, etiqueta: 'Opcional' }]}

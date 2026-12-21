@@ -9,13 +9,15 @@
 // Versión: 0.3.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; regla ≤ hoy).
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.4.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: la hoja se cierra con ✕, tocando fuera y con el escape, con el callback EXACTO del «Cancelar» retirado: en `ENVIANDO` no cierra; si no, `onCerrar(false)` (sin propagar el evento).
+// Versión: 0.5.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 
 import type { ClienteApi, CuentaElegible, PayloadAbono } from '../api/cliente';
-import { BotonPrimario, BotonTexto, Chip, EstadoDato } from './Basicos';
+import { BotonPrimario, BotonTexto, EstadoDato } from './Basicos';
+import { OpcionBotonA } from './OpcionesBotonA';
 import { CampoFecha } from './CampoFecha';
 import { Hoja } from './HojasCategoria';
 import { ayer, ddmmaaaaAIso, fechaCortaIso, isoADdmmaaaa, isoLocal } from '../domain/fechas';
@@ -120,17 +122,17 @@ export function AbonoHoja(p: {
       <Text style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Cuenta</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espacio.s }}>
         {propuestaElegible ? (
-          <Chip testID="abono-cuenta-compra" etiqueta={propuesta!.nombre} seleccionado={!otra && cuenta === propuesta!.cuenta_id}
+          <OpcionBotonA testID="abono-cuenta-compra" etiqueta={propuesta!.nombre} seleccionado={!otra && cuenta === propuesta!.cuenta_id}
             onPress={() => editar(() => { setOtra(false); setCuenta(propuesta!.cuenta_id); })} />
         ) : null}
-        <Chip testID="abono-otra-cuenta" etiqueta="Otra cuenta" seleccionado={otra} onPress={() => editar(() => { setOtra(true); setCuenta(null); })} />
+        <OpcionBotonA testID="abono-otra-cuenta" etiqueta="Otra cuenta" seleccionado={otra} onPress={() => editar(() => { setOtra(true); setCuenta(null); })} />
       </View>
       {otra || completo ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: espacio.s }}>
           {cuentas.fase === 'CARGANDO' ? <EstadoDato estado="CARGANDO" /> : null}
           {cuentas.fase === 'ERROR' ? <EstadoDato estado="ERROR_CARGA" detalle="No se han podido cargar las cuentas." /> : null}
           {elegibles.map((x) => (
-            <Chip key={x.cuenta_id} testID={`abono-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={cuenta === x.cuenta_id}
+            <OpcionBotonA key={x.cuenta_id} testID={`abono-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={cuenta === x.cuenta_id}
               onPress={() => editar(() => setCuenta(x.cuenta_id))} />
           ))}
         </View>

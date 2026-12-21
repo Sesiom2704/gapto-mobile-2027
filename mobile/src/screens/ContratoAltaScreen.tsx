@@ -10,6 +10,7 @@
 // Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este contrato?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: el selector de propiedad recibe `onCerrar` = `setElegirPropiedad(false)` (el callback exacto de su «Cerrar», que se retira).
+// Versión: 0.7.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -20,7 +21,8 @@ import type { ClienteApi, Tercero } from '../api/cliente';
 import type {
   ClienteContratos, ContratoDetalle, ContratosPropiedad, ModoTratamiento, OcupacionHabitacion, TipoClausula, RolParticipante, RolTercero, ServiciosPropiedad,
 } from '../api/contratos';
-import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoSelector, CampoTexto, estilosFormulario as ef, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { CampoFechaIso, FilaInfo, IndicadorPasos, OpcionFila, PASOS_INDICADOR_CONTRATO, SolapeInfo } from '../components/OpcionesContrato';
 import { BotonesPaso, tituloAvance } from '../components/FormAgil';
@@ -383,7 +385,7 @@ export function ContratoAltaScreen(p: {
         <View style={{ padding: espacio.m, gap: espacio.s }}>
           <Text style={[tipo.body, { color: c.textPrimary }]}>{`${x.nombre} · ${NOMBRE_ROL_PARTICIPANTE[x.rol]}`}</Text>
           <View style={ef.chips}>
-            <Chip testID={`contrato-persona-${x.clave}-principal`} etiqueta="Principal" seleccionado={x.principal} onPress={() => marcarPrincipal(x.clave)} />
+            <OpcionBotonA testID={`contrato-persona-${x.clave}-principal`} etiqueta="Principal" seleccionado={x.principal} onPress={() => marcarPrincipal(x.clave)} />
             <BotonTexto testID={`contrato-persona-${x.clave}-quitar`} titulo="Quitar" critico onPress={() => quitarPersona(x.clave)} />
           </View>
         </View>
@@ -408,7 +410,7 @@ export function ContratoAltaScreen(p: {
             <Campo etiqueta="Tipo">
               <View style={ef.chips}>
                 {(['VIVIENDA_COMPLETA', 'HABITACION', 'OTRO'] as const).map((t) => (
-                  <Chip key={t} testID={`contrato-tipo-${t}`} etiqueta={NOMBRE_TIPO[t]} seleccionado={b.tipo === t}
+                  <OpcionBotonA key={t} testID={`contrato-tipo-${t}`} etiqueta={NOMBRE_TIPO[t]} seleccionado={b.tipo === t}
                     deshabilitado={t === 'HABITACION' && habitacionNoAplica(vistaProp?.tipo_propiedad)}
                     accesibilidad={t === 'HABITACION' && habitacionNoAplica(vistaProp?.tipo_propiedad) ? `${NOMBRE_TIPO[t]}. ${TEXTO_SOLO_VIVIENDAS}` : undefined}
                     onPress={() => set({ tipo: t, habitacion: t === 'HABITACION' ? b.habitacion : null })} />

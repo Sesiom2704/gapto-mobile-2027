@@ -9,6 +9,7 @@
 // Versión: 0.1.3 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.2.0 (F06 T6 · S6 N1 conservador; dictamen 1 Q3/A4, DF-14, F09 0.55 §12.107.3; enmienda Q-CV-04 / B3 AJ-11): se retira «¿Qué tipo de gasto es?» (chips Gasto corriente / Reparación). La selección conserva `clase` = GASTO_CORRIENTE, el valor por defecto que ya se enviaba: el payload es idéntico. El servidor no cambia y sigue aceptando REPARACION (equivalencia en test_323).
 // Versión: 0.3.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+// Versión: 0.4.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useState } from 'react';
@@ -38,7 +39,8 @@ import {
 import { necesitaCuenta, propuestas, saleDeMisCuentas, TEXTO_NO_ES_MOVIMIENTO, TEXTO_QUIEN_PAGO, TEXTO_SIN_MOVIMIENTO } from '../domain/quien_pago';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio } from '../theme/tokens';
-import { Chip, EstadoDato } from './Basicos';
+import { EstadoDato } from './Basicos';
+import { OpcionBotonA } from './OpcionesBotonA';
 import { estilosFormulario as ef } from './Formulario';
 
 
@@ -109,7 +111,7 @@ export function BloquePropiedad(p: {
       {lista !== null && lista.length > 0 ? (
         <View style={ef.chips}>
           {lista.map((x) => (
-            <Chip key={x.id} testID={`${p.testID}-prop-${x.id}`} etiqueta={x.nombre} seleccionado={s?.propiedadId === x.id}
+            <OpcionBotonA key={x.id} testID={`${p.testID}-prop-${x.id}`} etiqueta={x.nombre} seleccionado={s?.propiedadId === x.id}
               onPress={() => !p.bloqueado && p.onCambiar(s?.propiedadId === x.id ? s : seleccionInicial(x.id, x.nombre))} />
           ))}
         </View>
@@ -124,10 +126,10 @@ export function BloquePropiedad(p: {
           <Text style={[tipo.subheadline, { color: c.textPrimary, fontWeight: '600' }]}>¿De quién es el gasto?</Text>
           <View style={lc.columna}>
             {hayPropuesta(s.propuesta) ? (
-              <Chip testID={`${p.testID}-titularidad`} etiqueta={textoPropuesta(s.nombre, s.propuesta)} seleccionado={s.reparto?.modo === 'TITULARIDAD'}
+              <OpcionBotonA testID={`${p.testID}-titularidad`} etiqueta={textoPropuesta(s.nombre, s.propuesta)} seleccionado={s.reparto?.modo === 'TITULARIDAD'}
                 onPress={() => set({ reparto: { modo: 'TITULARIDAD' }, repartoTocado: true })} />
             ) : null}
-            <Chip testID={`${p.testID}-no-lo-se`} etiqueta={TEXTO_NO_LO_SE_PROPIEDAD} seleccionado={s.reparto?.modo === 'NO_LO_SE'}
+            <OpcionBotonA testID={`${p.testID}-no-lo-se`} etiqueta={TEXTO_NO_LO_SE_PROPIEDAD} seleccionado={s.reparto?.modo === 'NO_LO_SE'}
               onPress={() => set({ reparto: { modo: 'NO_LO_SE' }, repartoTocado: true })} />
           </View>
           {!hayPropuesta(s.propuesta) ? (
@@ -143,7 +145,7 @@ export function BloquePropiedad(p: {
               <Text style={[tipo.subheadline, { color: c.textPrimary, fontWeight: '600' }]}>{TEXTO_QUIEN_PAGO}</Text>
               <View style={ef.chips}>
                 {opciones.map((o) => (
-                  <Chip key={o.clave} testID={`${p.testID}-quien-${o.clave}`} etiqueta={o.etiqueta}
+                  <OpcionBotonA key={o.clave} testID={`${p.testID}-quien-${o.clave}`} etiqueta={o.etiqueta}
                     seleccionado={s.pago.modo === o.modo && (o.pagadorId === null || s.pago.pagadorId === o.pagadorId)}
                     onPress={() => set({ pago: { ...s.pago, modo: o.modo, pagadorId: o.pagadorId }, deudasTocadas: false })} />
                 ))}
@@ -161,8 +163,8 @@ export function BloquePropiedad(p: {
                       {d.sentido === 'ME_DEBE' ? `${d.nombre} te debe su parte (${formatearEur(d.maximo)})` : `¿Le debes su parte (${formatearEur(d.maximo)}) a ${d.nombre}?`}
                     </Text>
                     <View style={lc.columna}>
-                      <Chip testID={`${p.testID}-deuda-${d.actor_id}-si`} etiqueta="Sí" seleccionado={marcada} onPress={() => marcar(true)} />
-                      <Chip testID={`${p.testID}-deuda-${d.actor_id}-no`}
+                      <OpcionBotonA testID={`${p.testID}-deuda-${d.actor_id}-si`} etiqueta="Sí" seleccionado={marcada} onPress={() => marcar(true)} />
+                      <OpcionBotonA testID={`${p.testID}-deuda-${d.actor_id}-no`}
                         etiqueta={d.sentido === 'ME_DEBE' ? 'No, no me debe nada (ya está saldado o le invito)' : 'No, no le debo nada (ya está saldado)'}
                         seleccionado={!marcada} onPress={() => marcar(false)} />
                     </View>

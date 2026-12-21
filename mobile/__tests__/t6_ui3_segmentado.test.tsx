@@ -10,6 +10,7 @@
 // Versión: 0.1.0 (F06 1220 UI3)
 // Versión: 0.2.0 (F06 1220 UI4, decisión 17av): `unaLinea` = fila única con letra normal; con letra grande (la etiqueta más larga no cabe a ESCALA_LEGIBLE_SEGMENTADO, 0,75) pasa a rejilla 2x2 (2 filas de 2). Casos: x1,00, x1,15, x1,35 (máximo de la app), 320 pt, targets táctiles y función pura.
 // Versión: 0.3.0 (F06 1220 PREF, decisión 17ba): «Se aplica a» y «Recordar para» ya no son `vertical` (prueba de uso invertida; el soporte `vertical` de Segmentado no cambia).
+// Versión: 0.4.0 (F06 1221 BOTON-A · 17bn: ajuste mínimo por el botón A en formularios)
 // ============================================================
 
 import './tiempos_rn';
@@ -114,7 +115,7 @@ test('vertical: una opción por línea, ancho completo, sin rejilla', () => {
 test('usos: pestañas de vivienda y deuda y Decimales en unaLinea; Se aplica a y Recordar para YA NO vertical (17ba); CampoFecha intacto', () => {
   expect(fuente('screens', 'PatrimonioScreens.tsx')).toMatch(/unaLinea valor=\{pestana\} onCambiar=\{setPestana\} testIDBase="pat-ficha-pestana"/);
   expect(fuente('screens', 'DeudasScreens.tsx')).toMatch(/unaLinea valor=\{pestana\} onCambiar=\{setPestana\} testIDBase="pat-deuda-pestana"/);
-  expect(fuente('components', 'NuevaMagnitud.tsx')).toMatch(/testIDBase="nuevamag-decimales"\s+unaLinea/);
+  expect(fuente('components', 'NuevaMagnitud.tsx')).toMatch(/<OpcionesBotonA<string>\s+testIDBase="nuevamag-decimales"/);
   expect(fuente('screens', 'PreferenciasAjustesScreen.tsx')).toMatch(/testIDBase="ajpref-ambito"/);
   expect(fuente('screens', 'PreferenciasAjustesScreen.tsx')).not.toMatch(/testIDBase="ajpref-ambito"\s+vertical/);
   expect(fuente('components', 'GuardarPreferencia.tsx')).toMatch(/testIDBase="pref-ambito"/);

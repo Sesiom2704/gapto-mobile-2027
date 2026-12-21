@@ -8,6 +8,7 @@
 // Versión: 0.2.0 (F06 T1 UX-1 · M-07, DM-06: la fecha usa el componente único `CampoFecha` (chips, campo dd/mm/aaaa con máscara y calendario en JS); se conservan el estado, las reglas de cada campo, los testID y los textos de validación; chips de la fecha original y ≤ hoy como antes; 31/02 ya no se toma: el servidor ya la rechaza, dt.date).
 // Versión: 0.3.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.4.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -15,7 +16,8 @@ import { KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi, CuentaElegible, EdicionHecho, OperacionCuenta } from '../api/cliente';
-import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { CampoFecha } from '../components/CampoFecha';
 import { Aviso, Bloque, CabeceraTarea, Campo, FilaRevision, s } from '../components/Reparto';
 import { usarIntencion } from '../components/Prevision';
@@ -216,10 +218,10 @@ export function CorregirHechoScreen(p: {
           <Campo etiqueta="Motivo obligatorio">
             <View style={s.chips}>
               {MOTIVOS_CORREGIR.map((m, i) => (
-                <Chip key={m} testID={`corregir-hecho-motivo-${i}`} etiqueta={m} seleccionado={!motivoOtro && motivo === m}
+                <OpcionBotonA key={m} testID={`corregir-hecho-motivo-${i}`} etiqueta={m} seleccionado={!motivoOtro && motivo === m}
                   onPress={() => { if (!bloqueado) { setMotivoOtro(false); setMotivo(m); if (envio.fase === 'RECHAZADO') setEnvio({ fase: 'REVISANDO' }); } }} />
               ))}
-              <Chip testID="corregir-hecho-motivo-otro" etiqueta="Otro…" seleccionado={motivoOtro} onPress={() => { if (!bloqueado) { setMotivoOtro(true); setMotivo(''); } }} />
+              <OpcionBotonA testID="corregir-hecho-motivo-otro" etiqueta="Otro…" seleccionado={motivoOtro} onPress={() => { if (!bloqueado) { setMotivoOtro(true); setMotivo(''); } }} />
             </View>
             {motivoOtro ? (
               <TextInput testID="corregir-hecho-motivo-texto" accessibilityLabel="Motivo" value={motivo} onChangeText={setMotivo} editable={!bloqueado} maxLength={200}
@@ -250,7 +252,7 @@ export function CorregirHechoScreen(p: {
     return (
       <View style={s.chips}>
         {[...ids.entries()].map(([id, nombre]) => (
-          <Chip key={id} testID={`${testBase}-${id}`} etiqueta={nombre} seleccionado={actual === id} onPress={() => elegir(id)} />
+          <OpcionBotonA key={id} testID={`${testBase}-${id}`} etiqueta={nombre} seleccionado={actual === id} onPress={() => elegir(id)} />
         ))}
       </View>
     );

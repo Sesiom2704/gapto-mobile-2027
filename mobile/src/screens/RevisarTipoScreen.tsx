@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F06 T3 · MANT N1 de revisión del tipo, A3; dictamen MANT R-B2-06 punto 3 y AJ-03; decisión 14): revisar usa `enviarRevisionComprobando`: el cuerpo se construye UNA vez; ante un timeout no dice que ha fallado, muestra «Comprobando…» y reenvía el MISMO cuerpo (misma intención; replay idempotente sin duplicar); si sigue sin confirmarse, `TEXTO_REVISION_SIN_CONFIRMAR` (nunca «fallo» ni «repítela»). La hipoteca revisada solo se pinta con la confirmación del servidor.
 // Versión: 0.3.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 punto 9): los campos de porcentaje, plazo y tipo abren el teclado decimal (`CampoTexto decimal`); sin otros cambios.
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.4.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useRef, useState } from 'react';
@@ -15,7 +16,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi } from '../api/cliente';
 import type { Hipoteca } from '../api/hipoteca';
-import { BotonPrimario, Chip } from '../components/Basicos';
+import { BotonPrimario } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { CampoFecha } from '../components/CampoFecha';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef } from '../components/Formulario';
 import { ddmmaaaaAIso, diaMesAnioIso } from '../domain/fechas';
@@ -86,7 +88,7 @@ export function RevisarTipoScreen(p: {
         <Campo etiqueta="Fijo o variable" opcional>
           <View style={ef.chips}>
             {TIPOS_INTERES.map((t) => (
-              <Chip key={t} testID={`hip-rev-tipo-${t}`} etiqueta={NOMBRE_TIPO[t]} seleccionado={r.tipoInteres === t} onPress={() => setR({ ...r, tipoInteres: r.tipoInteres === t ? null : t })} />
+              <OpcionBotonA key={t} testID={`hip-rev-tipo-${t}`} etiqueta={NOMBRE_TIPO[t]} seleccionado={r.tipoInteres === t} onPress={() => setR({ ...r, tipoInteres: r.tipoInteres === t ? null : t })} />
             ))}
           </View>
         </Campo>

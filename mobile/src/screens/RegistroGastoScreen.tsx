@@ -31,6 +31,7 @@
 // Versión: 0.21.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // Versión: 0.19.0-T6 [numeración de la rama t6-ux-agil; integrada en la 0.22.0] (F06 T6 · S4 N1, presupuesto «Sí» por defecto; dictamen 1 Q1/A2, DF-04/06/12, F09 0.55 §12.107.3; enmienda REG-01, FORM-VS01, E1 y D-F0507L-02): tras la propuesta de hoy, si el presupuesto sigue sin valor y no lo ha elegido el usuario, `completarPresupuesto` pide `GET /v1/registro/presupuesto-propuesto` y lo aplica como INFERIDO con su origen visible («Propuesta: lo indica la categoría …» o «Por defecto · puedes cambiarlo.»), editable. El wire y el sellado no cambian (presupuestable explícito en el payload).
 // Versión: 0.22.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
+// Versión: 0.23.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -43,7 +44,8 @@ import { configApi } from '../api/config';
 import { ClientePatrimonioB3, crearClientePatrimonioB3, PropuestaGasto } from '../api/patrimonio_b3';
 import { ClientePropiedades, crearClientePropiedades } from '../api/propiedades';
 import { BloquePropiedad } from '../components/BloquePropiedad';
-import { BotonPrimario, BotonTexto, Chip, ChipAccion, EstadoDato, Segmentado, Velo } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, Chip, ChipAccion, EstadoDato, Velo } from '../components/Basicos';
+import { OpcionBotonA, OpcionesBotonA } from '../components/OpcionesBotonA';
 import { PanelDescartar, textoDescartar } from '../components/PanelDescartar';
 import { FormularioContexto, SelectorContexto } from '../components/Contextos';
 import { BloqueNumerado, LineaResumen, ResumenExpres, RotuloSeRegistrara } from '../components/FormAgil';
@@ -987,7 +989,7 @@ export function RegistroGastoScreen(p: {
   const jsxPresupuesto = <>
         <View testID="bloque-presupuestable" onLayout={(e) => (yPresupuesto.current = e.nativeEvent.layout.y)}>
         <Campo etiqueta="¿Cuenta para el presupuesto?" error={visibles.presupuestable}>
-          <Segmentado<boolean>
+          <OpcionesBotonA<boolean>
             testIDBase="presupuestable"
             etiquetaGrupo="¿Cuenta para el presupuesto?"
             opciones={[{ valor: true, etiqueta: 'Sí' }, { valor: false, etiqueta: 'No' }]}
@@ -1019,7 +1021,7 @@ export function RegistroGastoScreen(p: {
   const jsxQuien = <>
         {conVivienda ? null : <Campo etiqueta={esIngreso ? '¿De quién es este ingreso?' : '¿De quién es este gasto?'} opcional>
           <View style={s.chips}>
-            <Chip
+            <OpcionBotonA
               testID="solo-mio"
               etiqueta="Solo mío"
               seleccionado={b.soloMio && !b.reembolso}
@@ -1029,7 +1031,7 @@ export function RegistroGastoScreen(p: {
               <Chip testID="repartir" etiqueta="Repartir" seleccionado={false} onPress={() => irACompartido({ repartir: true, otraPersona: false })} />
             ) : null}
             {!esIngreso && (!enviado || b.reembolso) ? (
-              <Chip testID="reembolsable" etiqueta={TEXTO_OPCION_REEMBOLSO} accesibilidad={`${TEXTO_OPCION_REEMBOLSO}. ${TEXTO_OPCION_REEMBOLSO_SUB}`}
+              <OpcionBotonA testID="reembolsable" etiqueta={TEXTO_OPCION_REEMBOLSO} accesibilidad={`${TEXTO_OPCION_REEMBOLSO}. ${TEXTO_OPCION_REEMBOLSO_SUB}`}
                 seleccionado={!!b.reembolso} onPress={abrirReembolso} />
             ) : null}
           </View>
@@ -1066,7 +1068,7 @@ export function RegistroGastoScreen(p: {
           {cuentas.fase === 'OK' ? (
             <View style={s.chips}>
               {cuentasVisibles.map((x) => (
-                <Chip
+                <OpcionBotonA
                   key={x.cuenta_id}
                   testID={`cuenta-${x.cuenta_id}`}
                   etiqueta={x.nombre}
@@ -1383,7 +1385,7 @@ export function RegistroGastoScreen(p: {
                   </View>
                   {err ? <Text accessibilityRole="alert" style={[tipo.footnote, { color: c.criticalText }]}>{err}</Text> : null}
                   {m.obligatoria ? (
-                    <Chip
+                    <OpcionBotonA
                       testID={`no-lo-se-${m.magnitud_id}`}
                       etiqueta="No lo sé"
                       seleccionado={esDesconocida(b, m.magnitud_id)}

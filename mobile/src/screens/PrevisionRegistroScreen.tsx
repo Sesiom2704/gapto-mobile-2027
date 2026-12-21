@@ -10,6 +10,7 @@
 // Versión: 0.5.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. Solo mientras se edita; las cuentas que la previsión propone sola no cuentan como cambio.
 // Versión: 0.6.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este registro?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // Versión: 0.6.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.7.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -30,7 +31,8 @@ import {
   TEXTO_PREVISION_SIN_PROPIEDAD,
   TEXTO_SOLO_TUS_CUENTAS,
 } from '../domain/propiedad_registro';
-import { BotonPrimario, BotonTexto, Chip, EstadoDato, Segmentado } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA, OpcionesBotonA } from '../components/OpcionesBotonA';
 import { CampoFecha } from '../components/CampoFecha';
 import { CabeceraTarea, Campo, estilosFormulario } from '../components/Formulario';
 import { QuedaCubierta, usarIntencion } from '../components/Prevision';
@@ -236,8 +238,8 @@ export function PrevisionRegistroScreen(p: {
             {d.categoria && tipoReg !== 'TRANSFERENCIA' ? (
               <Campo etiqueta="Categoría">
                 <View style={estilosFormulario.chips}>
-                  <Chip testID="prevision-categoria" etiqueta={`${d.categoria.nombre} · De la previsión`} seleccionado={conCategoria} onPress={() => setConCategoria(true)} />
-                  <Chip testID="prevision-sin-categoria" etiqueta="Sin categoría" seleccionado={!conCategoria} onPress={() => setConCategoria(false)} />
+                  <OpcionBotonA testID="prevision-categoria" etiqueta={`${d.categoria.nombre} · De la previsión`} seleccionado={conCategoria} onPress={() => setConCategoria(true)} />
+                  <OpcionBotonA testID="prevision-sin-categoria" etiqueta="Sin categoría" seleccionado={!conCategoria} onPress={() => setConCategoria(false)} />
                 </View>
               </Campo>
             ) : null}
@@ -252,7 +254,7 @@ export function PrevisionRegistroScreen(p: {
             ) : null}
             {tipoReg !== 'TRANSFERENCIA' ? (
               <Campo etiqueta="¿Cuenta para el presupuesto? · De la previsión">
-                <Segmentado testIDBase="prevision-presupuestable" etiquetaGrupo="¿Cuenta para el presupuesto?" valor={presupuestable}
+                <OpcionesBotonA testIDBase="prevision-presupuestable" etiquetaGrupo="¿Cuenta para el presupuesto?" valor={presupuestable}
                   opciones={[{ valor: true, etiqueta: 'Sí' }, { valor: false, etiqueta: 'No' }]} onCambiar={setPresupuestable} />
               </Campo>
             ) : null}
@@ -342,7 +344,7 @@ function ListaCuentas(p: {
   return (
     <View style={estilosFormulario.chips}>
       {p.lista.map((x) => (
-        <Chip key={x.cuenta_id} testID={`${p.testIDBase}-${x.cuenta_id}`} seleccionado={p.sel === x.cuenta_id} onPress={() => p.onElegir(x.cuenta_id)}
+        <OpcionBotonA key={x.cuenta_id} testID={`${p.testIDBase}-${x.cuenta_id}`} seleccionado={p.sel === x.cuenta_id} onPress={() => p.onElegir(x.cuenta_id)}
           etiqueta={x.cuenta_id === p.prevista ? `${x.nombre} · De la previsión` : x.nombre} />
       ))}
     </View>

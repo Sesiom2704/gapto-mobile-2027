@@ -13,6 +13,7 @@
 // Versión: 0.7.0 (F06 T6 · Apariencia SET-APA v0.2; rama t6-apariencia, sin integrar): el importe de la fila escala con `escalarTexto` (tamaño y altura de línea).
 // Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.8.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (F2): `HojaBase` lleva ✕ en la cabecera (`${testID}-cerrar`, «Cerrar», el literal de su velo) con el MISMO `onCerrar` que el velo (que conserva `${testID}-velo`), `accessibilityViewIsModal` y `onAccessibilityEscape`; se retiran los «Cancelar» de Omitir, Dar por cubierta, Más y Reabrir. `AvisoEstadoActual` conserva «Entendido» (el ✕ usa su mismo `onEntendido`). N3 D5: `QuedaCubierta` usa la variante `segmento` de `Chip` (nulo inicial, `radiogroup` y callbacks sin cambios).
+// Versión: 0.9.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -39,7 +40,8 @@ import {
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
 import { accesibilidadLados, FilaDeslizable, type LadoSwipe } from './AccionRapida';
-import { BotonPrimario, BotonTexto, Chip, Velo } from './Basicos';
+import { BotonPrimario, BotonTexto, Velo } from './Basicos';
+import { OpcionBotonA } from './OpcionesBotonA';
 
 /** Fila de una previsión (Inicio, «Pendientes», «Próximos»). */
 export function FilaPrevisionVista(p: {
@@ -254,7 +256,7 @@ function MotivoConSugerencias(p: { testIDBase: string; sugerencias: readonly str
       <Text style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Motivo</Text>
       <View style={s.chips}>
         {p.sugerencias.map((m, i) => (
-          <Chip key={m} testID={`${p.testIDBase}-sugerencia-${i}`} etiqueta={m} seleccionado={p.motivo.trim() === m} onPress={() => p.onMotivo(m)} />
+          <OpcionBotonA key={m} testID={`${p.testIDBase}-sugerencia-${i}`} etiqueta={m} seleccionado={p.motivo.trim() === m} onPress={() => p.onMotivo(m)} />
         ))}
       </View>
       <TextInput
@@ -349,8 +351,8 @@ export function QuedaCubierta(p: { valor: boolean | null; onCambiar: (v: boolean
         ¿Queda cubierta la previsión?{p.valor === null ? <Text style={{ fontWeight: '400' }}> elige una</Text> : null}
       </Text>
       <View style={s.chips}>
-        <Chip variante="segmento" testID={`${base}-si`} etiqueta="Sí, queda cubierta" seleccionado={p.valor === true} onPress={() => p.onCambiar(true)} />
-        <Chip variante="segmento" testID={`${base}-no`} etiqueta="No, falta una parte" seleccionado={p.valor === false} onPress={() => p.onCambiar(false)} />
+        <OpcionBotonA testID={`${base}-si`} etiqueta="Sí, queda cubierta" seleccionado={p.valor === true} onPress={() => p.onCambiar(true)} />
+        <OpcionBotonA testID={`${base}-no`} etiqueta="No, falta una parte" seleccionado={p.valor === false} onPress={() => p.onCambiar(false)} />
       </View>
     </View>
   );

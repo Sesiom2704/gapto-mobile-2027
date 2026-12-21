@@ -23,6 +23,7 @@
 // Versión: 0.12.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
 // Versión: 0.13.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; STOP-17, AJ-C33-12, decisión 13p-4; E-2c y AJ-C25-13): C-COMPRA-01 ante un INDETERMINADO con `estado: 'CONFIRMADA'` muestra `TEXTO_COMPRA_CONFIRMADA_SIN_RESPUESTA` (nunca invita a repetir) y, ante cualquier INDETERMINADO (confirmado o sin confirmar), ofrece «Ver en Actividad» (`onIrActividad`, opcional) con la misma intención conservada. `GastoCompraScreen` (C-COMPRA-03, STOP-B6-S1) no cambia.
 // Versión: 0.14.0 (F06 TU-F06 S-AUD-1 fase 2 · B6; decisión 13q-2, STOP-B6-S1): `GastoCompraScreen` (C-COMPRA-03) aplica 13p-4: ante un INDETERMINADO con `estado: 'CONFIRMADA'` muestra `TEXTO_GASTO_CONFIRMADO_SIN_RESPUESTA` y, en otro caso, `TEXTO_GASTO_SIN_CONFIRMAR` (nunca `TEXTO_INDETERMINADO_COMPRA`); la intención se conserva y se ofrece «Ver en Actividad» (`onIrActividad`, opcional).
+// Versión: 0.15.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -35,7 +36,8 @@ import { type ClienteContratos, crearClienteContratos } from '../api/contratos';
 import type { CuadroPrevio } from '../api/hipoteca';
 import type { ClientePatrimonio, ParteEnFecha } from '../api/patrimonio';
 import type { VistaPropiedad } from '../api/propiedades';
-import { BotonPrimario, BotonSecundario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonSecundario, BotonTexto, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { BarraPasos, BotonesPaso, estadosPasos, tituloAvance } from '../components/FormAgil';
 import { CampoFecha } from '../components/CampoFecha';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, RotuloGrupo, Tarjeta } from '../components/Formulario';
@@ -82,7 +84,7 @@ function Cuentas(p: { testID: string; cuentas: CuentaElegible[]; valor: string |
   return (
     <View style={ef.chips}>
       {p.cuentas.map((c) => (
-        <Chip key={c.cuenta_id} testID={`${p.testID}-${c.cuenta_id}`} etiqueta={c.nombre} seleccionado={p.valor === c.cuenta_id} onPress={() => p.onCambiar(c.cuenta_id)} />
+        <OpcionBotonA key={c.cuenta_id} testID={`${p.testID}-${c.cuenta_id}`} etiqueta={c.nombre} seleccionado={p.valor === c.cuenta_id} onPress={() => p.onCambiar(c.cuenta_id)} />
       ))}
     </View>
   );
@@ -106,17 +108,17 @@ export function EleccionCoste(p: {
     <View testID={p.testID} style={{ gap: espacio.m }}>
       {p.propuesta === null ? <EstadoDato testID={`${p.testID}-cargando`} estado="CARGANDO" /> : null}
       {p.propuesta !== null && !sinTitularidad ? (
-        <Chip testID={`${p.testID}-titularidad`} etiqueta={`${p.textoPropuesta}: ${textoPartes(p.propuesta)}`} seleccionado={p.eleccion?.modo === 'TITULARIDAD'}
+        <OpcionBotonA testID={`${p.testID}-titularidad`} etiqueta={`${p.textoPropuesta}: ${textoPartes(p.propuesta)}`} seleccionado={p.eleccion?.modo === 'TITULARIDAD'}
           onPress={() => p.onCambiar({ modo: 'TITULARIDAD' })} />
       ) : null}
       {sinTitularidad ? <Text testID={`${p.testID}-sin-titularidad`} style={[tipo.footnote, { color: c.warningText }]}>{TEXTO_SIN_TITULARIDAD}</Text> : null}
-      <Chip testID={`${p.testID}-manual`} etiqueta="Otro reparto · indica cuánto es de cada uno" seleccionado={p.eleccion?.modo === 'MANUAL'}
+      <OpcionBotonA testID={`${p.testID}-manual`} etiqueta="Otro reparto · indica cuánto es de cada uno" seleccionado={p.eleccion?.modo === 'MANUAL'}
         onPress={() => p.onCambiar({ modo: 'MANUAL', partes: Object.fromEntries(p.actores.map((a) => [a.actor_id, ''])) })} />
       {manual ? p.actores.map((a) => (
         <CampoTexto key={a.actor_id} decimal testID={`${p.testID}-pct-${a.actor_id}`} etiqueta={`Porcentaje de ${a.nombre}`} marcador="%"
           valor={manual[a.actor_id] ?? ''} onCambiar={(t) => p.onCambiar({ modo: 'MANUAL', partes: { ...manual, [a.actor_id]: t } })} />
       )) : null}
-      <Chip testID={`${p.testID}-no-lo-se`} etiqueta="No lo sé · tu parte quedará «sin indicar»" seleccionado={p.eleccion?.modo === 'NO_LO_SE'}
+      <OpcionBotonA testID={`${p.testID}-no-lo-se`} etiqueta="No lo sé · tu parte quedará «sin indicar»" seleccionado={p.eleccion?.modo === 'NO_LO_SE'}
         onPress={() => p.onCambiar({ modo: 'NO_LO_SE' })} />
       {p.aviso ? <Text testID={`${p.testID}-aviso`} style={[tipo.footnote, { color: c.warningText }]}>{p.aviso}</Text> : null}
       <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_NADIE_MARCADO}</Text>
@@ -383,7 +385,7 @@ export function CompraScreen(p: {
                 <View style={{ padding: espacio.m, gap: espacio.s }}>
                   <Text style={[tipo.subheadline, { color: c.textPrimary, fontWeight: '600' }]}>{copiaPago ? 'Editar pago' : 'Nuevo pago'}</Text>
                   <View style={ef.chips}>
-                    {ROLES.map((rol) => <Chip key={rol} testID={`compra-pago-${i}-rol-${rol}`} etiqueta={NOMBRE_ROL[rol]} seleccionado={x.rol === rol} onPress={() => setPago(i, { rol, ...(rol === 'FIRMA' ? { fecha: b.fechaEscritura } : {}) })} />)}
+                    {ROLES.map((rol) => <OpcionBotonA key={rol} testID={`compra-pago-${i}-rol-${rol}`} etiqueta={NOMBRE_ROL[rol]} seleccionado={x.rol === rol} onPress={() => setPago(i, { rol, ...(rol === 'FIRMA' ? { fecha: b.fechaEscritura } : {}) })} />)}
                   </View>
                   <Cuentas testID={`compra-pago-${i}-cuenta`} cuentas={cuentas} valor={x.cuentaId} onCambiar={(id) => setPago(i, { cuentaId: id })} />
                   <Fecha testID={`compra-pago-${i}-fecha`} etiqueta="Fecha del pago" iso={x.fecha} hoyIso={hoyIso} onCambiar={(iso) => setPago(i, { fecha: iso })} />
@@ -462,7 +464,7 @@ export function CompraScreen(p: {
               </>
             ) : null}
             {ofreceCompleto ? (
-              <Chip testID="compra-completo" etiqueta="No faltan gastos: el coste de la compra está completo" seleccionado={b.completo} onPress={() => setB({ ...b, completo: !b.completo })} />
+              <OpcionBotonA testID="compra-completo" etiqueta="No faltan gastos: el coste de la compra está completo" seleccionado={b.completo} onPress={() => setB({ ...b, completo: !b.completo })} />
             ) : (
               <Text testID="compra-nota-sin-fecha" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_NOTA_SIN_FECHA}</Text>
             )}
@@ -503,7 +505,7 @@ function EditorGasto(p: { prefijo: string; g: GastoBorrador; cuentas: CuentaEleg
   return (
     <View style={{ padding: espacio.m, gap: espacio.s }}>
       <View style={ef.chips}>
-        {CONCEPTOS.map((k) => <Chip key={k} testID={`${p.prefijo}-concepto-${k}`} etiqueta={NOMBRE_CONCEPTO[k]} seleccionado={p.g.concepto === k} onPress={() => p.onCambiar({ concepto: k })} />)}
+        {CONCEPTOS.map((k) => <OpcionBotonA key={k} testID={`${p.prefijo}-concepto-${k}`} etiqueta={NOMBRE_CONCEPTO[k]} seleccionado={p.g.concepto === k} onPress={() => p.onCambiar({ concepto: k })} />)}
       </View>
       <CampoTexto importe testID={`${p.prefijo}-importe`} etiqueta="Importe del gasto" marcador="0,00" valor={p.g.importe} onCambiar={(t) => p.onCambiar({ importe: t })} />
       <Cuentas testID={`${p.prefijo}-cuenta`} cuentas={p.cuentas} valor={p.g.cuentaId} onCambiar={(id) => p.onCambiar({ cuentaId: id })} />
@@ -526,7 +528,7 @@ function CuentasHip(p: { testID: string; cuentas: CuentaElegible[] | null; valor
   return (
     <View style={ef.chips}>
       {p.cuentas.map((c) => (
-        <Chip key={c.cuenta_id} testID={`${p.testID}-${c.cuenta_id}`} etiqueta={c.nombre} seleccionado={p.valor === c.cuenta_id} onPress={() => p.onCambiar(c.cuenta_id)} />
+        <OpcionBotonA key={c.cuenta_id} testID={`${p.testID}-${c.cuenta_id}`} etiqueta={c.nombre} seleccionado={p.valor === c.cuenta_id} onPress={() => p.onCambiar(c.cuenta_id)} />
       ))}
     </View>
   );
@@ -617,10 +619,10 @@ function BloqueHipoteca(p: {
         {/* F06 T6 · S3 (DP-14): 80 % · 90 % · Otro % · Otro importe; el importe se ve y se puede corregir antes de seguir. */}
         <View style={ef.chips}>
           {(['80', '90'] as const).map((x) => (
-            <Chip key={x} testID={`compra-hip-pct-${x}`} etiqueta={`${x} %`} seleccionado={modoImporte === x} onPress={() => { setModoImporte(x); aplicarPct(x); }} />
+            <OpcionBotonA key={x} testID={`compra-hip-pct-${x}`} etiqueta={`${x} %`} seleccionado={modoImporte === x} onPress={() => { setModoImporte(x); aplicarPct(x); }} />
           ))}
-          <Chip testID="compra-hip-pct-otro" etiqueta="Otro %" seleccionado={modoImporte === 'OTRO_PCT'} onPress={() => setModoImporte('OTRO_PCT')} />
-          <Chip testID="compra-hip-otro-importe" etiqueta="Otro importe" seleccionado={modoImporte === 'OTRO_IMPORTE'} onPress={() => setModoImporte('OTRO_IMPORTE')} />
+          <OpcionBotonA testID="compra-hip-pct-otro" etiqueta="Otro %" seleccionado={modoImporte === 'OTRO_PCT'} onPress={() => setModoImporte('OTRO_PCT')} />
+          <OpcionBotonA testID="compra-hip-otro-importe" etiqueta="Otro importe" seleccionado={modoImporte === 'OTRO_IMPORTE'} onPress={() => setModoImporte('OTRO_IMPORTE')} />
         </View>
         {modoImporte === 'OTRO_PCT' ? (
           <CampoTexto decimal testID="compra-hip-pct" etiqueta="Porcentaje del precio" marcador="Ej.: 75,5" valor={pctTexto}
@@ -644,7 +646,7 @@ function BloqueHipoteca(p: {
       <Text testID="compra-hip-desembolso-texto" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_CUENTA_DESEMBOLSO}</Text>
       <Campo etiqueta="Tipo de interés">
         <View style={ef.chips}>
-          {TIPOS_INTERES.map((t) => <Chip key={t} testID={`compra-hip-tipo-${t}`} etiqueta={NOMBRE_TIPO[t]} seleccionado={h.tipoInteres === t} onPress={() => p.onCambiar({ tipoInteres: t })} />)}
+          {TIPOS_INTERES.map((t) => <OpcionBotonA key={t} testID={`compra-hip-tipo-${t}`} etiqueta={NOMBRE_TIPO[t]} seleccionado={h.tipoInteres === t} onPress={() => p.onCambiar({ tipoInteres: t })} />)}
         </View>
       </Campo>
       <Campo etiqueta="Tipo anual (%)">
@@ -653,8 +655,8 @@ function BloqueHipoteca(p: {
       <Campo etiqueta="Plazo">
         <CampoTexto decimal testID="compra-hip-plazo" etiqueta="Plazo" marcador={h.unidadPlazo === 'ANIOS' ? 'Años' : 'Meses'} valor={h.plazo} onCambiar={(t) => p.onCambiar({ plazo: t })} />
         <View style={ef.chips}>
-          <Chip testID="compra-hip-plazo-anios" etiqueta="En años" seleccionado={h.unidadPlazo === 'ANIOS'} onPress={() => p.onCambiar({ unidadPlazo: 'ANIOS' })} />
-          <Chip testID="compra-hip-plazo-meses" etiqueta="En meses" seleccionado={h.unidadPlazo === 'MESES'} onPress={() => p.onCambiar({ unidadPlazo: 'MESES' })} />
+          <OpcionBotonA testID="compra-hip-plazo-anios" etiqueta="En años" seleccionado={h.unidadPlazo === 'ANIOS'} onPress={() => p.onCambiar({ unidadPlazo: 'ANIOS' })} />
+          <OpcionBotonA testID="compra-hip-plazo-meses" etiqueta="En meses" seleccionado={h.unidadPlazo === 'MESES'} onPress={() => p.onCambiar({ unidadPlazo: 'MESES' })} />
         </View>
       </Campo>
       {n !== null ? <Text testID="compra-hip-n-cuotas" style={[tipo.footnote, { color: c.textSecondary }]}>{`${n} ${n === 1 ? 'cuota mensual' : 'cuotas mensuales'}`}</Text> : null}

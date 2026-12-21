@@ -15,6 +15,7 @@
 //   un alta sin confirmar sigue siendo la MISMA petición sellada (decisión de la persona); si lo pendiente es la marca, «Comprobar»
 //   relee por id y nunca repite el alta. Si la marca no se aplica, la categoría queda creada y se dice (U-05).
 // Versión: 0.5.0 (F06 0912K2 CAT-CLAS, contrato v0.3 D-02/D-03): la recuperación puede terminar DETENIDA (STOP y aviso, la categoría existe: se cierra con el aviso) o NO_ENVIADA (sin identidad o sin poder guardar el flujo antes del primer envío: no salió nada).
+// Versión: 0.6.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -27,7 +28,8 @@ import type { AltaCategoria, ClienteApi } from '../api/cliente';
 import {
   type Almacen, almacenLocal, crearCategoriaConVivienda, flujoPendiente, recuperarAltaCategoria, reintentarAltaCategoria, type ResultadoAlta,
 } from '../state/altaCategoriaRecuperable';
-import { BotonPrimario, Segmentado } from '../components/Basicos';
+import { BotonPrimario } from '../components/Basicos';
+import { OpcionesBotonA } from '../components/OpcionesBotonA';
 import { IconoCategoriaVista, SelectorCategorias } from '../components/SelectorCategorias';
 import { SelectorIconos } from '../components/SelectorIconos';
 import { Ambito, Arbol, ancestros } from '../domain/categoria';
@@ -178,7 +180,7 @@ export function NuevaCategoriaScreen(p: {
         </Campo>
 
         <Campo etiqueta="Ámbito">
-          <Segmentado<Ambito>
+          <OpcionesBotonA<Ambito>
             testIDBase="alta-ambito"
             etiquetaGrupo="Ámbito"
             opciones={[{ valor: 'GASTO', etiqueta: 'Gasto' }, { valor: 'INGRESO', etiqueta: 'Ingreso' }, { valor: 'AMBOS', etiqueta: 'Ambos' }]}
@@ -188,7 +190,7 @@ export function NuevaCategoriaScreen(p: {
         </Campo>
 
         <Campo etiqueta="¿Cuenta para el presupuesto por defecto?">
-          <Segmentado<boolean>
+          <OpcionesBotonA<boolean>
             testIDBase="alta-presupuesto"
             etiquetaGrupo="¿Cuenta para el presupuesto por defecto?"
             opciones={[{ valor: true, etiqueta: 'Sí' }, { valor: false, etiqueta: 'No' }]}

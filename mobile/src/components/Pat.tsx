@@ -5,6 +5,7 @@
 // Descripción: Piezas comunes de B3-UI · Patrimonio y Mis deudas (lámina F06-06 PAT v0.18): cifra con su estado (etiqueta «parcial», «sin dato», «no aplica», «más adelante» o «no incluida», rótulo «Subtotal conocido» y causa en una línea; DS-RULE-39/40), fila etiqueta–cifra, selector Mi parte / Total, hoja con ✕ que se cierra también tocando fuera (patrón de HojaTipos), barras de una serie calculada con sus huecos (sin interpolar ni dibujar 0) y su tabla «Ver datos» (C6). Reutiliza Velo, Segmentado y los tokens del Design System; iconos Ionicons outline.
 // Versión: 0.1.0 (F06 TU-F06 B3-UI, rama b3-ui-pat; mandato de auditoría y B3-UI v1.0, PARTE 2; decisión 13g)
 // Versión: 0.2.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-3/14t-4): D3/D6 la fila etiqueta–cifra lleva el
+// Versión: 0.3.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): etiqueta de estado solo con color, sin fondo ni borde.
 //   relleno horizontal del sistema (espacio.m, como FilaLista y ef.filaTarjeta) y hay una fila de navegación común (FilaNav)
 //   sobre ef.filaTarjeta; R7 el contenedor de cada barra se estira al ancho de su columna (antes medía 0 y la barra no se veía).
 // ============================================================
@@ -26,10 +27,11 @@ export function EtiquetaEstado({ cifra, testID }: { cifra: Cifra; testID?: strin
   const { tipo } = useEscala();
   const { c } = useTema();
   if (!cifra.etiqueta) return null;
-  const fondo = cifra.etiqueta === 'parcial' ? c.partialSurface : c.unknownSurface;
+  // 17bn: la etiqueta de estado lleva solo color (sin fondo ni borde).
+  const color = cifra.etiqueta === 'parcial' ? c.warningText : c.textSecondary;
   return (
-    <View testID={testID} style={[s.chip, { backgroundColor: fondo }]}>
-      <Text style={[tipo.caption, { color: c.textPrimary }]}>{cifra.etiqueta}</Text>
+    <View testID={testID} style={s.chip}>
+      <Text style={[tipo.caption, { color }]}>{cifra.etiqueta}</Text>
     </View>
   );
 }
@@ -208,7 +210,7 @@ export function TablaSerie(p: { puntos: PuntoDibujo[]; testID: string }) {
 }
 
 const s = StyleSheet.create({
-  chip: { borderRadius: radio.pill, paddingHorizontal: espacio.s, paddingVertical: 2 },
+  chip: { paddingVertical: 2 },
   filaCifra: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, minHeight: TACTIL_MIN, paddingVertical: espacio.s, paddingHorizontal: espacio.m },
   filaNav: { justifyContent: 'flex-start', gap: espacio.m },
   contenedor: { flex: 1, justifyContent: 'flex-end' },

@@ -12,6 +12,7 @@
 //     y borde de acento, sin la variante `segmento`.
 //   El diff vacío de los ficheros prohibidos y el cierre transitivo recalculado van en la evidencia de (ii) y (iii).
 // Versión: 0.1.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar)
+// Versión: 0.2.0 (F06 1221 BOTON-A · 17bn: ajuste mínimo por el botón A en formularios)
 // ============================================================
 
 import './tiempos_rn';
@@ -193,7 +194,7 @@ describe('§1.1 · Chip por defecto dentro de una excluida, idéntico a B', () =
     await waitFor(() => expect(screen.getByTestId('hip-pago-reparto-propuesta').props.accessibilityState).toMatchObject({ checked: true }));
     const st = StyleSheet.flatten(screen.getByTestId('hip-pago-reparto-propuesta').props.style);
     expect(st).toMatchObject({ borderColor: coloresDe('light').accent, backgroundColor: coloresDe('light').accentSurface });
-    expect(st.borderRadius).not.toBe(8);
+    expect(st.borderRadius).toBe(8); // 17bn: dentro de un formulario el chip de opción es ya el botón A (rectángulo, radio.s)
     expect(screen.getByText(/^✓ Según la titularidad del préstamo/)).toBeTruthy();
     expect(fuente('src/screens/PagarCuotaScreen.tsx')).not.toContain('variante=');
     expect(fuente('src/screens/HipotecaCuadroScreen.tsx')).not.toContain('variante=');

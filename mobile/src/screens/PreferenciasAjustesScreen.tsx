@@ -12,6 +12,7 @@
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.5.2 (F06 1220 UI3 · MOCK2, decisión 17as, regla 17ao): «Se aplica a» en lista vertical (`Segmentado vertical`): las etiquetas largas no caben en una línea.
 // Versión: 0.5.3 (F06 1220 PREF, decisión 17ba, revoca MOCK2 T2 de 17ao): «Se aplica a» deja de usar `vertical`; vuelve a `Segmentado` y rige la regla de fila (una fila con letra normal si cabe, 2x2 si no o con letra grande).
+// Versión: 0.6.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -21,7 +22,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 
 import type { ClienteApi, CuentaElegible, CuentaPago, Preferencia, Respuesta, ResultadoComandoPreferencia, Tercero, TiposRegistro } from '../api/cliente';
-import { BotonPrimario, BotonTexto, CabeceraNavegacion, Chip, EstadoDato, Segmentado } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA, OpcionesBotonA } from '../components/OpcionesBotonA';
 import { BotonSecundario, SelectorCategorias } from '../components/SelectorCategorias';
 import { SelectorTercero } from '../components/SelectorTercero';
 import { Arbol, ancestros, construirArbol, elegible, motivoNoSeleccionable, visibleEnRegistro } from '../domain/categoria';
@@ -367,7 +369,7 @@ export function PreferenciasAjustesScreen(p: {
           ) : (
             <>
               <Campo etiqueta="Se aplica a">
-                <Segmentado<AmbitoFormulario>
+                <OpcionesBotonA<AmbitoFormulario>
                   testIDBase="ajpref-ambito"
                   etiquetaGrupo="Se aplica a"
                   opciones={[
@@ -389,7 +391,7 @@ export function PreferenciasAjustesScreen(p: {
               </Campo>
               {form.ambito === 'CATEGORIA' || form.ambito === 'TERCERO' ? (
                 <Campo etiqueta="Tipo">
-                  <Segmentado<'GASTO' | 'INGRESO'>
+                  <OpcionesBotonA<'GASTO' | 'INGRESO'>
                     testIDBase="ajpref-tipo"
                     etiquetaGrupo="Tipo"
                     opciones={[
@@ -440,9 +442,9 @@ export function PreferenciasAjustesScreen(p: {
 
           <Campo etiqueta="Proponer cuenta">
             <View style={s.chips}>
-              <Chip testID="ajpref-cuenta-no" etiqueta="No proponer" seleccionado={form.cuenta === null} onPress={() => cambiar({ cuenta: null })} />
+              <OpcionBotonA testID="ajpref-cuenta-no" etiqueta="No proponer" seleccionado={form.cuenta === null} onPress={() => cambiar({ cuenta: null })} />
               {cuentaActual !== null ? (
-                <Chip
+                <OpcionBotonA
                   testID="ajpref-cuenta-actual"
                   etiqueta={`${nombreCuenta(cuentaActual) ?? 'Cuenta actual'} · ${TEXTO_NO_DISPONIBLE}`}
                   seleccionado
@@ -450,7 +452,7 @@ export function PreferenciasAjustesScreen(p: {
                 />
               ) : null}
               {cuentasForm.map((x) => (
-                <Chip
+                <OpcionBotonA
                   key={x.cuenta_id}
                   testID={`ajpref-cuenta-${x.cuenta_id}`}
                   etiqueta={x.nombre}
@@ -463,9 +465,9 @@ export function PreferenciasAjustesScreen(p: {
 
           <Campo etiqueta="Proponer «¿Cuenta para el presupuesto?»">
             <View style={s.chips}>
-              <Chip testID="ajpref-presu-no-proponer" etiqueta="No proponer" seleccionado={form.presupuestable === null} onPress={() => cambiar({ presupuestable: null })} />
-              <Chip testID="ajpref-presu-true" etiqueta="Sí" seleccionado={form.presupuestable === true} onPress={() => cambiar({ presupuestable: true })} />
-              <Chip testID="ajpref-presu-false" etiqueta="No" seleccionado={form.presupuestable === false} onPress={() => cambiar({ presupuestable: false })} />
+              <OpcionBotonA testID="ajpref-presu-no-proponer" etiqueta="No proponer" seleccionado={form.presupuestable === null} onPress={() => cambiar({ presupuestable: null })} />
+              <OpcionBotonA testID="ajpref-presu-true" etiqueta="Sí" seleccionado={form.presupuestable === true} onPress={() => cambiar({ presupuestable: true })} />
+              <OpcionBotonA testID="ajpref-presu-false" etiqueta="No" seleccionado={form.presupuestable === false} onPress={() => cambiar({ presupuestable: false })} />
             </View>
           </Campo>
 
@@ -660,7 +662,7 @@ function EtiquetaNoDisponible({ testID }: { testID?: string }) {
   const { tipo } = useEscala();
   const { c } = useTema();
   return (
-    <View testID={testID} style={[s.etiqueta, { backgroundColor: c.partialSurface, borderColor: c.warning }]}>
+    <View testID={testID} style={s.etiqueta}>
       <Text style={[tipo.caption, { color: c.warningText }]}>{TEXTO_NO_DISPONIBLE}</Text>
     </View>
   );
@@ -738,7 +740,7 @@ const s = StyleSheet.create({
   vacio: { alignItems: 'center', gap: espacio.s, padding: espacio.l },
   fila: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: espacio.s, minHeight: TACTIL_MIN + 8, paddingHorizontal: espacio.m, paddingVertical: espacio.s },
   filaPropone: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: espacio.s },
-  etiqueta: { borderRadius: radio.pill, borderWidth: 1, paddingHorizontal: espacio.s, paddingVertical: 1 },
+  etiqueta: { paddingVertical: 1 },
   caja: { borderRadius: radio.m, borderWidth: 1, padding: espacio.m },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.s },
   campoCategoria: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, borderWidth: 1, borderRadius: radio.s, paddingHorizontal: espacio.m, minHeight: TACTIL_MIN + 8 },

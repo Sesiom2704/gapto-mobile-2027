@@ -11,6 +11,7 @@
 // Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b): «Cancelar» de «Entre cuentas» pregunta «¿Descartar cambios?» solo si hay datos.
 // Versión: 0.6.1 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D3 (N3-Q7 a; contrato v0.4 §5): migración del `testID` del «Cancelar»/«Cerrar» retirado al ✕ de la hoja, con la MISMA expectativa sobre el efecto.
 // Versión: 0.7.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b) §4.1 y §7.4; rama t6-n3-d3d5, sin integrar): se AÑADE el oráculo de cardinalidad de `GuardarPreferencia` (D5 = b): con los dos ámbitos reales (tercero y categoría) el `Segmentado` pintado tiene 2 opciones y lleva el borde nuevo en la no elegida, en claro y en oscuro; con un solo ámbito no se monta, como en B. Sin cambios en los tests existentes.
+// Versión: 0.8.0 (F06 1221 BOTON-A · 17bn: ajuste mínimo por el botón A en formularios)
 // ============================================================
 
 import './tiempos_rn';
@@ -260,7 +261,7 @@ test('Gasto con tercero: el tercero viaja, la propuesta es la del registro por t
   expect(await screen.findByText('Gasto registrado')).toBeTruthy();
   expect(ver('pref-ambito-TERCERO')).toBeTruthy();
   expect(ver('pref-ambito-CATEGORIA')).toBeTruthy();
-  expect(screen.getByText('Para ALDI')).toBeTruthy();
+  expect(ver('pref-ambito-TERCERO').props.accessibilityLabel).toBe('Para ALDI'); // 17bn: el botón A pinta «✓ Para ALDI» si está elegido; se comprueba por etiqueta accesible
 }, 30000);
 
 // ------------------------------------------------------------------ Cambio de tipo (T02)

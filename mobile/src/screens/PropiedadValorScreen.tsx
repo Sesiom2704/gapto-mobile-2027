@@ -13,6 +13,7 @@
 // Versión: 0.7.0 (F06 B3-UI diseño tras S-PROX, rama b3-ui-pat-diseno; decisión 14t-2/R15): SOLO aditivo: prop opcional `etiquetaAtras` (desde la ficha
 //   de vivienda, su nombre); sin ella, «Resumen» como antes.
 // Versión: 0.8.0 (F06 1220 PROP · decisión 17bf): el cuerpo del histórico (lista, notas y «Añadir valoración») se extrae a `CuerpoHistorico`, que reutiliza la pestaña «Valor» de la ficha de propiedad; `HistoricoValoracionesScreen` (retirada de la navegación) lo sigue usando sin cambios de comportamiento ni de testID.
+// Versión: 0.9.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useRef, useState } from 'react';
@@ -20,7 +21,8 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClientePropiedades, Valoracion, VistaPropiedad } from '../api/propiedades';
-import { BotonPrimario, CabeceraNavegacion, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { CampoFecha } from '../components/CampoFecha';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, Tarjeta } from '../components/Formulario';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
@@ -147,7 +149,7 @@ export function ValoracionFormScreen(p: {
         <Campo etiqueta="¿De dónde sale?">
           <View style={ef.chips}>
             {METODOS_ELEGIBLES.map((m) => (
-              <Chip key={m.valor} testID={`prop-val-metodo-${m.valor}`} etiqueta={m.etiqueta} seleccionado={f.metodo === m.valor} onPress={() => setF({ ...f, metodo: m.valor })} />
+              <OpcionBotonA key={m.valor} testID={`prop-val-metodo-${m.valor}`} etiqueta={m.etiqueta} seleccionado={f.metodo === m.valor} onPress={() => setF({ ...f, metodo: m.valor })} />
             ))}
           </View>
         </Campo>

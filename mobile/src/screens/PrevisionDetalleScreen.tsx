@@ -14,6 +14,7 @@
 // Versión: 0.6.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra con t6-apariencia-escala (useEscala, AJ-SET-APA-04); el código nuevo de M3 lee `tipo`/`importe` de useEscala igual que el resto; sin otro cambio.
 // Versión: 0.7.0 (F06 TU-F06 B7 · UXF C1 · P11; contrato C1 v0.9 §4 C1-C2/C1-C3, §13, §14, §18, §19, §20, §21; mandato C1 v1.1): SOLO la rama de cuota (`clasificarDetalle` de domain/cuota_detalle: la renta se excluye ANTES, haya o no B7; las ramas de renta y ordinaria no cambian). En una cuota: un único botón «Registrar pago» (activo con `pagar_cuota.disponible` y `PAGO_CUOTA_EXPUESTO`; atenuado con el motivo del servidor; sin exposición, sin botón), nunca «Ya lo registré», «No hubo este mes», «Dar por cubierta» ni «Más»; terminal sin CTA y con «Esta previsión ya no está pendiente: aquí solo se consulta.»; «Pagada, sin pago registrado» en la REALIZADA sin realidad activa; TEXTO_NO_MUEVE oculto solo en la cuota cubierta con realidad activa. Al pulsar: relee el detalle y L-HIP (`cuota_ref.propiedad_id`), reevalúa y abre `PagarCuotaScreen` (sin cambios) dentro de una sesión de pago (`envolverPago`); si no, «No se puede abrir el pago de esta cuota ahora.» (+ «Ábrela desde la hipoteca.» con evidencia positiva). Al volver se relee el detalle y se marcan cambios (Inicio y Pendientes releen); «Cuota N pagada.» solo con la correlación de §18.1/§21.2 y consumo único. Prop opcional `autenticacion` (época de la credencial, App). Ninguna escritura desde el detalle.
 // Versión: 0.8.0 (F06-17 KO-SWIPE, decisión 17i; enmienda C1 «solo ACTIVAS» v0.9, §1.6 G-ID-PAGO): ante una identidad distinta o vacía el aviso es el motivo de IDENTIDAD_NO_ACREDITADA (sin la alternativa «ábrela desde la hipoteca»).
+// Versión: 0.9.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): etiqueta de estado solo con color, sin fondo ni borde.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -366,7 +367,7 @@ export function PrevisionDetalleScreen(p: {
         <View style={{ gap: espacio.xs }}>
           <View style={s.titulo}>
             <Text accessibilityRole="header" style={[tipo.titleSmall, { color: c.textPrimary, flexShrink: 1 }]}>{d.concepto}</Text>
-            <View style={[s.etiqueta, { backgroundColor: c.unknownSurface }]}>
+            <View style={s.etiqueta}>
               <Text testID="prevision-estado" style={[tipo.caption, { color: c.textPrimary }]}>{deCuota ? estadoCuota(d) : terminal ? estadoLegible(d.estado, d.estado_derivado) : 'Previsto'}</Text>
             </View>
           </View>
@@ -550,7 +551,7 @@ const s = StyleSheet.create({
   raiz: { flex: 1 },
   mas: { minWidth: TACTIL_MIN, minHeight: TACTIL_MIN, alignItems: 'center', justifyContent: 'center' },
   titulo: { flexDirection: 'row', alignItems: 'center', gap: espacio.s, flexWrap: 'wrap' },
-  etiqueta: { borderRadius: radio.pill, paddingHorizontal: espacio.s, paddingVertical: 2 },
+  etiqueta: { paddingVertical: 2 },
   bloque: { borderWidth: 1, borderRadius: radio.m, padding: espacio.m, gap: espacio.s },
   fila: { flexDirection: 'row', justifyContent: 'space-between', gap: espacio.m },
   candidato: { flexDirection: 'row', alignItems: 'center', gap: espacio.m, borderWidth: 1, borderRadius: radio.m, padding: espacio.m, marginBottom: espacio.s, minHeight: TACTIL_MIN + 12 },

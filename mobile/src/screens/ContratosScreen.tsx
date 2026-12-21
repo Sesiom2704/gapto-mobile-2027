@@ -27,7 +27,8 @@ import { RentaContratoBloque, RentasFlujo, type DestinoRenta } from './RentasScr
 import { configApi } from '../api/config';
 import { crearClienteFianza, type ClienteFianza } from '../api/fianza';
 import { colaFianzaDe } from '../components/ColaAccionRapida';
-import { BotonPrimario, BotonTexto, CabeceraNavegacion, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { CampoFechaIso, FilaInfo, SolapeInfo } from '../components/OpcionesContrato';
 import { BotonSecundario } from '../components/SelectorCategorias';
@@ -302,8 +303,8 @@ export function ContratoDetalleScreen(p: {
           <Campo etiqueta="El nuevo inquilino entra el"><CampoFechaIso testID="contrato-sucesor-inicio" etiqueta="Inicio del contrato nuevo, día barra mes barra año" iso={nuevoInicio} hoyIso={hoyIso} onCambiar={setNuevoInicio} /></Campo>
           <RotuloGrupo texto="Copiar al contrato nuevo" />
           <View style={sl.chipsColumna}>
-            <Chip testID="contrato-sucesor-copiar-clausula" etiqueta={`Revisión: ${textoClausulaDetalle(ct.clausula)}`} seleccionado={copiarClausula} onPress={() => setCopiarClausula(!copiarClausula)} />
-            <Chip testID="contrato-sucesor-copiar-servicios" etiqueta={`Servicios: ${resumenServiciosContrato(ct) || 'ninguno'}`} seleccionado={copiarServicios} onPress={() => setCopiarServicios(!copiarServicios)} />
+            <OpcionBotonA testID="contrato-sucesor-copiar-clausula" etiqueta={`Revisión: ${textoClausulaDetalle(ct.clausula)}`} seleccionado={copiarClausula} onPress={() => setCopiarClausula(!copiarClausula)} />
+            <OpcionBotonA testID="contrato-sucesor-copiar-servicios" etiqueta={`Servicios: ${resumenServiciosContrato(ct) || 'ninguno'}`} seleccionado={copiarServicios} onPress={() => setCopiarServicios(!copiarServicios)} />
           </View>
           <Text testID="contrato-sucesor-ayuda" style={[tipo.footnote, { color: c.textSecondary }]}>Se termina el actual y se crea el nuevo juntos. La renta no se copia: todavía no existe en la app.</Text>
           <BotonPrimario testID="contrato-sucesor-continuar" titulo="Continuar con el contrato nuevo" deshabilitado={falta !== null} ayuda={falta ?? undefined}

@@ -5,6 +5,7 @@
 // Descripción: Componente ÚNICO de fecha de la app (F06-M M-07, DM-06; T1-F06 UX-1). Solo presentación: opciones en chips (el patrón «Hoy · Ayer · Otra fecha» de las filas 1–6 o las de cada pantalla), campo dd/mm/aaaa con máscara (las barras se ponen solas al escribir cifras, `enmascararFecha`; un texto que ya trae barras en otra posición se respeta tal cual) y calendario mensual en JS (View/Pressable, lunes primero) que escribe la fecha elegida en el mismo campo. El componente NO decide qué fecha vale: cada pantalla conserva su estado, su validación, sus mensajes y sus testID; el calendario solo deshabilita los días posteriores a `max` donde la pantalla ya tiene la regla «≤ hoy». Sin dependencia nueva (R-SEL-02).
 // Versión: 0.1.0 (F06 T1 UX-1 · M-07)
 // Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.2.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -15,7 +16,7 @@ import { ddmmaaaaAIso, enmascararFecha, isoADdmmaaaa, isoLocal, mesAnioIso, mesD
 import { esFechaIso } from '../domain/intencion';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
-import { Chip } from './Basicos';
+import { OpcionBotonA } from './OpcionesBotonA';
 
 export interface OpcionFecha {
   testID: string;
@@ -79,7 +80,7 @@ export function CampoFecha(p: {
       {p.opciones && p.opciones.length > 0 ? (
         <View style={s.chips}>
           {p.opciones.map((o) => (
-            <Chip key={o.testID} testID={o.testID} etiqueta={o.etiqueta} seleccionado={o.seleccionado} onPress={o.onPress} />
+            <OpcionBotonA key={o.testID} testID={o.testID} etiqueta={o.etiqueta} seleccionado={o.seleccionado} onPress={o.onPress} />
           ))}
         </View>
       ) : null}

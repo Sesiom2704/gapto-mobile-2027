@@ -11,6 +11,7 @@
 // Versión: 0.7.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): salir del formulario con cambios por «Cancelar» pregunta «¿Descartar cambios?» (Descartar / Seguir editando, `salir` de `usarCambiosSinGuardar`); sin cambios sale sin preguntar.
 // Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.8.0 (F06 1221 PIES-FIJOS-17bf, punto 2): «Guardar» del formulario pasa a un pie fijo (`PieFijo` de components/FichaPestanas) con «Falta: …» dentro del pie; mismos testID (`ajplt-guardar`, `ajplt-falta`), mismas reglas y mismo payload; el contenido deja de margen el alto medido del pie; los cambios sin guardar se conservan y «¿Descartar cambios?» solo pregunta al salir. Sin pestañas (un solo envío, lámina 17be).
+// Versión: 0.9.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -21,7 +22,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { propsScrollSwipe, propsZonaSwipe, useAccionRapida, type LadoSwipe } from '../components/AccionRapida';
 
 import type { AccionRapida, ClienteApi, Contexto, CuentaElegible, CuentaPago, Plantilla, Respuesta, Tercero, TiposRegistro } from '../api/cliente';
-import { BotonPrimario, BotonTexto, CabeceraNavegacion, Chip, EstadoDato, Segmentado } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA, OpcionesBotonA } from '../components/OpcionesBotonA';
 import { FormularioContexto, SelectorContexto } from '../components/Contextos';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoSelector, CampoTexto, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
@@ -312,7 +314,7 @@ export function PlantillasAjustesScreen(p: {
             <CampoTexto testID="ajplt-nombre" etiqueta="Nombre" marcador="Ej.: Compra semanal" valor={form.nombre} maximo={LONGITUD_NOMBRE_PLANTILLA} onCambiar={(x) => cambiar({ nombre: x })} />
           </Campo>
           <Campo etiqueta="Tipo">
-            <Segmentado<'GASTO' | 'INGRESO'>
+            <OpcionesBotonA<'GASTO' | 'INGRESO'>
               testIDBase="ajplt-tipo"
               etiquetaGrupo="Tipo"
               opciones={[
@@ -337,24 +339,24 @@ export function PlantillasAjustesScreen(p: {
           </Campo>
           <Campo etiqueta="Proponer cuenta">
             <View style={ef.chips}>
-              <Chip testID="ajplt-cuenta-no" etiqueta="No proponer" seleccionado={form.cuentaId === null} onPress={() => cambiar({ cuentaId: null })} />
+              <OpcionBotonA testID="ajplt-cuenta-no" etiqueta="No proponer" seleccionado={form.cuentaId === null} onPress={() => cambiar({ cuentaId: null })} />
               {cuentaGuardadaFuera ? (
-                <Chip testID="ajplt-cuenta-actual" etiqueta={`${nombreCuenta(form.cuentaId!) ?? 'Cuenta actual'} · ${TEXTO_NO_DISPONIBLE}`} seleccionado onPress={() => undefined} />
+                <OpcionBotonA testID="ajplt-cuenta-actual" etiqueta={`${nombreCuenta(form.cuentaId!) ?? 'Cuenta actual'} · ${TEXTO_NO_DISPONIBLE}`} seleccionado onPress={() => undefined} />
               ) : null}
               {cuentas.map((x) => (
-                <Chip key={x.cuenta_id} testID={`ajplt-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={form.cuentaId === x.cuenta_id} onPress={() => cambiar({ cuentaId: x.cuenta_id })} />
+                <OpcionBotonA key={x.cuenta_id} testID={`ajplt-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={form.cuentaId === x.cuenta_id} onPress={() => cambiar({ cuentaId: x.cuenta_id })} />
               ))}
             </View>
           </Campo>
           <Campo etiqueta="Proponer «¿Cuenta para el presupuesto?»">
             <View style={ef.chips}>
-              <Chip testID="ajplt-presu-no-proponer" etiqueta="No proponer" seleccionado={form.presupuestable === null} onPress={() => cambiar({ presupuestable: null })} />
-              <Chip testID="ajplt-presu-true" etiqueta="Sí" seleccionado={form.presupuestable === true} onPress={() => cambiar({ presupuestable: true })} />
-              <Chip testID="ajplt-presu-false" etiqueta="No" seleccionado={form.presupuestable === false} onPress={() => cambiar({ presupuestable: false })} />
+              <OpcionBotonA testID="ajplt-presu-no-proponer" etiqueta="No proponer" seleccionado={form.presupuestable === null} onPress={() => cambiar({ presupuestable: null })} />
+              <OpcionBotonA testID="ajplt-presu-true" etiqueta="Sí" seleccionado={form.presupuestable === true} onPress={() => cambiar({ presupuestable: true })} />
+              <OpcionBotonA testID="ajplt-presu-false" etiqueta="No" seleccionado={form.presupuestable === false} onPress={() => cambiar({ presupuestable: false })} />
             </View>
           </Campo>
           <Campo etiqueta="Mostrar en Inicio">
-            <Segmentado<boolean>
+            <OpcionesBotonA<boolean>
               testIDBase="ajplt-inicio"
               etiquetaGrupo="Mostrar en Inicio"
               opciones={[
@@ -585,7 +587,7 @@ function EtiquetaNoDisponible({ testID }: { testID?: string }) {
   const { tipo } = useEscala();
   const { c } = useTema();
   return (
-    <View testID={testID} style={[s.etiqueta, { backgroundColor: c.partialSurface, borderColor: c.warning }]}>
+    <View testID={testID} style={s.etiqueta}>
       <Text style={[tipo.caption, { color: c.warningText }]}>{TEXTO_NO_DISPONIBLE}</Text>
     </View>
   );
@@ -593,5 +595,5 @@ function EtiquetaNoDisponible({ testID }: { testID?: string }) {
 
 const s = StyleSheet.create({
   filaDato: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: espacio.s, minHeight: TACTIL_MIN + 8, paddingHorizontal: espacio.m, borderBottomWidth: StyleSheet.hairlineWidth },
-  etiqueta: { borderRadius: radio.pill, borderWidth: 1, paddingHorizontal: espacio.s, paddingVertical: 1 },
+  etiqueta: { paddingVertical: 1 },
 });

@@ -12,6 +12,7 @@
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: `Hoja` admite `etiquetaCerrar` opcional (por defecto «Cerrar sin aplicar», la de W1′) y, con `onCerrar`, `onAccessibilityEscape` en la vista modal con el mismo callback. Renombrar, Desactivar (las dos variantes) y Reactivar reciben `onCerrar` = `onCancelar` (el callback exacto de su «Cancelar»); se retiran «Cancelar» de esas hojas y de «Cambiar ámbito». Sin guardas nuevas ni retiradas.
 // Versión: 0.7.0 (F06 0912K CAT-CLAS, lámina v0.6 A10; 09o-1): con subcategorías activas, la hoja dice el recuento de ahora y que se desactivan «todas las que haya al confirmar»; botón «Desactivar también todas sus subcategorías activas». Mismo modo RAMA y mismas vías de cierre.
+// Versión: 0.8.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -22,7 +23,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ambito, CategoriaNodo } from '../domain/categoria';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio } from '../theme/tokens';
-import { BotonCritico, BotonPrimario, Segmentado, Velo } from './Basicos';
+import { BotonCritico, BotonPrimario, Velo } from './Basicos';
+import { OpcionesBotonA } from './OpcionesBotonA';
 import { BotonSecundario } from './SelectorCategorias';
 
 export const MICROCOPY_RENOMBRAR =
@@ -150,7 +152,7 @@ export function HojaAmbito(p: {
   return (
     <Hoja titulo={`Cambiar ámbito de ${p.nodo.nombre}`} testID="hoja-ambito" onCerrar={p.onCancelar}>
       <Text style={[tipo.footnote, { color: c.textSecondary }]}>Nuevo ámbito</Text>
-      <Segmentado<Ambito>
+      <OpcionesBotonA<Ambito>
         testIDBase="ambito-nuevo"
         etiquetaGrupo="Nuevo ámbito"
         opciones={(['GASTO', 'INGRESO', 'AMBOS'] as Ambito[]).map((v) => ({ valor: v, etiqueta: ETIQUETA[v] }))}

@@ -13,6 +13,7 @@
 // Versión: 0.6.0 (F06 0912D · integ-tren-b, mandato 190381b7…): integra t6-ux-agil (S4–S7-A y fila 76) con la pila ya integrada (S1–S3, apariencia, escala, N3 D3–D5) y M3; historiales unidos, sin otro cambio que la unión.
 // Versión: 0.6.1 (F06 1220 UI3 · MOCK2, decisión 17as, regla 17ao): el selector de ámbito en lista vertical (`Segmentado vertical`).
 // Versión: 0.6.2 (F06 1220 PREF, decisión 17ba, revoca MOCK2 T2 de 17ao): el selector de ámbito deja de usar `vertical`; vuelve a `Segmentado` con la regla de fila.
+// Versión: 0.7.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -23,7 +24,8 @@ import type { ClienteApi, ConflictoAmbos, CuentaPago, ListaPreferencias, Operaci
 import { AmbitoRecordable, Casillas, PlanGuardado, planificarGuardadoClave, siNo, ValoresFinales, yaRecordado } from '../domain/preferencias';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
-import { BotonPrimario, Segmentado, Velo } from './Basicos';
+import { BotonPrimario, Velo } from './Basicos';
+import { OpcionesBotonA } from './OpcionesBotonA';
 import { BotonSecundario } from './SelectorCategorias';
 
 type Conflicto = Extract<PlanGuardado, { tipo: 'CONFLICTO' }>;
@@ -221,7 +223,7 @@ export function GuardarPreferencia(p: {
   const actual = fase.f === 'CONFLICTO' ? fase.plan.existente : null;
   const selectorAmbito =
     p.ambitos && p.ambitos.length > 1 ? (
-      <Segmentado<string>
+      <OpcionesBotonA<string>
         testIDBase="pref-ambito"
         etiquetaGrupo="Recordar para"
         opciones={[...p.ambitos.map((a) => ({ valor: a.clave, etiqueta: `Para ${a.nombre}` })), ...(ofreceAmbos ? [{ valor: 'AMBOS', etiqueta: 'Ambos' }] : [])]}

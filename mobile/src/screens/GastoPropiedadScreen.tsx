@@ -49,6 +49,7 @@
 // Versión: 0.10.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta reforma o mejora / esta mejora antigua?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // Versión: 0.10.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.11.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D5 (N3-Q5 a): el par de la deuda por pagador usa la variante `segmento` de `Chip`. Solo cambia el aspecto: `marcada` undefined/true/false, `cambiarDeudaPag` y `deudasTocadas` sin cambios.
+// Versión: 0.12.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -60,7 +61,8 @@ import type {
   ClaseGasto, ClientePatrimonioB3, ComparacionImpacto, FilaGastoPropiedad, LecturaGastoPropiedad, PartePropuesta, PropuestaGasto,
 } from '../api/patrimonio_b3';
 import type { VistaPropiedad } from '../api/propiedades';
-import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { CampoFecha } from '../components/CampoFecha';
 import { BarraPasos, BotonesPaso, estadosPasos, tituloAvance } from '../components/FormAgil';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, RotuloGrupo, Tarjeta } from '../components/Formulario';
@@ -135,7 +137,7 @@ function Categorias(p: { testID: string; cliente: ClienteApi; valor: string | nu
   if (lista.length === 0) return <EstadoDato testID={`${p.testID}-sin`} estado="NO_DISPONIBLE" detalle="Sin categorías de gasto" />;
   return (
     <View style={ef.chips}>
-      {lista.map((x) => <Chip key={x.id} testID={`${p.testID}-${x.id}`} etiqueta={x.texto} seleccionado={p.valor === x.id} onPress={() => p.onCambiar(x.id)} />)}
+      {lista.map((x) => <OpcionBotonA key={x.id} testID={`${p.testID}-${x.id}`} etiqueta={x.texto} seleccionado={p.valor === x.id} onPress={() => p.onCambiar(x.id)} />)}
     </View>
   );
 }
@@ -144,8 +146,8 @@ function Presupuesto(p: { testID: string; valor: boolean | null; onCambiar: (v: 
   return (
     <Campo etiqueta="¿Cuenta para el presupuesto?">
       <View style={ef.chips}>
-        <Chip testID={`${p.testID}-si`} etiqueta="Sí" seleccionado={p.valor === true} onPress={() => p.onCambiar(true)} />
-        <Chip testID={`${p.testID}-no`} etiqueta="No" seleccionado={p.valor === false} onPress={() => p.onCambiar(false)} />
+        <OpcionBotonA testID={`${p.testID}-si`} etiqueta="Sí" seleccionado={p.valor === true} onPress={() => p.onCambiar(true)} />
+        <OpcionBotonA testID={`${p.testID}-no`} etiqueta="No" seleccionado={p.valor === false} onPress={() => p.onCambiar(false)} />
       </View>
     </Campo>
   );
@@ -169,17 +171,17 @@ function Reparto(p: {
     <View testID={p.testID} style={{ gap: espacio.m }}>
       {p.prop === null ? <EstadoDato testID={`${p.testID}-cargando`} estado="CARGANDO" /> : null}
       {hayPropuesta(p.prop) ? (
-        <Chip testID={`${p.testID}-titularidad`} etiqueta={textoPropuesta(p.propiedad, p.prop!)} seleccionado={p.eleccion?.modo === 'TITULARIDAD'}
+        <OpcionBotonA testID={`${p.testID}-titularidad`} etiqueta={textoPropuesta(p.propiedad, p.prop!)} seleccionado={p.eleccion?.modo === 'TITULARIDAD'}
           onPress={() => p.onCambiar({ modo: 'TITULARIDAD' })} />
       ) : null}
       {p.prop !== null && !hayPropuesta(p.prop) ? <Text testID={`${p.testID}-sin-titularidad`} style={[tipo.footnote, { color: c.warningText }]}>{TEXTO_SIN_TITULARIDAD}</Text> : null}
-      <Chip testID={`${p.testID}-manual`} etiqueta="Otro reparto · indica cuánto es de cada uno" seleccionado={p.eleccion?.modo === 'MANUAL'}
+      <OpcionBotonA testID={`${p.testID}-manual`} etiqueta="Otro reparto · indica cuánto es de cada uno" seleccionado={p.eleccion?.modo === 'MANUAL'}
         onPress={() => p.onCambiar({ modo: 'MANUAL', partes: Object.fromEntries(p.actores.map((a) => [a.actor_id, ''])) })} />
       {manual ? p.actores.map((a) => (
         <CampoTexto key={a.actor_id} decimal testID={`${p.testID}-pct-${a.actor_id}`} etiqueta={`Porcentaje de ${a.yo ? 'ti' : a.nombre ?? 'otra persona'}`} marcador="%"
           valor={manual[a.actor_id] ?? ''} onCambiar={(t) => p.onCambiar({ modo: 'MANUAL', partes: { ...manual, [a.actor_id]: t } })} />
       )) : null}
-      <Chip testID={`${p.testID}-no-lo-se`} etiqueta="No lo sé · tu parte quedará «sin indicar»" seleccionado={p.eleccion?.modo === 'NO_LO_SE'}
+      <OpcionBotonA testID={`${p.testID}-no-lo-se`} etiqueta="No lo sé · tu parte quedará «sin indicar»" seleccionado={p.eleccion?.modo === 'NO_LO_SE'}
         onPress={() => p.onCambiar({ modo: 'NO_LO_SE' })} />
       {p.aviso ? <Text testID={`${p.testID}-aviso`} style={[tipo.footnote, { color: c.warningText }]}>{p.aviso}</Text> : null}
       <Text style={[tipo.footnote, { color: c.textSecondary }]}>La propuesta sale de la titularidad de la propiedad en la fecha del gasto, nunca de la cuenta. Si la titularidad cambia más adelante, este reparto no cambia.</Text>
@@ -376,7 +378,7 @@ export function GastoPropiedadScreen(p: {
               <RotuloGrupo texto={TEXTO_QUIEN_PAGO} />
               <View testID="gprop-quien-pago" style={ef.chips}>
                 {opcionesPago(cotitulares).map((o) => (
-                  <Chip key={o.clave} testID={`gprop-pago-${o.clave}`} etiqueta={o.etiqueta}
+                  <OpcionBotonA key={o.clave} testID={`gprop-pago-${o.clave}`} etiqueta={o.etiqueta}
                     seleccionado={pago.modo === o.modo && (o.modo !== 'COTITULAR_TODO' || pago.pagadorId === o.pagadorId)}
                     onPress={() => elegirPago(o.modo, o.pagadorId)} />
                 ))}
@@ -397,7 +399,7 @@ export function GastoPropiedadScreen(p: {
                 <Campo etiqueta={compartida ? 'Cuenta compartida' : 'Tu cuenta'}>
                   {cuentas.length === 0 ? <EstadoDato testID="gprop-cuenta-sin" estado="NO_DISPONIBLE" detalle="Sin cuentas para pagar" /> : (
                     <View style={ef.chips}>
-                      {cuentas.map((x) => <Chip key={x.cuenta_id} testID={`gprop-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={b.cuentaId === x.cuenta_id} onPress={() => setB({ ...b, cuentaId: x.cuenta_id })} />)}
+                      {cuentas.map((x) => <OpcionBotonA key={x.cuenta_id} testID={`gprop-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={b.cuentaId === x.cuenta_id} onPress={() => setB({ ...b, cuentaId: x.cuenta_id })} />)}
                     </View>
                   )}
                 </Campo>
@@ -419,8 +421,8 @@ export function GastoPropiedadScreen(p: {
                       <View style={{ padding: espacio.m, gap: espacio.s }}>
                         <Text testID={`gprop-deuda-${x.actor_id}-texto`} style={[tipo.body, { color: c.textPrimary }]}>{textoPosicion(x.sentido, x.nombre, deudas[x.actor_id]?.marcada ? importeDeTexto(deudas[x.actor_id].importe) : x.maximo)}</Text>
                         <View style={ef.chips}>
-                          <Chip variante="segmento" testID={`gprop-deuda-${x.actor_id}-si`} etiqueta={x.sentido === 'ME_DEBE' ? 'Sí, me lo debe' : 'Sí, se lo debo'} seleccionado={deudas[x.actor_id]?.marcada === true} onPress={() => cambiarDeudaPag(x.actor_id, true)} />
-                          <Chip variante="segmento" testID={`gprop-deuda-${x.actor_id}-no`} etiqueta={TEXTO_NADA_PENDIENTE} seleccionado={deudas[x.actor_id]?.marcada === false} onPress={() => cambiarDeudaPag(x.actor_id, false)} />
+                          <OpcionBotonA testID={`gprop-deuda-${x.actor_id}-si`} etiqueta={x.sentido === 'ME_DEBE' ? 'Sí, me lo debe' : 'Sí, se lo debo'} seleccionado={deudas[x.actor_id]?.marcada === true} onPress={() => cambiarDeudaPag(x.actor_id, true)} />
+                          <OpcionBotonA testID={`gprop-deuda-${x.actor_id}-no`} etiqueta={TEXTO_NADA_PENDIENTE} seleccionado={deudas[x.actor_id]?.marcada === false} onPress={() => cambiarDeudaPag(x.actor_id, false)} />
                         </View>
                         {deudas[x.actor_id]?.marcada ? (
                           <CampoTexto importe testID={`gprop-deuda-${x.actor_id}-importe`} etiqueta={`Importe (como mucho ${formatearEur(x.maximo)}; menos si le invitas a una parte)`} marcador={x.maximo}
@@ -448,8 +450,8 @@ export function GastoPropiedadScreen(p: {
                         <View style={{ padding: espacio.m, gap: espacio.s }}>
                           <Text style={[tipo.body, { color: c.textPrimary }]}>{`¿${x.nombre ?? 'Otra persona'} te debe algo? (su parte: ${formatearEur(imp[x.actor_id] ?? '0')})`}</Text>
                           <View style={ef.chips}>
-                            <Chip testID={`gprop-debe-${x.actor_id}-si`} etiqueta="Sí" seleccionado={b.deuda[x.actor_id]?.me_debe === 'SI'} onPress={() => cambiarDeuda(x.actor_id, 'SI')} />
-                            <Chip testID={`gprop-debe-${x.actor_id}-no`} etiqueta={TEXTO_NADA_PENDIENTE} seleccionado={b.deuda[x.actor_id]?.me_debe === 'NO'} onPress={() => cambiarDeuda(x.actor_id, 'NO')} />
+                            <OpcionBotonA testID={`gprop-debe-${x.actor_id}-si`} etiqueta="Sí" seleccionado={b.deuda[x.actor_id]?.me_debe === 'SI'} onPress={() => cambiarDeuda(x.actor_id, 'SI')} />
+                            <OpcionBotonA testID={`gprop-debe-${x.actor_id}-no`} etiqueta={TEXTO_NADA_PENDIENTE} seleccionado={b.deuda[x.actor_id]?.me_debe === 'NO'} onPress={() => cambiarDeuda(x.actor_id, 'NO')} />
                           </View>
                           {b.deuda[x.actor_id]?.me_debe === 'SI' ? (
                             <CampoTexto importe testID={`gprop-debe-${x.actor_id}-importe`} etiqueta={`¿Cuánto te debe ${x.nombre ?? 'esa persona'}?`} marcador="Indícalo tú"
@@ -680,7 +682,7 @@ export function CorregirClaseScreen(p: {
         </Text>
         <RotuloGrupo texto="¿Qué fue en realidad?" />
         {destinos.map((k) => (
-          <Chip key={k} testID={`cc-clase-${k}`} etiqueta={NOMBRE_CLASE[k]} seleccionado={sel.clase === k}
+          <OpcionBotonA key={k} testID={`cc-clase-${k}`} etiqueta={NOMBRE_CLASE[k]} seleccionado={sel.clase === k}
             onPress={() => setSel({ ...sel, clase: k, ...(k === 'MEJORA' ? { categoriaId: null, presupuestable: null } : {}) })} />
         ))}
         {sel.clase !== null && sel.clase !== 'MEJORA' ? (

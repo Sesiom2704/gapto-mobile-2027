@@ -12,6 +12,7 @@
 // Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. Solo mientras se edita (no con el envío en curso, indeterminado ni confirmado).
 // Versión: 0.7.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar este movimiento entre cuentas?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.8.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -19,7 +20,8 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi, CuentaElegible, PayloadTransferencia, ResultadoRegistroTipo } from '../api/cliente';
-import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { CampoFecha } from '../components/CampoFecha';
 import { AvisoFaltaCuenta, PanelCuentas, useSinConfigurar } from '../components/FaltaCuenta';
 import { HojaTipos } from '../components/HojaTipos';
@@ -203,7 +205,7 @@ export function TransferenciaScreen(p: {
       {l.fase === 'OK' ? (
         <View style={s.chips}>
           {l.lista.map((x) => (
-            <Chip key={x.cuenta_id} testID={`${prefijo}-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={sel === x.cuenta_id} onPress={() => editar(() => {
+            <OpcionBotonA key={x.cuenta_id} testID={`${prefijo}-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={sel === x.cuenta_id} onPress={() => editar(() => {
               p.traza?.(`cuenta_${prefijo}_elegida`);
               onElegir(x.cuenta_id);
             })} />

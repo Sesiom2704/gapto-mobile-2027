@@ -16,6 +16,7 @@
 //   - D5 · `QuedaCubierta`: nulo inicial sin selección y la variante en los dos chips.
 //   Los recorridos de pantalla (Abono en ENVIANDO, destructivas, cola D4 y wire) van en las suites de cada pantalla.
 // Versión: 0.1.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar)
+// Versión: 0.2.0 (F06 1221 BOTON-A · 17bn: ajuste mínimo por el botón A en formularios)
 // ============================================================
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
@@ -211,6 +212,6 @@ describe('D5 · negativos de §7.4 (lo que N3 no toca)', () => {
     expect(fuente('src/screens/PrevisionRegistroScreen.tsx')).not.toContain('variante=');
     const usos = ['src/screens/GastoCompartidoScreen.tsx', 'src/screens/GastoPropiedadScreen.tsx', 'src/components/Prevision.tsx']
       .map((f) => (fuente(f).match(/variante="segmento"/g) ?? []).length);
-    expect(usos).toEqual([2, 2, 2]); // solo los tres pares autorizados, dos chips cada uno
+    expect(usos).toEqual([0, 0, 0]); // 17bn: los tres pares Sí/No pasan al botón A (ya no hay variante `segmento` en pantallas)
   });
 });

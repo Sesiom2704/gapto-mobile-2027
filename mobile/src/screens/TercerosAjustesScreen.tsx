@@ -24,6 +24,7 @@
 // Versión: 0.13.0 (F06 1217t B4 [F06-27]; rebase de cand/1217i-b4 sobre main 202f333 + C1B): une las historias de main y de la rama B4 (op 8 fianza); sin otro cambio que la union.
 // Versión: 0.14.0 (F06 1220 TERC · decisión 17bd; lámina 17bb v0.2 validada, SHA-256 8234664d…920a): la ficha de un tercero guardado pasa a PESTAÑAS General · Registros · Categorías · Clasificaciones (`Segmentado unaLinea`: una fila con letra normal, 2×2 con letra grande, 17av; la misma regla `unaFilaLegible` que Patrimonio y Deuda). General = nombre, naturaleza y «Es banco…», con pie fijo de solo «Guardar» (solo en General) y «Desactivar»/«Reactivar» al fondo de su contenido. Registros = «Uso en Gapto», «Pendiente con» y «Ver sus registros». Categorías = «Categorías habituales» y «Según tu historial» como antes (guardan al añadir o quitar). Clasificaciones (nueva) = las del tercero con ★ principal cambiable tocando otra etiqueta y «+ Añadir clasificación» (solo añadir; la hoja se extrae a components/ClasificarTercero.tsx). Cambiar de pestaña conserva lo tecleado y lo señala (punto ámbar en «General» y nota «Ir a General» en las demás); «¿Descartar cambios?» solo al salir. Tercero nuevo: solo General, sin selector, hasta guardarse. VERSION_DESFASADA: cada alta o cambio de principal relee la ficha y la lista (el row_version del tercero sube) sin tocar lo tecleado. Sin insignia de pendientes en «Registros»: `Segmentado` solo admite etiquetas de texto y no se modifica (17bd). Sin cambios de servidor.
 // Versión: 0.15.0 (F06 1220 INTEG11 · decisión 17bf): el selector de pestañas, la nota «Ir a General» y el pie fijo «Guardar» pasan al componente común components/FichaPestanas.tsx (el mismo de la ficha de propiedad); mismos textos, testID y comportamiento (el selector pasa a rol tablist/tab de accesibilidad).
+// Versión: 0.16.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -34,7 +35,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { propsScrollSwipe, propsZonaSwipe, useAccionRapida, type LadoSwipe } from '../components/AccionRapida';
 
 import type { ClienteApi, DetalleAfinidades, NaturalezaTercero, Respuesta, ResultadoComandoTercero, Tercero } from '../api/cliente';
-import { BotonPrimario, CabeceraNavegacion, Chip, EstadoDato, Segmentado } from '../components/Basicos';
+import { BotonPrimario, CabeceraNavegacion, EstadoDato, Segmentado } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { EtiquetasClasificacion, HojaClasificarTercero } from '../components/ClasificarTercero';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef, FilaLista, Tarjeta } from '../components/Formulario';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
@@ -353,12 +355,12 @@ export function TercerosAjustesScreen(p: {
               <Campo etiqueta="Naturaleza">
                 <View style={ef.chips}>
                   {NATURALEZAS.map((n) => (
-                    <Chip key={n.etiqueta} testID={`ajter-nat-${n.valor ?? 'NS'}`} etiqueta={n.etiqueta} seleccionado={form.naturaleza === n.valor}
+                    <OpcionBotonA key={n.etiqueta} testID={`ajter-nat-${n.valor ?? 'NS'}`} etiqueta={n.etiqueta} seleccionado={form.naturaleza === n.valor}
                       onPress={() => setForm({ ...form, naturaleza: n.valor })} />
                   ))}
                 </View>
               </Campo>
-              <Chip testID="ajter-banco" etiqueta="Es banco o entidad financiera" seleccionado={!!form.banco} onPress={() => setForm({ ...form, banco: !form.banco })} />
+              <OpcionBotonA testID="ajter-banco" etiqueta="Es banco o entidad financiera" seleccionado={!!form.banco} onPress={() => setForm({ ...form, banco: !form.banco })} />
               <Text testID="ajter-banco-ayuda" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_BANCO_AYUDA}</Text>
               {actual ? <Text style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_S02}</Text> : null}
               {esNuevo ? <Text testID="ajter-nuevo-nota" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_TERCERO_NUEVO_PESTANAS}</Text> : null}

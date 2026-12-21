@@ -12,6 +12,7 @@
 // Versión: 0.4.0 (F06 T3 · cadena de noche 21->22-11, T-D MANT N3 cliente; D-C7-07): los campos de importe ponen los puntos de miles al teclear (`formatearImporteAlTeclear`).
 // Versión: 0.4.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.5.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): N3 D5 (N3-Q5 a): el par «Sí, me lo debe / No, invitado» usa la variante `segmento` de `Chip`. Solo cambia el aspecto: sigue escribiendo `meDebe` 'SI'/'NO' con `editar`, con el `null` previo; nada de C2.
+// Versión: 0.6.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -19,7 +20,8 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi, CuentaElegible } from '../api/cliente';
-import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { PendienteCompacto } from '../components/PendienteCompacto';
 import { Aviso, Bloque, CabeceraTarea, Campo, FilaRevision, Inicial, s, SelectorPersona } from '../components/Reparto';
 import { TEXTO_FORMULARIO_SE_CONSERVA } from '../domain/capacidades';
@@ -282,9 +284,9 @@ export function GastoCompartidoScreen(p: {
                   <Text style={[tipo.bodyEmphasis, { color: c.textPrimary, flex: 1 }]}>{`${x.nombre} · ${r.ok ? formatearEur(r.valor) : 'sin indicar'}`}</Text>
                 </View>
                 <View style={s.chips}>
-                  <Chip variante="segmento" testID={`te-debe-${x.terceroId}-si`} etiqueta="Sí, me lo debe" seleccionado={x.meDebe === 'SI'}
+                  <OpcionBotonA testID={`te-debe-${x.terceroId}-si`} etiqueta="Sí, me lo debe" seleccionado={x.meDebe === 'SI'}
                     onPress={() => editar((y) => ({ ...y, filas: y.filas.map((q) => (q.terceroId === x.terceroId ? { ...q, meDebe: 'SI' } : q)) }))} />
-                  <Chip variante="segmento" testID={`te-debe-${x.terceroId}-no`} etiqueta="No, invitado" seleccionado={x.meDebe === 'NO'}
+                  <OpcionBotonA testID={`te-debe-${x.terceroId}-no`} etiqueta="No, invitado" seleccionado={x.meDebe === 'NO'}
                     onPress={() => editar((y) => ({ ...y, filas: y.filas.map((q) => (q.terceroId === x.terceroId ? { ...q, meDebe: 'NO' } : q)) }))} />
                 </View>
                 {x.meDebe === 'SI' && !r.ok ? (
@@ -380,8 +382,8 @@ export function GastoCompartidoScreen(p: {
         {resumenComun}
         <Campo etiqueta="¿De quién es este gasto?">
           <View style={s.chips}>
-            <Chip testID="modo-solo-mio" etiqueta="Solo mío" seleccionado={f.modo === 'SOLO_MIO'} onPress={() => editar((y) => ({ ...y, modo: 'SOLO_MIO' }))} />
-            <Chip testID="modo-repartir" etiqueta="Repartir" seleccionado={f.modo === 'REPARTIR'}
+            <OpcionBotonA testID="modo-solo-mio" etiqueta="Solo mío" seleccionado={f.modo === 'SOLO_MIO'} onPress={() => editar((y) => ({ ...y, modo: 'SOLO_MIO' }))} />
+            <OpcionBotonA testID="modo-repartir" etiqueta="Repartir" seleccionado={f.modo === 'REPARTIR'}
               onPress={() => { editar((y) => ({ ...y, modo: 'REPARTIR' })); setPaso('REPARTO'); }} />
           </View>
           {f.modo === 'REPARTIR' ? (
@@ -401,11 +403,11 @@ export function GastoCompartidoScreen(p: {
           <View style={s.chips}>
             {cuentas.fase === 'OK'
               ? cuentas.lista.map((x) => (
-                  <Chip key={x.cuenta_id} testID={`compartido-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={f.pagador.tipo === 'CUENTA' && f.pagador.cuentaId === x.cuenta_id}
+                  <OpcionBotonA key={x.cuenta_id} testID={`compartido-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={f.pagador.tipo === 'CUENTA' && f.pagador.cuentaId === x.cuenta_id}
                     onPress={() => editar((y) => ({ ...y, pagador: { tipo: 'CUENTA', cuentaId: x.cuenta_id } }))} />
                 ))
               : null}
-            <Chip testID="pagado-otra-persona" etiqueta={TEXTO_OTRA_PERSONA} seleccionado={f.pagador.tipo === 'PERSONA'}
+            <OpcionBotonA testID="pagado-otra-persona" etiqueta={TEXTO_OTRA_PERSONA} seleccionado={f.pagador.tipo === 'PERSONA'}
               onPress={() => editar((y) => (y.pagador.tipo === 'PERSONA' ? y : { ...y, pagador: { tipo: 'PERSONA', terceroId: null, nombre: null, leDebo: null }, filas: y.filas.map((q) => ({ ...q, meDebe: null })) }))} />
           </View>
         </Campo>
@@ -422,9 +424,9 @@ export function GastoCompartidoScreen(p: {
             {f.pagador.nombre ? (
               <Campo etiqueta={`¿Le debes este dinero a ${f.pagador.nombre}?`}>
                 <View style={s.chips}>
-                  <Chip testID="le-debo-si" etiqueta={mia ? `Sí, le debo ${formatearEur(mia)}` : 'Sí, le debo mi parte'} seleccionado={f.pagador.leDebo === 'SI'} onPress={() => leDebo('SI')} />
-                  <Chip testID="le-debo-no" etiqueta="No" seleccionado={f.pagador.leDebo === 'NO'} onPress={() => leDebo('NO')} />
-                  <Chip testID="le-debo-no-lo-se" etiqueta="No lo sé" seleccionado={f.pagador.leDebo === 'NO_LO_SE'} onPress={() => leDebo('NO_LO_SE')} />
+                  <OpcionBotonA testID="le-debo-si" etiqueta={mia ? `Sí, le debo ${formatearEur(mia)}` : 'Sí, le debo mi parte'} seleccionado={f.pagador.leDebo === 'SI'} onPress={() => leDebo('SI')} />
+                  <OpcionBotonA testID="le-debo-no" etiqueta="No" seleccionado={f.pagador.leDebo === 'NO'} onPress={() => leDebo('NO')} />
+                  <OpcionBotonA testID="le-debo-no-lo-se" etiqueta="No lo sé" seleccionado={f.pagador.leDebo === 'NO_LO_SE'} onPress={() => leDebo('NO_LO_SE')} />
                 </View>
                 {f.pagador.leDebo === 'NO_LO_SE' ? <Text testID="le-debo-no-lo-se-texto" style={[tipo.footnote, { color: c.textSecondary }]}>{TEXTO_NO_LO_SE}</Text> : null}
                 {f.pagador.leDebo === 'NO' ? <Text testID="le-debo-no-texto" style={[tipo.footnote, { color: c.textSecondary }]}>Pagar por otro no crea deudas por sí solo.</Text> : null}

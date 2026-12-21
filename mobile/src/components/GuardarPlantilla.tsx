@@ -6,6 +6,7 @@
 // Versión: 0.1.0 (F05-03/F05-04 J2 §2.4)
 // Versión: 0.1.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.2.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: la hoja se cierra con ✕, tocando fuera y con el escape (`onCerrar`, el mismo callback del botón retirado, también con `ocupado`, como en B). Etiqueta veraz (AJ-N3-03): «Cerrar» con la plantilla ya guardada; si no, «Cerrar sin aplicar».
+// Versión: 0.3.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -16,7 +17,8 @@ import { huecosLibres, textoHuecos } from '../domain/maestros';
 import { LONGITUD_NOMBRE_PLANTILLA, nombreAcceso, TEXTO_LIMITE, textoNombreRepetido } from '../domain/plantillas';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
-import { BotonPrimario, Segmentado } from './Basicos';
+import { BotonPrimario } from './Basicos';
+import { OpcionesBotonA } from './OpcionesBotonA';
 import { AvisoCaja, Caja, CampoTexto } from './Formulario';
 import { Hoja } from './HojasCategoria';
 
@@ -130,7 +132,7 @@ export function GuardarPlantilla(p: { cliente: ClienteApi; nuevoId: () => string
           </Pressable>
         ))}
         <Text style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Mostrar en Inicio</Text>
-        <Segmentado<boolean>
+        <OpcionesBotonA<boolean>
           testIDBase="plantilla-inicio"
           etiquetaGrupo="Mostrar en Inicio"
           opciones={[{ valor: true, etiqueta: 'Sí' }, { valor: false, etiqueta: 'No' }]}

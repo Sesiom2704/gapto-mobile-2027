@@ -7,6 +7,7 @@
 // Versión: 0.2.0 (F06 T3-F06 bloque 2 F06-01H; N-30, firma 0f3e5633…): la propuesta del reparto de los intereses es la titularidad DEL PRÉSTAMO de L-HIP en el vencimiento (`titularidadPrestamoEnFecha`, Q-T3D-08); `leerPropuesta` (titularidad de la propiedad) solo si el servidor no da el campo. Con el campo, ATRIBUCION_PROPUESTA_DESFASADA vuelve a cargar la hipoteca.
 // Versión: 0.2.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.3.0 (S-AUD-1 F2 · B7 · decisión 13p-1 (a)): el NO ENVÍO local (`tipo: 'NO_ENVIADO_LOCAL'`, sesión de pago de C1 ya no vigente) se muestra con su texto propio (TEXTO_PAGO_NO_ENVIADO_LOCAL), nunca por la vía de los rechazos del servidor. Los rechazos del servidor no cambian.
+// Versión: 0.4.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -16,7 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ClienteApi, CuentaElegible } from '../api/cliente';
 import type { CuotaHipoteca, Hipoteca } from '../api/hipoteca';
 import type { ParteEnFecha } from '../api/patrimonio';
-import { BotonPrimario, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { CampoFecha } from '../components/CampoFecha';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, estilosFormulario as ef, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { type RespuestaPagoSesion, TEXTO_PAGO_NO_ENVIADO_LOCAL } from '../domain/cuota_detalle';
@@ -120,7 +122,7 @@ export function PagarCuotaScreen(p: {
             <EstadoDato testID="hip-pago-sin-cuentas" estado="NO_DISPONIBLE" detalle="Sin cuentas para pagar en esa fecha" />
           ) : (
             <View style={ef.chips}>
-              {cuentas.map((x) => <Chip key={x.cuenta_id} testID={`hip-pago-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={cuenta === x.cuenta_id} onPress={() => setCuenta(x.cuenta_id)} />)}
+              {cuentas.map((x) => <OpcionBotonA key={x.cuenta_id} testID={`hip-pago-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={cuenta === x.cuenta_id} onPress={() => setCuenta(x.cuenta_id)} />)}
             </View>
           )}
         </Campo>

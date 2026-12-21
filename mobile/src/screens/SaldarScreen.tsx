@@ -4,6 +4,7 @@
 // Ruta: mobile/src/screens/SaldarScreen.tsx
 // Descripcion: A2 «Saldar» (F06-19; lamina M-COBRO v0.6 A1-A5 y C1-C2; contrato candidato v0.3). OCULTA: con `SALDAR_EXPUESTO = false` no se monta ni hace ninguna llamada. A1 lista con seleccion explicita y «Elegir todas las de la lista»; INDETERMINADA no seleccionable y en «Sin determinar» (C2); subtotal parcial con lectura PARCIAL. A2 importe (miles al teclear, D-C7-07), cuenta con buscador (D-C7-08) y fecha. A3 «Revisa el cobro» sin reparto. A5 solo con la respuesta del servidor. C1 bloquea el exceso en el cliente. Tras POSICION_NO_ELEGIBLE solo «Volver a leer» (15a P-03 = a). El tercero llega fijado desde «Pendiente con»: no hay selector de tercero aqui.
 // Version: 0.1.0 (F06-19 · 1217i A2; pantallas ocultas)
+// Versión: 0.2.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -13,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ClienteApi, CuentaElegible } from '../api/cliente';
 import type { ClienteSaldar } from '../api/saldar';
 import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { CampoFecha } from '../components/CampoFecha';
 import { Aviso, CabeceraTarea, Campo, s } from '../components/Reparto';
 import { ddmmaaaaAIso, isoADdmmaaaa, isoLocal } from '../domain/fechas';
@@ -172,7 +174,7 @@ export function SaldarScreen(p: {
                   <Chip testID="saldar-elegir-todas" etiqueta={TEXTO_ELEGIR_TODAS} seleccionado={sel.length === filas.length} onPress={() => setSel(sel.length === filas.length ? [] : seleccionarTodas(l))} />
                 ) : null}
                 {filas.map((f) => (
-                  <Chip key={f.entidad_id} testID={`saldar-fila-${f.entidad_id}`} etiqueta={`${f.etiqueta} · ${formatearEur(f.saldo)}`} seleccionado={sel.includes(f.entidad_id)}
+                  <OpcionBotonA key={f.entidad_id} testID={`saldar-fila-${f.entidad_id}`} etiqueta={`${f.etiqueta} · ${formatearEur(f.saldo)}`} seleccionado={sel.includes(f.entidad_id)}
                     onPress={() => setSel(alternarSeleccion(l, sel, f.entidad_id))} />
                 ))}
                 {l.excluidas.some((x) => x.motivo === 'INDETERMINADA') ? (
@@ -260,7 +262,7 @@ export function SaldarScreen(p: {
             placeholderTextColor={c.textSecondary} style={[tipo.body, { color: c.textPrimary }]} />
           <View style={s.chips}>
             {cuentasVisibles.map((x) => (
-              <Chip key={x.cuenta_id} testID={`saldar-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={cuentaId === x.cuenta_id} onPress={() => editar(() => setCuenta(x.cuenta_id))} />
+              <OpcionBotonA key={x.cuenta_id} testID={`saldar-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={cuentaId === x.cuenta_id} onPress={() => editar(() => setCuenta(x.cuenta_id))} />
             ))}
           </View>
         </Campo>

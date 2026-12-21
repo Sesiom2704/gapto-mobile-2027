@@ -12,6 +12,7 @@
 // Versión: 0.6.0 (F06 T6 · cola del 27-11, 8b; mejora general de las pruebas del iPhone del 27-11): salir con datos introducidos (Cancelar, Atrás o cerrar) pregunta «¿Descartar cambios?» («Descartar» / «Seguir editando») con `usarCambiosSinGuardar`, como Terceros, Preferencias y Categorías; sin datos, sale sin preguntar. Solo en el formulario (A1). La atribución inicial que propone el servidor no cuenta como cambio.
 // Versión: 0.7.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B de Moisés, B7/B9–B11 KO por formato): salir con cambios muestra el panel de gasto e ingreso, «¿Descartar esta devolución?» con «Seguir aquí» / «Salir», arriba y con el teclado cerrado.
 // Versión: 0.7.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.8.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -19,7 +20,8 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi, ContextoDevolucion, CuentaElegible, PayloadDevolucion, ResultadoDevolucion } from '../api/cliente';
-import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { CampoFecha } from '../components/CampoFecha';
 import { usarCambiosSinGuardar } from '../components/CambiosSinGuardar';
 import { TEXTO_FORMULARIO_SE_CONSERVA } from '../domain/capacidades';
@@ -354,13 +356,13 @@ export function DevolucionScreen(p: {
                 <Campo etiqueta="¿De quién es lo devuelto?">
                   <View style={s.chips}>
                     {ctx.tuya_disponible ? (
-                      <Chip testID="atribucion-tuya" etiqueta="Tuya" seleccionado={atribucion === 'SOLO_MIO'} onPress={() => editar(() => setAtribucion('SOLO_MIO'))} />
+                      <OpcionBotonA testID="atribucion-tuya" etiqueta="Tuya" seleccionado={atribucion === 'SOLO_MIO'} onPress={() => editar(() => setAtribucion('SOLO_MIO'))} />
                     ) : (
                       <View testID="atribucion-todo-mio-no-disponible" accessibilityState={{ disabled: true }} style={[s.chipApagado, { borderColor: c.borderDefault }]}>
                         <Text style={[tipo.subheadline, { color: c.textSecondary }]}>Todo mío</Text>
                       </View>
                     )}
-                    <Chip testID="atribucion-sin-indicar" etiqueta="Sin indicar" seleccionado={atribucion === 'SIN_INDICAR'} onPress={() => editar(() => setAtribucion('SIN_INDICAR'))} />
+                    <OpcionBotonA testID="atribucion-sin-indicar" etiqueta="Sin indicar" seleccionado={atribucion === 'SIN_INDICAR'} onPress={() => editar(() => setAtribucion('SIN_INDICAR'))} />
                   </View>
                   {!ctx.tuya_disponible ? (
                     <Text testID="atribucion-motivo" style={[tipo.footnote, { color: c.textSecondary }]}>{`${TEXTO_SIN_REPARTO} «Todo mío»: ${TEXTO_TODO_MIO_NO_DISPONIBLE.toLowerCase()}`}</Text>
@@ -369,10 +371,10 @@ export function DevolucionScreen(p: {
                 <Campo etiqueta={TEXTO_PREGUNTA_ABONO}>
                   <View style={s.chips}>
                     {compraElegible ? (
-                      <Chip testID="abono-compra" etiqueta={`Sí, en ${ctx.cuenta_compra!.nombre}`} seleccionado={abono === 'COMPRA'} onPress={() => editar(() => setAbono('COMPRA'))} />
+                      <OpcionBotonA testID="abono-compra" etiqueta={`Sí, en ${ctx.cuenta_compra!.nombre}`} seleccionado={abono === 'COMPRA'} onPress={() => editar(() => setAbono('COMPRA'))} />
                     ) : null}
-                    <Chip testID="abono-otra" etiqueta={compraElegible ? 'En otra cuenta' : 'Sí, en una cuenta'} seleccionado={abono === 'OTRA'} onPress={() => editar(() => setAbono('OTRA'))} />
-                    <Chip testID="abono-todavia-no" etiqueta="Todavía no" seleccionado={abono === 'TODAVIA_NO'} onPress={() => editar(() => setAbono('TODAVIA_NO'))} />
+                    <OpcionBotonA testID="abono-otra" etiqueta={compraElegible ? 'En otra cuenta' : 'Sí, en una cuenta'} seleccionado={abono === 'OTRA'} onPress={() => editar(() => setAbono('OTRA'))} />
+                    <OpcionBotonA testID="abono-todavia-no" etiqueta="Todavía no" seleccionado={abono === 'TODAVIA_NO'} onPress={() => editar(() => setAbono('TODAVIA_NO'))} />
                   </View>
                   {abono === 'OTRA' ? (
                     <>
@@ -384,7 +386,7 @@ export function DevolucionScreen(p: {
                       {cuentas.fase === 'OK' ? (
                         <View style={s.chips}>
                           {cuentas.lista.map((x) => (
-                            <Chip key={x.cuenta_id} testID={`abono-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={cuentaOtra === x.cuenta_id}
+                            <OpcionBotonA key={x.cuenta_id} testID={`abono-cuenta-${x.cuenta_id}`} etiqueta={x.nombre} seleccionado={cuentaOtra === x.cuenta_id}
                               onPress={() => editar(() => setCuentaOtra(x.cuenta_id))} />
                           ))}
                         </View>

@@ -9,6 +9,7 @@
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.4.0 (S-AUD-1 F2 · B7 · decisión 13q-3, STOP-B7-S1; 13d-3): con la próxima cuota BLOQUEADA según el servidor (L-HIP `bloqueada_por`) no hay «Pagar la cuota»; en su lugar «Cuota X · Bloqueada por la cuota N.» (`hip-bloqueo`), y cada fila bloqueada lleva «Bloqueada por la cuota N» (`hip-fila-X-bloqueada`). El cliente no calcula el bloqueo.
 // Versión: 0.5.0 (F06 C1-A1 bloque B · F06-18; decisión 17i, base apilada sobre KO-SWIPE): la fila del cuadro registrado abre el detalle canónico de la cuota (`onAbrirCuota`) solo con `prevision_id` válido del servidor; al volver (`retorno`) se relee la hipoteca y, si la previsión abierta ya no está en ella, aviso «La hipoteca de esta propiedad ha cambiado. Vuelve a abrirla.» (G-ID-RETORNO). Sin swipe, sin campos de entrada, sin cálculo de importes.
+// Versión: 0.6.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,7 +19,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ClienteApi } from '../api/cliente';
 import type { CuadroPrevio, CuotaHipoteca, FilaCuadroPrevio, Hipoteca } from '../api/hipoteca';
 import type { ParteEnFecha } from '../api/patrimonio';
-import { BotonPrimario, BotonTexto, CabeceraNavegacion, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { AvisoCaja, Caja, CampoTexto, estilosFormulario as ef, RotuloGrupo, Tarjeta } from '../components/Formulario';
 import { textoPartes } from '../domain/compra';
 import { diaMesAnioIso, isoLocal } from '../domain/fechas';
@@ -96,12 +98,12 @@ export function EleccionRepartoVista(p: {
     <View testID={p.testID} style={{ gap: espacio.s }}>
       {p.propuesta === null ? <EstadoDato testID={`${p.testID}-cargando`} estado="CARGANDO" /> : null}
       {p.propuesta !== null && !sin ? (
-        <Chip testID={`${p.testID}-propuesta`} etiqueta={`${p.textoPropuesta}: ${textoPartes(p.propuesta)}`} seleccionado={p.eleccion?.modo === 'TITULARIDAD'}
+        <OpcionBotonA testID={`${p.testID}-propuesta`} etiqueta={`${p.textoPropuesta}: ${textoPartes(p.propuesta)}`} seleccionado={p.eleccion?.modo === 'TITULARIDAD'}
           onPress={() => p.onCambiar({ modo: 'TITULARIDAD' })} />
       ) : null}
       {sin ? <Text testID={`${p.testID}-sin`} style={[tipo.footnote, { color: c.warningText }]}>{p.textoSinPropuesta}</Text> : null}
       {actores.length > 0 ? (
-        <Chip testID={`${p.testID}-manual`} etiqueta="Otro reparto · indica cuánto es de cada uno" seleccionado={p.eleccion?.modo === 'MANUAL'}
+        <OpcionBotonA testID={`${p.testID}-manual`} etiqueta="Otro reparto · indica cuánto es de cada uno" seleccionado={p.eleccion?.modo === 'MANUAL'}
           onPress={() => p.onCambiar({ modo: 'MANUAL', partes: Object.fromEntries(actores.map((a) => [a.actor_id, ''])) })} />
       ) : null}
       {manual ? actores.map((a) => (

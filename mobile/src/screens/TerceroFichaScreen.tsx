@@ -17,6 +17,7 @@
 // Versión: 0.4.0 (F06 1217i B5-a CAT-CLAS, contrato B5 v0.5 O-B5-07, U-10): la ficha relee al GANAR EL FOCO y no solo al montarse: (1) AppState pasa a `active` con la ficha visible, (2) se vuelve a la ficha desde una sub-vista (roles o clasificación) y (3) el montaje (ya existía). Siempre por `lectorFicha` (BINT-V21-14: una respuesta tardía no se instala). Sin librería de navegación (F11).
 // Versión: 0.4.1 (F06 1217r2 INTEG2): tras guardar roles o clasificaciones la lectura la hace la vuelta a la ficha (O-B5-07); se retira la relectura duplicada (contratos_terceros E2: 2 lecturas).
 // Versión: 0.5.0 (F06 1220 TERC · decisión 17bd): la hoja C2 «Clasificaciones de <tercero>» y las etiquetas anchas se extraen a components/ClasificarTercero.tsx (`HojaClasificarTercero`, `EtiquetasClasificacion`) para reutilizarlas en la pestaña «Clasificaciones» de Ajustes › Terceros; sin cambios de comportamiento ni de testID aquí.
+// Versión: 0.6.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -25,7 +26,8 @@ import { AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClasificacionTercero, ClienteContratos, FichaTercero, RolTercero } from '../api/contratos';
-import { BotonPrimario, BotonTexto, CabeceraNavegacion, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { AvisoCaja, CabeceraTarea, Caja, estilosFormulario as ef, FilaLista, RotuloGrupo } from '../components/Formulario';
 import { FilaInfo, OpcionFila } from '../components/OpcionesContrato';
 import {
@@ -157,7 +159,7 @@ export function TerceroFichaScreen(p: {
           <RotuloGrupo texto="Puedes añadir" />
           <View style={ef.chips}>
             {posibles.map((r) => (
-              <Chip key={r} testID={`tercero-rol-${r}`} etiqueta={NOMBRE_ROL_TERCERO[r]} seleccionado={rolesElegidos.includes(r)}
+              <OpcionBotonA key={r} testID={`tercero-rol-${r}`} etiqueta={NOMBRE_ROL_TERCERO[r]} seleccionado={rolesElegidos.includes(r)}
                 onPress={() => setRolesElegidos((l) => (l.includes(r) ? l.filter((x) => x !== r) : [...l, r]))} />
             ))}
           </View>

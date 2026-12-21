@@ -575,8 +575,8 @@ test('modo oscuro: superficies y marca «No disponible» con los tokens oscuros'
   const plana = (x: unknown): Record<string, unknown> => (Array.isArray(x) ? Object.assign({}, ...x.map(plana)) : ((x as object) ?? {}) as Record<string, unknown>);
   expect(plana(screen.getByTestId('pantalla-preferencias').props.style).backgroundColor).toBe(colores.dark.background);
   const marca = plana(screen.getByTestId('ajpref-fila-p-gas-no-disponible').props.style);
-  expect(marca.backgroundColor).toBe(colores.dark.partialSurface);
-  expect(marca.borderColor).toBe(colores.dark.warning);
+  expect(marca.backgroundColor).toBeUndefined(); // 17bn: etiqueta «No disponible» solo con color, sin fondo ni borde
+  expect(marca.borderColor).toBeUndefined();
 });
 
 // ------------------------------------------------------------------ F05-04 J2 §2.5 (R6): cuatro ámbitos y tipo siempre enviado

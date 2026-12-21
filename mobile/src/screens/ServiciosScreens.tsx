@@ -10,6 +10,7 @@
 // Versión: 0.5.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): el selector de categoría del servicio se cierra con «✕» y tocando fuera, sin elegir.
 // Versión: 0.5.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.6.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: la hoja «Categoría» retira su «Cerrar» aparte (ya tenía ✕ y fuera con el mismo `onCerrar`); desaparece el `testID` duplicado `servicio-categorias-cerrar` que compartía con el ✕ de W1′.
+// Versión: 0.7.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,7 +19,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi } from '../api/cliente';
 import type { ClienteContratos, ContratoDetalle, ModoTratamiento, ServicioPropiedad, ServiciosPropiedad, TipoServicio } from '../api/contratos';
-import { BotonPrimario, BotonTexto, CabeceraNavegacion, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, CabeceraNavegacion, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoSelector, CampoTexto, estilosFormulario as ef, FilaLista, RotuloGrupo } from '../components/Formulario';
 import { Hoja } from '../components/HojasCategoria';
 import { CampoFechaIso, FilaInfo, OpcionFila } from '../components/OpcionesContrato';
@@ -127,7 +129,7 @@ export function ServiciosFlujo(p: {
           <Campo etiqueta="Tipo">
             <View style={ef.chips}>
               {TIPOS_SERVICIO.map((t) => (
-                <Chip key={t} testID={`servicio-tipo-${t}`} etiqueta={NOMBRE_TIPO_SERVICIO[t]} seleccionado={tipoSrv === t}
+                <OpcionBotonA key={t} testID={`servicio-tipo-${t}`} etiqueta={NOMBRE_TIPO_SERVICIO[t]} seleccionado={tipoSrv === t}
                   onPress={() => { if (nombre.trim() === '' || (tipoSrv && nombre === NOMBRE_TIPO_SERVICIO[tipoSrv])) setNombre(NOMBRE_TIPO_SERVICIO[t]); setTipoSrv(t); }} />
               ))}
             </View>

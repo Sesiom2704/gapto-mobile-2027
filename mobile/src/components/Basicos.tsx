@@ -26,6 +26,7 @@
 // Versión: 0.14.0 (F06 1220 UI3 · T1/T2 de MOCK2, decisión 17as, regla 17ao): `Segmentado` admite `unaLinea` (fila única con 4 o más opciones, sin rejilla, minimumFontScale 0,6 = ESCALA_MINIMA_CHIP) y `vertical` (lista vertical para etiquetas largas); sin ellas, sin cambios.
 // Versión: 0.15.0 (F06 1220 UI4 · decisión 17av): `Segmentado unaLinea` ya no encoge hasta 0,6: con letra normal, fila única; si la etiqueta más larga no cabe a ESCALA_LEGIBLE_SEGMENTADO (0,75) (letra grande), pasa a rejilla 2x2 (2 filas de 2).
 // Versión: 0.16.0 (F06 1220 PROP · decisión 17bf): `Segmentado` admite `pestanas` (opt-in): el grupo pasa a rol `tablist` y cada opción a rol `tab` con `selected`; sin la prop, `radiogroup`/`radio` como siempre.
+// Versión: 0.17.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): etiqueta de estado solo con color, sin fondo ni borde.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -165,11 +166,12 @@ export function EstadoDato({ estado, detalle, testID }: { estado: EstadoConocimi
   const { tipo } = useEscala();
   const { c } = useTema();
   const etiqueta = { NO_DISPONIBLE: 'No disponible', PARCIAL: 'Parcial', CARGANDO: 'Cargando…', ERROR_CARGA: 'No se pudo cargar' }[estado];
-  const fondo = estado === 'PARCIAL' ? c.partialSurface : c.unknownSurface;
+  // 17bn: la etiqueta del estado lleva solo color (sin fondo ni borde).
+  const color = estado === 'PARCIAL' ? c.warningText : c.textSecondary;
   return (
     <View testID={testID} accessible accessibilityLabel={`${etiqueta}${detalle ? `. ${detalle}` : ''}`} style={s.estadoFila}>
-      <View style={[s.chipEstado, { backgroundColor: fondo }]}>
-        <Text style={[tipo.caption, { color: c.textPrimary }]}>{etiqueta}</Text>
+      <View style={s.chipEstado}>
+        <Text style={[tipo.caption, { color }]}>{etiqueta}</Text>
       </View>
       {detalle ? <Text style={[tipo.caption, { color: c.textSecondary, flexShrink: 1 }]}>{detalle}</Text> : null}
     </View>
@@ -321,7 +323,7 @@ const s = StyleSheet.create({
   seccionSeparada: { borderTopWidth: 1, paddingTop: espacio.l },
   cabSeccion: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   estadoFila: { flexDirection: 'row', alignItems: 'center', gap: espacio.s, flexWrap: 'wrap' },
-  chipEstado: { borderRadius: radio.pill, paddingHorizontal: espacio.s, paddingVertical: 2 },
+  chipEstado: { paddingVertical: 2 },
   chip: { minHeight: TACTIL_MIN, borderRadius: radio.pill, borderWidth: 1, paddingHorizontal: espacio.l, justifyContent: 'center', alignSelf: 'flex-start' },
   chipEnFila: { flexShrink: 1, minWidth: 0, alignSelf: 'auto', alignItems: 'center' },
   chipCrece: { flexGrow: 1 },

@@ -9,6 +9,7 @@
 // Versión: 0.3.0 (F06 T6 · 8b, W1′ de ADENDA_06; checklist B, B4/B5 estándar de hojas): «Corregir categoría» se cierra con «✕» y tocando fuera, sin guardar.
 // Versión: 0.3.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
 // Versión: 0.4.0 (F06 UXF N3 D3–D5, CONTRATO_N3_D3_D5_v0.4 (d3d0d3cf…2a5a) + ADENDA_CONTRATO_N3_v0.4-A (fcdba7cd…d61b); rama t6-n3-d3d5, sin integrar): D3: «Más» y «¿Anular?» reciben `onCerrar` (el callback exacto de su «Cancelar», que se retira); «Corregir categoría» retira su «Cancelar» (ya tenía ✕ y fuera). Cerrar no anula ni guarda; sin guardas nuevas.
+// Versión: 0.5.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import React from 'react';
@@ -18,7 +19,8 @@ import type { AccionEdicionWire } from '../api/cliente';
 import { DECLARACION_DUPLICADO, MOTIVOS_ANULAR, MOTIVOS_CATEGORIA, TEXTO_ANULAR, TEXTO_ANULAR_DEVOLUCION, TEXTO_SOLO_CATEGORIA } from '../domain/edicion';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
-import { BotonPrimario, Chip } from './Basicos';
+import { BotonPrimario } from './Basicos';
+import { OpcionBotonA } from './OpcionesBotonA';
 import { Hoja } from './HojasCategoria';
 
 /** Acción de «Más»: atenuada con su motivo cuando el servidor no la admite. */
@@ -87,9 +89,9 @@ export function HojaAnularDuplicado(p: {
       <Text style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Motivo obligatorio</Text>
       <View style={s.chips}>
         {MOTIVOS_ANULAR.map((m, i) => (
-          <Chip key={m} testID={`anular-motivo-${i}`} etiqueta={m} seleccionado={!p.motivoOtro && p.motivo === m} onPress={() => p.onMotivo(m, false)} />
+          <OpcionBotonA key={m} testID={`anular-motivo-${i}`} etiqueta={m} seleccionado={!p.motivoOtro && p.motivo === m} onPress={() => p.onMotivo(m, false)} />
         ))}
-        <Chip testID="anular-motivo-otro" etiqueta="Otro…" seleccionado={p.motivoOtro} onPress={() => p.onMotivo('', true)} />
+        <OpcionBotonA testID="anular-motivo-otro" etiqueta="Otro…" seleccionado={p.motivoOtro} onPress={() => p.onMotivo('', true)} />
       </View>
       {p.motivoOtro ? (
         <TextInput testID="anular-motivo-texto" accessibilityLabel="Motivo" value={p.motivo} onChangeText={(t) => p.onMotivo(t, true)} maxLength={200}
@@ -133,9 +135,9 @@ export function HojaCorregirCategoria(p: {
       <Text style={[tipo.footnote, { color: c.textSecondary, fontWeight: '600' }]}>Motivo obligatorio</Text>
       <View style={s.chips}>
         {MOTIVOS_CATEGORIA.map((m, i) => (
-          <Chip key={m} testID={`categoria-motivo-${i}`} etiqueta={m} seleccionado={!p.motivoOtro && p.motivo === m} onPress={() => p.onMotivo(m, false)} />
+          <OpcionBotonA key={m} testID={`categoria-motivo-${i}`} etiqueta={m} seleccionado={!p.motivoOtro && p.motivo === m} onPress={() => p.onMotivo(m, false)} />
         ))}
-        <Chip testID="categoria-motivo-otro" etiqueta="Otro…" seleccionado={p.motivoOtro} onPress={() => p.onMotivo('', true)} />
+        <OpcionBotonA testID="categoria-motivo-otro" etiqueta="Otro…" seleccionado={p.motivoOtro} onPress={() => p.onMotivo('', true)} />
       </View>
       {p.motivoOtro ? (
         <TextInput testID="categoria-motivo-texto" accessibilityLabel="Motivo" value={p.motivo} onChangeText={(t) => p.onMotivo(t, true)} maxLength={200}

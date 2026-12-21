@@ -22,7 +22,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ClienteApi } from '../api/cliente';
 import type { ClientePropiedades, VistaPropiedad } from '../api/propiedades';
-import { BotonPrimario, BotonTexto, Chip, EstadoDato } from '../components/Basicos';
+import { BotonPrimario, BotonTexto, EstadoDato } from '../components/Basicos';
+import { OpcionBotonA } from '../components/OpcionesBotonA';
 import { CampoFecha } from '../components/CampoFecha';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef } from '../components/Formulario';
 import { BarraPasos, BotonesPaso, estadosPasos, tituloAvance } from '../components/FormAgil';
@@ -244,7 +245,7 @@ export function CamposDatos(p: { f: FormDatos; onCambiar: (f: FormDatos) => void
       <Campo etiqueta="Tipo">
         <View style={ef.chips}>
           {TIPOS_PROPIEDAD.map((t) => (
-            <Chip key={t.valor} testID={`${p.prefijo}-tipo-${t.valor}`} etiqueta={t.etiqueta} seleccionado={f.tipo === t.valor} onPress={() => set({ tipo: t.valor })} />
+            <OpcionBotonA key={t.valor} testID={`${p.prefijo}-tipo-${t.valor}`} etiqueta={t.etiqueta} seleccionado={f.tipo === t.valor} onPress={() => set({ tipo: t.valor })} />
           ))}
         </View>
       </Campo>
@@ -303,7 +304,7 @@ function TriCampo(p: { etiqueta: string; valor: TriEstado; onCambiar: (v: TriEst
     <Campo etiqueta={p.etiqueta} opcional>
       <View style={ef.chips}>
         {([[true, 'Sí'], [false, 'No'], [null, 'No lo sé']] as const).map(([v, e]) => (
-          <Chip key={e} testID={`${p.testID}-${v === null ? 'nolose' : v ? 'si' : 'no'}`} etiqueta={e} seleccionado={p.valor === v} onPress={() => p.onCambiar(v)} />
+          <OpcionBotonA key={e} testID={`${p.testID}-${v === null ? 'nolose' : v ? 'si' : 'no'}`} etiqueta={e} seleccionado={p.valor === v} onPress={() => p.onCambiar(v)} />
         ))}
       </View>
     </Campo>

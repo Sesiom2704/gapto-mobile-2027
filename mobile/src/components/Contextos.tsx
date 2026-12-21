@@ -9,6 +9,7 @@
 // Versión: 0.3.0 (F06 T1 UX-1 · DUD-UX1-01, decisión de Moisés del lote 26): salir del formulario con cambios por «Cancelar» pregunta «¿Descartar cambios?» (Descartar / Seguir editando, `salir` de `usarCambiosSinGuardar`); sin cambios sale sin preguntar.
 // Versión: 0.4.0 (F06 T6 · S1 piezas comunes; F09 0.55 §12.107.1 puntos 5 y 6): el selector de contexto se abre a pantalla completa con `PantallaSelector` («Cerrar» arriba a la derecha, mismo `testID` `contexto-cerrar`; cierra el teclado al abrirse). Props, callbacks, filtro y «Nuevo contexto» sin cambios.
 // Versión: 0.4.1 (ADENDA_13 C; AJ-SET-APA-04): `tipo`/`importe`/`escalarTexto` se leen con useEscala() (escala del proveedor, no global); migración mecánica, sin cambio de tamaños.
+// Versión: 0.5.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -22,7 +23,8 @@ import { esFechaIso } from '../domain/intencion';
 import { detalleContexto, filtrar, TIPOS_CONTEXTO } from '../domain/maestros';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, TACTIL_MIN } from '../theme/tokens';
-import { BotonPrimario, Chip, EstadoDato } from './Basicos';
+import { BotonPrimario, EstadoDato } from './Basicos';
+import { OpcionBotonA } from './OpcionesBotonA';
 import { usarCambiosSinGuardar } from './CambiosSinGuardar';
 import { CampoFecha } from './CampoFecha';
 import { AvisoCaja, CabeceraTarea, Caja, Campo, CampoTexto, estilosFormulario as ef } from './Formulario';
@@ -126,7 +128,7 @@ export function FormularioContexto(p: {
         <Campo etiqueta="Tipo">
           <View style={ef.chips}>
             {TIPOS_CONTEXTO.map((t) => (
-              <Chip key={t.valor} testID={`ctx-tipo-${t.valor}`} etiqueta={t.etiqueta} seleccionado={f.tipo === t.valor} onPress={() => setF({ ...f, tipo: t.valor })} />
+              <OpcionBotonA key={t.valor} testID={`ctx-tipo-${t.valor}`} etiqueta={t.etiqueta} seleccionado={f.tipo === t.valor} onPress={() => setF({ ...f, tipo: t.valor })} />
             ))}
           </View>
         </Campo>

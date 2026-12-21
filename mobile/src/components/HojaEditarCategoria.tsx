@@ -13,6 +13,7 @@
 // Versión: 0.2.1 (F06 1217r2 INTEG2): el aviso de resultado se pinta sobre surfacePrimary (positiveText claro solo es legible sobre background o surfacePrimary, PT-04); antes partialSurface.
 //   (el 4.º paso desaparece; la fila de la ficha CAT-VIV no cambia) y el «✓ …» del guardado a medias usa `positiveText` (PT-04) en lugar de textPrimary 600.
 // Versión: 0.3.0 (F06 1220 UI2, 17y): `HojaConfirmarViviendaRama` (confirmación previa a marcar «Asociada a vivienda» = Sí en un padre con subcategorías).
+// Versión: 0.4.0 (F06 1221 BOTON-A · decisiones 17bn y 17bo): los selectores de opciones de formulario usan el botón de opción A (`OpcionesBotonA`/`OpcionBotonA`); etiquetas «parcial» solo con color donde aplica.
 // ============================================================
 
 import { Ionicons } from '@expo/vector-icons';
@@ -23,7 +24,8 @@ import type { Ambito, CategoriaNodo } from '../domain/categoria';
 import type { CamposEdicion } from '../domain/edicionSecuencial';
 import { useEscala, useTema } from '../theme/tema';
 import { espacio, radio, TACTIL_MIN } from '../theme/tokens';
-import { BotonCritico, BotonPrimario, Segmentado } from './Basicos';
+import { BotonCritico, BotonPrimario } from './Basicos';
+import { OpcionesBotonA } from './OpcionesBotonA';
 import { Hoja } from './HojasCategoria';
 
 export const TEXTO_VIVIENDA_SI = 'Sí, asociada a viviendas';
@@ -87,7 +89,7 @@ export function HojaEditarCategoria(p: {
       {n.enabled ? (
         <>
           <Text style={[tipo.footnote, s.rotulo, { color: c.textSecondary }]}>Ámbito</Text>
-          <Segmentado<Ambito>
+          <OpcionesBotonA<Ambito>
             testIDBase="editar-ambito"
             etiquetaGrupo="Ámbito"
             opciones={(['GASTO', 'INGRESO', 'AMBOS'] as Ambito[]).map((v) => ({ valor: v, etiqueta: ETIQUETA_AMBITO[v] }))}
@@ -96,7 +98,7 @@ export function HojaEditarCategoria(p: {
           />
           <Text style={[tipo.footnote, s.rotulo, { color: c.textSecondary }]}>¿Cuenta para el presupuesto por defecto? (no se puede cambiar)</Text>
           <View testID="editar-presupuesto" pointerEvents="none" accessibilityState={{ disabled: true }} style={{ opacity: 0.5 }}>
-            <Segmentado<boolean>
+            <OpcionesBotonA<boolean>
               testIDBase="editar-presupuesto"
               etiquetaGrupo="¿Cuenta para el presupuesto por defecto? No se puede cambiar"
               opciones={[{ valor: true, etiqueta: 'Sí' }, { valor: false, etiqueta: 'No' }]}
