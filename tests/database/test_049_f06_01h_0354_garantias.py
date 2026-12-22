@@ -35,6 +35,8 @@
 # Versión: 0.3.0  -- F06 T3-F06 Bloque 3 F06-02/03 (L-06-T3, mandato v1.2 §5; añadido por D-DISC-01 de la
 #                    revalidacion del paso 1): la huella CURRENT depende del head; con 0355 aplicada (marca:
 #                    ck_contrato_participantes__rol admite AGENCIA) es la de 0355 y, si no, la de 0354.
+# Versión: 0.5.0  -- F06 1222 SUPA-FIX [F06-57], T-SUPA-04 a (17bz): el fixture Esc fija SET LOCAL ROLE gapto_owner ANTES de insertar el usuario
+#                    (en Supabase `postgres` no es superusuario ni tiene INSERT en gapto); sin tocar aserciones.
 # ============================================================
 from __future__ import annotations
 
@@ -93,9 +95,9 @@ class Esc:
     def __init__(self, db: psycopg.Connection) -> None:
         self.db = db
         db.execute("SELECT set_config('gapto.owner_user_id', %s, true)", (OWNER,))
+        db.execute("SET LOCAL ROLE gapto_owner")   # SUPA-FIX: el INSERT de usuarios tambien bajo gapto_owner
         db.execute("INSERT INTO gapto.usuarios (id, email, nombre) VALUES (%s, %s, '0354') ON CONFLICT DO NOTHING",
                    (OWNER, f"{uuid.uuid4()}@example.invalid"))
-        db.execute("SET LOCAL ROLE gapto_owner")
 
     def x(self, sql: str, params: tuple = ()) -> None:
         self.db.execute(sql, params)

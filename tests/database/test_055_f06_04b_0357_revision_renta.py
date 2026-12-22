@@ -22,6 +22,8 @@
 # Version: 0.1.1 (F06 1217r2 INTEG2): renumerado de test_052 a test_055 (numeracion contigua, test_026).
 # Version: 0.2.0 (GATE-0357 1221 [SIN-ID], decision 17bl-4): el runner 0.25.0 REGISTRA la 0357 (T-GATE-01 a); ENV-DEV sigue
 #              sin conocerla (HEAD_AUTORIZADO_ENVDEV).
+# Version: 0.3.0 (F06 1222 SUPA-FIX [F06-57], T-SUPA-04 a (17bz)): asignar(sin_rls=True) siembra la anomalia Q2 bajo gapto_owner con NO FORCE/FORCE RLS
+#              (antes RESET ROLE a la sesion, sin UPDATE en Supabase); sin tocar aserciones ni el SQL de la 0357.
 # ============================================================
 
 from __future__ import annotations
@@ -126,11 +128,15 @@ class Owner:
         siembra saltando RLS (superusuario de la conexion de tests), como un dato historico anomalo."""
         self._guc()
         if sin_rls:
-            self.conn.execute("RESET ROLE")
+            # SUPA-FIX: gapto_owner es el dueño de la tabla; sin FORCE la RLS no le aplica (patron de las migrations:
+            # NO FORCE, cambio, FORCE en la misma transaccion). Antes: RESET ROLE a la sesion de la conexion, que en
+            # Supabase (`postgres`) no tiene UPDATE sobre contratos. Los diferidos se disparan antes de restaurar FORCE
+            # (si no, ALTER TABLE falla por eventos de trigger pendientes).
+            self.conn.execute("ALTER TABLE gapto.contratos NO FORCE ROW LEVEL SECURITY")
         self.conn.execute("UPDATE gapto.contratos SET regla_renta_id = %s WHERE entidad_id = %s", (regla, contrato))
-        if sin_rls:
-            self.conn.execute("SET LOCAL ROLE gapto_owner")
         self._disparar()
+        if sin_rls:
+            self.conn.execute("ALTER TABLE gapto.contratos FORCE ROW LEVEL SECURITY")
 
     def contrato_con_renta(self) -> tuple[str, str]:
         c = self.contrato()

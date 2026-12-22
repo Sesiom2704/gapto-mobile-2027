@@ -20,6 +20,7 @@
 #              que se esperan rechazados (no persisten nada).
 #              Rechazos: SQLSTATE P0001 con el prefijo «INV-0354-G2:» (mensajes de 0354, nucleo sin cambios).
 # Versión: 0.1.0 (F06 T4 P-RB206-1; mandato 753bebb2… y enmienda 01 257be460…)
+# Versión: 0.2.0 (F06 1222 SUPA-FIX [F06-57], T-SUPA-04 a (17bz)): el fixture Esc fija SET LOCAL ROLE gapto_owner ANTES de insertar el usuario; sin tocar aserciones.
 # ============================================================
 from __future__ import annotations
 
@@ -69,9 +70,9 @@ class Esc:
     def __init__(self, db: psycopg.Connection) -> None:
         self.db = db
         db.execute("SELECT set_config('gapto.owner_user_id', %s, true)", (OWNER,))
+        db.execute("SET LOCAL ROLE gapto_owner")   # SUPA-FIX: el INSERT de usuarios tambien bajo gapto_owner
         db.execute("INSERT INTO gapto.usuarios (id, email, nombre) VALUES (%s, %s, '0356') ON CONFLICT DO NOTHING",
                    (OWNER, f"{uuid.uuid4()}@example.invalid"))
-        db.execute("SET LOCAL ROLE gapto_owner")
 
     def x(self, sql: str, params: tuple = ()) -> None:
         self.db.execute(sql, params)
