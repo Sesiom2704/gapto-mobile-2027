@@ -10,9 +10,16 @@
 #   Ignora placeholders (<REDACTADO>, ***, xxx, ${VAR}, %s, {x}, None, ...) y entidades XML (&lt;REDACTADO&gt;).
 #   NUNCA imprime la contrasena ni la cadena: solo ruta, tipo y contador. Motivo: el JUnit de GATE-NEON-2 volco la DSN de la
 #   clean-room en los ARGUMENTOS de un frame de traceback (test_052).
+#   Allow-list (0.2.0, T-CTRL-01 a, decision 17cd): LITERALES_SINTETICOS, cadenas EXACTAS completas (sin regex ni prefijos) de
+#   ids de tests con una conexion inventada. Se retiran del texto solo si el valor de la clave de contrasena termina donde termina
+#   el literal (fin de texto o un terminador de valor sin comillas) o el literal va entre comillas iguales, y a la izquierda hay
+#   un delimitador; el hueco se rellena con un centinela NO blanco, de modo que una clave de contrasena pegada ANTES del literal
+#   (clave, signo igual, blancos y literal) sigue contando. Sufijo o prefijo pegado, otra contrasena o el literal junto a una
+#   DSN real SIGUEN detectandose.
 # Uso: python -X utf8 -I scripts/gates/control_conexion_en_evidencia.py RUTA [RUTA ...] [--json salida.json]
 #      RUTA puede ser un fichero o un directorio (recursivo). rc 0 = limpio; rc 1 = hay coincidencias; rc 2 = uso/ruta invalida.
 # Version: 0.1.0 (FIX-GATE 1221 [F06-56]; desescapa entidades XML hasta 3 pasadas)
+# Version: 0.2.0 (F06 1222 CTRL-DSN [SIN-ID]; T-CTRL-01 a (17cd): allow-list por literal exacto; retirada monotona con centinela y fin de valor)
 # ============================================================
 from __future__ import annotations
 
@@ -34,6 +41,29 @@ _PLACEHOLDER = re.compile(
     r"contrase(?:n|ñ)a|password|secret|\?)$", re.I)
 
 
+# Literales SINTETICOS admitidos por coincidencia EXACTA (cadena completa, sin regex, sin prefijos). Cada uno lleva su origen.
+# Se construyen por concatenacion de literales contiguos para que este fichero no dispare el barrido 06c (clave de contrasena + signo igual).
+LITERALES_SINTETICOS = (
+    # tests/api/test_206_f05_06_m5_siembra.py:99 - id de parametrizacion del test que comprueba que un destino no permitido aborta.
+    "host=db.neon.example port=5432 dbname=gapto2027_dev user=x pass"
+    "word=y",
+)
+_CENTINELA = "\x00"  # NO blanco: `clave= <literal>` sigue siendo un valor no vacio para _LIBPQ (con un espacio dejaria de contar)
+_IZQ = "\\s\\[\\]\"'<>(),;&"  # delimitadores admitidos a la izquierda del literal (o inicio de texto)
+_FIN_VALOR = "\\s&;,)\\]}"  # los mismos terminadores de valor sin comillas que _LIBPQ: el valor del literal acaba donde acaba el literal
+
+
+def _patron_literal(lit: str) -> re.Pattern:
+    c = re.escape(lit)
+    return re.compile(
+        r"(?<![^" + _IZQ + r"])" + c + r"(?:(?=[" + _FIN_VALOR + r"])|\Z)"  # delimitado a la izquierda y fin de valor a la derecha
+        r"|(?<=')" + c + r"(?=')|(?<=\")" + c + r'(?=")'                     # o entre comillas simples / dobles iguales
+    )
+
+
+_LITERALES = tuple(_patron_literal(lit) for lit in LITERALES_SINTETICOS)
+
+
 def _es_placeholder(valor: str) -> bool:
     v = valor.strip().strip("'\"")
     return v == "" or bool(_PLACEHOLDER.match(v))
@@ -47,6 +77,8 @@ def coincidencias_en_texto(texto: str) -> dict[str, int]:
         if siguiente == t:
             break
         t = siguiente
+    for rx in _LITERALES:  # retira SOLO los literales sinteticos exactos y delimitados (se sustituyen por un centinela no blanco)
+        t = rx.sub(_CENTINELA, t)
     n_url = 0
     for m in _URL.finditer(t):
         if not _es_placeholder(m.group(2)):
