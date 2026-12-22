@@ -505,6 +505,7 @@
 #     controles de revision.py (crear_version permitido solo alli). Ninguna otra regla ni entrada cambia.
 # Version: 0.56.0 (F06 1220 SRV-1 · 17y; solo inventario): altas aditivas `marcar_vivienda_en_rama` (CATALOGO, compone
 #   marcar_vivienda bajo advisory y un savepoint) y su ruta; COMANDOS la admite. marcar_vivienda sigue siendo el unico escritor.
+# Version: 0.57.0 (F06 1222 ACC-154 · T-ACC-01b; solo pruebas): I13a registra los imports de RegistroGastoScreen.tsx tras BOTON-A (17bn/17bo): altas ('../components/OpcionesBotonA', 'OpcionBotonA') y ('../components/OpcionesBotonA', 'OpcionesBotonA'); baja de ('../components/Basicos', 'Segmentado'), que RegistroGastoScreen ya no importa. La igualdad exacta del conjunto se conserva; ningun otro registro cambia ni se debilita.
 # ============================================================
 
 from __future__ import annotations
@@ -1688,7 +1689,8 @@ IMPORTS_CAMINO: dict[str, set[tuple[str, str]]] = {
         ("../api/cliente", "type ClienteApi"), ("../api/cliente", "type CuentaPago"),
         ("../components/Basicos", "BotonPrimario"), ("../components/Basicos", "BotonTexto"),
         ("../components/Basicos", "Chip"), ("../components/Basicos", "EstadoDato"),
-        ("../components/Basicos", "Segmentado"), ("../components/Basicos", "Velo"),
+        ("../components/Basicos", "Velo"),
+        ("../components/OpcionesBotonA", "OpcionBotonA"), ("../components/OpcionesBotonA", "OpcionesBotonA"),
         ("../components/SelectorCategorias", "BotonSecundario"), ("../components/SelectorCategorias", "CargaArbol"),
         ("../components/SelectorCategorias", "IconoCategoriaVista"), ("../components/SelectorCategorias", "SelectorCategorias"),
         ("../domain/categoria", "CategoriaNodo"), ("../domain/categoria", "MagnitudCategoria"),
